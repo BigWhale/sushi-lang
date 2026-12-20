@@ -1,0 +1,32 @@
+# A `match` of a tuple literal reads a plain part where it is, after the last part. When the part
+# reads through a call with a `peek` return, a later part that changes the owner is refused.
+# EXPECT_ERROR_CODES_EXACT: CE2412 CE2412 CE2412
+struct Row:
+    string name
+    i64[3] cells
+    i64 n
+
+extend Row[] same() peek Row[]:
+    return self
+
+fn same_rows(Row[] rows) peek Row[]:
+    return rows
+
+fn clear(poke Row[] rows) i64:
+    rows := from([])
+    return 1
+
+fn make() Row[]:
+    return from([Row(name: "a{1}", cells: [11, 12, 13], n: 5)])
+
+fn main() i32:
+    let Row[] rows = make()
+    match (rows.same()[0].cells, clear(poke rows)):
+        (a, b) -> println("{a[0]} {b}")
+    rows := make()
+    match (rows.same()[0].n, clear(poke rows)):
+        (a, b) -> println("{a} {b}")
+    let peek Row[] view = rows
+    match (same_rows(view)[0].cells, clear(poke rows)):
+        (a, b) -> println("{a[0]} {b}")
+    return 0

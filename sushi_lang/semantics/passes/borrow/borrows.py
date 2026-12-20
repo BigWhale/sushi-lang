@@ -26,6 +26,7 @@ from sushi_lang.semantics.typesys import BorrowMode
 from . import arms
 from .borrowed_returns import borrowed_call
 from .diagnostics import emit_use_after_move, temporary_spelled
+from .iterators import is_lent_name, iterator_inputs
 from .reads import (
     borrow_owner, field_path, owner_state, read_type, storage_state, string_byte_view_receiver,
     view_receiver)
@@ -69,10 +70,9 @@ def check_borrow(checker: 'BorrowChecker', place: e.ShirExpr, mode: BorrowMode,
         return
     if isinstance(root, e.StorageRef):
         state = storage_state(checker, root)
-        if is_poke:
+        if acquire_borrow(checker, state, span, is_poke=is_poke, path=field_path(checker, place),
+                          call=call) and is_poke:
             check_owner_not_borrowed(checker, state.local, span, "take `poke`", place=place)
-        acquire_borrow(checker, state, span, is_poke=is_poke, path=field_path(checker, place),
-                       call=call)
         return
     if not isinstance(root, e.LocalRef):
         checker.err.emit(er.ERR.CE2404, span, expr=temporary_spelled(checker, place))
@@ -97,12 +97,13 @@ def check_borrow(checker: 'BorrowChecker', place: e.ShirExpr, mode: BorrowMode,
         # the borrow (CE2408 / CE2414 / CE2421). A `peek` stays legal.
         if reject_readonly_write(checker, root.local, span, "take a `poke` borrow"):
             return
-        # A `poke` may mutate or free, so it conflicts with a live `let`-borrow like a
-        # mutating method (#242). CE2412 not CE2407: the user wrote no `peek`.
-        check_owner_not_borrowed(checker, root.local, span, "take `poke`", place=place)
 
-    acquire_borrow(checker, state, span, is_poke=is_poke, path=field_path(checker, place),
-                   call=call)
+    if acquire_borrow(checker, state, span, is_poke=is_poke, path=field_path(checker, place),
+                      call=call) and is_poke:
+        # A `poke` may mutate or free, so it conflicts with a live `let`-borrow like a
+        # mutating method (#242). CE2412 not CE2407: the user wrote no `peek`. A `poke` that
+        # a borrow of the statement refuses has its one error, and it changes nothing.
+        check_owner_not_borrowed(checker, root.local, span, "take `poke`", place=place)
 
 
 def _borrow_slice(checker: 'BorrowChecker', place: e.ShirExpr, span: Optional[Span], *,
@@ -117,10 +118,12 @@ def _borrow_slice(checker: 'BorrowChecker', place: e.ShirExpr, span: Optional[Sp
     if is_poke:
         reject_readonly_write(checker, owner, span, "take a `poke` borrow", receiver=place)
         return
-    state = checker.borrow_state.get(owner) if owner is not None else None
-    if state is not None:
-        acquire_borrow(checker, state, span, is_poke=False, path=field_path(checker, place),
-                       call=call)
+    for viewed in _viewed_places(checker, place):
+        state = owner_state(checker, viewed)
+        if state is not None and not acquire_borrow(
+                checker, state, span, is_poke=False, path=field_path(checker, viewed),
+                call=call):
+            return
 
 
 def borrow_of_constant(checker: 'BorrowChecker', place: e.ShirExpr, mode: BorrowMode) -> bool:
@@ -185,14 +188,21 @@ def register_implicit_borrow(checker: 'BorrowChecker', arg: e.ShirExpr, *,
 
     A field read, an element read and a slice whose value owns a resource are a shared
     borrow of their ROOT owner by the same rule, at their field place (`field_path`): the
-    callee reads storage that a `poke` of the owner or of that place can move. So is a view
-    that a method with a `peek` return answers: a borrow of its receiver (`_viewed_place`). A
-    plain field and a plain element are a copy. A `var` that owns is counted on its state
-    (`storage_state`). With `receiver_of`, `arg` is the plain receiver of that call, and not
-    an argument. True when the borrow conflicts with a live one, and the conflict is reported
-    (CE2407).
+    callee reads storage that a `poke` of the owner or of that place can move. A view that a
+    method with a `peek` return answers, and a lent iterator, are a shared borrow of each
+    place that they read (`_viewed_places`). A plain field and a plain element are a copy. A
+    `var` that owns is counted on its state (`storage_state`). With `receiver_of`, `arg` is the
+    plain receiver of that call, and not an argument. True when the borrow conflicts with a
+    live one, and the conflict is reported one time (CE2407).
     """
-    place = _viewed_place(checker, arg)
+    return any(_share(checker, arg, place, receiver_of)
+               for place in _viewed_places(checker, arg))
+
+
+def _share(checker: 'BorrowChecker', arg: e.ShirExpr, place: e.ShirExpr,
+           receiver_of: Optional[ShirId]) -> bool:
+    """The shared borrow that `arg` takes of `place`, which it reads. True when it
+    conflicts."""
     walked = walk_place(place, Step.MEMBER | Step.INDEX | Step.CALL,
                         crosses_call=lambda call: view_receiver(checker, call) is not None)
     if isinstance(walked.node, e.StorageRef):
@@ -222,13 +232,12 @@ def borrow_receiver_place(checker: 'BorrowChecker', receiver: e.ShirExpr, call: 
     places overlap conflict as two arguments do (CE2403, CE2407); a sibling field is no
     conflict (#1456). A `poke` lasts for the statement, and a `peek` for the call. True when
     the conflict is reported."""
-    place = receiver if is_poke else _viewed_place(checker, receiver)
-    state = owner_state(checker, place)
-    if state is None or state.is_moved:
-        return False
-    return not acquire_borrow(checker, state, receiver.loc, is_poke=is_poke,
-                              path=field_path(checker, place), call=call,
-                              by_receiver=not is_poke)
+    places = (receiver,) if is_poke else _viewed_places(checker, receiver)
+    return any(not acquire_borrow(checker, state, receiver.loc, is_poke=is_poke,
+                                  path=field_path(checker, place), call=call,
+                                  by_receiver=not is_poke)
+               for place in places
+               if (state := owner_state(checker, place)) is not None and not state.is_moved)
 
 
 def end_receiver_borrow(checker: 'BorrowChecker', call: ShirId) -> None:
@@ -243,21 +252,27 @@ def end_receiver_borrow(checker: 'BorrowChecker', call: ShirId) -> None:
                                        if not held.by_receiver or held.call != call]
 
 
-def _viewed_place(checker: 'BorrowChecker', value: e.ShirExpr) -> e.ShirExpr:
-    """The place that `value` reads: under the answer of a method with a `peek` return and a
-    read-only receiver, the place that the receiver reads. Every other source of a call with
-    a `peek` return, an argument or a `poke self` receiver, has its borrow for the statement
-    already, so such an answer is itself."""
+def _viewed_places(checker: 'BorrowChecker', value: e.ShirExpr) -> tuple[e.ShirExpr, ...]:
+    """The places that `value` reads for as long as it lives, and that no borrow of the
+    statement holds yet. The answer of a method with a `peek` return and a read-only receiver
+    reads what the receiver reads. Every other source of a call with a `peek` return, an
+    argument or a `poke self` receiver, has its borrow for the statement already. A lent
+    iterator reads what each of its inputs reads (`iterator_inputs`), and the name of one is a
+    binding: a change of an owner ends it (`calls.reject_borrow_read_by_the_change`). Any
+    other value is itself."""
     call = borrowed_call(checker, value)
-    while call is not None:
+    if call is not None:
         resolved = checker.answers().callee_of(call.shir_id)
         callee = resolved.callee if resolved is not None else None
-        if (not isinstance(callee, Method) or not callee.receiver.read_only
-                or RECEIVER_POSITION not in (checker.answers().sources_of(call.shir_id) or ())):
-            break
-        value = callee.recv
-        call = borrowed_call(checker, value)
-    return value
+        if (isinstance(callee, Method) and callee.receiver.read_only
+                and RECEIVER_POSITION in (checker.answers().sources_of(call.shir_id) or ())):
+            return _viewed_places(checker, callee.recv)
+        return ()
+    inputs = iterator_inputs(checker, value)
+    if not inputs:
+        return (value,)
+    return tuple(place for each in inputs if not is_lent_name(checker, each)
+                 for place in _viewed_places(checker, each))
 
 
 def clear_borrows(checker: 'BorrowChecker') -> None:

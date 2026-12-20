@@ -596,10 +596,13 @@ def check_match(checker: 'BorrowChecker', node: s.Match) -> None:
 def _read_the_roots(checker: 'BorrowChecker', node: s.Match,
                     roots: Sequence[e.ShirExpr]) -> None:
     """Read each root of a scrutinee in the written order. `match nom r:` takes each one at
-    its position. Any other match reads each leaf after the last one ran (`read_in_order`).
-    A plain leaf that a `poke` binder writes stays where it is (`written_leaves`)."""
+    its position. Any other match reads each leaf after the last one ran (`read_in_order`),
+    a plain part of the answer of a call with a `peek` return too. A plain leaf that a `poke`
+    binder writes stays where it is (`written_leaves`)."""
     if not node.consumes:
-        read_in_order(checker, roots, lambda: "match (...)", written=written_leaves(node))
+        read_in_order(checker, roots, lambda: "match (...)", late=lambda root: (
+            isinstance(root, (e.Field, e.Index)) and borrowed_call(checker, root) is not None),
+                      written=written_leaves(node))
         return
     for root in roots:
         arms.check(checker, root)

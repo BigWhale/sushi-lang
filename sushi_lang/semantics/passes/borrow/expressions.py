@@ -144,7 +144,8 @@ def check_index(checker: 'BorrowChecker', node: e.Index) -> None:
     element is a copy. The element is read after the index, so an index that changes an
     owner of a view in the base is CE2412."""
     read_in_order(checker, (node.base, node.index),
-                  lambda: f"{spelled(checker, node.base)}[...]", base_in_place=True)
+                  lambda: f"{spelled(checker, node.base)}[...]",
+                  late=lambda value: value is node.base)
 
 
 def check_slice(checker: 'BorrowChecker', node: e.Slice) -> None:
@@ -154,7 +155,8 @@ def check_slice(checker: 'BorrowChecker', node: e.Slice) -> None:
     a bound that changes an owner of a view in the base is CE2412."""
     read_in_order(checker, (node.base, node.start) if node.end is None
                   else (node.base, node.start, node.end),
-                  lambda: f"{spelled(checker, node.base)}[...]", base_in_place=True)
+                  lambda: f"{spelled(checker, node.base)}[...]",
+                  late=lambda value: value is node.base)
 
 
 def check_struct_init(checker: 'BorrowChecker', node: e.StructInit) -> None:

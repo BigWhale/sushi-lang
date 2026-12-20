@@ -1,0 +1,34 @@
+# A built-in method that takes its receiver, and reads the storage of an owner through it, borrows
+# the receiver as any other method does: `fold` of a lent iterator beside a `nom` of the owner,
+# and `or_err` of a borrowed `Maybe` whose error takes or changes the owner.
+# EXPECT_ERROR_CODES_EXACT: CE2401 CE2401 CE2412 CE2412
+use <collections/iter>
+
+error Bad:
+    Text(string)
+
+extend string[] walk() peek Iterator@(peek string):
+    return self.iter()
+
+extend string tail() peek string:
+    return self[1..]
+
+fn change(poke string s) string:
+    s := "new {1}"
+    return "new {1}"
+
+fn last(string[] seen, string item) string[]:
+    return from(["{seen.len()} {item}"])
+
+fn read(nom string s) i64 | Bad:
+    return Result.Ok(s.tail().get(0, 4).or_err(nom Bad.Text(s))??.len())
+
+fn read_changed(nom string s) i64 | Bad:
+    return Result.Ok(s.tail().get(0, 4).or_err(nom Bad.Text(change(poke s)))??.len())
+
+fn main() i32:
+    let string[] xs = from(["a{1}", "b{2}"])
+    println(xs.walk().fold(nom xs, nom last).len())
+    println(xs.iter().take(1).fold(nom xs, nom last).len())
+    println(read(nom "Mostly {7}").realise(0) + read_changed(nom "Mostly {7}").realise(0))
+    return 0
