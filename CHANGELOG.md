@@ -39,6 +39,8 @@ All notable changes to Sushi Lang will be documented in this file.
   earlier view of the same owner is dead after the binder, so a later use of it is CE2412. The
   parts of `match (m, m, 1):` name one owner, so a `poke` binder beside another binder of it is
   an error too.
+- **A `let poke` into an `Own` field in a walk of a sibling field is legal.** In
+  `foreach(name in self.names.iter())`, `let poke i32[] xs = self.cell.get()` was CE2412.
 - **An unknown type name in an explicit type argument is CE2001 (#1582).** `any@(Nope)()`
   compiled, and `show@(Nope)()` with a constraint gave CE4006 for a type that does not exist.
   A written type argument now follows all the rules of a written type, so

@@ -104,11 +104,12 @@ def freeze_reference(checker: 'BorrowChecker', state: BorrowState, place: e.Shir
         owner_state.lend_for_write()
     if is_poke and writes:
         # A writer invalidates every value binding read out of the owner, as `f(poke x)`
-        # does (#242). A `poke` into a slot moves no storage of the container.
-        slot_owner = slot_receiver(checker.answers(), place)
+        # does (#242). A `poke` into a slot that a get-out reads moves no storage of the
+        # container; `get_or_insert` can move the buckets.
         check_owner_not_borrowed(checker, owner, span, "take `poke`",
-                                 place=place if slot_owner is None else slot_owner,
-                                 moves_storage=slot_owner is None, spared=siblings)
+                                 place=_owner_place(checker, place),
+                                 moves_storage=slot_receiver(checker.answers(), place) is None,
+                                 spared=siblings)
     record_owners(checker.borrow_state, state, view_owners(checker, owner), bound_at or span,
                   checker._scope_binding_borrows[-1] if frame is None else frame)
     state.extra_owners = tuple(dict.fromkeys(

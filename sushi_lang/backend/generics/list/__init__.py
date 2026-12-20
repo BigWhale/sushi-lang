@@ -105,8 +105,8 @@ def emit_list_method(codegen: Any, name: str, address: ir.Value, list_type: Stru
 
 
 #: The emitter of each get-out that a reference binder points into: it answers `Maybe` of
-#: the address of the element.
-LIST_SLOT_GET_OUTS: Mapping[str, Callable[..., Optional[ir.Value]]] = MappingProxyType({
+#: the address of the element (the `address_of` rows).
+LIST_ADDRESSES: Mapping[str, Callable[..., Optional[ir.Value]]] = MappingProxyType({
     "get": partial(emit_list_get, as_address=True),
     "first": lambda c, v, t, _a: emit_list_end(c, v, t, last=False, as_address=True),
     "last": lambda c, v, t, _a: emit_list_end(c, v, t, last=True, as_address=True),
@@ -117,7 +117,7 @@ def emit_list_address(codegen: Any, name: str, address: ir.Value, list_type: Str
                       args: Sequence[ir.Value]) -> Optional[ir.Value]:
     """`Maybe` of the address of the element that the method `name` reads (the `address_of`
     rows)."""
-    emit = LIST_SLOT_GET_OUTS.get(name)
+    emit = LIST_ADDRESSES.get(name)
     if emit is None:
         raise_internal_error("CE0083", method=name)
     return emit(codegen, address, list_type, args)

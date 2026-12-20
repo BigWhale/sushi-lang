@@ -1,0 +1,16 @@
+# The call can move the buckets, so a walk of the same map, also a field, is dead after it.
+# EXPECT_ERROR_CODES_EXACT: CE2412
+use <collections/hashmap>
+
+struct Index:
+    HashMap@(i32, i32) lines
+
+extend Index count(poke self) ~:
+    foreach(k in self.lines.keys()):
+        let poke i32 n = self.lines.get_or_insert(k + 1, 0)
+        n := n + 1
+
+fn main() i32:
+    let Index index = Index(HashMap.new())
+    index.count()
+    return 0

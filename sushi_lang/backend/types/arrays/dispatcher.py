@@ -9,7 +9,9 @@ the length of either kind through `array_data` and `array_length`. A method that
 """
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Sequence
+from functools import partial
+from types import MappingProxyType
+from typing import TYPE_CHECKING, Callable, Mapping, Sequence
 
 from llvmlite import ir
 from sushi_lang.backend.string_layout import string_size_i64
@@ -17,7 +19,6 @@ from sushi_lang.backend.string_layout import string_size_i64
 from sushi_lang.backend.utils.validation import require_builder
 from sushi_lang.internals.errors import raise_internal_error
 from sushi_lang.semantics.generics.type_display import display_type
-from sushi_lang.semantics.method_effects import ARRAY_FAMILY, SLOT_GET_OUTS
 from sushi_lang.semantics.typesys import ArrayType, DynamicArrayType, Type
 
 from .addressing import as_array_address
@@ -38,10 +39,8 @@ def emit_array_method(codegen: 'LLVMCodegen', name: str, receiver: ir.Value,
                       array_type: ArrayType | DynamicArrayType,
                       args: Sequence[Argument], *, as_address: bool = False) -> ir.Value:
     """The value of the method `name` on the array at the address `receiver`. A name that
-    the family does not emit is an internal error. With `as_address`, `get`, `first` and
-    `last` answer `Maybe` of the address of the element, and no other method has that form."""
-    if as_address and name not in SLOT_GET_OUTS[ARRAY_FAMILY]:
-        raise_internal_error("CE0024", method=name, type=display_type(array_type))
+    the family does not emit is an internal error. `as_address` is for the rows of
+    `ARRAY_ADDRESSES` alone: the payload of the answer is the address of the element."""
     element = array_type.base_type
     builder = require_builder(codegen)
     zero = ir.Constant(codegen.types.i64, 0)
@@ -211,6 +210,29 @@ def emit_array_method(codegen: 'LLVMCodegen', name: str, receiver: ir.Value,
                 element, extent_is_end=name == "s")
 
     raise_internal_error("CE0024", method=name, type=display_type(array_type))
+
+
+def _element_address(codegen: 'LLVMCodegen', receiver: ir.Value,
+                     array_type: ArrayType | DynamicArrayType, args: Sequence[Argument], *,
+                     name: str) -> ir.Value:
+    return emit_array_method(codegen, name, receiver, array_type, args, as_address=True)
+
+
+#: The emitter of each get-out that a reference binder points into: it answers `Maybe` of
+#: the address of the element (the `address_of` rows).
+ARRAY_ADDRESSES: Mapping[str, Callable[..., ir.Value]] = MappingProxyType({
+    name: partial(_element_address, name=name) for name in ("get", "first", "last")
+})
+
+
+def emit_array_address(codegen: 'LLVMCodegen', name: str, receiver: ir.Value,
+                       array_type: ArrayType | DynamicArrayType,
+                       args: Sequence[Argument]) -> ir.Value:
+    """`Maybe` of the address of the element that the method `name` reads."""
+    emit = ARRAY_ADDRESSES.get(name)
+    if emit is None:
+        raise_internal_error("CE0024", method=name, type=display_type(array_type))
+    return emit(codegen, receiver, array_type, args)
 
 
 def _index(codegen: 'LLVMCodegen', arg: Argument) -> ir.Value:

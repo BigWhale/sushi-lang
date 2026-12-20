@@ -1,0 +1,24 @@
+# A `let poke` into an `Own` in a walk of a sibling field of the `Own`.
+# EXPECT_STDOUT_EXACT: "3 3\n"
+# EXPECT_NO_LEAKS
+struct Held:
+    i32[] items
+
+struct Box:
+    string[] names
+    Own@(i32[]) cell
+    Own@(Held) held
+
+extend Box fill(poke self) ~:
+    foreach(name in self.names.iter()):
+        if (name.len() > 0):
+            let poke i32[] xs = self.cell.get()
+            xs.push(1)
+        let poke Held h = self.held.get()
+        h.items.push(1)
+
+fn main() i32:
+    let Box b = Box(from(["a", "b"]), Own.alloc(from([1])), Own.alloc(Held(from([1]))))
+    b.fill()
+    println("{b.cell.get().len()} {b.held.get().items.len()}")
+    return 0

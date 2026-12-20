@@ -1,0 +1,14 @@
+# A walk of the payload of the `Own` is dead after a `let poke` into it.
+# EXPECT_ERROR_CODES_EXACT: CE2412
+struct Box:
+    Own@(i32[]) cell
+
+extend Box fill(poke self) ~:
+    foreach(n in self.cell.get().iter()):
+        let poke i32[] xs = self.cell.get()
+        xs.push(n)
+
+fn main() i32:
+    let Box b = Box(Own.alloc(from([1])))
+    b.fill()
+    return 0
