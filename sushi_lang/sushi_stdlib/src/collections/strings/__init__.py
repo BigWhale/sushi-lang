@@ -47,7 +47,6 @@ from .methods.modify import (
     emit_string_strip_prefix,
     emit_string_strip_suffix,
 )
-from .methods.parse import emit_string_to_f64
 
 
 @dataclass(frozen=True)
@@ -121,8 +120,6 @@ METHOD_SPECS = {row[0]: _spec(*row) for row in (
     ("replace", (_S, _S), _S),
     ("pad_left", (_COUNT, _S), _S),
     ("pad_right", (_COUNT, _S), _S),
-
-    ("to_f64", (), _maybe(BuiltinType.F64)),
 )}
 
 # The inline rows: no generated function. SLIR lowers `get` and the four producers of an
@@ -211,8 +208,6 @@ def generate_module_ir() -> ir.Module:
     emit_string_pad_right(module)
     emit_string_strip_prefix(module)
     emit_string_strip_suffix(module)
-
-    emit_string_to_f64(module)
 
     return module
 

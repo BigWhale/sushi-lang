@@ -99,10 +99,6 @@ def declare_malloc(module: ir.Module) -> Any:
     return declare_libc(module, "malloc")
 
 
-def declare_free(module: ir.Module) -> Any:
-    return declare_libc(module, "free")
-
-
 def declare_realloc(module: ir.Module) -> Any:
     return declare_libc(module, "realloc")
 
@@ -112,10 +108,6 @@ def declare_memcpy(module: ir.Module) -> Any:
     operands = [_i8_ptr, _i8_ptr, _i64]
     name = ".".join(["llvm.memcpy"] + [t.intrinsic_name for t in operands])
     return declare_extern(module, name, _void, operands + [ir.IntType(1)])
-
-
-def declare_strtod(module: ir.Module) -> Any:
-    return declare_libc(module, "strtod")
 
 
 def declare_fprintf(module: ir.Module) -> Any:

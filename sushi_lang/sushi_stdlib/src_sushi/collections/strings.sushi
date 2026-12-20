@@ -601,6 +601,12 @@ public extend string ends_with(string suffix) bool:
     let u8[] wanted = suffix.as_bytes()
     return bytes.eq_range(bytes.len() - wanted.len(), wanted)
 
+unsafe external "C" as libc because "printf rounding for to_fixed and to_str_exact, and strtod for to_f64":
+    fn snprintf(poke u8[] buf, i64 n, string fmt, ...) i32 = "snprintf"
+    fn strtod(ptr s, ptr endp) f64 = "strtod"
+    fn malloc(i64 n) ptr = "malloc"
+    fn free(ptr p) ~ = "free"
+
 ##:
 Reads a decimal integer at the start of the text, as C `strtoll` reads it.
 
@@ -675,8 +681,35 @@ follow the digits, so a space at the end is refused. `parse_i64` is the strict p
 public extend string to_i64() Maybe@(i64):
     return lenient_decimal(self)
 
-unsafe external "C" as libc because "printf rounding for to_fixed and to_str_exact":
-    fn snprintf(poke u8[] buf, i64 n, string fmt, ...) i32 = "snprintf"
+##:
+Parses the text as an `f64`, as C `strtod` reads it. The value is correctly rounded.
+
+White space at the start and one `+` or `-` are legal, and so are `inf`, `nan` and a
+hexadecimal number such as `0x1p4`. The end of the text or a NUL byte must follow the number.
+
+- Returns: `Maybe.Some(value)`, or `Maybe.None()` when the text is not a number.
+- Example:
+  ```sushi
+  println("2.5e3".to_f64().realise(0.0))
+  ```
+:##
+public extend string to_f64() Maybe@(f64):
+    let u8[] bytes = self.as_bytes()
+    let i64 size = bytes.len()
+    let ptr slot = libc.malloc(size + 9)
+    let ptr text = slot.offset(8)
+    foreach(i in 0..size):
+        text.store_u8(i, bytes[i])
+    text.store_u8(size, 0)
+    let f64 value = libc.strtod(text, slot)
+    let bool ok = false
+    match slot.load_ptr(0):
+        Maybe.Some(end) -> ok := end.load_u8(0) == 0 and text.load_u8(0) != 0
+        Maybe.None -> ok := false
+    libc.free(slot)
+    if (not ok):
+        return Maybe.None()
+    return Maybe.Some(value)
 
 ##: The digits of `radix_digits`, in the order of their values. :##
 const u8[16] HEX_DIGITS = [a'0'..=a'9', a'a'..=a'f']

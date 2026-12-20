@@ -790,7 +790,8 @@ let Maybe@(i64) result = "9223372036854775807".to_i64()
 
 ### `.to_f64() -> Maybe@(f64)`
 
-Parse to f64.
+Parse an `f64`, as C `strtod` reads it. White space at the start, one `+` or `-`, `inf`, `nan`
+and a hexadecimal number are legal. The end of the text or a NUL byte must follow the number.
 
 ```sushi
 match "3.14".to_f64():
@@ -804,7 +805,7 @@ match "3.14".to_f64():
 
 The module has two halves. Most of the methods above are built into the stdlib bitcode. The
 methods below, and `upper`, `lower`, `cap`, `reverse`, `to_bytes`, `to_i32`, `to_i64`,
-`starts_with`, `ends_with`, `find_from` and `ieq`, are written in Sushi
+`to_f64`, `starts_with`, `ends_with`, `find_from` and `ieq`, are written in Sushi
 (`src_sushi/collections/strings.sushi`). They need no import either: the program loads the
 module when a unit calls one of them. Each one is bare and total: a call gives the value
 itself, with no `??`.

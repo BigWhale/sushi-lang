@@ -31,7 +31,6 @@ from .modify import (
     emit_string_strip_prefix,
     emit_string_strip_suffix,
 )
-from .parse import emit_string_to_f64
 
 __all__ = [
     'emit_string_size',
@@ -55,5 +54,4 @@ __all__ = [
     'emit_string_pad_right',
     'emit_string_strip_prefix',
     'emit_string_strip_suffix',
-    'emit_string_to_f64',
 ]

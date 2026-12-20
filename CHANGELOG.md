@@ -36,9 +36,15 @@ All notable changes to Sushi Lang will be documented in this file.
   program that calls one of them now compiles `<collections/strings>` as a unit, and the object
   comes from the cache of the user after the first build. `reverse` of a text that is not ASCII
   takes about 40 % less time.
-- **`to_i32` and `to_i64` of a `string` are written in Sushi.** The answers do not change, and
-  they need no import, as before. They make no copy of the text now, so a call takes less than
-  half the time at `--opt O2`.
+- **`to_i32`, `to_i64` and `to_f64` of a `string` are written in Sushi.** The answers do not
+  change, and they need no import, as before. `to_i32` and `to_i64` make no copy of the text
+  now, so a call takes less than half the time at `--opt O2`.
+- **An own `strtod` or `snprintf` with a signature that is not the C one is CE5001 in more
+  programs.** `<collections/strings>` declares the two C functions, and a program that calls a
+  string method written in Sushi, such as `upper` or `to_i32`, now compiles that module. When
+  the `unsafe external` block of the program declares one of them with another signature, write
+  the correct one: `fn strtod(string s, ptr end) f64` and
+  `fn snprintf(poke u8[] buf, i64 n, string fmt, ...) i32`.
 - **A one-file program is optimized together with the stdlib methods that it calls.** At
   `--opt O2` and `O3`, a program that calls a stdlib method written in Sushi, and that imports
   no module written in Sushi, gets a link-time optimization with no flag. The build report
