@@ -8,7 +8,8 @@
 fn main() i32:
     let string s = "Mostly Harmless"
     let string needle = "H"
-    let bool found = s.contains(needle)
+    let string joined = s.concat(needle)
+    let bool found = joined.len() > s.len()
     let u8 byte = 5 as u8
     let i32 zeros = byte.leading_zeros()
     if (found):
