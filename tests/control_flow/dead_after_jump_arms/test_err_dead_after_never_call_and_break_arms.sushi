@@ -1,0 +1,13 @@
+# One arm calls a `!` function and the other breaks, so the next statement is dead.
+# EXPECT_ERROR_CODES_EXACT: CE0140
+# EXPECT_STDERR_CONTAINS: test_err_dead_after_never_call_and_break_arms.sushi:12:9: error [CE0140]
+use <sys/process>
+
+fn main() i32:
+    while (true):
+        if (getpid() == 0):
+            exit(3)
+        else:
+            break
+        println("dead")
+    return 0

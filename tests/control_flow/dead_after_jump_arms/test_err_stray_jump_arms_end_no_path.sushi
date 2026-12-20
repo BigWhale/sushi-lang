@@ -1,0 +1,10 @@
+# A jump outside a loop in each arm of an 'if' is CE1003 and nothing more: the statement
+# after the 'if' gets no second error.
+# EXPECT_ERROR_CODES_EXACT: CE1003, CE1003
+fn main() i32:
+    if (1 < 2):
+        break
+    else:
+        continue
+    println("after")
+    return 0

@@ -1,0 +1,25 @@
+# Each arm of an exhaustive 'match' leaves the round or the function, so the next
+# statement is dead.
+# EXPECT_ERROR_CODES_EXACT: CE0140
+# EXPECT_STDERR_CONTAINS: test_err_dead_after_jump_arms_of_a_match.sushi:21:9: error [CE0140]
+enum Step:
+    Stop
+    Skip
+    Leave
+
+fn walk(Step step) i32:
+    let i32 i = 0
+    while (i < 3):
+        i := i + 1
+        match step:
+            Step.Stop ->
+                break
+            Step.Skip ->
+                continue
+            Step.Leave ->
+                return 1
+        println(i)
+    return 0
+
+fn main() i32:
+    return walk(Step.Stop)

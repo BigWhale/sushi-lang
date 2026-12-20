@@ -89,7 +89,9 @@ def test_a_break_and_a_continue_leave_the_round_only() -> None:
         assert paths.terminates(jump, leaves_round=True)
         assert paths.ends_the_path(jump)
     assert paths.terminates(_if(_block(_break()), _block(_return())), leaves_round=True)
-    assert not paths.ends_the_path(_if(_block(_break()), _block(_return())))
+    assert not paths.terminates(_if(_block(_break()), _block(_return())))
+    assert paths.ends_the_path(_if(_block(_break()), _block(_return())))
+    assert not paths.ends_the_path(_if(_block(_break()), None))
 
 
 def _loop(cond: e.ShirExpr, *statements: object) -> s.Loop:

@@ -1380,6 +1380,8 @@ such a loop in `Unreachable`.
 
 A statement after a statement that always ends the path is [`CE0140`](../error-catalog.md#ce0140): one diagnostic for
 each block, at the first dead statement, with a note at the statement that ends the path.
+For this rule a `break` and a `continue` end the path too, also in the arms of an `if` or a
+`match`. For [`CE0107`](../error-catalog.md#ce0107) they do not.
 
 <!-- docs-sweep: error CE0107 -->
 ```sushi

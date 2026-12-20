@@ -316,7 +316,7 @@ a statement comes after one that ends the path (CE0140). `borrow` asks it at a j
 | Function | Meaning |
 |---|---|
 | `terminates(node, leaves_round=, uncovered=)` | Whether every path through a statement or a block leaves the function. With `leaves_round`, it also counts `break` and `continue`. |
-| `ends_the_path(statement)` | Whether no statement after `statement` can run. |
+| `ends_the_path(statement)` | Whether no statement after `statement` can run. It asks `terminates` with `leaves_round`, so arms that `break` or `continue` count. |
 | `first_dead_statement(block, body)` | The first pair of an ender and the statement after it. |
 | `reached_statements(block, body)` | Each statement that a path reaches. |
 

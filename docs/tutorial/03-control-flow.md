@@ -178,7 +178,7 @@ because `break` fired. Using one of these outside a loop is a compile error ([`C
 
 A statement after a `break` or a `continue` in the same block can never run, so the
 compiler refuses it with [`CE0140`](../error-catalog.md#ce0140) ("unreachable statement"). The same rule applies after a
-`return`.
+`return`, and after an `if` with an `else` whose every branch ends in one of the three.
 
 ## What you learned
 

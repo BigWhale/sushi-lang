@@ -673,9 +673,9 @@ fn main() i32:
 ```
 
 A statement that can never run is an error too, [`CE0140`](error-catalog.md#ce0140): a statement after a `return`,
-after an `if` with an `else` whose every arm returns, after a `match` whose every arm
-returns, after a `while (true)` loop with no `break` that leaves it, or after a `break` or
-a `continue` in the same block. It is reported once per
+a `break` or a `continue`, after an `if` with an `else` whose every arm ends in one of them,
+after an exhaustive `match` whose every arm does, or after a `while (true)` loop with no
+`break` that leaves it. The arms can mix the three. It is reported once per
 block, at the first dead statement, with a note at the statement that ends the path.
 
 ### Functions That Never Return (`!`)
