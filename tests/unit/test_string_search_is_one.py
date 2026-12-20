@@ -1,13 +1,15 @@
-"""The string search is one emitter: `_emit_search` in `strings/methods/search.py` (#909).
+"""The string search of the generators is one emitter: `_emit_search` in
+`strings/methods/search.py` (#909).
 
-`contains`, `find`, `find_last` and `count` differ only in their answer and in the scan
-direction, so each is a caller of the one skeleton. A function in `search.py` that builds a
-scan loop of its own -- an `outer_loop_cond` block -- is a copy of the
-search, and a fault in a copy must then be fixed more than once.
+`split_once` and `rsplit_once` differ only in the scan direction, so each is a caller of the
+one skeleton. A function in `search.py` other than the skeleton that calls a byte scan is a
+copy of the search, and a fault in a copy must then be fixed more than once. `contains`,
+`find`, `find_last`, `count` and `replace` are Sushi (`find_bytes` of
+`<collections/strings>`), so this gate does not see them.
 
 The byte scan itself is one helper, `emit_find_bytes` in `backend/runtime/text_scan.py`
 (`memchr` for the first byte, then `memcmp` for the rest). The skeleton calls it, and so do
-`replace` and the steps of the `split` and `lines` iterators (`backend/runtime/iterators.py`).
+the steps of the `split` and `lines` iterators (`backend/runtime/iterators.py`).
 
 The call of `memchr` is one helper too, `emit_memchr` in the same module. It has two callers:
 `emit_find_bytes`, and `_byte_search` of the array search
@@ -36,30 +38,22 @@ RUNTIME = Path(iterators.__file__)
 HELPER_CALLERS = {
     (RUNTIME, "_split_step"),
     (RUNTIME, "_lines_step"),
-    (METHODS / "modify" / "replace.py", "emit_string_replace"),
 }
 MEMCHR_CALLERS = {
     (TEXT_SCAN, HELPER),
     (Path(array_search.__file__), "_byte_search"),
 }
-LOOP_BLOCKS = {"outer_loop_cond"}
+SCANS = {HELPER, "emit_find_last_bytes"}
+SCAN_BLOCKS = {"size_check", "search", "found", "exhausted"}
 PUBLIC = {
-    "emit_string_contains",
-    "emit_string_find",
-    "emit_string_find_last",
-    "emit_string_count",
+    "emit_string_split_once",
+    "emit_string_rsplit_once",
 }
 
 
 def _functions(path: Path = SEARCH) -> dict[str, ast.FunctionDef]:
     tree = ast.parse(path.read_text())
     return {n.name: n for n in tree.body if isinstance(n, ast.FunctionDef)}
-
-
-def _names_a_loop_block(fn: ast.FunctionDef) -> bool:
-    return any(
-        isinstance(n, ast.Constant) and n.value in LOOP_BLOCKS for n in ast.walk(fn)
-    )
 
 
 def _callees(fn: ast.FunctionDef) -> set[str]:
@@ -79,10 +73,10 @@ def _reaches_skeleton(name: str, functions: dict[str, ast.FunctionDef], seen: se
     return any(_reaches_skeleton(c, functions, seen) for c in _callees(functions[name]))
 
 
-def test_only_the_skeleton_builds_a_scan_loop():
+def test_only_the_skeleton_calls_a_scan():
     functions = _functions()
-    builders = {name for name, fn in functions.items() if _names_a_loop_block(fn)}
-    assert builders == {SKELETON}
+    scanners = {name for name, fn in functions.items() if _callees(fn) & SCANS}
+    assert scanners == {SKELETON}
 
 
 def test_every_search_method_calls_the_skeleton():
@@ -92,9 +86,9 @@ def test_every_search_method_calls_the_skeleton():
 
 
 def test_the_gate_sees_a_copy():
-    copy = ast.parse('def emit_copy(m):\n    m.append_basic_block("outer_loop_cond")\n').body[0]
+    copy = ast.parse('def emit_copy(b):\n    emit_find_bytes(b, 0, 0, 0, 0, 0)\n').body[0]
     assert isinstance(copy, ast.FunctionDef)
-    assert _names_a_loop_block(copy)
+    assert _callees(copy) & SCANS
 
 
 def test_every_search_method_emits_the_same_scan():
@@ -102,14 +96,14 @@ def test_every_search_method_emits_the_same_scan():
     for name in sorted(PUBLIC):
         func = getattr(search, name)(module)
         blocks = {b.name for b in func.blocks}
-        assert LOOP_BLOCKS | {"empty_needle_check", "size_check", "match"} <= blocks
+        assert SCAN_BLOCKS <= blocks
 
 
 def test_the_skeleton_scans_with_the_helper():
     assert HELPER in _callees(_functions()[SKELETON])
 
 
-def test_split_and_replace_scan_with_the_helper():
+def test_split_and_lines_scan_with_the_helper():
     missing = {name for path, name in HELPER_CALLERS
                if HELPER not in _callees(_functions(path)[name])}
     assert not missing

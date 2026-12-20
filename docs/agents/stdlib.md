@@ -207,7 +207,7 @@ row type is CE0145); a BARE tuple answered by a generator is not supported -- a
   `to_hex`/`to_bin`/`to_fixed`, the `trim_*_matches` and `trim_*_chars` methods,
   `find_from`, `ieq`, `upper`, `lower`, `cap`, `reverse`, `to_bytes`, `starts_with`,
   `ends_with`, `to_i32`, `to_i64`, `to_f64`, `sleft`, `sright`, `repeat`, `pad_left`,
-  `pad_right`, and `join` of a `string[]`). A new string method goes in the Sushi half, and
+  `pad_right`, `contains`, `find`, `find_last`, `count`, `replace`, and `join` of a `string[]`). A new string method goes in the Sushi half, and
   a name is in one half only (CE2097). `TWO_HALF_MODULES` in
   `tests/unit/test_stdlib_build_is_one_table.py` names the module. A program that calls a
   method of the Sushi half loads the module as a unit with no `use`. A private `unsafe

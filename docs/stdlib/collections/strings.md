@@ -150,7 +150,7 @@ if (filename.ends_with(".txt")):
 
 ### `.find(string needle) -> Maybe@(i64)`
 
-Find first occurrence position (UTF-8 character index).
+Find first occurrence position (UTF-8 character index). An empty `needle` gives 0.
 
 ```sushi
 match text.find("world"):
@@ -162,7 +162,8 @@ match text.find("world"):
 
 ### `.find_last(string needle) -> Maybe@(i64)`
 
-Find last occurrence position (UTF-8 character index).
+Find last occurrence position (UTF-8 character index). An empty `needle` gives the character
+count.
 
 ```sushi
 let string text = "hello world hello"
@@ -226,7 +227,7 @@ fn main() i32:
 
 ### `.count(string needle) -> i64`
 
-Count non-overlapping occurrences.
+Count non-overlapping occurrences. An empty `needle` gives 0.
 
 ```sushi
 let string text = "hello world"
@@ -376,9 +377,10 @@ println(s.repeat(3))  # "abcabcabc"
 println("*".repeat(10))  # "**********"
 ```
 
-### `.replace(string old, string new) -> string`
+### `.replace(string old, string other) -> string`
 
-Replace all occurrences.
+Replace all occurrences of `old` with `other`. Two matches do not overlap. An empty `old` has
+no match. The answer is a new string, also when there is no match.
 
 ```sushi
 let string text = "hello world"

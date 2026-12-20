@@ -72,6 +72,10 @@ All notable changes to Sushi Lang will be documented in this file.
   not change. The parts run before the separator now. `join` is written in Sushi, and it needs no
   import, as before. An own extension `join` on `string[]` is CE2097 now, and one on `string` is
   legal.
+- **`contains`, `find`, `find_last`, `count` and `replace` of a `string` are written in Sushi.**
+  The answers do not change, and they need no import, as before. `replace` makes one pass, and a
+  search in a text with many first bytes of the needle calls `memchr` less often: at `--opt O2`
+  the two take less time. A call on a text of a few bytes takes 1 to 3 ns more.
 - **An own `strtod` or `snprintf` with a signature that is not the C one is CE5001 in more
   programs.** `<collections/strings>` declares the two C functions, and a program that calls a
   string method written in Sushi, such as `upper` or `to_i32`, now compiles that module. When

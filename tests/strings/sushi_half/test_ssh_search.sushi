@@ -1,0 +1,31 @@
+# `contains`, `find`, `find_last`, `count` and `replace` with no import. An empty needle is a
+# match at the start, at the end for `find_last`, and `count` and `replace` find none. Two
+# matches do not overlap. `find` and `find_last` count characters, and a needle that is longer
+# than the text is no match.
+# EXPECT_NO_OVERREAD: true
+# EXPECT_NO_LEAKS: true
+# EXPECT_STDOUT_EXACT: "true 0 2 0 [ab] 2\ntrue 0 0 0 [] 0\nfalse -1 -1 0 [] 0\nfalse -1 -1 0 [ab] 2\ntrue 0 1 1 [xa] 2\ntrue 1 3 2 [éxéx] 4\ntrue 0 2 2 [xxxx] 4\ntrue 0 2 2 [xbx] 3\ntrue 0 0 1 [x] 1\ntrue 2 2 1 [aax] 3\nfalse -1 -1 0 [ababab] 6\ntrue 3 8 2 [ab x x] 6\ntrue 40 40 1 [aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaax] 41\n[ébé] 3 false\n[bbb] 3 true\n[b] 1 true\n"
+fn show(string s, string needle) ~:
+    let string out = s.replace(needle, "x")
+    let i64 first = s.find(needle).realise(-1)
+    let i64 last = s.find_last(needle).realise(-1)
+    println("{s.contains(needle)} {first} {last} {s.count(needle)} [{out}] {out.len()}")
+
+fn main() i32:
+    show("ab", "")
+    show("", "")
+    show("", "a")
+    show("ab", "abc")
+    show("aaa", "aa")
+    show("éxéx", "x")
+    show("éxéx", "é")
+    show("aba", "a")
+    show("aba", "aba")
+    show("aaab", "ab")
+    show("ababab", "ac")
+    show("ab lažy lažy", "lažy")
+    show("{"a".repeat(40)}abcdefghij", "abcdefghij")
+    foreach(part in from(["é", "b", ""]).iter()):
+        let string out = "aba".replace("a", part)
+        println("[{out}] {out.len()} {out.is_ascii()}")
+    return 0

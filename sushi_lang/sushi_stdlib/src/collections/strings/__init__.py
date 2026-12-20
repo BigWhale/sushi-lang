@@ -21,10 +21,6 @@ from .methods.basic import (
     emit_string_append,
 )
 from .methods.search import (
-    emit_string_contains,
-    emit_string_find,
-    emit_string_find_last,
-    emit_string_count,
     emit_string_split_once,
     emit_string_rsplit_once,
 )
@@ -37,7 +33,6 @@ from .methods.slice import (
     emit_string_get,
 )
 from .methods.modify import (
-    emit_string_replace,
     emit_string_strip_prefix,
     emit_string_strip_suffix,
 )
@@ -90,10 +85,6 @@ METHOD_SPECS = {row[0]: _spec(*row) for row in (
     ("tright", (), _S),
 
     ("concat", (_S,), _S),
-    ("contains", (_S,), _BOOL),
-    ("find", (_S,), _maybe(_I64)),
-    ("find_last", (_S,), _maybe(_I64)),
-    ("count", (_S,), _I64),
     ("strip_prefix", (_S,), _S),
     ("strip_suffix", (_S,), _S),
 
@@ -101,8 +92,6 @@ METHOD_SPECS = {row[0]: _spec(*row) for row in (
 
     ("split_once", (_S,), _maybe(tuple_ref((_S, _S)))),
     ("rsplit_once", (_S,), _maybe(tuple_ref((_S, _S)))),
-
-    ("replace", (_S, _S), _S),
 )}
 
 # The inline rows: no generated function. SLIR lowers `get` and the four producers of an
@@ -168,10 +157,6 @@ def generate_module_ir() -> ir.Module:
     emit_string_concat(module)
     emit_string_append(module)
 
-    emit_string_contains(module)
-    emit_string_find(module)
-    emit_string_find_last(module)
-    emit_string_count(module)
     emit_string_split_once(module)
     emit_string_rsplit_once(module)
 
@@ -181,7 +166,6 @@ def generate_module_ir() -> ir.Module:
 
     emit_string_get(module)
 
-    emit_string_replace(module)
     emit_string_strip_prefix(module)
     emit_string_strip_suffix(module)
 

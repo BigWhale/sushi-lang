@@ -394,6 +394,151 @@ gives the text unchanged.
 public extend string trim_chars(string set) peek string:
     return self.trim_start_chars(set).trim_end_chars(set)
 
+##: A distance in bytes below which a read of each byte costs less than a call of `memchr`. :##
+const i64 NEAR_BYTES = 16
+
+##:
+Finds the first match of `needle` at or after the byte offset `start`.
+
+`index_of_from` (`memchr`) finds the next first byte of the needle. When the last one was
+near, the next `NEAR_BYTES` bytes are read one at a time first: a text with many such bytes
+then needs few calls.
+
+- Parameter hay: The bytes of the text.
+- Parameter needle: The bytes to find. They are not empty.
+- Parameter start: The byte offset where the search starts, 0 to the length of `hay`.
+- Parameter near: True when the match before `start` was near.
+- Returns: The byte offset of the match, or -1.
+:##
+fn find_bytes(u8[] hay, u8[] needle, i64 start, bool near) i64:
+    let u8 first = needle[0]
+    let i64 last = hay.len() - needle.len()
+    let i64 next = start
+    let bool walk = near
+    while (next <= last):
+        let i64 at = next
+        if (walk):
+            let i64 end = next + NEAR_BYTES
+            while (at < end and at < last and hay[at] != first):
+                at := at + 1
+        if (hay[at] != first):
+            at := hay.index_of_from(first, at).realise(-1)
+            if (at < 0 or at > last):
+                return -1
+        if (needle.len() == 1 or hay.eq_range(at, needle)):
+            return at
+        walk := at - next < NEAR_BYTES
+        next := at + 1
+    return -1
+
+##:
+Tells whether the text holds `needle`.
+
+- Parameter needle: The text to find. An empty text is always found.
+- Returns: True when there is a match.
+- Example:
+  ```sushi
+  println("hello world".contains("world"))  # true
+  ```
+:##
+public extend string contains(string needle) bool:
+    if (needle.is_empty()):
+        return true
+    return find_bytes(self.as_bytes(), needle.as_bytes(), 0, false) >= 0
+
+##:
+Finds the first match of `needle`.
+
+- Parameter needle: The text to find. An empty text matches at 0.
+- Returns: `Maybe.Some(index)` with the character index of the match, or `Maybe.None()`.
+- Example:
+  ```sushi
+  println("hello world".find("world").realise(-1))  # 6
+  ```
+:##
+public extend string find(string needle) Maybe@(i64):
+    if (needle.is_empty()):
+        return Maybe.Some(0)
+    let i64 at = find_bytes(self.as_bytes(), needle.as_bytes(), 0, false)
+    if (at < 0):
+        return Maybe.None()
+    return Maybe.Some(self.__sushi_byte_view(0, at).len())
+
+##:
+Finds the last match of `needle`.
+
+- Parameter needle: The text to find. An empty text matches at the end.
+- Returns: `Maybe.Some(index)` with the character index of the match, or `Maybe.None()`.
+- Example:
+  ```sushi
+  println("hello hello".find_last("hello").realise(-1))  # 6
+  ```
+:##
+public extend string find_last(string needle) Maybe@(i64):
+    if (needle.is_empty()):
+        return Maybe.Some(self.len())
+    let i64 at = __sushi_find_last_bytes(self.as_bytes(), needle.as_bytes())
+    if (at < 0):
+        return Maybe.None()
+    return Maybe.Some(self.__sushi_byte_view(0, at).len())
+
+##:
+Counts the matches of `needle`. Two matches do not overlap.
+
+- Parameter needle: The text to find. An empty text has no match.
+- Returns: The count of the matches.
+- Example:
+  ```sushi
+  println("hello".count("l"))  # 2
+  ```
+:##
+public extend string count(string needle) i64:
+    let i64 found = 0
+    if (needle.is_empty()):
+        return found
+    let u8[] hay = self.as_bytes()
+    let u8[] wanted = needle.as_bytes()
+    let i64 at = find_bytes(hay, wanted, 0, false)
+    let bool near = at < NEAR_BYTES
+    while (at >= 0):
+        found := found + 1
+        let i64 next = at + wanted.len()
+        at := find_bytes(hay, wanted, next, near)
+        near := at - next < NEAR_BYTES
+    return found
+
+##:
+Writes the text with each match of `old` replaced. Two matches do not overlap.
+
+- Parameter old: The text to find. An empty text has no match.
+- Parameter other: The text to write for each match. It can be empty.
+- Returns: A new string. It is a copy of the text when there is no match.
+- Example:
+  ```sushi
+  println("hello world".replace("world", "there"))  # hello there
+  ```
+:##
+public extend string replace(string old, string other) string:
+    if (old.is_empty()):
+        return self.clone()
+    let u8[] hay = self.as_bytes()
+    let u8[] wanted = old.as_bytes()
+    let i64 at = find_bytes(hay, wanted, 0, false)
+    if (at < 0):
+        return self.clone()
+    let u8[] out = from([])
+    out.reserve(hay.len())
+    let i64 done = 0
+    let bool near = at < NEAR_BYTES
+    while (at >= 0):
+        out.extend_str(self.__sushi_byte_view(done, at - done))
+        out.extend_str(other)
+        done := at + wanted.len()
+        at := find_bytes(hay, wanted, done, near)
+        near := at - done < NEAR_BYTES
+    out.extend_str(self.__sushi_byte_view(done, hay.len() - done))
+    return __sushi_string_from_valid_bytes(nom out, self.is_ascii() and other.is_ascii())
+
 ##:
 Finds the first match of `needle` at or after the character index `start`.
 

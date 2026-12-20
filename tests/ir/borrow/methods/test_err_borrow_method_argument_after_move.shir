@@ -13,7 +13,7 @@ ShirBody main
     Assign(LocalRef(_0), adopt Call(Free(@make), [(Lit(42), Guaranteed)]), is_init: true)
     Assign(LocalRef(_1), adopt Call(Free(@make), [(Lit(1), Guaranteed)]), is_init: true)
     Assign(LocalRef(_2), move LocalRef(_1), is_init: true)
-    Assign(LocalRef(_3), adopt Call(Builtin(LocalRef(_0), "contains"), [(LocalRef(_1), Guaranteed)]), is_init: true)
+    Assign(LocalRef(_3), adopt Call(Method(LocalRef(_0), @string.contains, Guaranteed), [(LocalRef(_1), Guaranteed)]), is_init: true)
     ExprStmt(Call(Intrinsic("println"), [(LocalRef(_2), Guaranteed)]))
     If(LocalRef(_3), then: [Return(adopt Lit(1))])
     Return(adopt Lit(0))

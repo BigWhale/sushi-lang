@@ -41,11 +41,11 @@ a character index), so a producer sets the bit only when it knows that every byt
 | `to_str` of an integer or a float (`backend/runtime/formatting.py`) | set: `sprintf` writes ASCII |
 | `to_str` of a `char` (`emit_char_to_string`, `backend/types/primitives/chars.py`) | set only for a char below 0x80, the one char of one byte; clear for every other char |
 | a string view `s[a..b]` (`slice_value`, `backend/types/arrays/indexing.py`) | kept from the source; the owned bit is clear |
-| a view from a string method: each part of `split_once` and `rsplit_once`, the answer of `trim`, `tleft`, `tright`, `strip_prefix`, `strip_suffix`, the payload of `get(a, b)`, and each item of `split`, `lines` and `split_whitespace` (`string_view`, `common.py` of the string generators), and the answer of `__sushi_byte_view(start, size)` (a bundled stdlib unit only) | kept from the source; the owned bit is clear |
+| a view from a string method: each part of `split_once` and `rsplit_once`, the answer of `trim`, `tleft`, `tright`, `strip_prefix`, `strip_suffix`, the payload of `get(a, b)`, and each item of `split`, `lines` and `split_whitespace` (`string_view`, `backend/string_layout.py`), and the answer of `__sushi_byte_view(start, size)` (a bundled stdlib unit only) | kept from the source; the owned bit is clear |
 | `sleft` and `sright` (`collections/strings.sushi`) | kept from the source: `sleft(n)` answers `get(0, n)`, and `sright(n)` a slice `self[first..]`, or `self` |
 | `repeat` (`collections/strings.sushi`, through `__sushi_string_from_valid_bytes`) | the answer of `is_ascii()` on the receiver |
 | `upper`, `lower`, `cap`, `reverse` (`collections/strings.sushi`, through `__sushi_string_from_valid_bytes`) | the answer of `is_ascii()` on the receiver, so it is exact. The case maps change ASCII bytes only, and `reverse` keeps each character whole, so the bytes are valid UTF-8 |
-| `replace` (`modify/replace.py`) | the AND of the receiver and the new part when a match occurs, else kept from the receiver |
+| `replace` (`collections/strings.sushi`, through `__sushi_string_from_valid_bytes`) | the AND of `is_ascii()` of the receiver and of the new part when a match occurs, else kept from the receiver (a clone) |
 | `pad_left`, `pad_right` (`collections/strings.sushi`, through `__sushi_string_from_valid_bytes`) | the AND of `is_ascii()` of the receiver and of the pad when a pad is added, else kept from the receiver (a clone) |
 | `join` of a `string[]` (`collections/strings.sushi`, through `__sushi_string_from_valid_bytes`) | the AND of `is_ascii()` of the separator and of every element; kept from the element for one element (a clone) |
 | `string.from_bytes(nom b)` and `ptr.to_string(off)` (`emit_checked_text`, `backend/types/arrays/methods/utf8_validate.py`) | set by the UTF-8 check: set when every byte is below 0x80 |
@@ -106,9 +106,8 @@ The `size` field is an `i64` (ADR 0001, the index type is `i64`). The surface `s
 answers the field as it is, and `len()`, `find`, `find_last` and `count` answer an `i64`.
 Every string function reads the size as the `i64` and counts in `i64` (#1376): a loop
 counter, an offset, a compare, a `malloc` or `mem*` count and a `write` count. No code cuts
-the size to `i32`. A byte size that is a product or a sum (`replace`) saturates at the
-`u64` maximum, so the allocation answers NULL (RE2021) and never gives a buffer that is too
-small. `repeat`, `pad_left`, `pad_right` and `join` are Sushi: `byte_room` saturates their product
+the size to `i32`. `replace` is Sushi: it writes to a `u8[]` that grows, and a size that the
+memory cannot hold stops the program with RE2021. `repeat`, `pad_left`, `pad_right` and `join` are Sushi: `byte_room` saturates their product
 below the `i64` maximum, `byte_sum` does the same for the sum of `join`, and `u8[].reserve` stops the program with RE2021. A print writes the bytes in parts
 of at most 1 GiB, because one `write(2)` takes fewer than 2^31 bytes. The index argument of
 `sleft`, `sright` and `get` is an `i64`, with no narrowing. So are the count of
@@ -195,7 +194,10 @@ method be written in Sushi over bytes:
 A search from the start needs no intrinsic. `contains`, `index_of` and `index_of_from` of a
 `u8` and an `i8` element call `memchr`, so `index_of_from` finds the first byte of the needle
 and `eq_range`, which calls `memcmp` for 8 or more elements of these two types, compares the
-rest. `find_from` is written in this way.
+rest. `find_from` is written in this way, and so is `find_bytes`, the search of `contains`,
+`find`, `count` and `replace`. When the last first byte was near (less than 16 bytes),
+`find_bytes` reads the next 16 bytes one at a time before it calls `memchr`: a text with many
+such bytes then needs few calls. `find_last` calls `__sushi_find_last_bytes`.
 
 The C `main` keeps argc and argv in two globals (`SAVED_ARGC_SYMBOL`, `SAVED_ARGV_SYMBOL`,
 `semantics/externs_manifest.py`), and `<sys/env>` reads them as C variables, so

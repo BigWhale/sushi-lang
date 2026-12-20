@@ -4,9 +4,8 @@ from dataclasses import dataclass
 from typing import Callable, Optional
 
 import llvmlite.ir as ir
-from sushi_lang.backend.string_layout import string_size_i64, string_view, with_string_size
+from sushi_lang.backend.string_layout import string_size_i64, string_view
 from sushi_lang.backend.runtime.text_scan import emit_find_bytes, emit_find_last_bytes
-from sushi_lang.backend.string_chars import emit_char_count
 from sushi_lang.sushi_stdlib.src.type_definitions import (
     get_maybe_type, get_string_types, get_tuple_type,
 )
@@ -14,8 +13,7 @@ from sushi_lang.sushi_stdlib.src.results import emit_none, emit_some
 
 
 _Found = Callable[[ir.IRBuilder, "_Scan", ir.Value], None]
-_Match = Callable[[ir.IRBuilder, "_Scan"], tuple[ir.Value, ir.Value]]
-_Exhausted = Callable[[ir.IRBuilder, Optional[ir.Value]], None]
+_Exhausted = Callable[[ir.IRBuilder], None]
 
 
 @dataclass(frozen=True)
@@ -23,11 +21,8 @@ class _Scan:
     """The values of one search that a hook can read."""
 
     string: ir.Value
-    str_data: ir.Value
     str_size: ir.Value
     needle_size: ir.Value
-    at: ir.Value
-    carry: Optional[ir.PhiInstr]
 
 
 def _defined(module: ir.Module, func_name: str) -> Optional[ir.Function]:
@@ -42,24 +37,16 @@ def _emit_search(
     func_name: str,
     return_type: ir.Type,
     *,
+    on_found: _Found,
     on_exhausted: _Exhausted,
-    on_found: Optional[_Found] = None,
-    on_match: Optional[_Match] = None,
-    carry: Optional[tuple[str, ir.Constant]] = None,
-    reverse: bool = False,
+    reverse: bool,
 ) -> ir.Function:
     """Emit `return_type func_name({i8*, i64, i8} str, {i8*, i64, i8} needle)` over `emit_find_bytes`.
 
     `on_found` gets the byte offset of the first match, or of the last match in `reverse`
-    (`emit_find_last_bytes`); an empty needle is a match at the start of the scan (the end
-    in `reverse`). `on_match` continues the search at the position it gives, with the next
-    `carry` value, and an empty needle goes to `on_exhausted` with the initial `carry`. Give
-    exactly one of the two, and `on_found` in `reverse`. The outer loop starts each search;
-    the inner loop is the scan of `emit_find_bytes`.
+    (`emit_find_last_bytes`); an empty needle is a match at the start of the string (the end
+    in `reverse`). `on_exhausted` answers when there is no match.
     """
-    if (on_found is None) == (on_match is None) or (reverse and on_found is None):
-        raise ValueError("_emit_search takes one of on_found and on_match; reverse takes on_found")
-
     _i8, _i8_ptr, _, i64, string_type = get_string_types()
 
     func = ir.Function(module, ir.FunctionType(return_type, [string_type, string_type]),
@@ -67,82 +54,42 @@ def _emit_search(
     func.args[0].name = "str"
     func.args[1].name = "needle"
 
-    entry_block = func.append_basic_block("entry")
-    empty_needle_check = func.append_basic_block("empty_needle_check")
+    builder = ir.IRBuilder(func.append_basic_block("entry"))
     size_check_block = func.append_basic_block("size_check")
-    outer_loop_cond = func.append_basic_block("outer_loop_cond")
-    match_block = func.append_basic_block("match")
+    search_block = func.append_basic_block("search")
+    found_block = func.append_basic_block("found")
     exhausted_block = func.append_basic_block("exhausted")
-    if on_found is not None:
-        found_block = func.append_basic_block("found")
-        not_found_block = func.append_basic_block("not_found")
-        empty_block = found_block
-    else:
-        empty_block = exhausted_block
 
-    builder = ir.IRBuilder(entry_block)
+    zero = ir.Constant(i64, 0)
     str_data = builder.extract_value(func.args[0], 0, name="str_data")
     str_size = string_size_i64(builder, func.args[0], name="str_size")
     needle_data = builder.extract_value(func.args[1], 0, name="needle_data")
     needle_size = string_size_i64(builder, func.args[1], name="needle_size")
-    builder.branch(empty_needle_check)
+    is_empty = builder.icmp_unsigned("==", needle_size, zero, name="is_empty")
+    entry_block = builder.block
+    builder.cbranch(is_empty, found_block, size_check_block)
 
-    builder = ir.IRBuilder(empty_needle_check)
-    is_empty = builder.icmp_unsigned("==", needle_size, ir.Constant(i64, 0), name="is_empty")
-    builder.cbranch(is_empty, empty_block, size_check_block)
-
-    builder = ir.IRBuilder(size_check_block)
+    builder.position_at_end(size_check_block)
     size_ok = builder.icmp_unsigned("<=", needle_size, str_size, name="size_ok")
-    builder.cbranch(size_ok, outer_loop_cond, exhausted_block)
+    builder.cbranch(size_ok, search_block, exhausted_block)
 
-    builder = ir.IRBuilder(outer_loop_cond)
-    pos_phi = builder.phi(i64, name="pos")
-    pos_phi.add_incoming(ir.Constant(i64, 0), size_check_block)
-    carry_phi = None
-    if carry is not None:
-        carry_name, carry_initial = carry
-        carry_phi = builder.phi(i64, name=carry_name)
-        carry_phi.add_incoming(carry_initial, size_check_block)
+    builder.position_at_end(search_block)
     if reverse:
         at = emit_find_last_bytes(builder, str_data, str_size, needle_data, needle_size)
     else:
-        at = emit_find_bytes(builder, str_data, str_size, needle_data, needle_size, pos_phi)
-    scan = _Scan(func.args[0], str_data, str_size, needle_size, at, carry_phi)
-    hit = builder.icmp_signed(">=", at, ir.Constant(i64, 0), name="hit")
-    miss_block = builder.block
-    builder.cbranch(hit, match_block, exhausted_block)
+        at = emit_find_bytes(builder, str_data, str_size, needle_data, needle_size, zero)
+    hit = builder.icmp_signed(">=", at, zero, name="hit")
+    searched_block = builder.block
+    builder.cbranch(hit, found_block, exhausted_block)
 
-    builder = ir.IRBuilder(match_block)
-    if on_match is not None:
-        next_pos, next_carry = on_match(builder, scan)
-        pos_phi.add_incoming(next_pos, match_block)
-        if carry_phi is not None:
-            carry_phi.add_incoming(next_carry, match_block)
-        builder.branch(outer_loop_cond)
-    else:
-        builder.branch(found_block)
-
-    builder = ir.IRBuilder(exhausted_block)
-    final_carry = None
-    if carry_phi is not None:
-        final_carry = builder.phi(i64, name=f"final_{carry_phi.name}")
-        if empty_block is exhausted_block:
-            final_carry.add_incoming(carry_initial, empty_needle_check)
-        final_carry.add_incoming(carry_initial, size_check_block)
-        final_carry.add_incoming(carry_phi, miss_block)
-    if on_found is None:
-        on_exhausted(builder, final_carry)
-        return func
-    builder.branch(not_found_block)
-
-    builder = ir.IRBuilder(found_block)
+    builder.position_at_end(found_block)
     found_at = builder.phi(i64, name="found_at")
-    found_at.add_incoming(str_size if reverse else ir.Constant(i64, 0), empty_needle_check)
-    found_at.add_incoming(at, match_block)
-    on_found(builder, scan, found_at)
+    found_at.add_incoming(str_size if reverse else zero, entry_block)
+    found_at.add_incoming(at, searched_block)
+    on_found(builder, _Scan(func.args[0], str_size, needle_size), found_at)
 
-    builder = ir.IRBuilder(not_found_block)
-    on_exhausted(builder, None)
+    builder.position_at_end(exhausted_block)
+    on_exhausted(builder)
     return func
 
 
@@ -152,76 +99,6 @@ def _ret_maybe_some(builder: ir.IRBuilder, maybe_type: ir.LiteralStructType, val
 
 def _ret_maybe_none(builder: ir.IRBuilder, maybe_type: ir.LiteralStructType) -> None:
     builder.ret(emit_none(builder, maybe_type))
-
-
-def emit_string_contains(module: ir.Module) -> ir.Function:
-    """Emit `i8 string_contains({i8*, i64, i8} str, {i8*, i64, i8} needle)`."""
-    func = _defined(module, "string_contains")
-    if func is not None:
-        return func
-    i8 = ir.IntType(8)
-    return _emit_search(
-        module, "string_contains", i8,
-        on_found=lambda builder, _scan, _at: builder.ret(ir.Constant(i8, 1)),
-        on_exhausted=lambda builder, _carried: builder.ret(ir.Constant(i8, 0)),
-    )
-
-
-def _emit_string_find_at(module: ir.Module, func_name: str, reverse: bool) -> ir.Function:
-    """Emit a search that answers the CHARACTER index of its match as `Maybe@(i64)`."""
-    func = _defined(module, func_name)
-    if func is not None:
-        return func
-    maybe_type = get_maybe_type(ir.IntType(64))
-
-    def on_found(builder: ir.IRBuilder, scan: _Scan, at: ir.Value) -> None:
-        prefix = with_string_size(builder, scan.string, at, name="prefix")
-        _ret_maybe_some(builder, maybe_type, emit_char_count(builder, prefix))
-
-    return _emit_search(
-        module, func_name, maybe_type,
-        on_found=on_found,
-        on_exhausted=lambda builder, _carried: _ret_maybe_none(builder, maybe_type),
-        reverse=reverse,
-    )
-
-
-def emit_string_find(module: ir.Module) -> ir.Function:
-    """Emit `{i32, [1 x i64]} string_find({i8*, i64, i8} str, {i8*, i64, i8} needle)`."""
-    return _emit_string_find_at(module, "string_find", reverse=False)
-
-
-def emit_string_find_last(module: ir.Module) -> ir.Function:
-    """Emit `{i32, [1 x i64]} string_find_last({i8*, i64, i8} str, {i8*, i64, i8} needle)`."""
-    return _emit_string_find_at(module, "string_find_last", reverse=True)
-
-
-def emit_string_count(module: ir.Module) -> ir.Function:
-    """Emit `i64 string_count({i8*, i64, i8} str, {i8*, i64, i8} needle)`; matches do not overlap."""
-    func = _defined(module, "string_count")
-    if func is not None:
-        return func
-    i64 = ir.IntType(64)
-
-    def on_match(builder: ir.IRBuilder, scan: _Scan) -> tuple[ir.Value, ir.Value]:
-        if scan.carry is None:
-            raise ValueError("string_count carries a count")
-        count_incremented = builder.add(scan.carry, ir.Constant(i64, 1), name="count_incremented")
-        pos_skip = builder.add(scan.at, scan.needle_size, name="pos_skip")
-        return pos_skip, count_incremented
-
-    return _emit_search(
-        module, "string_count", ir.IntType(64),
-        on_match=on_match,
-        carry=("count", ir.Constant(i64, 0)),
-        on_exhausted=_ret_carried,
-    )
-
-
-def _ret_carried(builder: ir.IRBuilder, carried: Optional[ir.Value]) -> None:
-    if carried is None:
-        raise ValueError("string_count carries a count")
-    builder.ret(carried)
 
 
 def _emit_string_split_at(module: ir.Module, func_name: str, reverse: bool) -> ir.Function:
@@ -250,7 +127,7 @@ def _emit_string_split_at(module: ir.Module, func_name: str, reverse: bool) -> i
     return _emit_search(
         module, func_name, maybe_type,
         on_found=on_found,
-        on_exhausted=lambda builder, _carried: _ret_maybe_none(builder, maybe_type),
+        on_exhausted=lambda builder: _ret_maybe_none(builder, maybe_type),
         reverse=reverse,
     )
 
