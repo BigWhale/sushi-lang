@@ -1,0 +1,40 @@
+# The copies are two and three arms deep, and an 'expand' is in an arm of another 'expand'.
+# Each statement after an arm is reached only with an empty pack.
+# EXPECT_STDOUT_EXACT: "1\n4\ninner\nouter\n5\n1\n2\nafter\n9\n"
+# EXPECT_RUNTIME_EXIT: 0
+fn deep@(...Ts)(bool c, Maybe@(i32) m, ...Ts args) i32:
+    if (c):
+        match m:
+            Maybe.Some(_) ->
+                if (c):
+                    expand(_ in args):
+                        return 1
+                else:
+                    return 2
+                println("inner")
+            Maybe.None -> return 3
+        println("outer")
+    else:
+        return 4
+    return 5
+
+fn twice@(...Ts)(bool c, ...Ts args) i32:
+    expand(_ in args):
+        if (c):
+            expand(_ in args):
+                return 1
+        else:
+            return 2
+        println("in the copy")
+    println("after")
+    return 9
+
+fn main() i32:
+    let Maybe@(i32) some = Maybe.Some(5)
+    println(deep(true, some, 1, 2))
+    println(deep(false, some, 1, 2))
+    println(deep(true, some))
+    println(twice(true, 1, 2))
+    println(twice(false, 1, 2))
+    println(twice(true))
+    return 0

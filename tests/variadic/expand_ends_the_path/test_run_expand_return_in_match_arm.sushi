@@ -1,0 +1,20 @@
+# A copy of an 'expand' in one arm of a 'match' returns, and each other arm returns too.
+# EXPECT_STDOUT_EXACT: "1\n2\nafter\n3\n2\n"
+# EXPECT_RUNTIME_EXIT: 0
+fn pick@(...Ts)(Maybe@(i32) m, ...Ts args) i32:
+    match m:
+        Maybe.Some(_) ->
+            expand(_ in args):
+                return 1
+        Maybe.None -> return 2
+    println("after")
+    return 3
+
+fn main() i32:
+    let Maybe@(i32) some = Maybe.Some(5)
+    let Maybe@(i32) none = Maybe.None
+    println(pick(some, 1, "two"))
+    println(pick(none, 1, "two"))
+    println(pick(some))
+    println(pick(none))
+    return 0

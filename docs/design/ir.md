@@ -238,7 +238,8 @@ times, so a move of an outer value in it is a move in a loop. It is no loop of i
 `break` and a `continue` in it go to the frames of the enclosing loop. The binder is a borrow
 of the value of the caller, so a consuming use of it is
 [CE2411](../error-catalog.md#ce2411). In an instance, no path reaches a statement after a copy
-that ends every path (`reached_statements`, 7.2).
+that ends every path, or after a statement whose arms end every path because of a copy in
+one of them (`reached_statements`, 7.2).
 
 ### 4.6 A rebind frees the OLD value, in a fixed order
 
@@ -584,7 +585,8 @@ The pass order and every pass name stay (section 3).
 ```
 ShirBody
   fn_id   : DeclId                 # the declaration this body belongs to
-  origin  : Instance | TemplateCheck(TemplateId) | Initializer
+  origin  : Instance(is_copy) | TemplateCheck(TemplateId) | Initializer
+                                   # Instance: is_copy is true for a copy of a template
                                    # Initializer: a constant or `var` initializer (6.3)
   params  : [ShirParam]
   locals  : [ShirLocal]            # from the `scope` pass
@@ -640,10 +642,15 @@ dead-statement rule, the scope of each copy and the end of an element at a `brea
 `continue` or a `return`. Lowering is the one writer: for each block that holds copies, it
 records the statement range of each copy, in the order of the start, the outer copy first.
 One function answers which statements of a block a path reaches (`reached_statements`,
-`semantics/shir/paths.py`): it stops after a statement of a copy that ends every path, also
-at a `break` or a `continue`. `borrow`, its completeness check (`walk` with `reached_in`) and SLIR
-lowering read it, so they do not read the statements of the later copies; `typecheck` reads
-every statement (gate: `tests/unit/test_unrolled_run_end_is_one.py`).
+`semantics/shir/paths.py`): in a copy of a template it stops after each statement that
+ends every path, also at a `break` or a `continue`. The statement can be in a copy of an
+`expand`, or it can be an `if`, a `match` or a `while (true)` as written: the arms end
+every path only because one of them holds a copy that ends, or an empty pack takes away
+the one `break` of the loop. The template took CE0140 as written (4.3), so such a
+statement gives no diagnostic. In a body as written, a dead statement is CE0140, and
+`borrow` reads on. `borrow`, its completeness check (`walk` with `reached_in`) and SLIR
+lowering read it, so they do not read the statements of the later copies; `typecheck`
+reads every statement (gate: `tests/unit/test_unrolled_run_end_is_one.py`).
 A copy local keeps the name that the unroll gives it (`#line_x0`). The dump prints the
 table on a `copies` line, by the path of each block, only for a body that has a copy.
 
@@ -2801,7 +2808,7 @@ The dump lists the copies of a unit by name (`LoweredUnit.copies`), and the emit
 written functions of a unit in source order, then the instances by name. The functions of the
 lambdas of a body come with the body (`SlirFunction.lifted`), each with internal linkage in the
 module that defines the body, so each module holds its own copy. The body of a pack instance has no
-`Expand`, and a block ends at a copy that ends every path (`reached_statements`, 7.2).
+`Expand`, and a block ends at the first statement that ends every path (`reached_statements`, 7.2).
 
 **The body of a `Drop` implementation.** `fn drop(poke self) ~` lowers as a method body: its
 receiver is `_1` with the convention `Inout`, its symbol is the perk symbol of

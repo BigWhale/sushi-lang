@@ -29,7 +29,7 @@ from typing import TYPE_CHECKING, Any, Callable, Collection, Iterator, Optional
 from sushi_lang.internals import errors as er
 from sushi_lang.semantics.shir import exprs as e
 from sushi_lang.semantics.shir import stmts as s
-from sushi_lang.semantics.shir.body import ShirBody
+from sushi_lang.semantics.shir.body import Instance, ShirBody
 from sushi_lang.semantics.shir.ids import ShirId
 from sushi_lang.semantics.shir.nodes import Hole, ShirBlock
 
@@ -102,12 +102,18 @@ def first_dead_statement(block: ShirBlock, body: ShirBody, *,
 def reached_statements(block: ShirBlock, body: ShirBody,
                        calls: Optional[TypeckResults] = None
                        ) -> Iterator[tuple[int, s.ShirStmt]]:
-    """Each statement of `block`, a block of `body`, that a path reaches, with its index. A statement of a copy
-    of an unrolled `expand` that ends every path can stand before more statements of the
-    block (ir.md 7.2): no path reaches them, so `borrow` and SLIR lowering do not read them."""
+    """Each statement of `block`, a block of `body`, that a path reaches, with its index.
+
+    The unroll of an `expand` can make a statement dead that the template does not: a copy
+    ends the path, in its block or in an arm, or an empty pack takes the one `break` out of
+    a `while (true)` (ir.md 7.2). No diagnostic names such a statement, and `borrow` and
+    SLIR lowering do not read it. In a body as written, a dead statement is CE0140, and
+    `borrow` reads on.
+    """
+    is_copy = isinstance(body.origin, Instance) and body.origin.is_copy
     for index, statement in enumerate(block.statements):
         yield index, statement
-        if (body.copies.holding(block.shir_id, index)
+        if ((is_copy or body.copies.holding(block.shir_id, index))
                 and terminates(statement, leaves_round=True, calls=calls)):
             return
 

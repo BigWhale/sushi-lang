@@ -1,0 +1,38 @@
+# A copy of an 'expand' in an arm ends in a 'break' or a 'continue', and the other arm
+# jumps too. The rest of the loop body runs only with an empty pack.
+# EXPECT_STDOUT_EXACT: "full\nstopped at 0\nskipped 2\nempty\nrest 0\nstopped at 1\nrest 0\nskipped 1\n"
+# EXPECT_RUNTIME_EXIT: 0
+fn stop@(...Ts)(...Ts args) ~:
+    let i32 at = 0
+    foreach(i in 0..3):
+        at := i
+        if (i == 0):
+            expand(_ in args):
+                break
+        else:
+            break
+        println("rest {i}")
+    println("stopped at {at}")
+
+fn skip@(...Ts)(...Ts args) ~:
+    let i32 skipped = 0
+    foreach(i in 0..2):
+        match i:
+            0 ->
+                expand(_ in args):
+                    skipped := skipped + 1
+                    continue
+            _ ->
+                skipped := skipped + 1
+                continue
+        println("rest {i}")
+    println("skipped {skipped}")
+
+fn main() i32:
+    println("full")
+    stop(1, "two")
+    skip(1, "two")
+    println("empty")
+    stop()
+    skip()
+    return 0

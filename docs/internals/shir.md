@@ -61,7 +61,7 @@ The parts of a body:
 
 | Class | Fields | Meaning |
 |---|---|---|
-| `Instance` | none | The body of a function or a method. It can be a monomorphized copy. |
+| `Instance` | `is_copy` | The body of a function or a method. `is_copy` is true for a copy of a template, which takes no CE0140 and no CE0107 of its own. |
 | `TemplateCheck` | `template` | The one check of a template at opaque type arguments. Only this body can hold an `Expand`. |
 | `Initializer` | none | The one-expression body of a `const` or a `var` initializer. It is one `Return`. |
 | `ShirParam` | `local`, `ty`, `convention`, `loc`, `pack` | A parameter. `convention` is the `Convention` of the declared mode. `pack` is true for a value pack parameter (`...Ts args`). |
@@ -318,7 +318,7 @@ a statement comes after one that ends the path (CE0140). `borrow` asks it at a j
 | `terminates(node, leaves_round=, uncovered=)` | Whether every path through a statement or a block leaves the function. With `leaves_round`, it also counts `break` and `continue`. |
 | `ends_the_path(statement)` | Whether no statement after `statement` can run. It asks `terminates` with `leaves_round`, so arms that `break` or `continue` count. |
 | `first_dead_statement(block, body)` | The first pair of an ender and the statement after it. |
-| `reached_statements(block, body)` | Each statement that a path reaches. |
+| `reached_statements(block, body)` | Each statement that a path reaches. In a copy of a template it stops after each statement that ends every path. |
 
 `RULES` has a rule for each statement class (gate:
 `tests/unit/test_shir_paths_are_total.py`).

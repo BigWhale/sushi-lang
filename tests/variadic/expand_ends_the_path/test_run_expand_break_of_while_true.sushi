@@ -1,0 +1,20 @@
+# The one 'break' of a 'while (true)' is in a copy of an 'expand'. With an empty pack no
+# 'break' is there, so the loop does not end and no path reaches the statement after it.
+# EXPECT_STDOUT_EXACT: "round\nafter\n3\nround\n1\n"
+# EXPECT_RUNTIME_EXIT: 0
+fn spin@(...Ts)(...Ts args) i32:
+    let i32 n = 0
+    while (true):
+        println("round")
+        expand(_ in args):
+            break
+        n := n + 1
+        if (n == 1):
+            return n
+    println("after")
+    return 3
+
+fn main() i32:
+    println(spin(1, "two"))
+    println(spin())
+    return 0
