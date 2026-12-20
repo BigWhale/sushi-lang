@@ -61,8 +61,7 @@ class ReadOperand(NamedTuple):
     an `Owned` operand, which moves into the callee when the call runs. `by_the_body` is an
     operand that the callee holds while its body makes the change (`var_calls.py`). `late` is
     a value that its reader reads where it is also when its type is plain: the base of an
-    index or a slice, the receiver of a built-in method, and a part of a matched tuple that a
-    call with a `peek` return answers."""
+    index or a slice, and the receiver of a built-in method."""
     value: e.ShirExpr
     mark: int
     in_place: bool = True

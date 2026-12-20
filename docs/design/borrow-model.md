@@ -231,10 +231,11 @@ deriving it in several.
   an index or a slice, and an owning value of a repeat `[v; n]`, are read after the index,
   the bounds or the count, and follow the same rule. So do the left operand of an
   operator and each part of a tuple literal that a `match` reads, when it owns or views what
-  owns (`h.s == change(poke h)`): one function reads them all (`read_in_order`). Three readers
+  owns (`h.s == change(poke h)`): one function reads them all (`read_in_order`). Two readers
   read a plain value in place too, when a call with a `peek` return gives it: the index or the
-  slice of a plain base, a built-in method of a plain receiver, and a `match` of a plain part
-  (`ReadOperand.late`). So `xs.same()[0].q[change(poke xs)]` is CE2412. The one check
+  slice of a plain base, and a built-in method of a plain receiver (`ReadOperand.late`). So
+  `xs.same()[0].q[change(poke xs)]` is CE2412. A `match` copies a plain part at its position
+  (#1617), so `match (xs.same()[0].q, change(poke xs))` is legal. The one check
   of each case is `report_changes_before_the_end` (`passes/borrow/calls.py`).
 - **The borrow of a read-only receiver ends when the call returns.** A call of a method with a
   plain `self` or a `peek self` borrows its receiver while the method runs, as a built-in method
