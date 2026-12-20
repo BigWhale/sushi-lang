@@ -28,6 +28,27 @@ All notable changes to Sushi Lang will be documented in this file.
 
 ### Fixed
 
+- **A call counts as a change of each unit `var` that its body can change (#1608).** A view of an
+  owning `var` that was live across a call of a function that rebinds the `var` read freed memory.
+  A later use of the view is now CE2412, and so is an argument or a receiver that borrows the
+  `var`, at the call (`show(G)`). Pass or bind a `.clone()`. The compiler computes the set for each
+  function, through its own calls, function values, perk methods, operators and `Drop` bodies.
+- **A view out of a `match` binder, a `foreach` item or a reference ends when the owner behind it
+  changes (#1607, #1610).** With `let poke string w = h.s` and `let string v = w.trim()`, a change
+  of `h.s` ended `w` but not `v`, and the program read or wrote freed memory. A later use of `v` is
+  now CE2412, at any depth. A change of another field stays legal, except where it already ended
+  the binder or the reference itself.
+- **An operand that changes the owner of an earlier operand is CE2412.** In
+  `h.s == change(poke h)` the program read freed memory, or stopped with the internal error CE0158.
+  A `nom` of a whole local there is CE2401. A left operand of a plain type is a copy and stays
+  legal.
+- **An index, a slice bound or a repeat count that changes the owner of the view that it reads is
+  CE2412 (#1609).** `v[0..change(poke s)]`, with `v` a view of `s`, was the internal error CE0158.
+- **The body of a `foreach` can change the owner of a view that only the range bound reads
+  (#1604).** The bound is read one time, before the first round. `foreach(n in 0..v.len())` with a
+  change of the owner of `v` in the body was the internal error CE0158.
+- **A statement after an `if` or a `match` whose arms all jump is CE0140 (#1605).** The arms can
+  mix `break`, `continue`, `return` and a call that never returns. It was the internal error CE0000.
 - **A write through a `poke` reference after a change of its owner is CE2412.** With
   `let poke i32 x = xs[0]`, the value of `x := xs.pop().realise(0)` changes `xs` before the
   store. It was the internal error CE0158. The same is true for a field write, an index write,

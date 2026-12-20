@@ -565,10 +565,11 @@ passes run on SHIR: `typecheck`, `lift`, `borrow`.**
 
 `effects` has the same problem from the other side. It is a WHOLE-PROGRAM pass
 (`passes/effects.py`): it walks every body once, before the per-unit loop,
-and computes which functions destroy a `poke` parameter, transitively. At that point no
+and computes which functions destroy a `poke` parameter, and which unit `var`s each
+function can change, transitively. At that point no
 SHIR exists, because SHIR bodies are built inside the per-unit loop. So `effects` cannot
 run on SHIR without a change to the loop, and it does not need to: it reads bodies and writes
-only a summary table that `borrow` reads.
+only summary tables that `borrow` reads.
 
 **`effects` runs on the AST, whole-program, where it is, as every whole-program pass
 does.** The line is not "two passes read bodies". It is this: a
@@ -1589,7 +1590,8 @@ one that ends the path ([CE0140](../error-catalog.md#ce0140)) and for a body tha
 a value or a `Result` and can reach its end with no `return`
 ([CE0107](../error-catalog.md#ce0107)); `borrow` reads it at a join. A `Return` leaves the
 function. With `leaves_round`, a `Break` and a `Continue` leave the round of their loop,
-which is the question of a join in a loop body. An `If` ends the path when it has an
+which is the question of a join in a loop body and of a dead statement (CE0140). The
+fall-off rule (CE0107) does not ask it: a `Break` is no `Return`. An `If` ends the path when it has an
 `otherwise` and each of its blocks ends it. A `Loop` can run zero times or break, so it
 does not end the path, except a `Cond` loop whose condition is the literal `true` and whose
 body holds no `Break` that leaves it (a `Break` in a nested `Loop` or in a lambda body does
@@ -1853,7 +1855,7 @@ later statements are reported, and the body does not go on to the next stage.
 
 | Pass | Runs on | Reads | Writes |
 |---|---|---|---|
-| `effects` | **AST**, whole-program | AST bodies | the destroy-effect summary (7.1) |
+| `effects` | **AST**, whole-program | AST bodies | the destroy-effect and the `var`-change summaries (7.1) |
 | `scope` | **AST** | AST bodies | `Bindings` (7.1) |
 | *lowering* | AST + `Bindings` | | `ShirBody` |
 | `typecheck` | SHIR | `ShirBody` | `TypeckResults` (7.3) |
