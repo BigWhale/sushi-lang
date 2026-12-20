@@ -2453,7 +2453,10 @@ only borrows a root that is no place is CE2404: a root that a name keeps through
 get-out or an `or_err` is borrowed. A `get`, a `first` or a `last` of a container on a place is
 a place here when it is the whole scrutinee (`places.slot_receiver`): the binder points into the
 slot, the receiver is the place that the write gate reads, and a `poke` moves no storage of the
-container. A `let peek` or a `let poke` whose value is no place is
+container. A `poke` item of a walk changes an element of the container, so it reaches only a
+binding whose place overlaps the element (`check_place_not_borrowed`, over the places that
+`record_owners` keeps in `BorrowState.places`). A `let peek` or a `let poke` whose value is no
+place is
 [CE2404](../error-catalog.md#ce2404), and the reference freezes no owner, so a later change of the
 owner is no [CE2412](../error-catalog.md#ce2412). The
 binders of one pattern are siblings, and their

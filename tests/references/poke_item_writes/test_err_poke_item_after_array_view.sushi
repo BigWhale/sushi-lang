@@ -1,0 +1,11 @@
+# A `poke` item writes the elements, so an earlier view of an element is dead.
+# EXPECT_ERROR_CODES_EXACT: CE2412
+fn main() i32:
+    let i32[][] xs = from([from([1])])
+    let i32[] v = xs[0]
+    foreach(poke x in xs.iter()):
+        foreach(i in 0..1000):
+            x.push(i)
+    let i32[] q = from([77, 78])
+    println("{v.len()} {v[0]} {q.len()}")
+    return 0

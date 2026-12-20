@@ -14,7 +14,7 @@ from sushi_lang.semantics.typesys import ReferenceType
 from .diagnostics import parameter_escape, spelled, write_escape
 from .reads import (chain_call_boundary, field_path, readonly_view_on_path,
                     string_byte_view_receiver, view_receiver)
-from .state import BorrowState, OwnerChange, places_overlap
+from .state import ANY_SLOT, BorrowState, HeldPlace, OwnerChange, places_overlap
 
 if TYPE_CHECKING:
     from sushi_lang.semantics.shir.ids import LocalId
@@ -239,6 +239,40 @@ def check_owner_not_borrowed(checker: 'BorrowChecker', owner: Optional[LocalId],
     if checker.owner_changes is not None:
         checker.owner_changes.append(OwnerChange(
             owner, span, what, is_move, () if place is None else field_path(checker, place)))
+
+    def reaches(binding: BorrowState) -> bool:
+        if binding.views_storage_of is not None:
+            return changes_storage_of(place, moves_storage, binding.views_storage_of)
+        return not (binding.held_place is not None and place is not None
+                    and binding.held_place[0] == owner
+                    and not places_overlap(field_path(checker, place), binding.held_place[1]))
+
+    _invalidate_bindings(checker, owner, span, what, reaches, spared)
+
+
+def check_place_not_borrowed(checker: 'BorrowChecker', written: HeldPlace,
+                             span: Optional[Span], what: str, *, moves_storage: bool = True,
+                             spared: frozenset[Owner] = frozenset()) -> None:
+    """`check_owner_not_borrowed` for a write that a reference makes: it reaches a binding
+    only when their places overlap (`BorrowState.places`), and a foreach iterator only when
+    it can move the storage of the walked container."""
+    owner, place = written
+    if checker.owner_changes is not None:
+        checker.owner_changes.append(OwnerChange(owner, span, what, path=place.steps))
+
+    def reaches(binding: BorrowState) -> bool:
+        held = [each.place for each in binding.places if each.owner == owner]
+        if binding.views_storage_of is not None:
+            return any(place.can_move_storage_of(walked, moves_storage) for walked in held)
+        return any(places_overlap(place.steps, each.steps) for each in held)
+
+    _invalidate_bindings(checker, owner, span, what, reaches, spared)
+
+
+def _invalidate_bindings(checker: 'BorrowChecker', owner: Owner, span: Optional[Span],
+                         what: str, reaches: Callable[[BorrowState], bool],
+                         spared: frozenset[Owner]) -> None:
+    """Invalidate each binding out of `owner` that the change `reaches`."""
     state = checker.borrow_state.get(owner)
     if state is None or not state.binding_borrows:
         return
@@ -253,16 +287,7 @@ def check_owner_not_borrowed(checker: 'BorrowChecker', owner: Optional[LocalId],
         binding = checker.borrow_state.get(name)
         if binding is None:
             continue
-        if name in spared:
-            kept.append((name, bound_at))
-            continue
-        if binding.views_storage_of is not None and not changes_storage_of(
-                place, moves_storage, binding.views_storage_of):
-            kept.append((name, bound_at))
-            continue
-        if (binding.held_place is not None and place is not None
-                and binding.held_place[0] == owner
-                and not places_overlap(field_path(checker, place), binding.held_place[1])):
+        if name in spared or not reaches(binding):
             kept.append((name, bound_at))
             continue
         if binding.covered_by is not None and binding.covered_by in hit:
@@ -291,7 +316,7 @@ def _place_shape(expr: Optional[e.ShirExpr]) -> Optional[tuple[str, ...]]:
     walked = walk_place(expr, Step.MEMBER | Step.INDEX)
     if not isinstance(walked.node, (e.LocalRef, e.StorageRef)):
         return None
-    steps = [node.name if isinstance(node, e.Field) else "[]"
+    steps = [node.name if isinstance(node, e.Field) else ANY_SLOT
              for node in reversed(walked.path)]
     root = walked.node.local if isinstance(walked.node, e.LocalRef) else walked.node.decl
     return (str(root), *steps)

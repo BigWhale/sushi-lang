@@ -1,0 +1,8 @@
+# The outer walk reads the buffer of an element, and the item can move that buffer.
+# EXPECT_ERROR_CODES_EXACT: CE2412
+fn main() i32:
+    let i32[][] xs = from([from([1, 2])])
+    foreach(n in xs[0].iter()):
+        foreach(poke x in xs.iter()):
+            x.push(n)
+    return 0

@@ -41,7 +41,7 @@ from .diagnostics import (CopyUse, emit_change_of_read_place,
 from .reads import (borrow_owner, field_path, owner_state, owner_walk, read_type,
                     string_view_receiver, unknown, view_receiver)
 from .writes import check_owner_not_borrowed, reject_readonly_write
-from .state import BorrowState, OwnerChange, is_poke_reference
+from .state import ANY_SLOT, BorrowState, OwnerChange, is_poke_reference
 
 if TYPE_CHECKING:
     from sushi_lang.semantics.shir.ids import LocalId, ShirId
@@ -910,15 +910,12 @@ def reject_refill_from_own_slot(checker: 'BorrowChecker', node: e.Call,
     return True
 
 
-_ANY_SLOT = "[]"
-
-
 def _slot_path(checker: 'BorrowChecker', value: e.ShirExpr) -> Optional[tuple]:
     """The storage that a value names, root first, with every slot read as ANY slot, on the
     one owner walk (`owner_walk`).
 
     Two index steps may name one slot, so an index and a container get-out both read as
-    `_ANY_SLOT`, and a place off a slot is judged as if it were off every slot. A slice, a
+    `ANY_SLOT`, and a place off a slot is judged as if it were off every slot. A slice, a
     string view method and a read-through `or_err` name the storage of their receiver.
     """
     def get_out(step: e.ShirExpr) -> bool:
@@ -928,7 +925,7 @@ def _slot_path(checker: 'BorrowChecker', value: e.ShirExpr) -> Optional[tuple]:
     walked = owner_walk(checker, value)
     if walked.local is None:
         return None
-    return (walked.local, *(step.name if isinstance(step, e.Field) else _ANY_SLOT
+    return (walked.local, *(step.name if isinstance(step, e.Field) else ANY_SLOT
                             for step in reversed(walked.path)
                             if isinstance(step, (e.Field, e.Index)) or get_out(step)))
 

@@ -819,6 +819,8 @@ that can move or free storage that something still reads, with [`CE2412`](error-
   a change of `g` in the body is [`CE2412`](error-catalog.md#ce2412) too.
 - **A bare `foreach` item of an owning element** freezes its container for the body.
 - **A bare pattern binding of an owning payload** freezes its owner for the arm.
+- **A view before a `foreach` with a `poke` item.** `foreach(poke x in xs.iter())` writes the
+  elements, so a view such as `let i32[] v = xs[0]` is dead after the loop header.
 - **A borrowed argument to a call that changes its owner.** `a.fill(first)` and
   `put(first, poke a)`, where `first` borrows from `a`, are [`CE2412`](error-catalog.md#ce2412). Pass `first.clone()`.
 - **A store through a `poke` reference** after its owner changed.

@@ -19,7 +19,7 @@ from sushi_lang.semantics.shir.stmts import Bare, Ref
 from sushi_lang.semantics.typesys import BorrowMode
 
 from .regions import note_binder
-from .state import BorrowState, record_owners
+from .state import ANY_SLOT, BorrowState, HeldPlace, Place, record_owners
 
 if TYPE_CHECKING:
     from sushi_lang.semantics.shir.ids import LocalId
@@ -79,14 +79,16 @@ def bare_binders(pattern: p.ShirPattern | p.PatBinding,
 def declare_bare_binders(checker: 'BorrowChecker', binders: Iterable[tuple[LocalId, Span]],
                          owners: Optional[dict[LocalId, tuple[Owner, ...]]] = None,
                          body: Optional[ShirBlock] = None,
-                         frame: Optional[list[tuple[Owner, Owner]]] = None) -> None:
+                         frame: Optional[list[tuple[Owner, Owner]]] = None,
+                         places: Optional[dict[LocalId, tuple[HeldPlace, ...]]] = None) -> None:
     """Declare each binder of an arm as a read-only view of its payload (CE2414).
 
     The note of CE2414 points at the name of the variant or at the tuple pattern that binds
     it, as on `main`. A binder of a payload that owns views the storage of its root: it
     freezes the `owners` of the binder while it lives (CE2412), and it has a borrow region
     over the statements of `body`, the arm (docs/design/ir.md 7.9). `frame` holds the
-    owners that the end of the arm releases.
+    owners that the end of the arm releases, and `places` the places of each binder under
+    its owners.
     """
     for local, at in binders:
         ty = checker.local_type(local)
@@ -95,8 +97,29 @@ def declare_bare_binders(checker: 'BorrowChecker', binders: Iterable[tuple[Local
         checker.declare(state)
         if body is not None and checker.types.type_class(ty) is TypeClass.MOVE:
             record_owners(checker.borrow_state, state, (owners or {}).get(local, ()), at,
-                          checker._scope_binding_borrows[-1] if frame is None else frame)
+                          checker._scope_binding_borrows[-1] if frame is None else frame,
+                          (places or {}).get(local, ()))
             note_binder(checker, state, body)
+
+
+def binder_parts(pattern: p.ShirPattern | p.PatBinding) -> list[tuple[LocalId, Place]]:
+    """Each binder of a pattern with its place under the value that the pattern reads, one
+    time for each alternative of `|`. Two slots of one variant or of one tuple are two
+    places."""
+    if isinstance(pattern, p.PatBinding):
+        return [(pattern.local, Place(exact=True))]
+    if isinstance(pattern, p.Or):
+        return [part for item in pattern.alternatives for part in binder_parts(item)]
+    if isinstance(pattern, p.Own):
+        slots = [(ANY_SLOT, pattern.inner)]
+    elif isinstance(pattern, p.Variant):
+        slots = [(f"{pattern.variant}.{at}", item) for at, item in enumerate(pattern.items)]
+    elif isinstance(pattern, p.Tuple):
+        slots = [(str(at), item) for at, item in enumerate(pattern.elements)]
+    else:
+        return []
+    return [(local, Place((step,), exact=True).then(part))
+            for step, item in slots for local, part in binder_parts(item)]
 
 
 def reference_binders(pattern: p.ShirPattern | p.PatBinding

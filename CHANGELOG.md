@@ -49,6 +49,10 @@ All notable changes to Sushi Lang will be documented in this file.
   `Own.alloc` and a `nom` argument, and for a plain field or tuple element of a view. The part
   can also go into the owner of the view, as in `xs[0].push(y[0])`. An owning part of a view
   is CE2411, as before.
+- **A `poke` item of a `foreach` ends each earlier view of an element (#1598).** With
+  `let i32[] v = xs[0]`, the body of `foreach(poke x in xs.iter())` could push to `x`, and a later
+  use of `v` then read freed memory. That use is now CE2412. The same is true for a `List` and for
+  `HashMap.values()`. A `poke` item over a slice of a view gives one CE2426, not two.
 - **A `let poke` into an `Own` field in a walk of a sibling field is legal.** In
   `foreach(name in self.names.iter())`, `let poke i32[] xs = self.cell.get()` was CE2412.
 - **A change of the owner of a view before the exit of a walk of the view is legal (#1603).** In

@@ -57,6 +57,38 @@ def places_overlap(one: tuple[str, ...], other: tuple[str, ...]) -> bool:
     return one[:shorter] == other[:shorter]
 
 
+#: The step of a place at an element: two indexes can name one slot.
+ANY_SLOT = "[]"
+
+
+class Place(NamedTuple):
+    """A place under its owner: each field, each element (`ANY_SLOT`) and each slot of a
+    pattern, from the owner out. It is not `exact` when a step has no name (a call): it is
+    then any part of what the steps name."""
+    steps: tuple[str, ...] = ()
+    exact: bool = False
+
+    def then(self, part: Place) -> Place:
+        """The place `part` under this place."""
+        return Place(self.steps + part.steps, part.exact) if self.exact else self
+
+    def can_move_storage_of(self, walked: Place, moves_storage: bool) -> bool:
+        """Can a change here move or free the storage of the container `walked`? A change of
+        an element does not, and a change of the container itself does when it moves
+        storage."""
+        if not places_overlap(self.steps, walked.steps):
+            return False
+        if not walked.exact or len(self.steps) < len(walked.steps):
+            return True
+        return len(self.steps) == len(walked.steps) and (moves_storage or not self.exact)
+
+
+class HeldPlace(NamedTuple):
+    """A place that a binding reads out of."""
+    owner: Owner
+    place: Place
+
+
 class HeldBorrow(NamedTuple):
     """One borrow of an owner for the statement: its field place (empty for the whole
     owner), its mode and its span."""
@@ -111,6 +143,7 @@ class BorrowState:
     consumed_by_method: Optional[str] = None  # the `nom self` method that took it (R27)
     move_reported_by: Optional[Owner] = None  # the walk or later part that reports it
     borrows_from: tuple[Owner, ...] = ()      # the root owners a `let`-borrow reads out of
+    places: tuple[HeldPlace, ...] = ()        # the places under them that it reads out of
     extra_owners: tuple[Owner, ...] = ()      # of a reference: the owners of the owner of its place
     is_lent_iterator: bool = False            # a `let`-borrow that owns its iterator value
     lent_value: Optional[ShirExpr] = None        # the value a lent iterator `let` was bound to
@@ -150,17 +183,24 @@ def is_poke_reference(state: Optional[BorrowState]) -> bool:
 
 def record_owners(borrow_state: dict[Owner, BorrowState], binding: BorrowState,
                   owners: Iterable[Owner], span: Optional[Span],
-                  frame: list[tuple[Owner, Owner]]) -> None:
+                  frame: list[tuple[Owner, Owner]],
+                  places: Iterable[HeldPlace] = ()) -> None:
     """Freeze each owner that `binding` reads out of, until `frame` is released.
 
     The one writer of `borrows_from` and of the owner's `binding_borrows`. An owner
-    with no state is not recorded.
+    with no state is not recorded. `places` are the known places under the owners; an owner
+    with none there is read as a whole.
     """
     if binding.local is None:
         return
+    places = tuple(places)
     for owner in owners:
         owner_state = borrow_state.get(owner)
-        if owner_state is None or owner in binding.borrows_from:
+        if owner_state is None:
+            continue
+        known = tuple(held for held in places if held.owner == owner)
+        binding.places += known or (HeldPlace(owner, Place()),)
+        if owner in binding.borrows_from:
             continue
         binding.borrows_from = (*binding.borrows_from, owner)
         owner_state.binding_borrows.append((binding.local, span))

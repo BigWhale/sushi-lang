@@ -381,6 +381,13 @@ writes nothing and has neither rule. One `poke` binding is legal on a by-value p
 a part of a tuple literal that is a parameter of a primitive type (`match (n, 1):`). A
 primitive has no part, so the write is a rebind of `n`, which is legal too.
 
+**A `poke` item of a `foreach` is a write too (#1598).** `foreach(poke x in xs.iter())` writes
+the elements of `xs`, also when the body does not use `x`. Each earlier view of an element is
+dead after the loop header, and a later use of it is [CE2412](../error-catalog.md#ce2412). The
+item does not move the buffer of `xs`, so another walk of `xs` stays legal. A view of another
+place of the same owner (a sibling field, or a key of the map whose values the loop walks) stays
+legal, and so does each view beside an item that owns nothing. A `peek` item writes nothing.
+
 **A slot of a container (D5).** `get`, `first` and `last` of a
 `HashMap@(K, V)`, a `List@(T)`, a `T[]` or a `T[N]` answer a `Maybe` of what a SLOT holds. When
 the call is the WHOLE scrutinee and its receiver is a place (a name, or a member or index chain

@@ -1,0 +1,9 @@
+# The plain item of an outer walk is a view of an element too.
+# EXPECT_ERROR_CODES_EXACT: CE2412
+fn main() i32:
+    let i32[][] xs = from([from([1]), from([2])])
+    foreach(row in xs.iter()):
+        foreach(poke x in xs.iter()):
+            x.push(3)
+        println(row.len())
+    return 0

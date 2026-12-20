@@ -50,16 +50,16 @@ from sushi_lang.semantics.typesys import ReferenceType
 
 from . import arms
 from .bindings import (
-    bare_binders, declare_bare_binders, reference_binders, release_binding_borrow)
+    bare_binders, binder_parts, declare_bare_binders, reference_binders, release_binding_borrow)
 from .pattern_takes import (
     declare_taken_binders, owns_scrutinee, reject_partial_take, reject_take_from_a_borrow,
     taken_binders)
 from .borrowed_returns import check_borrowed_return, reject_view_of_temporary
 from .borrows import clear_borrows
 from .consume import (
-    bind, binds_a_bare_literal_string, consume, decide, reject_part_of_temporary,
-    settle_function_value, settle_rebound_function_value, source_provenance, value_owners,
-    view_owners)
+    bind, binds_a_bare_literal_string, consume, decide, held_places,
+    reject_part_of_temporary, settle_function_value, settle_rebound_function_value,
+    source_provenance, value_owners, view_owners)
 from .diagnostics import emit_consume_of_borrow, spelled
 from .expressions import reject_a_use_after_the_change
 from .flow import (
@@ -74,7 +74,7 @@ from .flow import (
 from .reads import borrow_owner, changes_what_it_reads, read_type, view_receiver
 from .references import check_let_reference, declare_reference_binders
 from .regions import note_part_view, note_view
-from .state import BorrowState, is_poke_reference, record_owners
+from .state import BorrowState, HeldPlace, Place, is_poke_reference, record_owners
 from .walks import check_direct_walk, check_value_walk
 from .writes import check_owner_not_borrowed, reject_readonly_write
 
@@ -164,6 +164,7 @@ def _check_rebind(checker: 'BorrowChecker', node: s.Assign, local: LocalId) -> N
     check_owner_not_borrowed(checker, local, node.loc, "assign", place=node.target)
     if smaller:
         decide(checker, node.value, Provenance.BORROWED, TypeClass.MOVE)
+        checker.borrow_state[local].places += held_places(checker, node.value)
     else:
         consume(checker, node.value)
     _reinitialize(checker, local)
@@ -323,9 +324,12 @@ def check_destructure(checker: 'BorrowChecker', node: s.Destructure) -> None:
             if borrowed:
                 _reject_take_of_a_part(checker, node, path, target.target)
     owners = view_owners_of_value(checker, node.value) if borrowed else None
-    for _path, target in targets:
+    places = held_places(checker, node.value) if borrowed else ()
+    for path, target in targets:
         if not isinstance(target, s.Place):
-            _declare_binder(checker, target, node, owners)
+            part = Place(tuple(map(str, path)), exact=True)
+            _declare_binder(checker, target, node, owners,
+                            [HeldPlace(held.owner, held.place.then(part)) for held in places])
     clear_borrows(checker)
 
 
@@ -368,7 +372,7 @@ def declare_binders(checker: 'BorrowChecker', node: s.Destructure) -> None:
 
 
 def _declare_binder(checker: 'BorrowChecker', local: LocalId, node: s.Destructure,
-                    owners: Optional[tuple]) -> None:
+                    owners: Optional[tuple], places: Sequence[HeldPlace] = ()) -> None:
     """A binder of a destructure: a local of its own, or with `owners` a borrowed view of
     its element, which freezes those owners; a view of an owning element has a borrow
     region from the destructure on."""
@@ -384,7 +388,7 @@ def _declare_binder(checker: 'BorrowChecker', local: LocalId, node: s.Destructur
     state.is_let_borrow = True
     state.bound_at_span = node.loc
     record_owners(checker.borrow_state, state, owners, node.loc,
-                  checker._scope_binding_borrows[-1])
+                  checker._scope_binding_borrows[-1], places)
     if checker.types.type_class(ty) is TypeClass.MOVE:
         note_part_view(checker, state)
 
@@ -504,10 +508,14 @@ def check_match(checker: 'BorrowChecker', node: s.Match) -> None:
         if node.consumes:
             consume(checker, root)
     owners: dict[LocalId, tuple] = {}
+    places: dict[LocalId, tuple[HeldPlace, ...]] = {}
     for arm in node.arms:
-        for local, root in _binder_roots(node, arm.pattern, roots):
+        for local, root, part in _binder_roots(node, arm.pattern, roots):
             owners[local] = tuple(dict.fromkeys(
                 (*owners.get(local, ()), *_view_owners_of(checker, node, root))))
+            places[local] = (*places.get(local, ()), *(
+                HeldPlace(held.owner, held.place.then(part))
+                for held in held_places(checker, root)))
     clear_borrows(checker)
 
     def enter(index: int) -> tuple[Sequence[LocalId], Sequence[tuple[Owner, Owner]]]:
@@ -518,9 +526,10 @@ def check_match(checker: 'BorrowChecker', node: s.Match) -> None:
                 for local in taken_binders(item):
                     reject_take_from_a_borrow(checker, local, root)
         frame: list[tuple[Owner, Owner]] = []
-        declare_bare_binders(checker, binders[index] or (), owners, arm.body, frame)
-        declare_reference_binders(checker, node, references[index],
-                                  _roots_by_binder(node, arm.pattern, roots), arm.body, frame)
+        declare_bare_binders(checker, binders[index] or (), owners, arm.body, frame, places)
+        roots_of, parts = _roots_by_binder(node, arm.pattern, roots)
+        declare_reference_binders(checker, node, references[index], roots_of, arm.body, frame,
+                                  parts)
         return declare_taken_binders(checker, taken_binders(arm.pattern)), frame
     join_exclusive_paths(checker, [arm.body for arm in node.arms], enter=enter)
 
@@ -547,32 +556,30 @@ def _positions(node: s.Match, pattern: p.ShirPattern, roots: tuple[Part, ...]
 
 
 def _binder_roots(node: s.Match, pattern: p.ShirPattern, roots: tuple[Part, ...]
-                  ) -> list[tuple[LocalId, e.ShirExpr]]:
-    """Each binder of an arm with a root that it views, once for each alternative of `|`:
-    the leaf of an in-place tuple literal that holds it, else the scrutinee."""
-    if roots:
-        return [(local, root) for root, found in leaf_items(roots, pattern)
-                for item, holder in found for local in _arm_binders(item, holder)]
-    return [(local, node.scrutinee)
-            for alt in (pattern.alternatives if isinstance(pattern, p.Or) else [pattern])
-            for local in _arm_binders(alt, None)]
+                  ) -> list[tuple[LocalId, e.ShirExpr, Place]]:
+    """Each binder of an arm with a root that it views and its place under that root, once
+    for each alternative of `|`: the leaf of an in-place tuple literal that holds it, else
+    the scrutinee. A `nom` binder views nothing."""
+    read = {local for local, _at in bare_binders(pattern, node.loc) or ()}
+    read |= {local for local, _mode, _at in reference_binders(pattern)}
+    found = ([(root, item) for root, items in leaf_items(roots, pattern)
+              for item, _holder in items] if roots else [(node.scrutinee, pattern)])
+    return [(local, root, part) for root, item in found
+            for local, part in binder_parts(item) if local in read]
 
 
 def _roots_by_binder(node: s.Match, pattern: p.ShirPattern, roots: tuple[Part, ...]
-                     ) -> dict[LocalId, tuple[e.ShirExpr, ...]]:
-    """Each binder of an arm with every root that it views (`_binder_roots`)."""
+                     ) -> tuple[dict[LocalId, tuple[e.ShirExpr, ...]],
+                                dict[tuple[LocalId, int], tuple[Place, ...]]]:
+    """Each binder of an arm with every root that it views (`_binder_roots`), and its places
+    under each root, by the identity of the root."""
     found: dict[LocalId, tuple[e.ShirExpr, ...]] = {}
-    for local, root in _binder_roots(node, pattern, roots):
-        if not any(seen is root for seen in found.get(local, ())):
+    parts: dict[tuple[LocalId, int], tuple[Place, ...]] = {}
+    for local, root, part in _binder_roots(node, pattern, roots):
+        if (local, id(root)) not in parts:
             found[local] = (*found.get(local, ()), root)
-    return found
-
-
-def _arm_binders(pattern: p.ShirPattern | p.PatBinding, at: Optional[Span]
-                   ) -> list[LocalId]:
-    """The bare binders and the reference binders of a pattern."""
-    return ([local for local, _at in bare_binders(pattern, at) or ()]
-            + [local for local, _mode, _at in reference_binders(pattern)])
+        parts[local, id(root)] = (*parts.get((local, id(root)), ()), part)
+    return found, parts
 
 
 def _view_owners_of(checker: 'BorrowChecker', node: s.Match, root: e.ShirExpr) -> tuple:
