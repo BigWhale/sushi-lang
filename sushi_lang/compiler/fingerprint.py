@@ -153,6 +153,8 @@ def _stdlib_generator_sources() -> list:
     # The errno tables live here and are baked into the .bc as a chain of selects,
     # so an edit to one has to invalidate the bitcode that carries it.
     sources.append(sushi_lang_dir / "backend" / "runtime" / "constants.py")
+    # The string generators call the shared text scan emitters.
+    sources.append(sushi_lang_dir / "backend" / "runtime" / "text_scan.py")
     # The section of each definition is written into the .bc on Linux.
     sources.append(sushi_lang_dir / "backend" / "object_sections.py")
     return sorted(sources, key=str)

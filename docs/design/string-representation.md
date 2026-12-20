@@ -41,7 +41,7 @@ a character index), so a producer sets the bit only when it knows that every byt
 | `to_str` of an integer or a float (`backend/runtime/formatting.py`) | set: `sprintf` writes ASCII |
 | `to_str` of a `char` (`emit_char_to_string`, `backend/types/primitives/chars.py`) | set only for a char below 0x80, the one char of one byte; clear for every other char |
 | a string view `s[a..b]` (`slice_value`, `backend/types/arrays/indexing.py`) | kept from the source; the owned bit is clear |
-| a view from a string method: each part of `split_once` and `rsplit_once`, the answer of `trim`, `tleft`, `tright`, `strip_prefix`, `strip_suffix`, `sleft`, `sright`, the payload of `get(a, b)`, and each item of `split`, `lines` and `split_whitespace` (`string_view`, `common.py` of the string generators) | kept from the source; the owned bit is clear |
+| a view from a string method: each part of `split_once` and `rsplit_once`, the answer of `trim`, `tleft`, `tright`, `strip_prefix`, `strip_suffix`, `sleft`, `sright`, the payload of `get(a, b)`, and each item of `split`, `lines` and `split_whitespace` (`string_view`, `common.py` of the string generators), and the answer of `__sushi_byte_view(start, size)` (a bundled stdlib unit only) | kept from the source; the owned bit is clear |
 | a copy of one string: `reverse` and `repeat` (`modify/reverse.py`, `modify/pad.py`) | kept from the source |
 | `upper`, `lower`, `cap` (`case.py`) | kept from the source; they change ASCII bytes only |
 | `replace` (`modify/replace.py`) | the AND of the receiver and the new part when a match occurs, else kept from the receiver |
@@ -180,6 +180,19 @@ the array to an owned string with no copy and no scan, and sets the ASCII bit fr
 `is_ascii`. `StringBuilder` keeps its bytes valid UTF-8 in each method, so its `finish()`
 uses it. Only a bundled stdlib unit may call it (`Unit.may_use_stdlib_internals`); a call in
 other code is CE0165, in the typecheck pass where the call resolves.
+
+Two more built-ins are for a bundled stdlib unit only, with the same gate. They let a string
+method be written in Sushi over bytes:
+
+- `s.__sushi_byte_view(i64 start, i64 size) string` is a view of `size` bytes of `s` at the
+  byte offset `start`. Nothing checks the range, and the caller gives character boundaries.
+  It is a method with a row of `VIEW_ANSWERS`, so its answer has the borrow rules of `trim`.
+- `__sushi_find_last_bytes(u8[] hay, u8[] needle) i64` is the byte offset of the last match,
+  or -1. The needle must not be empty, and nothing checks it.
+
+A search from the start needs no intrinsic. `contains`, `index_of` and `index_of_from` of a
+`u8` and an `i8` element call `memchr`, so `index_of_from` finds the first byte of the needle
+and `eq_range` compares the rest. `find_from` is written in this way.
 
 The C `main` keeps argc and argv in two globals (`SAVED_ARGC_SYMBOL`, `SAVED_ARGV_SYMBOL`,
 `semantics/externs_manifest.py`), and `<sys/env>` reads them as C variables, so

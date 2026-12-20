@@ -206,6 +206,23 @@ def emit_utf8_char_range_intrinsic(module: ir.Module) -> ir.Function:
     return func
 
 
+def emit_memchr(builder: ir.IRBuilder, data: ir.Value, byte: ir.Value,
+                count: ir.Value) -> tuple[ir.Value, ir.Value]:
+    """The first `byte` (an i8) in the `count` bytes at `data`: `(no_hit i1, hit)`, and `hit`
+    is NULL when there is none. The count is an i64 above 0: an empty array has a NULL
+    pointer, which `memchr` does not take."""
+    memchr = declare_libc(builder.module, "memchr")
+    hit = builder.call(memchr, [data, builder.zext(byte, ir.IntType(32)), count], name="hit")
+    return builder.icmp_unsigned("==", hit, ir.Constant(hit.type, None), name="no_hit"), hit
+
+
+def emit_byte_distance(builder: ir.IRBuilder, start: ir.Value, at: ir.Value,
+                       name: str = "") -> ir.Value:
+    """The count of bytes from the pointer `start` to the pointer `at`, as an i64."""
+    i64 = ir.IntType(64)
+    return builder.sub(builder.ptrtoint(at, i64), builder.ptrtoint(start, i64), name=name)
+
+
 def emit_find_bytes(builder: ir.IRBuilder, hay_data: ir.Value, hay_size: ir.Value,
                     needle_data: ir.Value, needle_size: ir.Value, from_: ir.Value) -> ir.Value:
     """The byte offset of the first match of the needle in the hay at or after `from_`, or -1.
@@ -217,7 +234,6 @@ def emit_find_bytes(builder: ir.IRBuilder, hay_data: ir.Value, hay_size: ir.Valu
     """
     i64 = ir.IntType(64)
     module = builder.module
-    memchr = declare_libc(module, "memchr")
     memcmp = declare_libc(module, "memcmp")
     none = ir.Constant(i64, -1)
     one = ir.Constant(i64, 1)
@@ -242,14 +258,13 @@ def emit_find_bytes(builder: ir.IRBuilder, hay_data: ir.Value, hay_size: ir.Valu
     builder.cbranch(is_empty, done, first)
 
     builder.position_at_end(first)
-    lead = builder.zext(builder.load(needle_data, name="lead"), ir.IntType(32))
+    lead = builder.load(needle_data, name="lead")
     span = builder.add(builder.sub(last, pos), one, name="span")
-    hit = builder.call(memchr, [builder.gep(hay_data, [pos]), lead, span], name="hit")
-    no_hit = builder.icmp_unsigned("==", hit, ir.Constant(hit.type, None), name="no_hit")
+    no_hit, hit = emit_memchr(builder, builder.gep(hay_data, [pos]), lead, span)
     builder.cbranch(no_hit, done, rest)
 
     builder.position_at_end(rest)
-    at = builder.sub(builder.ptrtoint(hit, i64), builder.ptrtoint(hay_data, i64), name="at")
+    at = emit_byte_distance(builder, hay_data, hit, name="at")
     after = builder.add(at, one, name="after")
     builder.cbranch(builder.icmp_signed("==", needle_size, one, name="one_byte"), done, compare)
 

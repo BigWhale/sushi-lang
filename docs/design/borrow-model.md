@@ -674,7 +674,7 @@ answers a `string` view of `s`), or `Maybe@(T)`, where `T` is a view or a tuple 
 `s.get(0, 3)` answers `Maybe@(string)`, and `s.split_once(":")` answers
 `Maybe@((string, string))`. Each payload or part is a view of `s`. A row of the table is a
 name, or a name and an argument count: `get(i)` of a string answers a `char`, which is no
-view.
+view. The stdlib-only method `__sushi_byte_view(start, size)` has a row too.
 
 The payload, and each tuple part of it, is a view of the OWNERS OF THE RECEIVER. This holds
 for each way that binds it:

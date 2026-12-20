@@ -426,9 +426,17 @@ public extend string find_from(string needle, i64 start) Maybe@(i64):
         first := 0
     if (first > self.len()):
         return Maybe.None()
-    match self[first..].find(needle):
-        Maybe.Some(i) -> return Maybe.Some(first + i)
-        Maybe.None -> return Maybe.None()
+    if (needle.is_empty()):
+        return Maybe.Some(first)
+    let u8[] hay = self.as_bytes()
+    let u8[] wanted = needle.as_bytes()
+    let i64 base = self[0..first].size()
+    let i64 at = hay.index_of_from(wanted[0], base).realise(-1)
+    while (at >= 0):
+        if (hay.eq_range(at, wanted)):
+            return Maybe.Some(first + self.__sushi_byte_view(base, at - base).len())
+        at := hay.index_of_from(wanted[0], at + 1).realise(-1)
+    return Maybe.None()
 
 ##:
 Compares two texts with the ASCII letters folded to lower case.

@@ -22,6 +22,7 @@ from sushi_lang.backend.generics.list import emit_list_static
 from sushi_lang.backend.generics.own import emit_own_static
 from sushi_lang.backend.memory.allocas import entry_alloca
 from sushi_lang.backend.memory.heap import emit_free
+from sushi_lang.backend.runtime.text_scan import emit_find_last_bytes
 from sushi_lang.backend.slir.state import FunctionState
 from sushi_lang.backend.string_repair import emit_utf8_repair
 from sushi_lang.backend.slir.values import (
@@ -35,7 +36,7 @@ from sushi_lang.backend.types.primitives.chars import emit_char_from_u32
 from sushi_lang.backend.types.value_hash import emit_value_hash
 from sushi_lang.backend.string_layout import owned_or_empty
 from sushi_lang.semantics.ffi_boundary import (
-    STRING_FROM_VALID_BYTES_FUNCTION, STRING_REPAIRED_FUNCTION)
+    FIND_LAST_BYTES_FUNCTION, STRING_FROM_VALID_BYTES_FUNCTION, STRING_REPAIRED_FUNCTION)
 from sushi_lang.semantics.integer_width import INTEGER_BIT_WIDTHS
 from sushi_lang.semantics.slir import constants as k
 from sushi_lang.semantics.slir import statements as st
@@ -190,8 +191,8 @@ def _integer_bound(ty: BuiltinType, name: str,
 
 
 def _array_buffer(state: FunctionState, value: ir.Value, ty: Type) -> tuple[ir.Value, ir.Value]:
-    """The data pointer and the length of the array that a `nom u8[]` operand gives: the
-    buffer that the string takes, with no copy."""
+    """The data pointer and the length of the array that a `u8[]` operand gives, with no
+    copy."""
     codegen = state.codegen
     address = as_array_address(codegen, value)
     return array_data(codegen, address, ty), array_length(codegen, address, ty)
@@ -236,6 +237,16 @@ def _string_repaired(state: FunctionState, statement: st.Call) -> ir.Value:
     text = emit_utf8_repair(state.codegen, data, size)
     emit_free(state.builder, state.codegen, data)
     return text
+
+
+def _find_last_bytes(state: FunctionState, statement: st.Call) -> ir.Value:
+    """`__sushi_find_last_bytes(hay, needle)` (a bundled stdlib unit only): the byte offset of
+    the last match, or -1. The needle is not empty."""
+    parts = operands(state, statement)
+    if len(parts) != 2:
+        state.fault(f"a {FIND_LAST_BYTES_FUNCTION} of {len(parts)} values")
+    (hay, needle) = (_array_buffer(state, value, ty) for value, ty in parts)
+    return emit_find_last_bytes(state.builder, *hay, *needle)
 
 
 #: The emitter of a container static: the codegen, the value of each operand, and the
@@ -285,6 +296,7 @@ INTRINSICS: dict[str, Callable[[FunctionState, st.Call], ir.Value]] = {
        for (ty, name), value in INTEGER_BOUNDS.items()},
     STRING_REPAIRED_FUNCTION: _string_repaired,
     STRING_FROM_VALID_BYTES_FUNCTION: _string_from_valid_bytes,
+    FIND_LAST_BYTES_FUNCTION: _find_last_bytes,
     "List.new": _container_static(_list_static("new"), 0),
     "List.with_capacity": _container_static(_list_static("with_capacity"), 1),
     "HashMap.new": _container_static(_hashmap_static("new"), 0),

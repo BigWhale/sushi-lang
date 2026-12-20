@@ -1,0 +1,8 @@
+# `s.__sushi_byte_view(start, size)` gives a view at byte offsets with no check, so a view
+# can cut a character. Only a bundled stdlib unit may call it.
+# EXPECT_ERROR_CODES_EXACT: CE0165
+# EXPECT_STDERR_CONTAINS: __sushi_byte_view
+fn main() i32:
+    let string s = "é"
+    println(s.__sushi_byte_view(0, 1))
+    return 0
