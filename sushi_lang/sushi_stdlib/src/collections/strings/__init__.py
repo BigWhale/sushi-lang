@@ -5,6 +5,7 @@ from dataclasses import dataclass
 import llvmlite.ir as ir
 from llvmlite import binding as llvm
 
+from sushi_lang.semantics.ffi_boundary import STRING_BYTE_VIEW_METHOD
 from sushi_lang.semantics.generics.iterators import lent_iterator
 from sushi_lang.semantics.generics.tuples import tuple_ref
 from sushi_lang.semantics.generics.types import GenericTypeRef
@@ -19,10 +20,7 @@ from .methods.basic import (
     emit_string_concat,
     emit_string_append,
 )
-from .methods.convert import (
-    emit_string_to_bytes,
-    emit_string_join,
-)
+from .methods.convert import emit_string_join, emit_string_to_bytes
 from .methods.case import (
     emit_string_upper,
     emit_string_lower,
@@ -156,6 +154,7 @@ INLINE_SPECS = {row[0]: _spec(*row) for row in (
     ("is_empty", (), _BOOL),
     ("clone", (), _S),
     ("as_bytes", (), DynamicArrayType(BuiltinType.U8)),
+    (STRING_BYTE_VIEW_METHOD, (_I64, _I64), _S),
     ("get", (_IDX,), _maybe(BuiltinType.CHAR)),
     ("chars", (), IteratorType(element_type=BuiltinType.CHAR)),
     ("split", (_S,), lent_iterator(_S)),

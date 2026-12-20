@@ -7,8 +7,12 @@ search, and a fault in a copy must then be fixed more than once.
 
 The byte scan itself is one helper, `emit_find_bytes` in `backend/runtime/text_scan.py`
 (`memchr` for the first byte, then `memcmp` for the rest). The skeleton calls it, and so do `replace` and the steps of the
-`split` and `lines` iterators (`backend/runtime/iterators.py`). No other generator of the
-string methods names `memchr`.
+`split` and `lines` iterators (`backend/runtime/iterators.py`).
+
+The call of `memchr` is one helper too, `emit_memchr` in the same module. It has two callers:
+`emit_find_bytes`, and `_byte_search` of the array search
+(`backend/types/arrays/methods/search.py`), which finds a `u8` or an `i8` element. No other
+function of the backend or of the string generators names `memchr`.
 """
 from __future__ import annotations
 
@@ -18,18 +22,25 @@ from pathlib import Path
 import llvmlite.ir as ir
 
 from sushi_lang.backend.runtime import iterators, text_scan
+from sushi_lang.backend.types.arrays.methods import search as array_search
 from sushi_lang.sushi_stdlib.src.collections.strings.methods import search
 
 SEARCH = Path(search.__file__)
 SKELETON = "_emit_search"
 HELPER = "emit_find_bytes"
+MEMCHR_HELPER = "emit_memchr"
 TEXT_SCAN = Path(text_scan.__file__)
+BACKEND = TEXT_SCAN.parents[1]
 METHODS = SEARCH.parent
 RUNTIME = Path(iterators.__file__)
 HELPER_CALLERS = {
     (RUNTIME, "_split_step"),
     (RUNTIME, "_lines_step"),
     (METHODS / "modify" / "replace.py", "emit_string_replace"),
+}
+MEMCHR_CALLERS = {
+    (TEXT_SCAN, HELPER),
+    (Path(array_search.__file__), "_byte_search"),
 }
 LOOP_BLOCKS = {"outer_loop_cond"}
 PUBLIC = {
@@ -105,9 +116,12 @@ def test_split_and_replace_scan_with_the_helper():
 
 
 def test_only_the_helper_names_memchr():
-    namers = set()
-    for path in [*METHODS.rglob("*.py"), TEXT_SCAN]:
+    namers, callers = set(), set()
+    for path in [*METHODS.rglob("*.py"), *BACKEND.rglob("*.py")]:
         for name, fn in _functions(path).items():
             if any(isinstance(n, ast.Constant) and n.value == "memchr" for n in ast.walk(fn)):
-                namers.add((path.name, name))
-    assert namers == {("text_scan.py", HELPER)}
+                namers.add((path, name))
+            if MEMCHR_HELPER in _callees(fn):
+                callers.add((path, name))
+    assert namers == {(TEXT_SCAN, MEMCHR_HELPER)}
+    assert callers == MEMCHR_CALLERS

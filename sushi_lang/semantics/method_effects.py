@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from sushi_lang.internals.errors import raise_internal_error
+from sushi_lang.semantics.ffi_boundary import STRING_BYTE_VIEW_METHOD
 from sushi_lang.semantics.generics.iterators import NEXT
 from sushi_lang.semantics.param_modes import Convention
 
@@ -134,7 +135,7 @@ VIEW_ANSWERS: dict[str, frozenset[str | tuple[str, int]]] = {
     OWN_FAMILY: frozenset({"get"}),
     STRING_FAMILY: frozenset({"split_once", "rsplit_once", "trim", "tleft", "tright",
                               "strip_prefix", "strip_suffix", "sleft", "sright",
-                              ("get", 2)}),
+                              ("get", 2), STRING_BYTE_VIEW_METHOD}),
 }
 
 # The arguments of a storing method that only give a position, by family and method: the

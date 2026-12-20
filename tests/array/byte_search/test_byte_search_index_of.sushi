@@ -1,0 +1,37 @@
+# `contains`, `index_of` and `index_of_from` of a `u8` and an `i8` element use `memchr`. The
+# answers are those of the element walk, for each container: `T[]`, `T[N]`, a slice and
+# `List@(T)`. A needle above 127 and a negative needle keep their value, and an empty
+# container has no match. The value -1 stands for Maybe.None.
+# EXPECT_STDOUT_EXACT: "0 4 1 -1\n4 -1 0 -1 -1\ntrue true false\n0 3 -1\n-1 3 -1\ntrue false\n-1 -1 false\n-1 -1 false\n2 1 -1 true\n1 2 true false\n-1 false\n1 -1 true\n"
+# EXPECT_NO_LEAKS: true
+# EXPECT_NO_OVERREAD: true
+fn at(Maybe@(i64) m) i64:
+    return m.realise(-1)
+
+fn main() i32:
+    let u8[] b = from([7, 200, 0, 255, 9, 7])
+    b.truncate(5)
+    println("{at(b.index_of(7))} {at(b.index_of(9))} {at(b.index_of(200))} {at(b.index_of(8))}")
+    println("{at(b.index_of_from(9, 4))} {at(b.index_of_from(7, 1))} {at(b.index_of_from(7, -3))} {at(b.index_of_from(9, 5))} {at(b.index_of_from(9, 99))}")
+    println("{b.contains(255)} {b.contains(0)} {b.contains(1)}")
+
+    let i8[] s = from([-1, 5, 127, -128])
+    println("{at(s.index_of(-1))} {at(s.index_of(-128))} {at(s.index_of(-2))}")
+    println("{at(s.index_of_from(-1, 1))} {at(s.index_of_from(-128, 2))} {at(s.index_of_from(5, 4))}")
+    println("{s.contains(-128)} {s.contains(-127)}")
+
+    let u8[] none = from([])
+    println("{at(none.index_of(0))} {at(none.index_of_from(0, 0))} {none.contains(0)}")
+    let i8[] none_signed = new()
+    println("{at(none_signed.index_of(-1))} {at(none_signed.index_of_from(-1, -1))} {none_signed.contains(-1)}")
+
+    let u8[3] fixed = [1, 254, 3]
+    println("{at(fixed.index_of(3))} {at(fixed.index_of_from(254, 1))} {at(fixed.index_of_from(1, 1))} {fixed.contains(254)}")
+    println("{at(b[2..5].index_of(255))} {at(b[2..5].index_of_from(9, 1))} {b[2..5].contains(9)} {b[2..5].contains(7)}")
+
+    let List@(u8) l = List.new()
+    println("{at(l.index_of(0))} {l.contains(0)}")
+    l.push(250)
+    l.push(0)
+    println("{at(l.index_of(0))} {at(l.index_of_from(250, 1))} {l.contains(250)}")
+    return 0

@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING
 from llvmlite import ir
 from sushi_lang.backend.expressions.calls.stdlib.signatures import as_param_value, llvm_value_type
 from sushi_lang.internals.errors import raise_internal_error
+from sushi_lang.semantics.ffi_boundary import STRING_BYTE_VIEW_METHOD
 from sushi_lang.semantics.generics.type_display import display_type
 from sushi_lang.backend.utils import require_builder
 from sushi_lang.semantics.typesys import BuiltinType
@@ -55,7 +56,7 @@ def emit_stdlib_string_call(
     A value that arrives by pointer (a `peek` receiver, a `string[]` argument for `join`)
     is loaded to the value that the generated function takes. The i64 of an index position
     is passed as it is, and a count is `count_as_length` (RE2033 only at the i64 maximum).
-    `is_empty` and `clone` are inline intrinsics with no row.
+    `is_empty`, `clone`, `as_bytes` and the stdlib-only byte view are inline, with no call.
     """
     from sushi_lang.backend.functions import declare_stdlib_function
 
@@ -75,6 +76,10 @@ def emit_stdlib_string_call(
         data = codegen.builder.extract_value(receiver, DATA_FIELD, name="as_bytes_data")
         size = string_size_i64(codegen.builder, receiver, name="as_bytes_size")
         return descriptor(codegen, codegen.types.i8, size, size, data)
+    if method == STRING_BYTE_VIEW_METHOD:
+        from sushi_lang.backend.string_layout import string_view
+        start, size = arg_values
+        return string_view(codegen.builder, receiver, start, size, name="byte_view")
 
     spec = METHOD_SPECS.get(method)
     if spec is None:

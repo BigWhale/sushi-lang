@@ -105,6 +105,15 @@ STRING_REPAIRED_FUNCTION = "__sushi_string_repaired"
 #: unit the call is CE0165.
 STRING_FROM_VALID_BYTES_FUNCTION = "__sushi_string_from_valid_bytes"
 
+#: The stdlib-only built-in that gives the byte offset of the last match of a `u8[]` in
+#: another, or -1. The needle is not empty, and nothing checks it: CE0165 in any other unit.
+FIND_LAST_BYTES_FUNCTION = "__sushi_find_last_bytes"
+
+#: The stdlib-only method of `string` that gives a view at a byte offset, with no check of the
+#: bounds or of the character boundaries: CE0165 in any other unit. It is a method, so that its
+#: row of `VIEW_ANSWERS` gives it the borrow rule of `trim`.
+STRING_BYTE_VIEW_METHOD = "__sushi_byte_view"
+
 
 def unit_declares_external_block(external_table: Any, unit_name: Optional[str]) -> bool:
     """Does this unit declare an `unsafe external` block? The confinement of CE5009."""

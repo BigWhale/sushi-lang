@@ -9,6 +9,12 @@ All notable changes to Sushi Lang will be documented in this file.
 - **`SPAWN_FILE_ACTIONS_SIZE` and `POINTER_SIZE` in `<sys/platform>`.** The size of
   `posix_spawn_file_actions_t` and the size of a C pointer, in bytes.
 
+### Changed
+
+- **`contains`, `index_of` and `index_of_from` of a `u8` or an `i8` element are faster.** They
+  use `memchr`, for an array, a slice and a `List@(T)`. A search for a byte at the end of 165
+  bytes took 48 ns and takes 5 ns now. The answers do not change.
+
 ### Fixed
 
 - **An unknown type name in an explicit type argument is CE2001 (#1582).** `any@(Nope)()`

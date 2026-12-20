@@ -1,6 +1,7 @@
 """`contains(v)`, `index_of(v)` and `index_of_from(v, start)`: one linear search.
 
-The array kinds and `List@(T)` all call these emitters with `(data_ptr, count)`.
+The array kinds and `List@(T)` all call these emitters with `(data_ptr, count)`. A `u8` and
+an `i8` element use `memchr`; any other element uses the counted walk.
 """
 from __future__ import annotations
 from typing import TYPE_CHECKING
@@ -10,12 +11,14 @@ from llvmlite import ir
 from sushi_lang.semantics.typesys import BuiltinType
 from sushi_lang.backend import gep_utils
 from sushi_lang.backend.generics.container_walk import emit_container_search
+from sushi_lang.backend.runtime.text_scan import emit_memchr
 
 if TYPE_CHECKING:
     from sushi_lang.backend.codegen_llvm import LLVMCodegen
     from sushi_lang.semantics.typesys import Type
 
 _SIGNED_INTS = (BuiltinType.I8, BuiltinType.I16, BuiltinType.I32, BuiltinType.I64)
+_BYTES = (BuiltinType.U8, BuiltinType.I8)
 _FLOATS = (BuiltinType.F32, BuiltinType.F64)
 
 
@@ -70,10 +73,29 @@ def _element_equals(codegen: 'LLVMCodegen', element_ptr: ir.Value, needle: ir.Va
 def _search(codegen: 'LLVMCodegen', data_ptr: ir.Value, count: ir.Value,
             needle: ir.Value, element_semantic_type: 'Type') -> tuple[ir.Value, ir.Value]:
     needle = _normalize_needle(codegen, needle, element_semantic_type)
+    if element_semantic_type in _BYTES:
+        return _byte_search(codegen, data_ptr, count, needle)
     return emit_container_search(
         codegen, data_ptr, count,
         lambda element_ptr, _index: _element_equals(codegen, element_ptr, needle,
                                                     element_semantic_type))
+
+
+def _byte_search(codegen: 'LLVMCodegen', data_ptr: ir.Value, count: ir.Value,
+                 needle: ir.Value) -> tuple[ir.Value, ir.Value]:
+    """The search of a one-byte element with `memchr`: `(found i1, index)`. A count of 0
+    makes no call, because the data pointer of an empty array is NULL."""
+    builder = codegen.builder
+    none = ir.Constant(count.type, -1)
+    entry = builder.block
+    with builder.if_then(builder.icmp_signed(">", count, ir.Constant(count.type, 0),
+                                             name="has_bytes")):
+        offset = emit_memchr(builder, data_ptr, needle, count)
+        scanned = builder.block
+    index = builder.phi(count.type, name="byte_index")
+    index.add_incoming(none, entry)
+    index.add_incoming(offset, scanned)
+    return builder.icmp_signed("!=", index, none, name="byte_found"), index
 
 
 def emit_array_contains(codegen: 'LLVMCodegen', data_ptr: ir.Value, count: ir.Value,
