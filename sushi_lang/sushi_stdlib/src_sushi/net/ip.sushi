@@ -385,7 +385,7 @@ fn hex_run(u16[] groups) string:
     let string[] texts = from([])
     foreach(g in groups.iter()):
         texts.push(g.to_hex())
-    return ":".join(texts)
+    return texts.join(":")
 
 ##:
 Renders a V6 payload as RFC 5952 text.

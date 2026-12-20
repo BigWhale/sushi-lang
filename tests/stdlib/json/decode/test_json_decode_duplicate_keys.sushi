@@ -15,7 +15,7 @@ fn main() i32:
         parts.push("\"k{i}\":{i}")
     foreach(i in 0..40):
         parts.push("\"k{i}\":{100 + i}")
-    match decode("\{{",".join(parts)}\}"):
+    match decode("\{{parts.join(",")}\}"):
         Result.Ok(JsonValue.Obj(o)) ->
             println("{o.len()} k0={o.get_int("k0").realise(0)} k31={o.get_int("k31").realise(0)} k32={o.get_int("k32").realise(0)} k39={o.get_int("k39").realise(0)}")
             println("second is {o.entries[1].0}")

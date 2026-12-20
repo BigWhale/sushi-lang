@@ -1,0 +1,35 @@
+# `parts.join(sep)` with no import: the parts in order, with the separator between two of
+# them. No part gives an empty text, and one part gives that part with no separator. `len()`
+# counts characters, so the answer of a part with other characters is not marked as ASCII.
+# EXPECT_STDOUT_EXACT: "[a-b] 3 true\n[] 0 true\n[a] 1 true\n[é-b] 3 false\n[aéb] 3 false\n[b] 1 true\n[é] 1 false\n[,,] 2 true\n[] 0 true\n[ab] 2 true\n[Arthur-Dent 42-Ford] 19 true\n[] 0 true\n[é] 1 false\n[é, 1] 4 false\n"
+# EXPECT_NO_LEAKS: true
+fn show(string s) ~:
+    println("[{s}] {s.len()} {s.is_ascii()}")
+
+fn main() i32:
+    let string[] two = from(["a", "b"])
+    let string[] none = from([])
+    let string[] one = from(["a"])
+    let string[] other = from(["é", "b"])
+    show(two.join("-"))
+    show(none.join("é"))
+    show(one.join("é"))
+    show(other.join("-"))
+    show(two.join("é"))
+    show(other[1..].join("é"))
+    show(other[0..1].join("-"))
+
+    let string[] blanks = from([""; 3])
+    show(blanks.join(","))
+    show(blanks.join(""))
+    show(two.join(""))
+    let string[] owned = from(["Arthur", "{"Dent"} {42}", "Ford"])
+    show(owned.join("-"))
+
+    let List@(string) list = List.new()
+    show(list.join("é"))
+    list.push("é")
+    show(list.join("-"))
+    list.push("{1}")
+    show(list.join(", "))
+    return 0

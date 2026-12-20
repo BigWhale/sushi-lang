@@ -12,7 +12,7 @@ fn pair(string a, string b) string:
 fn main() i32:
     let string[] parts = from(["a", "b", "c"])
     let i32 n = 4
-    println("{", ".join(parts)}")
+    println("{parts.join(", ")}")
     println("{wrap("}")}")
     println("{wrap("\{")}")
     println("{wrap("a\"b")}")

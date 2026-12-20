@@ -20,7 +20,6 @@ from .trim import (
     emit_string_tleft,
     emit_string_tright,
 )
-from .convert import emit_string_join
 from .modify import (
     emit_string_replace,
     emit_string_strip_prefix,
@@ -40,7 +39,6 @@ __all__ = [
     'emit_string_trim',
     'emit_string_tleft',
     'emit_string_tright',
-    'emit_string_join',
     'emit_string_replace',
     'emit_string_strip_prefix',
     'emit_string_strip_suffix',

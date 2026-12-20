@@ -20,7 +20,6 @@ from .methods.basic import (
     emit_string_concat,
     emit_string_append,
 )
-from .methods.convert import emit_string_join
 from .methods.search import (
     emit_string_contains,
     emit_string_find,
@@ -102,7 +101,6 @@ METHOD_SPECS = {row[0]: _spec(*row) for row in (
 
     ("split_once", (_S,), _maybe(tuple_ref((_S, _S)))),
     ("rsplit_once", (_S,), _maybe(tuple_ref((_S, _S)))),
-    ("join", (DynamicArrayType(_S),), _S),
 
     ("replace", (_S, _S), _S),
 )}
@@ -169,8 +167,6 @@ def generate_module_ir() -> ir.Module:
     # Note: is_empty is NOT included - it's an inline intrinsic in compiler/is_empty.py
     emit_string_concat(module)
     emit_string_append(module)
-
-    emit_string_join(module)
 
     emit_string_contains(module)
     emit_string_find(module)

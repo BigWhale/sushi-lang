@@ -9,7 +9,7 @@ fn repeat(string unit, i32 count) string:
     let List@(string) parts = List.new()
     foreach(_ in 0..count):
         parts.push(unit.clone())
-    return "".join(parts)
+    return parts.join("")
 
 fn main() i32:
     let string longa = repeat("a", 2000)

@@ -6,7 +6,7 @@ fn main() i32:
         parts.push("{i},")
     let i64 total = 0
     foreach(_ in 0..1000):
-        let string s = "".join(parts)
+        let string s = parts.join("")
         total := total + s.size()
     println(total)
     return 0

@@ -66,7 +66,7 @@ fn run(string name, Input x, i64 n) i64:
             sum := sum + x.text.sright(100).size()
     elif (name == "join"):
         foreach(_ in 0..n):
-            sum := sum + ", ".join(x.parts).size()
+            sum := sum + x.parts.join(", ").size()
     elif (name == "trim"):
         foreach(_ in 0..n):
             sum := sum + x.padded.trim().size()

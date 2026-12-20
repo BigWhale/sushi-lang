@@ -27,7 +27,7 @@ fn show_b(Maybe@(u8[]) m) string:
             let string[] parts = from([])
             foreach(x in b.iter()):
                 parts.push("{x}")
-            return ",".join(parts)
+            return parts.join(",")
         Maybe.None() -> return "none"
 
 fn main() i32:

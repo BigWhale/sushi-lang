@@ -48,6 +48,12 @@ All notable changes to Sushi Lang will be documented in this file.
   they need no import, as before. A `let` of `sleft` or `sright` of a temporary string is
   CE2444 and not CE2437, and a `fill` of an array from such a view of its own element is CE2412
   and not CE2430.
+- **BREAKING: `join` is a method of the parts, and not of the separator.** Write
+  `parts.join(", ")` in place of `", ".join(parts)`. The old form is CE2008, `undefined function
+  'string.join'`. The receiver is a `string[]`, a slice, or a `List@(string)`, and the answers do
+  not change. The parts run before the separator now. `join` is written in Sushi, and it needs no
+  import, as before. An own extension `join` on `string[]` is CE2097 now, and one on `string` is
+  legal.
 - **An own `strtod` or `snprintf` with a signature that is not the C one is CE5001 in more
   programs.** `<collections/strings>` declares the two C functions, and a program that calls a
   string method written in Sushi, such as `upper` or `to_i32`, now compiles that module. When

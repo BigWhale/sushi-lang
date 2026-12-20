@@ -53,9 +53,8 @@ def emit_stdlib_string_call(
 ) -> ir.Value:
     """Emit a call to a built-in string method from the values of its operands.
 
-    A value that arrives by pointer (a `peek` receiver, a `string[]` argument for `join`)
-    is loaded to the value that the generated function takes. The i64 of an index position
-    is passed as it is.
+    A value that arrives by pointer (a `peek` receiver) is loaded to the
+    value that the generated function takes. The i64 of an index position is passed as it is.
     `is_empty`, `clone`, `as_bytes` and the stdlib-only byte view are inline, with no call.
     """
     from sushi_lang.backend.functions import declare_stdlib_function

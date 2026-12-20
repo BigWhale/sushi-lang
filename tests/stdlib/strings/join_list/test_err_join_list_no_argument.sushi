@@ -5,6 +5,6 @@ use <collections/strings>
 fn main() i32:
     let List@(string) words = List.new()
     words.push("a")
-    println(",".join())
+    println(words.join())
     println(words.len())
     return 0

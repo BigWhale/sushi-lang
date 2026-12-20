@@ -47,7 +47,7 @@ a character index), so a producer sets the bit only when it knows that every byt
 | `upper`, `lower`, `cap`, `reverse` (`collections/strings.sushi`, through `__sushi_string_from_valid_bytes`) | the answer of `is_ascii()` on the receiver, so it is exact. The case maps change ASCII bytes only, and `reverse` keeps each character whole, so the bytes are valid UTF-8 |
 | `replace` (`modify/replace.py`) | the AND of the receiver and the new part when a match occurs, else kept from the receiver |
 | `pad_left`, `pad_right` (`collections/strings.sushi`, through `__sushi_string_from_valid_bytes`) | the AND of `is_ascii()` of the receiver and of the pad when a pad is added, else kept from the receiver (a clone) |
-| `join` (`convert.py`) | the AND of the separator and every element; kept from the element for one element |
+| `join` of a `string[]` (`collections/strings.sushi`, through `__sushi_string_from_valid_bytes`) | the AND of `is_ascii()` of the separator and of every element; kept from the element for one element (a clone) |
 | `string.from_bytes(nom b)` and `ptr.to_string(off)` (`emit_checked_text`, `backend/types/arrays/methods/utf8_validate.py`) | set by the UTF-8 check: set when every byte is below 0x80 |
 | `__sushi_string_from_valid_bytes(nom b, is_ascii)` (`_string_from_valid_bytes`, `backend/slir/intrinsics.py`; a bundled stdlib unit only) | the `is_ascii` argument; the caller knows the bytes |
 | `StringBuilder.finish()` (`collections/string_builder.sushi`, through `__sushi_string_from_valid_bytes`) | the field `is_ascii` of the builder: set by `new()`, then the AND of `s.is_ascii()` for each `push(s)` and of `c.is_ascii()` for each `push_char(c)`. It is exact, because the builder takes only text |
@@ -106,10 +106,10 @@ The `size` field is an `i64` (ADR 0001, the index type is `i64`). The surface `s
 answers the field as it is, and `len()`, `find`, `find_last` and `count` answer an `i64`.
 Every string function reads the size as the `i64` and counts in `i64` (#1376): a loop
 counter, an offset, a compare, a `malloc` or `mem*` count and a `write` count. No code cuts
-the size to `i32`. A byte size that is a product or a sum (`replace`, `join`) saturates at the
+the size to `i32`. A byte size that is a product or a sum (`replace`) saturates at the
 `u64` maximum, so the allocation answers NULL (RE2021) and never gives a buffer that is too
-small. `repeat`, `pad_left` and `pad_right` are Sushi: `byte_room` saturates their product
-below the `i64` maximum, and `u8[].reserve` stops the program with RE2021. A print writes the bytes in parts
+small. `repeat`, `pad_left`, `pad_right` and `join` are Sushi: `byte_room` saturates their product
+below the `i64` maximum, `byte_sum` does the same for the sum of `join`, and `u8[].reserve` stops the program with RE2021. A print writes the bytes in parts
 of at most 1 GiB, because one `write(2)` takes fewer than 2^31 bytes. The index argument of
 `sleft`, `sright` and `get` is an `i64`, with no narrowing. So are the count of
 `repeat` and the width of `pad_left` and `pad_right`: only the `i64`

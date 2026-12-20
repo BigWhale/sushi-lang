@@ -4463,7 +4463,7 @@ string in a hole does not end the outer literal:
 let string text = "hello"
 let string[] parts = from(["a", "b"])
 println("{text.pad_left(10, "*")} {text.find("world").realise(-1)}")
-println("{text.replace("l", "L")} {", ".join(parts)}")
+println("{text.replace("l", "L")} {parts.join(", ")}")
 ```
 
 A string in a hole is a string literal with its own rules. A `{` in it opens a hole of its

@@ -611,7 +611,7 @@ fn item_notes(Item item) string:
     if (item.integer):
         notes.push("an integer")
     if (item.choices.len() > 0):
-        notes.push("one of {"|".join(item.choices)}")
+        notes.push("one of {item.choices.join("|")}")
     if (item.required):
         notes.push("required")
     if (item.has_default):
@@ -620,7 +620,7 @@ fn item_notes(Item item) string:
         notes.push("can repeat")
     if (notes.len() == 0):
         return ""
-    return " ({", ".join(notes)})"
+    return " ({notes.join(", ")})"
 
 ##:
 Writes one row of the help.
@@ -952,7 +952,7 @@ Writes the choices of an item as one text, with a comma and a space between them
 - Returns: The choices.
 :##
 fn choice_list(Item item) string:
-    return ", ".join(item.choices)
+    return item.choices.join(", ")
 
 ##:
 Checks a value against the choices and the integer rule of an item.

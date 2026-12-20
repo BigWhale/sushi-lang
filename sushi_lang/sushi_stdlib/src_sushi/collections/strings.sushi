@@ -771,6 +771,56 @@ character gives a text that is wider than `width`.
 public extend string pad_right(i64 width, string pad) string:
     return padded(self, width, pad, false)
 
+##:
+Adds two byte counts of a text, for `u8[].reserve`.
+
+- Parameter a: A count, 0 to `MAX_BYTES`.
+- Parameter b: A count, 0 to `MAX_BYTES`.
+- Returns: `a + b`, or `MAX_BYTES` when the sum is larger: `reserve` stops the program there
+  with RE2021.
+:##
+fn byte_sum(i64 a, i64 b) i64:
+    if (a > MAX_BYTES - b):
+        return MAX_BYTES
+    return a + b
+
+##:
+Joins the parts into one text, with `sep` between two parts.
+
+A `List@(string)` lends itself as a `string[]`, so the call is the same on a list.
+
+- Parameter sep: The text between two parts. It can be empty.
+- Returns: A new string. It is empty when there is no part, and it is a copy of the part when
+  there is one.
+- Example:
+  ```sushi
+  let string[] crew = from(["Arthur", "Ford"])
+  println(crew.join(" & "))  # Arthur & Ford
+  ```
+:##
+public extend string[] join(string sep) string:
+    let i64 count = self.len()
+    if (count == 0):
+        return ""
+    if (count == 1):
+        return self[0].clone()
+    # `as_bytes().len()` is `size()` with no call into the generated half.
+    let i64 gap = sep.as_bytes().len()
+    let i64 room = byte_room(gap, count - 1)
+    let bool ascii = sep.is_ascii()
+    foreach(part in self.iter()):
+        room := byte_sum(room, part.as_bytes().len())
+        ascii := ascii and part.is_ascii()
+    let u8[] out = from([])
+    out.reserve(room)
+    out.extend_str(self[0])
+    let bool apart = gap > 0
+    foreach(part in self[1..].iter()):
+        if (apart):
+            out.extend_str(sep)
+        out.extend_str(part)
+    return __sushi_string_from_valid_bytes(nom out, ascii)
+
 unsafe external "C" as libc because "printf rounding for to_fixed and to_str_exact, and strtod for to_f64":
     fn snprintf(poke u8[] buf, i64 n, string fmt, ...) i32 = "snprintf"
     fn strtod(ptr s, ptr endp) f64 = "strtod"

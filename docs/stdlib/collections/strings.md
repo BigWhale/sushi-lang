@@ -428,7 +428,7 @@ fn main() i32:
     let string[] parts = from([])
     foreach(i in 0..5):
         parts.push("{i}")
-    println(",".join(parts))  # "0,1,2,3,4"
+    println(parts.join(","))  # "0,1,2,3,4"
     return 0
 ```
 
@@ -575,27 +575,29 @@ fn main() i32:
     return 0
 ```
 
-### `.join(string[] parts) -> string`
+### `string[].join(string sep) -> string`
 
-### `.join(List@(string) parts) -> string`
+Join the parts with the separator between two parts. `join` is a method of the parts, not of
+the separator: the receiver is a `string[]`, a slice of one, or a `List@(string)`, which
+lends itself as a `string[]`. The two give the same result for the same elements. No part
+gives an empty string, and one part gives a copy of that part. The call borrows the parts,
+so you can use them again after the call.
 
-Join the parts with the separator between two parts. An empty `parts` gives an empty
-string. The argument is a `string[]` or a `List@(string)`, and the two give the same
-result for the same elements. The call borrows `parts`, so you can use it again after
-the call.
+A fixed array is not a receiver ([CE2008](../../error-catalog.md#ce2008)): take a slice of
+it, `fixed[0..].join(",")`.
 
 ```sushi
 let string[] words = from(["a", "b", "c"])
-println(",".join(words))  # "a,b,c"
+println(words.join(","))  # "a,b,c"
 
-println("".join(words))  # "abc"
+println(words.join(""))  # "abc"
 
-println("{",".join(words)}")
+println("{words.join(",")}")
 
 let List@(string) crew = List.new()
 crew.push("Arthur")
 crew.push("Ford")
-println(" & ".join(crew))  # "Arthur & Ford"
+println(crew.join(" & "))  # "Arthur & Ford"
 println(crew.len())        # 2
 ```
 
@@ -810,7 +812,7 @@ match "3.14".to_f64():
 The module has two halves. Most of the methods above are built into the stdlib bitcode. The
 methods below, and `upper`, `lower`, `cap`, `reverse`, `to_bytes`, `to_i32`, `to_i64`,
 `to_f64`, `starts_with`, `ends_with`, `find_from`, `ieq`, `sleft`, `sright`, `repeat`,
-`pad_left` and `pad_right`, are written in Sushi
+`pad_left`, `pad_right` and `join`, are written in Sushi
 (`src_sushi/collections/strings.sushi`). They need no import either: the program loads the
 module when a unit calls one of them. Each one is bare and total: a call gives the value
 itself, with no `??`.

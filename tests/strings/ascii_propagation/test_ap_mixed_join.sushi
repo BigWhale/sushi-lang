@@ -12,10 +12,10 @@ fn show(string x) ~:
 
 fn main() i32:
     let string[] mixed = from(["ab", "č", "cd"])
-    show("-".join(mixed))
+    show(mixed.join("-"))
     let string[] plain = from(["ab", "xy", "cd"])
-    show("-".join(plain))
-    show("+č+".join(plain))
+    show(plain.join("-"))
+    show(plain.join("+č+"))
     show("a cat sat".replace("a", "č"))
     show("tea".pad_left(6, "č"))
     show("tea".pad_right(6, "č"))
