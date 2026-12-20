@@ -1,0 +1,48 @@
+# An operator, an interpolation and a `??` each call a body that rebinds the `var`.
+# EXPECT_ERROR_CODES_EXACT: CE2412, CE2412, CE2412
+
+var string G = ""
+
+struct Loud:
+    i32 n
+
+extend Loud with Eq:
+    fn eq(Self other) bool:
+        G := "zzzz".repeat(8)
+        return self.n == other.n
+
+extend Loud with Display:
+    fn to_str() string:
+        G := "yyyy".repeat(8)
+        return "loud"
+
+error Inner:
+    Bad
+
+error Outer:
+    Worse
+
+extend Inner as Outer:
+    G := "xxxx".repeat(8)
+    return Outer.Worse
+
+fn fails() i32 | Inner:
+    return Result.Err(Inner.Bad)
+
+fn converts() i32 | Outer:
+    return Result.Ok(fails()??)
+
+fn main() i32:
+    G := "abcd".repeat(8)
+    let Loud one = Loud(1)
+    let Loud two = Loud(2)
+    let string a = G.trim()
+    println(one == two)
+    println(a)
+    let string b = G.trim()
+    println("{one}")
+    println(b)
+    let string c = G.trim()
+    println(converts().realise(0))
+    println(c)
+    return 0

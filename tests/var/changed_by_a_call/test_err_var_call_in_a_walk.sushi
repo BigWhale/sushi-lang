@@ -1,0 +1,14 @@
+# The body of a `foreach` over the `var` calls a function that changes it.
+# EXPECT_ERROR_CODES_EXACT: CE2412
+
+var List@(string) NAMES = List.new()
+
+fn add() ~:
+    NAMES.push("x".repeat(20))
+
+fn main() i32:
+    NAMES.push("y".repeat(20))
+    foreach(name in NAMES.iter()):
+        println(name.len())
+        add()
+    return 0

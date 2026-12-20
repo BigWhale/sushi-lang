@@ -1,0 +1,2 @@
+public fn work(i32 n) i32:
+    return n + 1

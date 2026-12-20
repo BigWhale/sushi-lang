@@ -81,9 +81,9 @@ A `var` is a `StorageRef` of SHIR, and the borrow pass gives it a `BorrowState`
   the old value the way a local's rebind does, and stores the new one. A `let`-borrow out
   of a `var` (`let string first = names[0]`) freezes it exactly as it freezes a local:
   a mutation of the `var` while the binding is live is [CE2412](../error-catalog.md#ce2412) at the binding's next use.
-- **Never frozen across a call**, because no function owns it. A callee may rebind a
-  `var` the caller is reading; that is what storage means, and it is the caller's to
-  order.
+- **A call changes each `var` that its body can change** (#1608), through its own calls
+  too. A view of such a `var` ends at the call, as at the same write in this body
+  ([CE2412](../error-catalog.md#ce2412) at a later use). The next section has the rule.
 
 The scope pass owns "what kind of name is this". It and the typecheck pass ask one gate
 for every borrow position: `reject_borrow_of_constant` in `semantics/constant_borrow.py`. A `var` passes every
@@ -97,6 +97,78 @@ target. The typecheck pass's [CE2096](../error-catalog.md#ce2096) gate (a write 
 Every one of those readers asks the SCOPED lookup, never `ConstantTable.by_name`. The
 flat view holds one record per NAME over the whole program and is first-wins, so it
 cannot tell the `var` of one unit from the `const` of the same name in another unit.
+
+## A call that changes a `var`
+
+<!-- docs-sweep: error CE2412 -->
+```sushi
+var string G = ""
+
+fn bump() i64:
+    G := "zzzz".repeat(8)
+    return 4
+
+fn main() i32:
+    G := "abcd".repeat(8)
+    let string v = G.trim()
+    let i64 n = bump()          # changes G, as `G := ...` does here
+    println(n)
+    println(v)                  # CE2412: `v` reads storage that `bump` freed
+    return 0
+```
+
+No function owns a `var`, so a callee may rebind a `var` that its caller reads. For a plain
+value the caller then reads another value. For a view of a type that owns, the caller would
+read freed memory. So the compiler computes, for each function, the set of the `var`s that a
+call of it can change.
+
+**What is in the set.** Each write that can free or move storage of a `var` whose type owns:
+a rebind, a write of a field or of an element, a method that changes its receiver, a `poke`
+of it (an argument, a `let poke`, a binder, a `foreach` item). A write of a part that owns
+nothing (`config.count := 3`) frees nothing and is not in the set, so a view of
+`config.name` stays legal. The set keeps the field place, so a write of a sibling field is
+no change of the view. The sets of the called bodies are in the set too, to a fixed point.
+
+**What a call does.** The change occurs DURING the call, after the call read its arguments:
+
+- a view, a reference, a binder and a walk of the `var` end at the call. A last use before
+  the call is legal;
+- an argument or a receiver that borrows the `var` (`show(G)`, `write(poke G)`, `G.shown()`),
+  or that is a view of it (`let string w = bump(v)`), is CE2412 at the call. The escape is
+  `.clone()`. An argument that moves into the call, and a plain value that is copied, is
+  independent of the `var`.
+
+**The set is never too small.** When the compiler does not know the target, each target that
+is possible counts:
+
+| Call | Its set |
+|---|---|
+| a function, also behind an alias or in another unit | the set of that declaration |
+| a generic function or method | the set of the template, and the `Drop` bodies of the types that the call hands over |
+| a method of a known type | the methods of the name on that type, and the default body of a perk |
+| a method of a type parameter, or of a type that the walk does not know | every method of the name |
+| a function value | each function and lambda with that count of parameters whose value the program takes |
+| an operator, an interpolation, `print`, a built-in method that compares, shows, hashes or clones | the `Eq`, `Ord`, `Hashable`, `Display` and `Clone` bodies of what the type holds |
+| `??` and `as` | every conversion |
+| a `foreach` over a value, a consumer of an iterator | the `next()` of the type; for an `Iterator@(T)` each `next()` and each function value |
+| a drop | the `Drop` bodies of what the type holds; a closure and an iterator hide their types, so each `Drop` body counts |
+| a C function | nothing: Sushi gives no function to C ([FFI](../ffi.md)) |
+
+A `Drop` body also runs in the caller itself: at a rebind, at the end of a block, at the end
+of a statement for a value that nothing took, and in a method that drops what its receiver
+holds. Each of these counts as a call of the body.
+
+**A legal program that this refuses.** The set names what a body CAN do:
+
+- a branch that does not run still counts;
+- a `poke self` method counts as a rebind of its receiver, so `helper()` that writes to
+  `stdout` ends a `let poke File out = stdout` of its caller;
+- two function values with one count of parameters are one target;
+- a local whose `Drop` body changes the `var` counts as dropped in its function, also when the
+  function returns the local. `return Guard(n)` does not count.
+
+The summary is the second half of the `effects` pass
+([semantic passes](../internals/semantic-passes.md)).
 
 ## Never destroyed at exit
 

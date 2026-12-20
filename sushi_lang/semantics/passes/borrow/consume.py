@@ -152,6 +152,7 @@ def decide(checker: 'BorrowChecker', node: e.ShirExpr, provenance: Provenance,
     """
     if unknown(checker, node):
         return Ownership.ADOPT
+    checker.taken_values.add(node.shir_id)
     decision = classify(provenance, type_class)
     if write and not checker.discovery_rounds and not checker.typecheck_failed:
         checker.table().record_ownership(node.shir_id, decision)

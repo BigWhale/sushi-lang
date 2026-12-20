@@ -1,0 +1,24 @@
+# The change is two calls deep, behind a recursive pair of functions.
+# EXPECT_ERROR_CODES_EXACT: CE2412
+
+var string G = ""
+
+fn change(i32 depth) ~:
+    if (depth == 0):
+        G := "zzzz".repeat(8)
+    else:
+        again(depth - 1)
+
+fn again(i32 depth) ~:
+    change(depth)
+
+fn bump() i64:
+    again(2)
+    return 4
+
+fn main() i32:
+    G := "abcd".repeat(8)
+    let string v = G.trim()
+    println(bump())
+    println(v)
+    return 0

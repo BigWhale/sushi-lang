@@ -1,0 +1,19 @@
+# A static method changes the `var`.
+# EXPECT_ERROR_CODES_EXACT: CE2412
+
+var string G = ""
+
+struct Loud:
+    i32 n
+
+extend Loud static make() Loud:
+    G := "zzzz".repeat(8)
+    return Loud(2)
+
+fn main() i32:
+    G := "abcd".repeat(8)
+    let string v = G.trim()
+    let Loud loud = Loud.make()
+    println(loud.n)
+    println(v)
+    return 0

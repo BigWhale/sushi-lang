@@ -1,0 +1,16 @@
+# The body of a library unit holds a view of its `var` while it calls a function value. In the
+# second build the function of the program rebinds that `var`, with no change in the library,
+# so the key of the library unit is the same. The record of the unit holds what its borrow pass
+# read of the changes, so the unit is not reused and the fault is reported (#1608).
+# BUILD_LIB: keep.sushi
+# EXPECT_STDOUT_EXACT_BEFORE_REBUILD: "2\nabcdabcd\n"
+# EXPECT_ERROR_CODES_EXACT: CE2412
+# EXPECT_STDERR_CONTAINS: "cannot mutate 'journal' while 'v' borrows from it"
+use <lib/keep>
+use "work"
+
+fn main() i32:
+    fill()
+    read_around(work)
+    wipe()
+    return 0

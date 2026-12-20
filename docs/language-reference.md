@@ -4794,6 +4794,12 @@ fn main() i32:
     return 0
 ```
 
+A call of a function changes each unit variable that the function can change, through its own
+calls too. So a view of an owning unit variable (`let string v = name.trim()`) ends at the
+call of a function that rebinds it, and a later use is
+**[CE2412](error-catalog.md#ce2412)**. Use the view before the call, or keep an independent
+value with `.clone()`.
+
 A unit variable is **private by default** and `public var` makes it visible to another
 unit, exactly as for `fn`, `const`, `struct`, `enum` and `perk`. Reading, rebinding or
 borrowing another unit's private variable is **[CE3005](error-catalog.md#ce3005)**. A public variable may not hand

@@ -1,0 +1,13 @@
+# A borrowed argument is read during the call that rebinds its `var` (#1608).
+# EXPECT_ERROR_CODES_EXACT: CE2412
+
+var string G = ""
+
+fn show(string s) ~:
+    G := "zzzz".repeat(8)
+    println(s)
+
+fn main() i32:
+    G := "abcd".repeat(8)
+    show(G)
+    return 0

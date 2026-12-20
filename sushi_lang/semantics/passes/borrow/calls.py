@@ -28,7 +28,7 @@ from sushi_lang.semantics.source_text import source_text
 from sushi_lang.semantics.shir.callee import (
     Builtin, BuiltinStatic, Callee, Extern, Free, Indirect, Intrinsic, Method, Static)
 
-from . import arms
+from . import arms, var_calls
 from .borrows import (
     BY_ADDRESS, acquire_borrow, borrow_of_constant, check_borrow,
     register_implicit_borrow)
@@ -54,12 +54,14 @@ class ReadOperand(NamedTuple):
     owner after its read: a later change is at that index or after it. `in_place` is an
     operand that the call or the join reads where it is, at its end, and not as a copy at
     its position (`copied_at_its_position`). `written` is an `Inout` receiver, and `taken`
-    an `Owned` operand, which moves into the callee when the call runs."""
+    an `Owned` operand, which moves into the callee when the call runs. `by_the_body` is an
+    operand that the callee holds while its body makes the change (`var_calls.py`)."""
     value: e.ShirExpr
     mark: int
     in_place: bool = True
     written: bool = False
     taken: bool = False
+    by_the_body: bool = False
 
 
 def check_call(checker: 'BorrowChecker', node: e.Call) -> None:
@@ -97,7 +99,7 @@ def check_call(checker: 'BorrowChecker', node: e.Call) -> None:
             detail=f"the typecheck pass gave the borrow pass a call with the callee "
                    f"{type(callee).__name__}, and it stops at that call first")
     with logged_changes(checker) as changes, LaterParts(
-            checker, changes, reader=lambda: _call_spelling(checker, node)) as parts:
+            checker, changes, reader=lambda: call_spelling(checker, node)) as parts:
         _check_call(checker, node, callee, parts)
 
 
@@ -167,6 +169,7 @@ def _check_call(checker: 'BorrowChecker', node: e.Call, callee: Callee,
                                                   later_parts))
     if isinstance(callee, Builtin):
         settle_iterator_call(checker, node, callee)
+    lent = var_calls.lent_operands(checker, node, callee)
     taken: StatementTakes = {}
     lent_positions = checker.answers().lent_positions_of(node.shir_id)
     for arg, convention, mode in zip(node.args, conventions, modes, strict=True):
@@ -207,9 +210,24 @@ def _check_call(checker: 'BorrowChecker', node: e.Call, callee: Callee,
             receiver_write if _held_in_a_region(operand.value) else [])
 
     parts.report(later_of, conflicts)
+    skipped = conflicts | parts.reported
+    var_calls.change_by_the_call(
+        checker, node, callee, [value for value in borrowed if value.shir_id not in skipped],
+        lent, [value for value in _written_operands(node, callee, modes)
+               if value.shir_id not in skipped])
     if isinstance(callee, Free):
         apply_destroy_effects(checker, node, callee)
     settle_borrowed_iterator(checker, node)
+
+
+def _written_operands(node: e.Call, callee: Callee,
+                      modes: Sequence[Optional[BorrowMode]]) -> list[e.ShirExpr]:
+    """The places that the callee writes: each `poke` argument, and the receiver of a
+    `poke self` method."""
+    receiver = _receiver_of(callee, Convention.INOUT) if isinstance(callee, Method) else None
+    return ([] if receiver is None else [receiver]) + [
+        arg.value for arg, mode in zip(node.args, modes, strict=True)
+        if mode is BorrowMode.POKE]
 
 
 def _changed_by_a_later_part(checker: 'BorrowChecker', parts: LaterParts, end: int,
@@ -575,7 +593,7 @@ def read_before_the_rest(checker: 'BorrowChecker', value: e.ShirExpr,
                                  reader=reader)
 
 
-def _call_spelling(checker: 'BorrowChecker', node: e.Call) -> str:
+def call_spelling(checker: 'BorrowChecker', node: e.Call) -> str:
     """The short spelling of a call for a diagnostic: its text up to its first argument,
     then `...)`: `x.find(...)`."""
     head = None
@@ -656,7 +674,8 @@ def report_changes_before_the_end(checker: 'BorrowChecker',
     for operand, later in reads:
         found = _first_change(checker, operand, later)
         if found is not None:
-            key = (found.change.fault, found.view is None, operand.written, operand.taken)
+            key = (found.change.fault, found.view is None,
+                   operand.written and not operand.by_the_body, operand.taken)
             groups.setdefault(key, []).append(
                 _Read(operand, found, None if at_the_join else reader()))
             reported.add(operand.value.shir_id)
@@ -682,11 +701,11 @@ def _emit_reports(checker: 'BorrowChecker', groups: _Reports) -> None:
             emit_change_of_read_place(
                 checker, [(read.operand.value, read.reader) for read in group],
                 first.found.change, written=first.operand.written,
-                taken=first.operand.taken)
+                taken=first.operand.taken, during=first.operand.by_the_body)
         else:
             emit_use_of_invalidated_borrow(
                 checker, first.found.view.name, first.operand.value.loc, first.found.view,
-                at_the_join=first.reader is None,
+                at_the_join=first.reader is None, by_the_change=first.operand.by_the_body,
                 more_uses=[(view.name, read.operand.value.loc, read.reader is None)
                            for read in group[1:] if (view := read.found.view) is not None])
 
@@ -725,7 +744,8 @@ def _first_change(checker: 'BorrowChecker', operand: ReadOperand,
             return None
         owner = borrow_owner(checker, value)
         path = field_path(checker, value)
-        keeps_address = written and isinstance(value, (e.LocalRef, e.StorageRef))
+        keeps_address = (written and not operand.by_the_body
+                         and isinstance(value, (e.LocalRef, e.StorageRef)))
         change = next((change for change in later if change.reaches(owner, path)
                        and (change.is_move or not keeps_address and not operand.taken)),
                       None)
@@ -799,7 +819,7 @@ class LaterParts:
                skipped: set[ShirId] = frozenset()) -> None:
         """Report each operand that is not reported yet and not `skipped`, against the
         changes that `later_of` gives for it."""
-        report_changes_before_the_end(
+        self.reported |= report_changes_before_the_end(
             self.checker,
             [(operand, later_of(operand)) for operand in self.operands
              if operand.value.shir_id not in self.reported | skipped],

@@ -1,0 +1,26 @@
+# A function that an iterator calls changes the container that the iterator walks: in a
+# consumer, in a called function that takes the iterator, and in a loop.
+# EXPECT_ERROR_CODES_EXACT: CE2412, CE2412, CE2412
+
+use <collections/iter>
+
+var string[] XS = from([])
+
+fn bump() i64:
+    XS := from(["q".repeat(9)])
+    return 4
+
+fn eat(nom Iterator@(peek string) it) i64:
+    let i64 n = 0
+    foreach(s in it):
+        n := n + s.len() + bump()
+    return n
+
+fn main() i32:
+    XS.push("a".repeat(20))
+    let fn(i64, string) -> i64 add = |i64 a, string s| a + s.len() + bump()
+    println(XS.iter().fold(nom 0 as i64, nom add))
+    println(eat(nom XS.iter()))
+    foreach(n in XS.iter().map(nom |string s| s.len() + bump())):
+        println(n)
+    return 0

@@ -1,0 +1,17 @@
+# A function of another unit rebinds its own `var`, and a function of a third unit rebinds it
+# behind an alias. This unit names the `var` bare and behind an alias.
+# EXPECT_ERROR_CODES_EXACT: CE2412, CE2412
+
+use "helpers/changing_store"
+use "helpers/changing_store" as store
+use "helpers/changing_caller"
+
+fn main() i32:
+    fill_shared()
+    let string v = shared.trim()
+    clear_shared()
+    println(v)
+    let string w = store.shared.trim()
+    reset_all()
+    println(w)
+    return 0

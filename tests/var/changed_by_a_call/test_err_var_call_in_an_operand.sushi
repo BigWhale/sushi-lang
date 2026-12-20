@@ -1,0 +1,27 @@
+# The call is in a later part of the expression that reads the view: a hole, an operand, an
+# argument and an index.
+# EXPECT_ERROR_CODES_EXACT: CE2412, CE2412, CE2412, CE2412
+
+var string G = ""
+
+var i32[] XS = new()
+
+fn bump() i32:
+    G := "zzzz".repeat(8)
+    XS := from([1, 2])
+    return 0
+
+fn two(string s, i32 n) ~:
+    println("{s} {n}")
+
+fn main() i32:
+    G := "abcd".repeat(8)
+    XS := from([1, 2])
+    let string a = G.trim()
+    println("{a} {bump()}")
+    let string b = G.trim()
+    two(b, bump())
+    two(G.trim(), bump())
+    let i32[] c = XS[0..1]
+    println(c[bump()])
+    return 0

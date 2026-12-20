@@ -1,0 +1,4 @@
+use "helpers/changing_store" as store
+
+public fn reset_all() ~:
+    store.shared := "yyyy".repeat(8)

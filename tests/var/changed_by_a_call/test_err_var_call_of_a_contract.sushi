@@ -1,0 +1,46 @@
+# A built-in method and a derived comparison call the contracts of the elements: `hash()` of a
+# key, `eq()` of an element and `eq()` of a field.
+# EXPECT_ERROR_CODES_EXACT: CE2412, CE2412, CE2412
+
+use <collections/hashmap>
+
+var string G = ""
+
+struct Key:
+    i32 n
+
+struct Pair:
+    Key key
+    i32 n
+
+extend Key with Eq:
+    fn eq(Self other) bool:
+        G := "zzzz".repeat(8)
+        return self.n == other.n
+
+extend Key with Hashable:
+    fn hash() u64:
+        G := "yyyy".repeat(8)
+        return 3
+
+fn put() i64:
+    let HashMap@(Key, i32) m = HashMap.new()
+    m.insert(Key(1), 2)
+    return m.len()
+
+fn same(Pair a, Pair b) bool:
+    return a == b
+
+fn main() i32:
+    G := "abcd".repeat(8)
+    let string a = G.trim()
+    println(put())
+    println(a)
+    let Key[] keys = from([Key(1)])
+    let string b = G.trim()
+    println(keys.contains(Key(1)))
+    println(b)
+    let string c = G.trim()
+    println(same(Pair(Key(1), 2), Pair(Key(1), 2)))
+    println(c)
+    return 0

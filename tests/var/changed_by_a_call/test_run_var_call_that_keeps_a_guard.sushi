@@ -1,0 +1,50 @@
+# A value whose `Drop` body changes the `var` drops at its own end: a call that makes it, keeps
+# it in a container or reads it does not drop it.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "1\n3\n2\nabcdabcd\n"
+# EXPECT_NO_LEAKS: true
+
+var string G = ""
+
+error Bad:
+    Zero
+
+struct Guard:
+    i32 n
+
+extend Guard with Drop:
+    fn drop(poke self) ~:
+        G := ""
+
+fn make(i32 n) Guard | Bad:
+    if (n == 0):
+        return Result.Err(Bad.Zero)
+    return Result.Ok(Guard(n))
+
+fn pass_on(i32 n) Guard | Bad:
+    return Result.Ok(make(n)??)
+
+fn add(poke List@(Guard) guards) ~:
+    guards.push(Guard(2))
+
+fn look(Guard guard) i32:
+    return guard.n
+
+fn run() ~ | Bad:
+    let List@(Guard) guards = List.new()
+    let string v = G.trim()
+    let Guard one = pass_on(1)??
+    println(look(one))
+    let Guard three = Guard(3)
+    println(look(three))
+    guards.push(nom three)
+    add(poke guards)
+    println(guards.len())
+    println(v)
+    return Result.Ok(~)
+
+fn main() i32:
+    G := "abcd".repeat(2)
+    if (run().is_err()):
+        println("failed")
+    return 0

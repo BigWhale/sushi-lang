@@ -1,0 +1,64 @@
+# Each kind of write changes the `var`: a field write, a mutating method, a `poke` argument,
+# a `let poke`, a `poke` item and a `poke` binder.
+# EXPECT_ERROR_CODES_EXACT: CE2412, CE2412, CE2412, CE2412, CE2412, CE2412
+
+struct Record:
+    string name
+    Maybe@(string) more
+
+var Record RECORD = Record("", Maybe.None)
+var List@(string) TAGS = List.new()
+
+fn longer(poke string s) ~:
+    s := s.repeat(9)
+
+fn change_0() ~:
+    RECORD.name := "z".repeat(20)
+
+fn change_1() ~:
+    TAGS.push("z".repeat(20))
+
+fn change_2() ~:
+    longer(poke RECORD.name)
+
+fn change_3() ~:
+    let poke string r = RECORD.name
+    r := "z".repeat(20)
+
+fn change_4() ~:
+    foreach(poke t in TAGS.iter()):
+        t := "z".repeat(20)
+
+fn change_5() ~:
+    match RECORD.more:
+        Maybe.Some(poke m) -> m := "z".repeat(20)
+        Maybe.None -> println("none")
+
+fn main() i32:
+    RECORD := Record("a".repeat(20), Maybe.Some("b".repeat(20)))
+    TAGS.push("c".repeat(20))
+    let string v0 = RECORD.name.trim()
+    change_0()
+    println(v0)
+    match TAGS.get(0):
+        Maybe.Some(t) ->
+            change_1()
+            println(t)
+        Maybe.None -> println("none")
+    let string v2 = RECORD.name.trim()
+    change_2()
+    println(v2)
+    let string v3 = RECORD.name.trim()
+    change_3()
+    println(v3)
+    match TAGS.get(0):
+        Maybe.Some(t) ->
+            change_4()
+            println(t)
+        Maybe.None -> println("none")
+    match RECORD.more:
+        Maybe.Some(m) ->
+            change_5()
+            println(m)
+        Maybe.None -> println("none")
+    return 0

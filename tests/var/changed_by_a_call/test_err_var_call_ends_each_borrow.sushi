@@ -1,0 +1,26 @@
+# The call ends a reference, a binder of a `match` and a view out of a reference, as the same
+# write in this body does.
+# EXPECT_ERROR_CODES_EXACT: CE2412, CE2412, CE2412
+
+var string[] NAMES = from([])
+
+fn reset() ~:
+    NAMES := from([])
+
+fn main() i32:
+    NAMES.push("y".repeat(20))
+    let peek string r = NAMES[0]
+    reset()
+    println(r)
+    NAMES.push("y".repeat(20))
+    match NAMES.get(0):
+        Maybe.Some(name) ->
+            reset()
+            println(name)
+        Maybe.None -> println("none")
+    NAMES.push("y".repeat(20))
+    let poke string[] whole = NAMES
+    let string first = whole[0].trim()
+    reset()
+    println(first)
+    return 0

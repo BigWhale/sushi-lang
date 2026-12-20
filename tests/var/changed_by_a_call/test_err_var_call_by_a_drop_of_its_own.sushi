@@ -1,0 +1,55 @@
+# A rebind, the end of a block and the end of a statement each drop a value whose `Drop`
+# body rebinds the `var`.
+# EXPECT_ERROR_CODES_EXACT: CE2412, CE2412, CE2412, CE2412, CE2412
+
+var string G = ""
+
+struct Guard:
+    i32 n
+
+extend Guard with Drop:
+    fn drop(poke self) ~:
+        G := "zzzz".repeat(8)
+
+fn make(i32 n) Guard:
+    return Guard(n)
+
+fn by_a_rebind() ~:
+    let Guard guard = Guard(1)
+    let string v = G.trim()
+    guard := Guard(2)
+    println(v)
+
+fn by_the_end_of_a_block(bool go) ~:
+    let string v = G.trim()
+    if (go):
+        let Guard guard = Guard(1)
+        println(guard.n)
+    println(v)
+
+fn by_the_end_of_a_statement() ~:
+    let string v = G.trim()
+    println(make(3).n)
+    println(v)
+
+fn by_a_mutator() ~:
+    let List@(Guard) guards = List.new()
+    guards.push(Guard(1))
+    let string v = G.trim()
+    guards.clear()
+    println(v)
+
+fn by_a_discard() ~:
+    let string v = G.trim()
+    let (_, n) = (Guard(1), 2)
+    println(n)
+    println(v)
+
+fn main() i32:
+    G := "abcd".repeat(8)
+    by_a_rebind()
+    by_the_end_of_a_block(true)
+    by_the_end_of_a_statement()
+    by_a_mutator()
+    by_a_discard()
+    return 0

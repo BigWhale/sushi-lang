@@ -1,0 +1,32 @@
+# `stdout` is a `var` that owns: a program writes to it in a called function while it walks
+# another `var` and while it holds a view of one.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "a\nb\nab\na\n"
+# EXPECT_NO_LEAKS: true
+
+use <io/fs>
+use <io/contracts>
+
+var string[] NAMES = from([])
+
+fn say(string s) ~:
+    if (stdout.write("{s}\n").is_err()):
+        println("failed")
+
+fn emit@(W: Writer)(poke W dst, string line) ~ | IoError:
+    dst.write(line)??
+    dst.flush()??
+    return Result.Ok(~)
+
+fn main() i32:
+    NAMES.push("a")
+    NAMES.push("b")
+    foreach(name in NAMES.iter()):
+        say(name)
+    let string first = NAMES[0]
+    say("ab")
+    if (emit(poke stdout, first).is_err()):
+        println("failed")
+    println("")
+    NAMES := from([])
+    return 0

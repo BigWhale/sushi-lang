@@ -1,0 +1,19 @@
+# A generic function changes the `var`, and it calls another generic function to do it.
+# EXPECT_ERROR_CODES_EXACT: CE2412
+
+var string G = ""
+
+fn change@(T: Display)(T value) ~:
+    println(value)
+    G := "zzzz".repeat(8)
+
+fn outer@(T: Display)(T value) i64:
+    change(value)
+    return 4
+
+fn main() i32:
+    G := "abcd".repeat(8)
+    let string v = G.trim()
+    println(outer(7))
+    println(v)
+    return 0

@@ -1,0 +1,48 @@
+# The type of the receiver tells two methods of one name apart: only the method that can run
+# counts. A function value that the program takes counts for a call with its count of arguments.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "abcdabcd\n1\n2\n3\n"
+# EXPECT_NO_LEAKS: true
+
+var string G = ""
+
+struct Quiet:
+    i32 n
+
+struct Loud:
+    i32 n
+
+extend Quiet act() i32:
+    return self.n
+
+extend Loud act() i32:
+    G := "zzzz".repeat(8)
+    return self.n
+
+fn through(Quiet quiet) i32:
+    return quiet.act()
+
+fn change(i32 n) i32:
+    G := "zzzz".repeat(8)
+    return n
+
+fn run(fn(i32) -> i32 f) i32:
+    return f(3)
+
+fn two_of() i32:
+    return 2
+
+fn none(fn() -> i32 f) i32:
+    return f()
+
+fn main() i32:
+    G := "abcd".repeat(2)
+    let string v = G.trim()
+    let i32 one = through(Quiet(1))
+    let i32 two = none(two_of)
+    println(v)
+    println(one)
+    println(two)
+    println(run(change))
+    G := ""
+    return 0

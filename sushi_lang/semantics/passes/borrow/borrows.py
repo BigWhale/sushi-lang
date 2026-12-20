@@ -193,8 +193,11 @@ def register_implicit_borrow(checker: 'BorrowChecker', arg: e.ShirExpr) -> bool:
 
 
 def clear_borrows(checker: 'BorrowChecker') -> None:
-    """Clear all active borrows (called at the end of each statement)."""
+    """Clear all active borrows (called at the end of each statement), and drop each new
+    value that no position of the statement took."""
+    from .var_calls import drop_new_values
     for state in [checker.borrow_state.get(owner) for owner in checker.active_borrows]:
         if state is not None:
             state.statement_borrows.clear()
     checker.active_borrows.clear()
+    drop_new_values(checker)
