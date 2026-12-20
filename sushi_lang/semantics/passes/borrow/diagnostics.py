@@ -152,8 +152,8 @@ def emit_use_of_invalidated_borrow(checker: 'BorrowChecker', name: str,
     elif by_the_change:
         diag.help(f"pass an independent value: `{name}.clone()`")
     elif rebound_at is not None:
-        diag.help(f"give the new value a name of its own with a `let`, so that the last use of "
-                  f"'{name}' is before the change")
+        diag.help(f"bind the new value to a new local with a `let`, and use that local in place "
+                  f"of '{name}' after the change")
     elif no_clone:
         diag.help(f"{what} after the last use of '{name}': "
                   f"{no_clone_reason(checker, name, state.var_type)}")
