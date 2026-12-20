@@ -407,3 +407,17 @@ _add(ErrorMessage("CE2445", Severity.ERROR,
     "it would move an owning leaf that the match only borrows. `_` at that position is "
     "legal. Bind the leaves (`((x, y), 3)`), or bind the inner tuple with `let` first and "
     "use that name in the scrutinee."))
+
+_add(ErrorMessage("CE2446", Severity.ERROR,
+    "`nom` has no meaning on the whole local '{name}' in a `let` or a `return`",
+    Category.BORROW,
+    "A `let` initializer, the value of a destructuring `let` and a `return` take a whole "
+    "local by position, with no marker: `let string u = s` moves `s`, and `return s` gives "
+    "it to the caller. So a marker there says nothing, and one move would have two "
+    "spellings (#1615). The rule reads the name and not the type: a plain local, a view and "
+    "a reference have the same answer. In these positions `nom` marks one thing, the take "
+    "of ONE FIELD out of a local that the function owns (`let File back = nom s.out`, "
+    "`return nom self.out`), because a field read with no marker is a borrow "
+    "(docs/design/borrow-model.md S10c). A local that the position cannot take keeps the "
+    "error of the form with no marker (CE2405, CE2411). Remove `nom`. An argument "
+    "is a different position: `f(nom s)` needs the marker (CE2427)."))

@@ -1,0 +1,25 @@
+# A whole local that the position cannot take keeps the error of the same form with no
+# marker: a parameter that borrows (CE2411) and a local that moved (CE2405). Storage that
+# the program keeps has CE2436.
+# EXPECT_ERROR_CODES_EXACT: CE2405, CE2411, CE2411, CE2436, CE2436
+const string KEPT = "kept"
+var string STORE = "store"
+
+fn borrowed(string s) string:
+    return nom s
+
+fn seen(peek string s) string:
+    return nom s
+
+fn constant() string:
+    return nom KEPT
+
+fn storage() string:
+    return nom STORE
+
+fn main() i32:
+    let string s = "ab".repeat(2)
+    let string u = s
+    let string w = nom s
+    println("{u}{w}")
+    return 0

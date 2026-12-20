@@ -110,7 +110,8 @@ seam in the code that holds each rule is in `docs/agents/one-seam-rules.md`; the
   pattern binding cannot be rebound (CE2414); a `nom` binding needs a scrutinee that the
   match owns (a temporary, or `match nom r:`), else CE2432; `Own(nom x)` is refused.
 - `nom s.out` is the one field read that is not a borrow (S10c): one step off a local that
-  the function owns, it spends the WHOLE receiver, and `drop()` does NOT run. `??` over a
+  the function owns, it spends the WHOLE receiver, and `drop()` does NOT run. A whole local
+  takes no marker in a `let` or a `return` (`let T u = nom s` is CE2446). `??` over a
   NAMED owning wrapper spends it (S10d). A `peek T` return with no source is CE2438 (S10h).
 - `main`'s `string[] args` is a borrowed argv view; a move of it is an error (a bloom
   `args...` is a borrow, so it is legal).

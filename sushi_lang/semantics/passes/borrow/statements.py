@@ -78,6 +78,7 @@ from .reads import borrow_owner, changes_what_it_reads, read_type, view_receiver
 from .references import check_let_reference, declare_reference_binders
 from .regions import note_part_view, note_view
 from .state import BorrowState, ChangeCause, HeldPlace, Place, is_poke_reference, record_owners
+from .takes import reject_marked_local
 from .var_calls import change_by_a_drop, change_by_the_end_of_blocks
 from .walks import check_direct_walk, check_value_walk
 from .writes import check_owner_not_borrowed, reject_readonly_write
@@ -108,7 +109,9 @@ def check_block(checker: 'BorrowChecker', block: ShirBlock,
     try:
         for index, statement in reached_statements(block, checker.body, checker.typeck):
             checker.statement_at[-1] = (block, index)
+            errors = checker.err.errors
             arms.check(checker, statement)
+            reject_marked_local(checker, statement, errors)
         if not terminates(block, leaves_round=True, calls=checker.typeck):
             record_exit(checker, len(checker.block_locals) - 1)
             change_by_the_end_of_blocks(checker, len(checker.block_locals) - 1,

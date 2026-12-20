@@ -1,15 +1,18 @@
 """The marked field take: `nom s.field` hands one field out of a value the body owns.
 
 A take is a `Take` in a `let` or a `return`, or a `nom` argument on a field (an `Arg` with
-an `Owned` marker), docs/design/ir.md 7.4. Anything else that carries the marker is the
-value as written: the marker is inert there.
+an `Owned` marker), docs/design/ir.md 7.4. A `Take` of a whole local is refused (CE2446):
+its position consumes the local with no marker. Anything else that carries the marker is
+the value as written: the marker is inert there.
 """
 
 from __future__ import annotations
 from typing import Optional, TYPE_CHECKING
 
+from sushi_lang.internals import errors as er
 from sushi_lang.semantics.ownership import Ownership, Provenance, TypeClass
 from sushi_lang.semantics.shir import exprs as e
+from sushi_lang.semantics.shir import stmts as s
 
 from .reads import read_type
 
@@ -55,3 +58,18 @@ def take(checker: 'BorrowChecker', node: e.ShirExpr, root: e.LocalRef,
     decision = decide(checker, node, Provenance.OWNED, TypeClass.MOVE)
     consume_named(checker, root, Provenance.OWNED, place.loc, write=False)
     return decision
+
+
+def reject_marked_local(checker: 'BorrowChecker', statement: s.ShirStmt, errors: int) -> None:
+    """CE2446 for a `Take` of a whole local, the value of a `let`, a destructure or a
+    `return` (#1615). `errors` is the count of the errors before `statement`: a local that
+    the position cannot take has its own error, and that error is the one of the statement."""
+    if not isinstance(statement, (s.Assign, s.Destructure, s.Return)):
+        return
+    value = statement.value
+    if (not isinstance(value, e.Take) or not isinstance(value.place, e.LocalRef)
+            or checker.err.errors != errors):
+        return
+    name = checker.name_of(value.place.local)
+    checker.err.emit_with(er.ERR.CE2446, value.loc, name=name) \
+        .help(f"remove `nom`: this position takes '{name}' with no marker").emit()

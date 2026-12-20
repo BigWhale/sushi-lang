@@ -3822,6 +3822,8 @@ memory and copies. Every other type copies. These operations change ownership:
   owning field out of a local that the function owns. The take spends the whole receiver:
   the other owning fields are destroyed at the take, `drop()` does not run, and a later
   use of the local is [`CE2405`](error-catalog.md#ce2405). A take through a borrow, and `nom a.b.c`, are [`CE2411`](error-catalog.md#ce2411).
+  A whole local takes no marker in these positions (`let string u = s`, `return s`): `nom s` there is
+  [`CE2446`](error-catalog.md#ce2446).
 - **`??` over a named wrapper** spends the wrapper when the `Result` owns something in
   either arm: after `let string got = r??`, a use of `r` is [`CE2405`](error-catalog.md#ce2405).
 - **`m.or_err(nom e)`** and **`r.map_err(f)`** take their receiver `nom self`: a named

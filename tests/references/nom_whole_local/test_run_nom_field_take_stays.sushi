@@ -1,0 +1,37 @@
+# The field take of an owned local, a 'nom' argument, a 'nom' field of a construction and
+# the forms with no marker do not change.
+# EXPECT_STDOUT_EXACT: "abab\ncdcd\nefef\nghgh\nijij\nklkl 1\n"
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_NO_LEAKS: true
+struct Box:
+    string a
+    string b
+
+struct Pair:
+    (string, i32) t
+
+extend Box first(nom self) string:
+    return nom self.a
+
+fn take(nom string s) string:
+    return s
+
+fn part(nom Box b) string:
+    return nom (b.b)
+
+fn main() i32:
+    let Box b = Box("ab".repeat(2), "x".repeat(2))
+    let string a = nom b.a
+    println(a)
+    println(Box("cd".repeat(2), "x".repeat(2)).first())
+    let string e = "ef".repeat(2)
+    println(take(nom e))
+    let string g = "gh".repeat(2)
+    println(part(nom Box("x".repeat(2), nom g)))
+    let string i = "ij".repeat(2)
+    let string back = i
+    println(back)
+    let Pair p = Pair(("kl".repeat(2), 1))
+    let (k, n) = nom p.t
+    println("{k} {n}")
+    return 0

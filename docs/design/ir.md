@@ -2407,7 +2407,9 @@ construction) are a take when the field is ONE step off a local that the body OW
 field owns (`passes/borrow/takes.py`). The take has a `move` row (on the `Take`, or on the
 `Field` of the argument) and spends the WHOLE receiver: a consuming use of the local with
 no row of its own, so a later mention is CE2405, a live borrow of the local in the
-statement is CE2401, and a take on some paths gives the local a `cond_moved` row. Any other
+statement is CE2401, and a take on some paths gives the local a `cond_moved` row. A `Take`
+of a whole local is CE2446 at the `nom`, when its statement gave no other error: the position
+consumes the local with no marker, so SLIR never reads such a `Take`. Any other
 `Take` is its place, and the marker is inert: the `Take` gets the decision of its place,
 which a position decides as for the place alone (a chain `nom a.b.c` and a take through a
 borrow read through an owner: a let-borrow in a `let`, CE2411 at a consuming use).

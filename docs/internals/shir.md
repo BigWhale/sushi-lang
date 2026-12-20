@@ -158,7 +158,7 @@ and `ShirPattern` (`patterns.py`). A gate checks that each node is in its union 
 | `Binary` | `op`, `lhs`, `rhs` | A binary operator. |
 | `Cast` | `operand`, `target` | A numeric cast or a conversion (`as`). |
 | `Borrow` | `place`, `mode` | A `peek` or `poke` of a place. |
-| `Take` | `place` | A marked field take, `nom s.out`, in a `let` or a `return`. |
+| `Take` | `place` | A marked field take, `nom s.out`, in a `let` or a `return`. Its span starts at the `nom`. |
 | `Try` | `inner` | `??`, kept whole. |
 | `Lambda` | `params`, `ret`, `err`, `body`, `expr_body`, `captures` | A lambda. The node stays in the tree through `borrow`. |
 | `StructInit` | `decl`, `fields`, `written_order`, `names`, `named`, `decl_loc` | A struct construction. `fields` are in declaration order. `written_order` is the order of evaluation. |
