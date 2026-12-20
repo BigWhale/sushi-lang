@@ -1,0 +1,15 @@
+# A rebind through a `poke` binder of `get` drops the old value of the slot.
+# EXPECT_STDOUT_EXACT: "2\n"
+# EXPECT_NO_LEAKS
+use <collections/hashmap>
+
+fn main() i32:
+    let HashMap@(string, i32[]) m = HashMap.new()
+    m.insert("a", from([1, 2, 3]))
+    match m.get("a"):
+        Maybe.Some(poke xs) -> xs := from([7, 8])
+        Maybe.None -> println("none")
+    match m.get("a"):
+        Maybe.Some(xs) -> println(xs.len())
+        Maybe.None -> println("none")
+    return 0

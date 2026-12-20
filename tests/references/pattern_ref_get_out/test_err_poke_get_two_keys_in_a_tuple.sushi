@@ -1,0 +1,13 @@
+# D6: the two keys can be equal, and then two `poke` binders have one slot. So a get-out that
+# is a part of a tuple literal stays no place.
+# EXPECT_ERROR_CODES_EXACT: CE2404, CE2404
+use <collections/hashmap>
+
+fn join(poke HashMap@(string, i32[]) m, string a, string b) ~:
+    match (m.get(a), m.get(b)):
+        (poke x, poke y) -> println("{x.is_some()} {y.is_some()}")
+
+fn main() i32:
+    let HashMap@(string, i32[]) m = HashMap.new()
+    join(poke m, "a", "a")
+    return 0

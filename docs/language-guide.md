@@ -1002,6 +1002,7 @@ fn main() i32:
 **Update in place**: `let poke i32 n = counts.get_or_insert(key, 0)` binds the value in the map,
 and stores `0` first when the key is not there. `n := n + 1` then changes the map with one
 lookup. See [`.get_or_insert()`](stdlib/collections/hashmap.md#get_or_insertk-key-v-value-v).
+When a missing key is a case of its own, match `counts.get(key)` with `Maybe.Some(poke n)`.
 
 **HashMap methods**: `.new()`, `.insert(key, value)`, `.get(key)`, `.get_or_insert(key, value)`, `.remove(key)`, `.contains_key(key)`, `.len()`, `.keys()`, `.values()`, `.entries()`, `.debug()`, `.free()`
 

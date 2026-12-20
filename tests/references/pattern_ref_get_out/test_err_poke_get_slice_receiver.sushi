@@ -1,0 +1,15 @@
+# A slice is a new descriptor and no place, so its slots have no reference binder; an
+# element of a slice is a part of the array, and a `poke` through the slice is refused.
+# EXPECT_ERROR_CODES_EXACT: CE2404, CE2404, CE2426
+fn main() i32:
+    let i32[][] xs = from([from([1]), from([2, 3]), from([4])])
+    match xs[0..2].get(1):
+        Maybe.Some(peek r) -> println(r.len())
+        Maybe.None -> println("none")
+    match xs[0..2].get(1):
+        Maybe.Some(poke r) -> r.push(1)
+        Maybe.None -> println("none")
+    match xs[0..2][1].get(0):
+        Maybe.Some(poke n) -> n := 1
+        Maybe.None -> println("none")
+    return 0

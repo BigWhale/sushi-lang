@@ -1,0 +1,23 @@
+# The right side of a write through the binder changes the map, and a nested match of the
+# same map is a second writer.
+# EXPECT_ERROR_CODES_EXACT: CE2412, CE2403
+use <collections/hashmap>
+
+fn size(poke HashMap@(string, i32) m) i32:
+    m.insert("b", 2)
+    return m.len() as i32
+
+fn main() i32:
+    let HashMap@(string, i32) m = HashMap.new()
+    m.insert("a", 1)
+    match m.get("a"):
+        Maybe.Some(poke n) -> n := size(poke m)
+        Maybe.None -> println("none")
+    match m.get("a"):
+        Maybe.Some(poke n) ->
+            match m.get("a"):
+                Maybe.Some(poke k) -> k := 3
+                Maybe.None -> println("none")
+            n := 4
+        Maybe.None -> println("none")
+    return 0

@@ -101,6 +101,22 @@ match list.get(0):
         println("Index out of bounds")
 ```
 
+To change the element in the list, bind it with `poke`. The binding points into the list, and
+the list is frozen while the binding lives ([CE2412](../../error-catalog.md#ce2412)). `peek`
+gives the read-only twin. `.get()` must be the whole scrutinee, on a place
+([CE2404](../../error-catalog.md#ce2404)):
+
+```sushi
+fn main() i32:
+    let List@(i32[]) rows = List.new()
+    rows.push(from([1]))
+    match rows.get(0):
+        Maybe.Some(poke row) -> row.push(2)
+        Maybe.None -> println("no row")
+    println(rows.get(0).realise(from([])).len())   # 2
+    return 0
+```
+
 ### `.pop() -> Maybe@(T)`
 
 Remove and return last element. Unlike `.get()`, this moves the element out — the list no
@@ -129,6 +145,7 @@ Each method is `.get()` with a fixed index, and it obeys the same rules:
 - A `let` bound from the answer (`let string s = names.first().or_err(nom e)??`) borrows
   from the list. While the binding lives, you cannot change the list
   ([CE2412](../../error-catalog.md#ce2412)).
+- A `peek` or a `poke` binding of the `Some` points into the list, as it does for `.get()`.
 - Each method takes no argument ([CE2009](../../error-catalog.md#ce2009)).
 
 `.first()` and `.last()` read the list when you call them. After a `push` or a `pop`, they

@@ -54,6 +54,33 @@ match ages.get("Arthur"):
         println("Not found")
 ```
 
+The map keeps the value, and the `Some` reads it. With `poke`, the binding points into the map,
+so a change of it changes the value there, with one lookup and no copy. `peek` gives the
+read-only twin:
+
+```sushi
+use <collections/hashmap>
+
+fn add(poke HashMap@(string, i32[]) index, string word, i32 line) ~:
+    match index.get(word):
+        Maybe.Some(poke lines) -> lines.push(line)
+        Maybe.None -> println("'{word}' is not in the index")
+
+fn main() i32:
+    let HashMap@(string, i32[]) index = HashMap.new()
+    index.insert("towel", from([3]))
+    add(poke index, "towel", 42)
+    add(poke index, "fish", 7)                                # 'fish' is not in the index
+    println(index.get("towel").realise(from([])).len())       # 2
+    return 0
+```
+
+- The `.get()` must be the whole scrutinee, on a place: a variable, or a field or an element of
+  one. In a tuple (`match (m.get(a), m.get(b)):`) and on a call result, a `peek` or a `poke`
+  binding is **[CE2404](../../error-catalog.md#ce2404)**.
+- While the binding lives, the map is frozen: a change of the map before the last use of the
+  binding is **[CE2412](../../error-catalog.md#ce2412)**.
+
 ### `.get_or_insert(K key, V value) -> V`
 
 Get the value for a key, and store `value` first when the key is not in the map. Bind the call
@@ -404,6 +431,9 @@ example one that adds two integers.
 - Use `.rehash()` to clear tombstones after many removals
 - Prefer string keys over complex types for best performance
 - Pattern match on `.get()` results to handle missing keys gracefully
+- To change a value, do not `.remove()` it and `.insert()` it again. Change it in the map: use
+  `Maybe.Some(poke v)` on `.get(key)` when a missing key is a case of its own, and
+  `let poke V v = m.get_or_insert(key, default)` when a missing key gets a default
 
 ## Example Usage
 

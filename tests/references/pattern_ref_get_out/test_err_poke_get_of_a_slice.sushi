@@ -1,0 +1,9 @@
+# A slice is a read-only view, so no `poke` binder writes through it.
+# EXPECT_ERROR_CODES_EXACT: CE2426
+fn main() i32:
+    let i32[][] xs = from([from([1]), from([2])])
+    let i32[][] s = xs[0..1]
+    match s.get(0):
+        Maybe.Some(poke row) -> row.push(1)
+        Maybe.None -> println("none")
+    return 0

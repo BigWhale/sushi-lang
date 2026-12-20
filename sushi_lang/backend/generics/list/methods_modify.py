@@ -104,24 +104,29 @@ def emit_list_pop(codegen: Any, list_ptr: ir.Value, list_type: StructType,
 
 
 def emit_list_get(codegen: Any, list_ptr: ir.Value, list_type: StructType,
-                  args: Sequence[ir.Value],
-                  dest: Optional[ir.Value] = None) -> Optional[ir.Value]:
+                  args: Sequence[ir.Value], dest: Optional[ir.Value] = None, *,
+                  as_address: bool = False) -> Optional[ir.Value]:
     """`list.get(index)`: the element as `Maybe@(T)`, or `Maybe.None` out of range. With
-    `dest`, the `Maybe` is written into that slot and the answer is None."""
+    `dest`, the `Maybe` is written into that slot and the answer is None. With `as_address`,
+    the payload is the address of the element."""
     length, data = list_slots(codegen, list_ptr)
     return emit_array_get_maybe(codegen, data, length, codegen.utils.require_index(args[0]),
-                                extract_element_type(list_type, codegen), dest)
+                                extract_element_type(list_type, codegen), dest,
+                                as_address=as_address)
 
 
 def emit_list_end(codegen: Any, list_ptr: ir.Value, list_type: StructType, *,
-                  last: bool, dest: Optional[ir.Value] = None) -> Optional[ir.Value]:
+                  last: bool, dest: Optional[ir.Value] = None,
+                  as_address: bool = False) -> Optional[ir.Value]:
     """`list.first()` is `get(0)`, and `list.last()` is `get(len() - 1)`. An empty list gives
-    the index -1 for `last`, which the bounds check turns into `Maybe.None()`."""
+    the index -1 for `last`, which the bounds check turns into `Maybe.None()`. `dest` and
+    `as_address` are those of `emit_list_get`."""
     length, data = list_slots(codegen, list_ptr)
     index = (codegen.builder.sub(length, ir.Constant(codegen.types.i64, 1), name="last_index")
              if last else ir.Constant(codegen.types.i64, 0))
     return emit_array_get_maybe(codegen, data, length, index,
-                                extract_element_type(list_type, codegen), dest)
+                                extract_element_type(list_type, codegen), dest,
+                                as_address=as_address)
 
 
 def emit_list_clear(codegen: Any, list_ptr: ir.Value, list_type: StructType) -> ir.Value:

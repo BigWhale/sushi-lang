@@ -17,6 +17,7 @@ from sushi_lang.backend.string_layout import string_size_i64
 from sushi_lang.backend.utils.validation import require_builder
 from sushi_lang.internals.errors import raise_internal_error
 from sushi_lang.semantics.generics.type_display import display_type
+from sushi_lang.semantics.method_effects import ARRAY_FAMILY, SLOT_GET_OUTS
 from sushi_lang.semantics.typesys import ArrayType, DynamicArrayType, Type
 
 from .addressing import as_array_address
@@ -35,9 +36,12 @@ Argument = tuple[ir.Value, Type]
 
 def emit_array_method(codegen: 'LLVMCodegen', name: str, receiver: ir.Value,
                       array_type: ArrayType | DynamicArrayType,
-                      args: Sequence[Argument]) -> ir.Value:
+                      args: Sequence[Argument], *, as_address: bool = False) -> ir.Value:
     """The value of the method `name` on the array at the address `receiver`. A name that
-    the family does not emit is an internal error."""
+    the family does not emit is an internal error. With `as_address`, `get`, `first` and
+    `last` answer `Maybe` of the address of the element, and no other method has that form."""
+    if as_address and name not in SLOT_GET_OUTS[ARRAY_FAMILY]:
+        raise_internal_error("CE0024", method=name, type=display_type(array_type))
     element = array_type.base_type
     builder = require_builder(codegen)
     zero = ir.Constant(codegen.types.i64, 0)
@@ -68,7 +72,7 @@ def emit_array_method(codegen: 'LLVMCodegen', name: str, receiver: ir.Value,
         case "get":
             data, count = state()
             return emit_array_get_maybe(codegen, data, count, _index(codegen, args[0]),
-                                        element)
+                                        element, as_address=as_address)
 
         case "first" | "last":
             # `get()` with the index built in: 0, or len - 1. An empty array gives the last
@@ -77,7 +81,8 @@ def emit_array_method(codegen: 'LLVMCodegen', name: str, receiver: ir.Value,
             index = (zero if name == "first"
                      else builder.sub(count, ir.Constant(codegen.types.i64, 1),
                                       name="last_index"))
-            return emit_array_get_maybe(codegen, data, count, index, element)
+            return emit_array_get_maybe(codegen, data, count, index, element,
+                                        as_address=as_address)
 
         case "contains" | "index_of" | "index_of_from":
             needle = args[0][0]

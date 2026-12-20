@@ -19,16 +19,20 @@ from sushi_lang.semantics.generics.tuples import is_tuple_type, tuple_elements
 from sushi_lang.semantics.integer_patterns import literal_value, pattern_domain, pattern_interval
 from sushi_lang.semantics.ownership import Ownership
 from sushi_lang.semantics.param_modes import Convention
+from sushi_lang.semantics.places import slot_receiver
 from sushi_lang.semantics.shir import dispatch
 from sushi_lang.semantics.shir import exprs as e
 from sushi_lang.semantics.shir import patterns as pt
 from sushi_lang.semantics.shir import stmts as s
-from sushi_lang.semantics.shir.callee import Intrinsic
+from sushi_lang.semantics.shir.callee import Builtin, Intrinsic
 from sushi_lang.semantics.shir.ids import LocalId as ShirLocalId
 from sushi_lang.semantics.shir.spelling import spell_pattern
 from sushi_lang.semantics.shir.stmts import Ref
 from sushi_lang.semantics.shir.tuple_scrutinee import Part, in_place_parts
+from sushi_lang.semantics.shir.walk import walk
 from sushi_lang.semantics.slir import constants as k
+from sushi_lang.semantics.slir import lower_calls as calls
+from sushi_lang.semantics.slir import lower_views as views
 from sushi_lang.semantics.slir import places as p
 from sushi_lang.semantics.slir import rvalues as r
 from sushi_lang.semantics.slir import statements as st
@@ -37,8 +41,8 @@ from sushi_lang.semantics.slir.drops import FlowState
 from sushi_lang.semantics.slir.function import STAGE
 from sushi_lang.semantics.slir.ids import BlockId, LocalId
 from sushi_lang.semantics.slir.lower_control import (
-    Binds, arm, meet, taken_roots, variant_of)
-from sushi_lang.semantics.typesys import BuiltinType, EnumType, Type
+    Binds, arm, maybe_of, meet, taken_roots, variant_of)
+from sushi_lang.semantics.typesys import BuiltinType, EnumType, PointerType, Type
 
 if TYPE_CHECKING:
     from sushi_lang.semantics.slir.lower import Arrival, Block, Lowering
@@ -66,6 +70,8 @@ def match(low: Lowering, stmt: s.Match) -> None:
     parts = in_place_parts(stmt) if tuple_ else ()
     if parts:
         scrutinee = _in_place(low, parts)
+    elif (slot_owner := _slot_owner(low, stmt)) is not None:
+        scrutinee = _slot_address(low, stmt.scrutinee, slot_owner)
     else:
         scrutinee = _scrutinee(low, stmt.scrutinee, place=enum or tuple_)
     low.emit(low.placement.flush())
@@ -84,6 +90,33 @@ def match(low: Lowering, stmt: s.Match) -> None:
         arrivals = _chain(low, stmt, arms, at_switch, drops)
     if arrivals:
         meet(low, low.new_block(), arrivals, among, stmt.loc)
+
+
+def _slot_owner(low: Lowering, stmt: s.Match) -> Optional[e.ShirExpr]:
+    """The container of the slot that a reference binder of the match points into: the
+    receiver of a scrutinee that is a get-out of a slot of a place (`places.slot_receiver`).
+    None for a match with no reference binder, and for a match that takes its scrutinee."""
+    if stmt.consumes or not any(
+            isinstance(node, pt.PatBinding) and isinstance(node.by, Ref)
+            for case in stmt.arms for _path, node in walk(case.pattern, "")):
+        return None
+    return slot_receiver(low.typeck, stmt.scrutinee)
+
+
+def _slot_address(low: Lowering, scrutinee: e.ShirExpr, owner: e.ShirExpr) -> p.Operand:
+    """A temporary of the match statement with `Maybe` of the address of the slot that the
+    get-out `scrutinee` reads in the place `owner` (ir.md 8.9)."""
+    resolved = low.typeck.callee_of(scrutinee.shir_id)
+    if (not isinstance(scrutinee, e.Call) or resolved is None
+            or not isinstance(resolved.callee, Builtin)):
+        er.raise_internal_error("CE0000", span=scrutinee.loc,
+                                detail="a get-out of a slot with no built-in callee")
+    payload = variant_of(low.type_of(scrutinee), "Some", scrutinee.loc)[1][0]
+    answer, _ = maybe_of(low, PointerType(payload), scrutinee.loc)
+    place = views.reference_place(low, owner)
+    return p.Copy(p.Local(views.address_local(
+        low, answer, resolved.callee.method, calls.arguments(low, scrutinee, resolved), place,
+        scrutinee.loc, temporary=True)))
 
 
 _Operands = tuple['p.Operand | _Operands', ...]
@@ -140,7 +173,8 @@ def _paths(low: Lowering, pattern: pt.ShirPattern | pt.PatBinding,
            operand: p.Operand | _Operands, ty: Type) -> list[_Path]:
     """The paths of `pattern` at `operand`: depth first and from left to right, one path for
     each alternative of an `Or`. The items of a variant are at the `Field` projections of
-    its `Downcast`, the parts of a tuple at the `Field` projections of the tuple, or at the
+    its `Downcast`, through a `Deref` when the operand holds the address of its payload
+    (`_slot_address`), the parts of a tuple at the `Field` projections of the tuple, or at the
     operand of each leaf of a tuple literal, which builds no tuple at any depth
     (`in_place_parts`). The
     pointee of an `Own(...)` is at the `Deref` of the pointer field of the `Own@(T)`. A
@@ -180,10 +214,18 @@ def _paths(low: Lowering, pattern: pt.ShirPattern | pt.PatBinding,
     if not isinstance(pattern, pt.Variant):
         dispatch.unhandled(STAGE, pattern)
     payload = variant_of(ty, pattern.variant, pattern.loc)[1]
-    base = p.Downcast(_place(operand), pattern.variant)
     return _product(low, [_Path((_Test(pattern, operand, ty),))], pattern.items,
-                    tuple(p.Copy(p.Field(base, index)) for index in range(len(payload))),
-                    payload)
+                    _payload(low, _place(operand), pattern, len(payload)), payload)
+
+
+def _payload(low: Lowering, held: p.Place, pattern: pt.Variant,
+             count: int) -> tuple[p.Operand, ...]:
+    """The operand of each payload of the variant of `pattern` at `held`."""
+    base = p.Downcast(held, pattern.variant)
+    fields = [p.Field(base, index) for index in range(count)]
+    if not (isinstance(held, p.Local) and held.id in low.walk_owners):
+        return tuple(p.Copy(field) for field in fields)
+    return tuple(p.Copy(p.Deref(field)) for field in fields)
 
 
 def _fields(base: p.Place, ty: Type) -> tuple[p.Operand, ...]:

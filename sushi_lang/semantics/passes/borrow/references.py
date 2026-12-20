@@ -12,9 +12,10 @@ share. A `poke` reference into a place that a `peek` reference roots is CE2408.
 A `poke` reference `let` and a `poke` binder write their owner: each passes the write gate
 (`reject_readonly_write`) and changes the owner for each view of it. A reference `let` of a
 constant: a `peek` reads it, and a `poke` is CE2400 (`borrow_of_constant`). A reference
-binder of a match that only borrows its scrutinee needs a scrutinee that is a place
-(CE2404): a match borrows a scrutinee that it does not take and that reads storage a name
-keeps, a `??`, a get-out or a read-through `or_err` of it included.
+binder of a match that only borrows its scrutinee needs a scrutinee that is a place, or
+`get`, `first` or `last` of a container that is one (CE2404): a match borrows a scrutinee
+that it does not take and that reads storage a name keeps, a `??`, a get-out or a
+read-through `or_err` of it included.
 """
 
 from __future__ import annotations
@@ -23,7 +24,8 @@ from typing import TYPE_CHECKING, Iterable, Optional
 from sushi_lang.internals import errors as er
 from sushi_lang.internals.report import Span
 from sushi_lang.semantics.ownership import TypeClass
-from sushi_lang.semantics.places import Step, is_place_call, walk_place
+from sushi_lang.semantics.places import (
+    Step, is_a_place, is_place_call, slot_receiver, walk_place)
 from sushi_lang.semantics.shir import exprs as e
 from sushi_lang.semantics.shir import stmts as s
 from sushi_lang.semantics.shir.callee import Builtin
@@ -93,8 +95,8 @@ def freeze_reference(checker: 'BorrowChecker', state: BorrowState, place: e.Shir
             reject_poke_through_peek(checker, owner_state, span)
             return False
         if (writes or owner_state.is_let_borrow) and reject_readonly_write(
-                checker, owner, span, "take a `poke` binding", receiver=_owner_place(place),
-                rebind=rebind):
+                checker, owner, span, "take a `poke` binding",
+                receiver=_owner_place(checker, place), rebind=rebind):
             return False
     if reject_a_second_writer(checker, owner_state, is_poke, span, siblings):
         return False
@@ -102,9 +104,11 @@ def freeze_reference(checker: 'BorrowChecker', state: BorrowState, place: e.Shir
         owner_state.lend_for_write()
     if is_poke and writes:
         # A writer invalidates every value binding read out of the owner, as `f(poke x)`
-        # does (#242).
-        check_owner_not_borrowed(checker, owner, span, "take `poke`", place=place,
-                                 spared=siblings)
+        # does (#242). A `poke` into a slot moves no storage of the container.
+        slot_owner = slot_receiver(checker.answers(), place)
+        check_owner_not_borrowed(checker, owner, span, "take `poke`",
+                                 place=place if slot_owner is None else slot_owner,
+                                 moves_storage=slot_owner is None, spared=siblings)
     record_owners(checker.borrow_state, state, view_owners(checker, owner), bound_at or span,
                   checker._scope_binding_borrows[-1] if frame is None else frame)
     state.extra_owners = tuple(dict.fromkeys(
@@ -113,9 +117,13 @@ def freeze_reference(checker: 'BorrowChecker', state: BorrowState, place: e.Shir
     return True
 
 
-def _owner_place(place: e.ShirExpr) -> e.ShirExpr:
-    """`o.get()` binds the payload of an `Own`, and `m.get_or_insert(k, v)` the slot of a
-    map: the place that the write reaches is `o` or `m`."""
+def _owner_place(checker: 'BorrowChecker', place: e.ShirExpr) -> e.ShirExpr:
+    """`o.get()` binds the payload of an `Own`, and `m.get_or_insert(k, v)` and a get-out of
+    a slot (`m.get(k)`) the slot of a container: the place that the write reaches is the
+    receiver."""
+    slot_owner = slot_receiver(checker.answers(), place)
+    if slot_owner is not None:
+        return slot_owner
     if is_place_call(place) and isinstance(place, e.Call) and isinstance(place.target, e.Dotted):
         return place.target.recv
     return place
@@ -129,9 +137,10 @@ def declare_reference_binders(checker: 'BorrowChecker', node: s.Match,
     freezes the owner of each of its roots (the scrutinee, or the part of an in-place tuple
     literal, one for each alternative of `|`) to its last use in the arm `body`, whatever
     the type of the payload. A match that only borrows its root needs a place there
-    (CE2404), and a `poke` binder writes it. A match that owns its root freezes a local
-    that it takes, and nothing for a temporary. An owner that refuses one binder of the
-    pattern is reported once."""
+    (CE2404): a name, a field or an element chain off one, or a get-out of a slot on one
+    that is the whole scrutinee (`slot_receiver`); and a `poke` binder writes it. A match
+    that owns its root freezes a local that it takes, and nothing for a temporary. An owner
+    that refuses one binder of the pattern is reported once."""
     refused: set[Optional[Owner]] = set()
     for local, mode, written in references:
         shir_local = checker.locals.get(local)
@@ -144,7 +153,8 @@ def declare_reference_binders(checker: 'BorrowChecker', node: s.Match,
         for root in roots.get(local, (node.scrutinee,)):
             borrowed = not node.consumes and (not owns_scrutinee(checker, node, root)
                                               or _reads_a_name(checker, root))
-            if borrowed and not _is_a_place(root):
+            if borrowed and not is_a_place(root) and not (
+                    root is node.scrutinee and slot_receiver(checker.answers(), root)):
                 checker.err.emit(er.ERR.CE2404, at, expr=spelled(checker, root))
             elif borrowed or isinstance(root, e.LocalRef):
                 owner = borrow_owner(checker, root)
@@ -192,12 +202,6 @@ def _reads_a_name(checker: 'BorrowChecker', expr: e.ShirExpr) -> bool:
     walked = walk_place(expr, Step.MEMBER | Step.INDEX | Step.TRY | Step.CALL,
                         crosses_call=crosses)
     return isinstance(walked.node, (e.LocalRef, e.StorageRef, e.ConstRef))
-
-
-def _is_a_place(expr: e.ShirExpr) -> bool:
-    """A name, or a field or an element chain off one."""
-    return isinstance(walk_place(expr, Step.MEMBER | Step.INDEX).node,
-                      (e.LocalRef, e.StorageRef, e.ConstRef))
 
 
 def reject_a_second_writer(checker: 'BorrowChecker', owner_state: BorrowState, is_poke: bool,

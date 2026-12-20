@@ -27,7 +27,6 @@ from typing import TYPE_CHECKING, Optional, Sequence, cast
 from sushi_lang.internals import errors as er
 from sushi_lang.internals.report import Span
 from sushi_lang.semantics.generics.iterators import item_parts, lends_a_part, produces_from_a_text
-from sushi_lang.semantics.generics.maybe import ensure_maybe_type_in_table
 from sushi_lang.semantics.generics.type_display import display_type
 from sushi_lang.semantics.method_effects import CURSOR_NEXT
 from sushi_lang.semantics.param_modes import Convention
@@ -170,16 +169,7 @@ def _step_answer(low: Lowering, source: s.Items, span: Span) -> tuple[EnumType, 
     """The type of the answer of a step, and the tag of its `Some`: `Maybe@(item)`, or
     `Maybe@(item*)` for a binder that points into the slot (ir.md 8.6)."""
     item = cast(IteratorType, deref_type(low.type_of(source.iterable))).element_type
-    return _maybe_of(low, PointerType(item) if isinstance(source.by, s.Ref) else item, span)
-
-
-def _maybe_of(low: Lowering, payload: Type, span: Span) -> tuple[EnumType, int]:
-    answer = ensure_maybe_type_in_table(low.tables.enums, payload,
-                                        struct_table=low.tables.structs.by_name)
-    some = answer.get_variant_index("Some") if isinstance(answer, EnumType) else None
-    if not isinstance(answer, EnumType) or some is None:
-        er.raise_internal_error("CE0000", span=span, detail="the answer of a step is no Maybe")
-    return answer, some
+    return ctl.maybe_of(low, PointerType(item) if isinstance(source.by, s.Ref) else item, span)
 
 
 def producer_value(low: Lowering, node: e.Call, callee: Builtin) -> r.Aggregate:
@@ -321,7 +311,7 @@ def _value_walk(low: Lowering, stmt: s.Loop, source: s.Items,
         item, peeks = ty.element_type, lends_a_part(ty)
         target, args = st.Indirect(p.Copy(iterator)), ()
         owned_parts = _owned_parts(low, ty)
-    answer, some = _maybe_of(low, item, span)
+    answer, some = ctl.maybe_of(low, item, span)
     takes_item = low.owns(item) and not peeks
     stepped = _step_local(low, answer, low.owns(item) and not takes_item and not owned_parts,
                           iterator, span)

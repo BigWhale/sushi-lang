@@ -1,0 +1,13 @@
+# A `poke` binder of a plain payload writes the value in the map, not a copy of it.
+# EXPECT_STDOUT_EXACT: "2\n"
+# EXPECT_NO_LEAKS
+use <collections/hashmap>
+
+fn main() i32:
+    let HashMap@(i32, i32) m = HashMap.new()
+    m.insert(7, 1)
+    match m.get(7):
+        Maybe.Some(poke n) -> n := n + 1
+        Maybe.None -> println("none")
+    println(m.get(7).realise(0))
+    return 0

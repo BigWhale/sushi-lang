@@ -34,7 +34,7 @@ from sushi_lang.semantics.typesys import (
 )
 from sushi_lang.semantics.constant_borrow import reject_borrow_of_constant
 from sushi_lang.semantics.ownership import is_own_type
-from sushi_lang.semantics.places import Step, walk_place
+from sushi_lang.semantics.places import Step, slot_receiver, walk_place
 from sushi_lang.semantics.generics.own import own_payload_type
 from sushi_lang.semantics.generics.tuples import display_tuple, is_tuple_type, tuple_elements
 from sushi_lang.semantics.generics.type_display import display_type
@@ -762,12 +762,15 @@ def reject_poke_binding_into_a_constant(validator: 'TypeValidator', match: 's.Ma
     `Variant(poke x)` binds a POINTER into the scrutinee's payload, and a write through
     it reaches that storage. A constant is read-only there (CE2400). A `peek` and a bare
     binding READ the payload, and reading a constant is legal. The root of the scrutinee
-    place decides: a field or an element of a constant is in the constant. Each element of
+    place decides: a field or an element of a constant is in the constant, and so is the slot
+    that `get`, `first` or `last` reads when the call is the whole scrutinee. Each element of
     a tuple-literal scrutinee is its own scrutinee (ruling 3 of the tuple design), so each
     element asks for the bindings of its own position.
     """
     for scrutinee, items in _scrutinee_positions(match):
-        root = walk_place(scrutinee, Step.MEMBER | Step.INDEX).node
+        slot_owner = (slot_receiver(validator.body_answers(), scrutinee)
+                      if scrutinee is match.scrutinee else None)
+        root = walk_place(slot_owner or scrutinee, Step.MEMBER | Step.INDEX).node
         if not isinstance(root, e.ConstRef):
             continue
         binding = next((b for item in items for b in _poke_bindings(item)), None)

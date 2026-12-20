@@ -113,6 +113,34 @@ The essentials:
 The same safety theme runs through it: `.get()` hands back a `Maybe@(V)`, so "key not found"
 is a value you handle, not an exception that explodes or a sentinel you might forget to check.
 
+### Changing a value in the map
+
+You do not have to take a value out with `.remove()` and put it back with `.insert()`. Two forms
+change it where it is, with one lookup and no copy:
+
+```sushi
+use <collections/hashmap>
+
+fn main() i32:
+    let HashMap@(string, i32) visits = HashMap.new()
+
+    # A missing key gets a default: bind the value in the map with `let poke`.
+    foreach(name in from(["Arthur", "Ford", "Arthur"]).iter()):
+        let poke i32 n = visits.get_or_insert(name.clone(), 0)
+        n := n + 1
+
+    # A missing key is a case of its own: bind the payload of `.get()` with `poke`.
+    match visits.get("Ford"):
+        Maybe.Some(poke n) -> n := n + 41
+        Maybe.None -> println("Ford was never here")
+
+    println("{visits.get("Arthur").realise(0)} {visits.get("Ford").realise(0)}")   # 2 42
+    return 0
+```
+
+The `poke` binding also works for `.get()`, `.first()` and `.last()` of a `List` and of an
+array. While it lives, you cannot change the container ([`CE2412`](../error-catalog.md#ce2412)).
+
 A key must support equality. A `List` or a `HashMap` cannot be a key ([`CE2055`](../error-catalog.md#ce2055)). The
 primitives, `string`, and a struct or enum of those can.
 
@@ -155,6 +183,8 @@ map: a variable (`scores.entries()`), a field (`h.m.values()`) or the result of 
 - **`HashMap@(K, V)`** needs `use <collections/hashmap>` and maps keys to values: `.new()`,
   `.insert()` (replaces on duplicate key), `.get()` (returns `Maybe@(V)`), `.contains_key()`,
   `.len()`, `.free()`.
+- To change a value in place, match `.get(key)` with `Maybe.Some(poke v)`, or bind
+  `let poke V v = m.get_or_insert(key, default)`.
 - Iterate a map with `.keys()`, `.values()`, or `.entries()` (whose `Entry` has `.key` and
   `.value`). Never assume an order.
 - Both collections are **generic** (type-checked at compile time) and **RAII-managed** (freed

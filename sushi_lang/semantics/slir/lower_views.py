@@ -357,21 +357,23 @@ def _place_of_call(low: Lowering, call: e.Call, owner: p.Place) -> p.Place:
     method = resolved.callee.method
     if method.family == OWN_FAMILY:
         return p.Deref(p.Field(owner, 0))
-    return p.Deref(p.Local(address_local(low, low.type_of(call), method,
+    return p.Deref(p.Local(address_local(low, PointerType(low.type_of(call)), method,
                                          calls.arguments(low, call, resolved), owner,
                                          call.loc)))
 
 
 def address_local(low: Lowering, answer: Type, method: BuiltinMethod,
                   args: tuple[tuple[p.Operand, Convention], ...], owner: p.Place,
-                  span: Span) -> LocalId:
-    """A hidden local of the block with the address of the slot of `owner` that `method`
-    reads: the answer of its `address_of` row (ir.md 8.6), a pointer to the type `answer`.
-    It lives as long as the block, because the region of the reference is open after the
-    statement, and that region is over the container too (`walk_owners`)."""
+                  span: Span, *, temporary: bool = False) -> LocalId:
+    """A hidden local of the type `answer` with the address of the slot of `owner` that
+    `method` reads: the answer of its `address_of` row (ir.md 8.6). It lives as long as the
+    block, because the region of a reference `let` is open after the statement. With
+    `temporary` it is a temporary of the statement: the arms of a `match` hold each region
+    of a binder. A region of a reference into the slot is over the container
+    (`walk_owners`)."""
     row = address_row(method)
-    local = low.new_local(PointerType(answer), None, None)
-    low.placement.declare(local, False)
+    local = low.new_local(answer, None, None)
+    (low.placement.temporary if temporary else low.placement.declare)(local, False)
     low.emit([st.StorageLive(local, span)])
     low.write(p.Local(local), CallValue(
         st.Builtin(row, ()), ((p.Copy(owner), receiver_convention(row)), *args)), span)

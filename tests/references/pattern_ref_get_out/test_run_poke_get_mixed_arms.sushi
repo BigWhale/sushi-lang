@@ -1,0 +1,35 @@
+# A `poke` arm beside a `_` arm, `_` for the payload beside a `None`, and a `peek` or a bare
+# binder in the same shape.
+# EXPECT_STDOUT_EXACT: "other\n2\nsome\n2\nnine\n10\n"
+# EXPECT_NO_LEAKS
+use <collections/hashmap>
+
+fn main() i32:
+    let HashMap@(string, i32[]) m = HashMap.new()
+    m.insert("a", from([1]))
+    match m.get("b"):
+        Maybe.Some(poke xs) -> xs.push(2)
+        _ -> println("other")
+    match m.get("a"):
+        Maybe.Some(poke xs) -> xs.push(2)
+        _ -> println("other")
+    match m.get("a"):
+        Maybe.Some(peek xs) -> println(xs.len())
+        _ -> println("other")
+    match m.get("a"):
+        Maybe.Some(_) -> println("some")
+        _ -> println("other")
+    match m.get("a"):
+        Maybe.Some(xs) -> println(xs.len())
+        _ -> println("other")
+    let i32[] ns = from([9])
+    match ns.get(0):
+        Maybe.Some(9) -> println("nine")
+        Maybe.Some(poke n) -> n := 0
+        Maybe.None -> println("none")
+    match ns.get(0):
+        Maybe.Some(8) -> println("eight")
+        Maybe.Some(poke n) -> n := n + 1
+        Maybe.None -> println("none")
+    println(ns[0])
+    return 0

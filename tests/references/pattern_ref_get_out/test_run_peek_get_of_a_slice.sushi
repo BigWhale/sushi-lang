@@ -1,0 +1,19 @@
+# A `peek` binder into a slot that a slice reads, and the array is free after the match.
+# EXPECT_STDOUT_EXACT: "2\n2\n1\n4\n"
+# EXPECT_NO_LEAKS
+fn main() i32:
+    let i32[][] xs = from([from([1]), from([2, 3]), from([4])])
+    match xs[0..2][1].get(0):
+        Maybe.Some(peek n) -> println(n)
+        Maybe.None -> println("none")
+    let i32[][] s = xs[0..3]
+    match s.get(1):
+        Maybe.Some(peek r) -> println(r.len())
+        Maybe.None -> println("none")
+    s := s[2..]
+    match s.first():
+        Maybe.Some(peek r) -> println(r.len())
+        Maybe.None -> println("none")
+    xs.push(from([5]))
+    println(xs.len())
+    return 0

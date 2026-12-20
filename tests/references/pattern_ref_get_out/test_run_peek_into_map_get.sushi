@@ -1,0 +1,19 @@
+# A `peek` binder of `get` reads the slot of a map that the function only reads.
+# EXPECT_STDOUT_EXACT: "2\nnone\n"
+# EXPECT_NO_LEAKS
+use <collections/hashmap>
+
+fn count(peek i32[] xs) i32:
+    return xs.len() as i32
+
+fn show(peek HashMap@(string, i32[]) m, string key) ~:
+    match m.get(key):
+        Maybe.Some(peek v) -> println(count(peek v))
+        Maybe.None -> println("none")
+
+fn main() i32:
+    let HashMap@(string, i32[]) m = HashMap.new()
+    m.insert("a", from([1, 2]))
+    show(peek m, "a")
+    show(peek m, "b")
+    return 0

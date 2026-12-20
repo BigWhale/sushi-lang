@@ -2436,7 +2436,10 @@ reference of one owner is [CE2403](../error-catalog.md#ce2403) or
 changes each let-borrow of the owner (CE2412 at a later use of it). Then the owner is frozen
 (`record_owners`), and the local has a region row to its last use. A binder of a match that
 only borrows a root that is no place is CE2404: a root that a name keeps through a `??`, a
-get-out or an `or_err` is borrowed. A `let peek` or a `let poke` whose value is no place is
+get-out or an `or_err` is borrowed. A `get`, a `first` or a `last` of a container on a place is
+a place here when it is the whole scrutinee (`places.slot_receiver`): the binder points into the
+slot, the receiver is the place that the write gate reads, and a `poke` moves no storage of the
+container. A `let peek` or a `let poke` whose value is no place is
 [CE2404](../error-catalog.md#ce2404), and the reference freezes no owner, so a later change of the
 owner is no [CE2412](../error-catalog.md#ce2412). The
 binders of one pattern are siblings, and their
@@ -3429,6 +3432,12 @@ that the method `<name>` reads: `address_of.get_or_insert` of the `hashmap` fami
 lowering makes it (`method_effects.address_row`), and no program can name it. It has the
 conventions of its method, and its destination is a hidden local of the block with the type
 `PointerType(V)` (`lower_views.address_local`). The reference is `Ref(Deref(address), mode)`.
+The get-outs of a slot (`method_effects.SLOT_GET_OUTS`: `get`, `first` and `last` of the `array`
+and the `list` family, and `get` of the `hashmap` family) have such a row too, for a `peek` or
+a `poke` binder of a `match` (8.9). It answers `Maybe@(T*)`: `Some` of the address of the slot,
+or `None`. Its receiver is `InGuaranteed`, as the map of a `cursor_next` row is, because the
+answer points into it, and its argument is `Guaranteed`. Its destination is a temporary of the
+match statement.
 Lowering records the root of the map against the address local (`Lowering.walk_owners`), so that
 the region of the reference is over the map too.
 
@@ -3445,7 +3454,8 @@ the type `Maybe@(item)`. For a `peek` or a `poke` binder, which only `keys` and 
 have, its type is `Maybe@(item*)`: the payload is a `PointerType`, the address of the key or
 the value in its slot, and the binder is `Ref(Deref(payload), mode)`. The emitter reads the
 form from the type of the destination. SLIR lowering interns this `Maybe` (the one wrapper that
-lowering interns), because no written type and no call of typecheck names it. It records the
+lowering interns), because no written type and no call of typecheck names it; a get-out of a slot has the same
+one. It records the
 root of the map against the local of the answer (`Lowering.walk_owners`), so that the region of
 a binder is over the map. Its emitter keeps the one probe loop
 (`backend/generics/hashmap/probe.py`) and the one counted walk
@@ -3791,7 +3801,7 @@ backstop of the checker.
 | `Return` in a function with a `peek` return | `_0 = copy <place>`: the value goes to the caller as it is (`borrow-model.md` S10h): it crosses by value, as a plain borrow does (the 16-byte descriptor of a `string` or the 24-byte descriptor of a `T[]`), and not as an address. The callee never drops `_0` |
 | a call of a function or a method with a `peek` return | the destination of the `Call` is a view local (8.2), in a region over the owner of each source argument (7.3, 7.9): a `let` reads the owners of its region row, and a temporary the root of the operand of each source argument. A source that is a constant has no owner, so a `let` of the answer of a call whose sources are literals has no `BeginBorrow`. One rule serves this answer and the view answer of a container call: the owner set has two sources. A `peek` return of a plain type answers an ordinary local |
 | a call of a method of `answers_view` (`get`, `first`, `last` of a `List`; `get` of a `HashMap` or an `Own`) | a `Call` of `Builtin(BuiltinMethod)`; its destination is a view local (8.2) in a region over the owner of the receiver (7.9). When the element is plain, the destination is an ordinary local, and the answer is a plain copy |
-| `Match` on an enum | when each arm is `_`, or a variant (or an `Or` of variants) whose items are binders or `_`: ONE `Discriminant` of the scrutinee into a local and ONE `SwitchInt` on it. Each variant of an arm is one case of that arm, at its tag, and `otherwise` is the `_` arm, or `None` when the arms cover the enum. Else a chain of tests in source order (see below). A binder reads its payload value through `Downcast` + `Field`. An `Own(...)` item tests nothing: its pointee is at `Deref(Field(place, 0))`, and a test or a binder inside it reads that place |
+| `Match` on an enum | when each arm is `_`, or a variant (or an `Or` of variants) whose items are binders or `_`: ONE `Discriminant` of the scrutinee into a local and ONE `SwitchInt` on it. Each variant of an arm is one case of that arm, at its tag, and `otherwise` is the `_` arm, or `None` when the arms cover the enum. Else a chain of tests in source order (see below). A binder reads its payload value through `Downcast` + `Field`. A `peek` or a `poke` binder over a get-out of a slot (`match m.get(k):`) reads each payload through one more step, the `Deref` of that `Field`, because the scrutinee is then the answer of the `address_of` row (see below). An `Own(...)` item tests nothing: its pointee is at `Deref(Field(place, 0))`, and a test or a binder inside it reads that place |
 | `Match` on an integer | with only literal arms: ONE `SwitchInt` on the value. Each literal alternative of an arm is one case of that arm, at the value that the type of the scrutinee reads (`semantics/integer_patterns.py`: lowering calls `literal_value` and `pattern_interval` over the written constant and the scrutinee type, and reads no row), and `otherwise` is the `_` arm, or `None` when the arms cover the type. With a range arm: a chain of tests in source order (see below). A literal is a `SwitchInt` on the value with one case; a range is two compares, `>=` its low bound and `<=` its high bound, each into a `bool` local and a `SwitchInt` on it |
 | `Match` on a string | a chain of tests in source order (see below): each a `Call` of the intrinsic `eq` (8.6) into a `bool` local, and a `SwitchInt` on it |
 | `Match` on a tuple | always a chain of tests in source order (see below). The parts of a tuple pattern are at the places `Field(place, index)` of the scrutinee, and each part is tested by the rule of its own kind: a literal, a range, a variant, a nested tuple; a binder and `_` test nothing. A place that owns is read where it is, and a new value is a temporary of the match statement, which drops it at its end. A tuple LITERAL builds no tuple, at each depth (ruling 3 of `tuples.md`, `in_place_parts`), so a `poke` binder writes the place of its leaf: each leaf is evaluated once, from left to right, as a scrutinee of its own (a place is read where it is, a new value and a leaf that the match takes go into a temporary of the statement), and the parts of a tuple pattern are at the operand of each leaf, in the shape of the literal. A binder of a whole nested literal is CE2445 of the typecheck pass, so no nested literal is ever built here |
@@ -3859,7 +3869,12 @@ field, an element) is read where it is, with `Copy` in each test. A new value, a
 the match takes (`consumes`), go into a temporary of the statement: each test reads the
 temporary, and the statement drops it at its end, or at the exit of an arm (a `return`, a
 `break`, a `continue`). A constant of an enum goes into a temporary too, because a
-`Discriminant` reads a place.
+`Discriminant` reads a place. A get-out of a slot of a place (`match m.get(k):`, 8.6) with a
+`peek` or a `poke` binder in one of its arms goes into a temporary of the type `Maybe@(T*)`, with
+the call of its `address_of` row. The payload of its `Some` is then
+`Deref(Field(Downcast(temporary, "Some"), 0))`, for each test and each binder of every arm, a
+bare one too. The region of a binder is over the root of the container (`Lowering.walk_owners`).
+The same match with no reference binder reads the value.
 
 The pattern of an arm gives one or more PATHS. A path is the list of the tests of the
 pattern, depth first and from left to right, and the binders that it writes, each with its
@@ -4324,7 +4339,9 @@ CE0158. It checks:
   `concat_in_place` row of the string family (8.3, 8.9), the receiver is `Inout` and the
   one argument is `Guaranteed`. For the `cursor_next` row of the
   `hashmap` family (8.6, 8.9), the map is `InGuaranteed` and the cursor is `Inout`. An
-  `address_of` row (8.6) has the conventions of its method, and its destination is a pointer
+  `address_of` row (8.6) has the conventions of its method, and its destination is a pointer;
+  the row of a get-out of a slot has an `InGuaranteed` receiver, and its destination is a
+  `Maybe` of a pointer
 - no `Copy` of an owning value into an `Owned` argument, except a `string` and a function
   value: a named function owns no heap, and `borrow` adopts it (7.9). A string bound
   directly from a literal also owns no heap and gets `ADOPT` (7.9). So a `nom` argument

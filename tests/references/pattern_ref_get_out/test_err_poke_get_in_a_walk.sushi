@@ -1,0 +1,15 @@
+# The payload of the binder can grow, so a walk of that payload, and an owning item of a walk
+# of the container, are dead after it.
+# EXPECT_ERROR_CODES_EXACT: CE2412, CE2412
+fn main() i32:
+    let i32[][] g = from([from([1, 2, 3])])
+    foreach(n in g[0].iter()):
+        match g.get(0):
+            Maybe.Some(poke r) -> r.push(n)
+            Maybe.None -> println("none")
+    foreach(v in g.iter()):
+        match g.get(0):
+            Maybe.Some(poke r) -> r.push(1)
+            Maybe.None -> println("none")
+        println(v.len())
+    return 0

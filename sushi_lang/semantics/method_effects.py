@@ -143,6 +143,14 @@ VIEW_ANSWERS: dict[str, frozenset[str | tuple[str, int]]] = {
                               ("get", 2), STRING_BYTE_VIEW_METHOD}),
 }
 
+# The get-outs that answer `Maybe` of a slot of a container. A `peek` or `poke` binder can
+# point into the slot, and the `address_of` row of one answers `Maybe` of its address.
+SLOT_GET_OUTS: dict[str, frozenset[str]] = {
+    ARRAY_FAMILY: frozenset({"get", "first", "last"}),
+    LIST_FAMILY: frozenset({"get", "first", "last"}),
+    HASHMAP_FAMILY: frozenset({"get"}),
+}
+
 # The arguments of a storing method that only give a position, by family and method: the
 # index of `insert` borrows, and only the value is a slot (the `slot` of an array row).
 POSITION_ARGUMENTS: dict[tuple[str, str], frozenset[int]] = {
@@ -184,13 +192,20 @@ def answers_address(method: BuiltinMethod) -> bool:
     return method.name.startswith(ADDRESS_OF)
 
 
+def gets_a_slot(method: BuiltinMethod) -> bool:
+    """Whether `method` is a get-out of `SLOT_GET_OUTS`, or the `address_of` row of one."""
+    return (method.name.removeprefix(ADDRESS_OF)
+            in SLOT_GET_OUTS.get(method.family, frozenset()))
+
+
 def receiver_convention(method: BuiltinMethod) -> Convention:
     """The convention of the receiver of a call of `method`.
 
     A family of `RECEIVER_READ_FAMILIES` reads its receiver (`Guaranteed`), but
     `concat_in_place` of the string family writes it (`Inout`). A `cursor_next` row of the
-    map family reads the map where it is (`InGuaranteed`). An `address_of` row has the
-    answer of its method. A method of a
+    map family reads the map where it is (`InGuaranteed`), and so does the `address_of`
+    row of a get-out of `SLOT_GET_OUTS`: its answer points into the receiver. Any other
+    `address_of` row has the answer of its method. A method of a
     family of `CONSUMING_RECEIVER_FAMILIES` takes its receiver (`Owned`) when it declares
     `nom self`, writes it (`Inout`) when it is a row of `WRITING_RECEIVER_METHODS`, and
     reads it otherwise. A method of a family of `RULED_EFFECT_FAMILIES`
@@ -200,7 +215,7 @@ def receiver_convention(method: BuiltinMethod) -> Convention:
     """
     if method.family == STRING_FAMILY and method.name == CONCAT_IN_PLACE:
         return Convention.INOUT
-    if steps_a_cursor(method):
+    if steps_a_cursor(method) or (answers_address(method) and gets_a_slot(method)):
         return Convention.IN_GUARANTEED
     if (method.family in RECEIVER_READ_FAMILIES or method.family == CLONE_FAMILY
             or method.family in CONTRACT_FAMILIES):

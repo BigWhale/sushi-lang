@@ -789,6 +789,24 @@ fn main() i32:
     return 0
 ```
 
+**A `match` can bind a reference into a container too.** When the whole scrutinee is `get`,
+`first` or `last` of a `HashMap`, a `List` or an array that has a name, `Maybe.Some(poke x)` is a
+pointer into the slot, with one lookup and no copy. The rules are those of the reference `let`:
+the container is frozen while `x` lives.
+
+```sushi
+use <collections/hashmap>
+
+fn main() i32:
+    let HashMap@(string, i32[]) pages = HashMap.new()
+    pages.insert("towel", from([3]))
+    match pages.get("towel"):
+        Maybe.Some(poke lines) -> lines.push(42)   # changes the value in the map
+        Maybe.None -> println("not found")
+    println(pages.get("towel").realise(from([])).len())   # 2
+    return 0
+```
+
 ### Other Freezes ([`CE2412`](error-catalog.md#ce2412))
 
 A `let`-borrow is not the only thing that freezes its owner. The compiler also refuses a change

@@ -2104,7 +2104,7 @@ A variable can only have one active poke (read-write) borrow at a time to preven
 
 **Help:** `` a `let {mode}` binds a PLACE: a local, a field, an element, an Own's payload (`o.get()`), or the slot of a map (`m.get_or_insert(k, v)`); bind a call result by value, with `let T {name} = ...` ``
 
-A borrow is a pointer, so it needs storage that the frame keeps. A `peek x` / `poke x` argument takes a name or a field chain off one (`poke obj.field`). A `let peek T x = <place>` / `let poke T x = <place>` takes a place: a name, a member or index chain off one, or an `Own@(T).get()` or a `HashMap@(K, V).get_or_insert(k, v)` on one. A `peek` / `poke` pattern binding points into the scrutinee, so the scrutinee must be a place (the same places a reference `let` takes) or a temporary that the match owns. A call result, a `??`, a literal and a construction are temporaries and have no address. Bind the value first (`let T x = make()`), and then borrow the name.
+A borrow is a pointer, so it needs storage that the frame keeps. A `peek x` / `poke x` argument takes a name or a field chain off one (`poke obj.field`). A `let peek T x = <place>` / `let poke T x = <place>` takes a place: a name, a member or index chain off one, or an `Own@(T).get()` or a `HashMap@(K, V).get_or_insert(k, v)` on one. A `peek` / `poke` pattern binding points into the scrutinee, so the scrutinee must be a place (a name, or a member or index chain off one), or `get`, `first` or `last` of a `HashMap`, a `List` or an array on such a place when the call is the whole scrutinee, or a temporary that the match owns. A call result, a `??`, a literal and a construction are temporaries and have no address. Bind the value first (`let T x = make()`), and then borrow the name.
 
 ### CE2405 {#ce2405}
 

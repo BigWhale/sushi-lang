@@ -7,6 +7,8 @@ address of their receiver. Every operand is evaluated before the family emits an
 """
 from __future__ import annotations
 
+from dataclasses import replace
+from functools import partial
 from typing import Any, Callable, Mapping
 
 from llvmlite import ir
@@ -16,7 +18,7 @@ from sushi_lang.backend.expressions.calls.stdlib.strings import (
 from sushi_lang.backend.generics.container_table import ContainerMethod, blank
 from sushi_lang.backend.generics.hashmap import emit_hashmap_address, emit_hashmap_method
 from sushi_lang.backend.generics.hashmap.cursor import emit_hashmap_cursor_next
-from sushi_lang.backend.generics.list import LIST_EMITTERS, emit_list_method
+from sushi_lang.backend.generics.list import LIST_EMITTERS, emit_list_address, emit_list_method
 from sushi_lang.backend.generics.maybe import (
     emit_builtin_maybe_method, emit_maybe_signature_method)
 from sushi_lang.backend.generics.own import emit_own_method
@@ -94,11 +96,12 @@ def _foreign_ptr(state: FunctionState, method: BuiltinMethod, statement: st.Call
                                    type_of_place(state, statement.dest))
 
 
-def _array(state: FunctionState, method: BuiltinMethod, statement: st.Call) -> ir.Value:
+def _array(state: FunctionState, method: BuiltinMethod, statement: st.Call, *,
+           as_address: bool = False) -> ir.Value:
     """A method of a `T[N]` or a `T[]`: the ADDRESS of the receiver, an `Inout` receiver
     and a `Guaranteed` one alike, then the value and the type of each argument. The family
     reads the length and the data of the array when it runs, after the last argument
-    (docs/design/ir.md 8.6)."""
+    (docs/design/ir.md 8.6). `as_address` is the `address_of` row of the method."""
     if not statement.args:
         state.fault(f"the call of '{method.name}' has no receiver")
     receiver, _ = statement.args[0]
@@ -108,7 +111,8 @@ def _array(state: FunctionState, method: BuiltinMethod, statement: st.Call) -> i
     address = operand_address(state, receiver)
     args = [(operand_value(state, operand), type_of_operand(state, operand))
             for operand, _ in statement.args[1:]]
-    return emit_array_method(state.codegen, method.name, address, receiver_type, args)
+    return emit_array_method(state.codegen, method.name, address, receiver_type, args,
+                             as_address=as_address)
 
 
 #: The emitter of a container family: the codegen, the method name, the address of the
@@ -152,19 +156,25 @@ def _container(base: str, emit: _ContainerEmitter,
     return row
 
 
+def _with_addresses(values: _MethodRow, addresses: _MethodRow) -> _MethodRow:
+    """The row of a family with `address_of` rows (docs/design/ir.md 8.6): `addresses` takes
+    the call of one, with the name of its method, and `values` any other call."""
+    def row(state: FunctionState, method: BuiltinMethod,
+            statement: st.Call) -> ir.Value | None:
+        if not answers_address(method):
+            return values(state, method, statement)
+        read = replace(method, name=method.name.removeprefix(ADDRESS_OF))
+        return addresses(state, read, statement)
+    return row
+
+
 _hashmap_method = _container("HashMap", emit_hashmap_method)
-_hashmap_address = _container(
-    "HashMap", lambda codegen, name, *operands: emit_hashmap_address(
-        codegen, name.removeprefix(ADDRESS_OF), *operands))
 
 
 def _hashmap(state: FunctionState, method: BuiltinMethod,
              statement: st.Call) -> ir.Value | None:
     """A method of a `HashMap@(K, V)`. A `cursor_next` row writes the item of its view into
-    the destination, in the form of its type, and answers None, and an `address_of` row
-    answers the address of a value slot (docs/design/ir.md 8.6)."""
-    if answers_address(method):
-        return _hashmap_address(state, method, statement)
+    the destination, in the form of its type, and answers None (docs/design/ir.md 8.6)."""
     if not steps_a_cursor(method):
         return _hashmap_method(state, method, statement)
     if len(statement.args) != 2:
@@ -221,9 +231,10 @@ def _wrapper(emit: _WrapperEmitter, emit_signature: _SignatureEmitter) -> _Metho
 
 #: One row for each family that the emitter handles, by the name of the family.
 METHOD_FAMILIES: dict[str, _MethodRow] = {
-    ARRAY_FAMILY: _array,
-    LIST_FAMILY: _container("List", emit_list_method, LIST_EMITTERS),
-    HASHMAP_FAMILY: _hashmap,
+    ARRAY_FAMILY: _with_addresses(_array, partial(_array, as_address=True)),
+    LIST_FAMILY: _with_addresses(_container("List", emit_list_method, LIST_EMITTERS),
+                                 _container("List", emit_list_address)),
+    HASHMAP_FAMILY: _with_addresses(_hashmap, _container("HashMap", emit_hashmap_address)),
     OWN_FAMILY: _container("Own", emit_own_method),
     PRIMITIVE_FAMILY: _primitive,
     STRING_FAMILY: _string,

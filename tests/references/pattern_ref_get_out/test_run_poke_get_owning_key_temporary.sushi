@@ -1,0 +1,33 @@
+# The key argument is an owning temporary, and it drops at the end of the match on each way
+# out of it.
+# EXPECT_STDOUT_EXACT: "none\n3\n4\n"
+# EXPECT_NO_LEAKS
+use <collections/hashmap>
+
+fn key(i32 n) string:
+    return "key-{n}"
+
+fn add(poke HashMap@(string, i32[]) m, i32 n) i32:
+    match m.get(key(n)):
+        Maybe.Some(poke xs) ->
+            xs.push(n)
+            return xs.len() as i32
+        Maybe.None -> println("none")
+    return 0
+
+fn main() i32:
+    let HashMap@(string, i32[]) m = HashMap.new()
+    m.insert(key(1), from([1, 1]))
+    add(poke m, 2)
+    println(add(poke m, 1))
+    foreach(i in 0..3):
+        match m.get(key(1).upper().lower()):
+            Maybe.Some(poke xs) ->
+                if (i == 1):
+                    continue
+                if (i == 2):
+                    break
+                xs.push(i)
+            Maybe.None -> println("none")
+    println(m.get("key-1").realise(from([])).len())
+    return 0

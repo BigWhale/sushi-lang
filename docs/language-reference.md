@@ -2788,7 +2788,10 @@ match open("out.log", FileMode.Write()):
 An arm takes the variant WHOLE: if any binding in it is `nom`, every other owning payload
 of that variant must be `nom` too ([CE2433](error-catalog.md#ce2433)). `nom` is not valid inside an `Own(...)`
 pattern ([CE2434](error-catalog.md#ce2434)), and a `peek`/`poke` binding still needs a scrutinee with storage -- a
-read through a live owner has none ([CE2404](error-catalog.md#ce2404)).
+`??` through a live owner has none ([CE2404](error-catalog.md#ce2404)). `get`, `first` and `last` of a
+`HashMap`, a `List` or an array have it, when the call is the whole scrutinee and its receiver is
+a variable, or a field or an element of one: `match m.get(key):` with
+`Maybe.Some(poke v) -> v.push(1)` changes the value in the map.
 
 A `peek`/`poke` binding is legal at the top of an arm: a payload of the arm's enum
 pattern, or an element of the arm's tuple pattern (also in a tuple pattern inside it).

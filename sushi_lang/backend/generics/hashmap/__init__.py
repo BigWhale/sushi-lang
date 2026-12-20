@@ -9,6 +9,7 @@ map after the last argument, when it runs. Each lookup goes through the one prob
 
 from __future__ import annotations
 
+from functools import partial
 from types import MappingProxyType
 from typing import Any, Callable, Mapping, Sequence
 
@@ -86,16 +87,23 @@ def emit_hashmap_method(codegen: Any, name: str, address: ir.Value, map_type: St
                               args)
 
 
-#: The emitter of each method that a reference can bind: it answers the address of the slot.
+#: The emitter of each method that a reference `let` can bind: it answers the address of
+#: the slot.
 HASHMAP_ADDRESSES: Mapping[str, Callable[..., ir.Value]] = MappingProxyType({
     "get_or_insert": emit_hashmap_get_or_insert,
+})
+
+#: The emitter of each get-out that a reference binder points into: it answers `Maybe` of
+#: the address of the slot.
+HASHMAP_SLOT_GET_OUTS: Mapping[str, Callable[..., ir.Value]] = MappingProxyType({
+    "get": partial(emit_hashmap_get, as_address=True),
 })
 
 
 def emit_hashmap_address(codegen: Any, name: str, address: ir.Value, map_type: StructType,
                          args: Sequence[ir.Value]) -> ir.Value:
     """The address of the slot that the method `name` reads (the `address_of` rows)."""
-    emit = HASHMAP_ADDRESSES.get(name)
+    emit = HASHMAP_ADDRESSES.get(name) or HASHMAP_SLOT_GET_OUTS.get(name)
     if emit is None:
         raise_internal_error("CE0085", method=name)
     return emit(codegen, address, map_type, args)

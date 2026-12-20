@@ -10,6 +10,10 @@ All notable changes to Sushi Lang will be documented in this file.
   `let poke i32[] xs = m.get_or_insert(word, from([]))` binds the value of the key, and stores
   the default first when the key is not in the map. The call takes both arguments: for a key
   that the map holds, the map keeps its entry and the two arguments are dropped.
+- **A `peek` or `poke` binder of a `match` can point into the slot that `get`, `first` or `last`
+  reads.** `match m.get(key):` with `Maybe.Some(poke xs) -> xs.push(n)` changes the value in the
+  `HashMap`, the `List` or the array, with one lookup and no copy. The call must be the whole
+  scrutinee, on a variable or a field or an element of one; it was CE2404.
 - **`sushic --explain CODE` explains a diagnostic.** It prints the message and the description
   of one CE, CW, RE or NE code, wrapped for the terminal, and compiles nothing. An unknown code
   is CE3029.

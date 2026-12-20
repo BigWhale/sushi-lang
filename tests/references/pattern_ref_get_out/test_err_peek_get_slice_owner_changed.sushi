@@ -1,0 +1,16 @@
+# The slot is in the array under the slice, so a growth of the array ends the binder.
+# EXPECT_ERROR_CODES_EXACT: CE2412, CE2412
+fn main() i32:
+    let i32[][] xs = from([from([1]), from([2, 3]), from([4])])
+    let i32[][] s = xs[0..2]
+    match s.get(1):
+        Maybe.Some(peek r) ->
+            xs.push(from([1]))
+            println(r.len())
+        Maybe.None -> println("none")
+    match xs[0..2][1].get(0):
+        Maybe.Some(peek n) ->
+            xs.push(from([1]))
+            println(n)
+        Maybe.None -> println("none")
+    return 0

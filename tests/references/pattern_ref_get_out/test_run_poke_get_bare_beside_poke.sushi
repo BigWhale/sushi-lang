@@ -1,0 +1,30 @@
+# A literal arm and a bare binder of an arm read through the address that the `poke` arm of
+# the same match needs.
+# EXPECT_STDOUT_EXACT: "dim 1\nlit\nlit abc\nnamed abc!\n"
+# EXPECT_NO_LEAKS
+enum Shade:
+    Dim(i32)
+    Named(string)
+    Off
+
+fn step(poke List@(Shade) all, i32 i) ~:
+    match all.get(i):
+        Maybe.Some(Shade.Dim(n)) -> println("dim {n}")
+        Maybe.Some(Shade.Named(text)) -> println("lit {text}")
+        Maybe.Some(poke any) ->
+            println("lit")
+            any := Shade.Named("abc".concat("!"))
+        Maybe.None -> println("none")
+
+fn main() i32:
+    let List@(Shade) all = List.new()
+    all.push(Shade.Dim(1))
+    all.push(Shade.Off)
+    all.push(Shade.Named("ab".concat("c")))
+    step(poke all, 0)
+    step(poke all, 1)
+    step(poke all, 2)
+    match all.get(1):
+        Maybe.Some(Shade.Named(text)) -> println("named {text}")
+        _ -> println("other")
+    return 0

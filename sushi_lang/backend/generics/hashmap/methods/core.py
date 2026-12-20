@@ -1,7 +1,7 @@
 """HashMap<K, V> core method implementations."""
 
 from typing import Any, Sequence
-from sushi_lang.semantics.typesys import StructType
+from sushi_lang.semantics.typesys import PointerType, StructType
 import llvmlite.ir as ir
 from sushi_lang.backend import gep_utils
 from sushi_lang.sushi_stdlib.src.type_definitions import get_dynamic_array_type
@@ -78,8 +78,11 @@ def emit_hashmap_get(
     hashmap_value: ir.Value,
     hashmap_type: StructType,
     args: Sequence[ir.Value],
+    *,
+    as_address: bool = False,
 ) -> ir.Value:
-    """Emit HashMap<K, V>.get(K key) -> Maybe<V>"""
+    """Emit HashMap<K, V>.get(K key) -> Maybe<V>. With `as_address`, the payload is the
+    address of the value slot."""
     builder = codegen.builder
 
     key_type, value_type = parse_hashmap_types(hashmap_type, codegen, on_missing="raise")
@@ -90,6 +93,9 @@ def emit_hashmap_get(
 
     builder.position_at_end(lookup.found)
     entry_value_ptr = builder.gep(lookup.entry_ptr, ENTRY_VALUE_INDICES, name="entry_value_ptr")
+    if as_address:
+        return emit_lookup_maybe(codegen, lookup, PointerType(value_type), entry_value_ptr,
+                                 "get_result")
     entry_value = builder.load(entry_value_ptr, name="entry_value")
 
     # `.get()` READS. It does not detach (#242): the entry stays OCCUPIED and `map.free()`
