@@ -601,6 +601,80 @@ public extend string ends_with(string suffix) bool:
     let u8[] wanted = suffix.as_bytes()
     return bytes.eq_range(bytes.len() - wanted.len(), wanted)
 
+##:
+Reads a decimal integer at the start of the text, as C `strtoll` reads it.
+
+The text is white space (the bytes 9 to 13 and 32), one optional `+` or `-`, and the digits.
+The end of the text or a NUL byte must follow the digits.
+
+- Parameter text: The text.
+- Returns: `Maybe.Some(value)`, or `Maybe.None()` when there is no digit or another byte
+  follows. A value out of the `i64` range gives the nearest limit.
+:##
+fn lenient_decimal(string text) Maybe@(i64):
+    let u8[] bytes = text.as_bytes()
+    let i64 size = bytes.len()
+    let i64 i = 0
+    while (i < size and (bytes[i] == a' ' or (bytes[i] >= 9 and bytes[i] <= 13))):
+        i := i + 1
+    let bool minus = i < size and bytes[i] == a'-'
+    if (minus or (i < size and bytes[i] == a'+')):
+        i := i + 1
+    let u64 max = 9223372036854775807
+    if (minus):
+        max := max + 1
+    let i64 first = i
+    let u64 acc = 0
+    while (i < size and bytes[i] >= a'0' and bytes[i] <= a'9'):
+        let u64 d = (bytes[i] - a'0') as u64
+        if (acc > (max - d) / 10):
+            acc := max
+        else:
+            acc := acc * 10 + d
+        i := i + 1
+    if (i == first or (i < size and bytes[i] != 0)):
+        return Maybe.None()
+    if (minus):
+        return Maybe.Some(negative(acc))
+    return Maybe.Some(acc as i64)
+
+##:
+Parses the text as a decimal `i32`, leniently.
+
+White space at the start and one `+` or `-` are legal. The end of the text or a NUL byte must
+follow the digits, so a space at the end is refused. `parse_i32` is the strict parse.
+
+- Returns: `Maybe.Some(value)`, or `Maybe.None()` when the text is not a number or the value
+  is out of the `i32` range.
+- Example:
+  ```sushi
+  println(" +42".to_i32().realise(0))
+  ```
+:##
+public extend string to_i32() Maybe@(i32):
+    match lenient_decimal(self):
+        Maybe.Some(v) ->
+            if (v < -2147483648 or v > 2147483647):
+                return Maybe.None()
+            return Maybe.Some(v as i32)
+        Maybe.None -> return Maybe.None()
+
+##:
+Parses the text as a decimal `i64`, leniently.
+
+White space at the start and one `+` or `-` are legal. The end of the text or a NUL byte must
+follow the digits, so a space at the end is refused. `parse_i64` is the strict parse.
+
+- Returns: `Maybe.Some(value)`, or `Maybe.None()` when the text is not a number. A value out of
+  the `i64` range gives the nearest limit of `i64`.
+- Example:
+  ```sushi
+  println("99999999999".to_i64().realise(0))
+  ```
+:##
+public extend string to_i64() Maybe@(i64):
+    return lenient_decimal(self)
+
 unsafe external "C" as libc because "printf rounding for to_fixed and to_str_exact":
     fn snprintf(poke u8[] buf, i64 n, string fmt, ...) i32 = "snprintf"
 

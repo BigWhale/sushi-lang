@@ -114,14 +114,6 @@ def declare_memcpy(module: ir.Module) -> Any:
     return declare_extern(module, name, _void, operands + [ir.IntType(1)])
 
 
-def declare_strtol(module: ir.Module) -> Any:
-    return declare_libc(module, "strtol")
-
-
-def declare_strtoll(module: ir.Module) -> Any:
-    return declare_libc(module, "strtoll")
-
-
 def declare_strtod(module: ir.Module) -> Any:
     return declare_libc(module, "strtod")
 

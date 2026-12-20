@@ -35,8 +35,6 @@ LIBC_SIGNATURES: dict[str, LibcSignature] = {
     "strlen": _c("size_t", "const char*"),
     "memcmp": _c("int", "const void*", "const void*", "size_t"),
     "memchr": _c("void*", "const void*", "int", "size_t"),
-    "strtol": _c("long", "const char*", "char**", "int"),
-    "strtoll": _c("long long", "const char*", "char**", "int"),
     "strtoull": _c("unsigned long long", "const char*", "char**", "int"),
     "strtod": _c("double", "const char*", "char**"),
     "sprintf": _c("int", "char*", "const char*", var_arg=True),

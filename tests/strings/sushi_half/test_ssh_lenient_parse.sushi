@@ -1,0 +1,23 @@
+# `to_i32`, `to_i64` and `to_f64` with no import: they skip leading white space, take one
+# sign, and stop at a NUL byte. A byte after the number refuses the text. `to_i64` saturates
+# at the limits of its type, and `to_i32` refuses a value out of its range.
+# EXPECT_STDOUT_EXACT: "42 42 42\n42 42 42\n-7 -7 -7\n-7 -7 -7\n-7 -7 -7\n-7 -7 -7\n-7 -7 1\n-7 99999999999 1e+11\n-7 9223372036854775807 1e+20\n42 42 42\n-2147483648 -2147483648 -2.14748e+09\n-7 -9223372036854775808 -9.22337e+18\n-7 -7 -7\n"
+# EXPECT_NO_LEAKS: true
+fn show(string text) ~:
+    println("{text.to_i32().realise(-7)} {text.to_i64().realise(-7)} {text.to_f64().realise(-7.0)}")
+
+fn main() i32:
+    show(" 42")
+    show("+42")
+    show("42 ")
+    show("")
+    show("-")
+    show("4_2")
+    show("0x1")
+    show("99999999999")
+    show("99999999999999999999")
+    show("42\x00z")
+    show("-2147483648")
+    show("-9223372036854775808")
+    show("\x00")
+    return 0

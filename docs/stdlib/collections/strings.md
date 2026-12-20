@@ -767,7 +767,9 @@ over `to_bytes()` and a conversion back to a string it would copy twice.
 
 ### `.to_i32() -> Maybe@(i32)`
 
-Parse to i32.
+Parse a decimal `i32`. White space at the start and one `+` or `-` are legal. The end of the
+text or a NUL byte must follow the digits, so `"42 "` is `Maybe.None()`. A value out of the
+`i32` range is `Maybe.None()` too.
 
 ```sushi
 match "42".to_i32():
@@ -779,7 +781,8 @@ match "42".to_i32():
 
 ### `.to_i64() -> Maybe@(i64)`
 
-Parse to i64.
+Parse a decimal `i64`, by the rules of `to_i32()` but for the range: a value out of the `i64`
+range gives the nearest limit, not `Maybe.None()`.
 
 ```sushi
 let Maybe@(i64) result = "9223372036854775807".to_i64()
@@ -800,10 +803,11 @@ match "3.14".to_f64():
 ## Methods written in Sushi
 
 The module has two halves. Most of the methods above are built into the stdlib bitcode. The
-methods below, and `upper`, `lower`, `cap`, `reverse`, `to_bytes`, `starts_with`, `ends_with`,
-`find_from` and `ieq`, are written in Sushi (`src_sushi/collections/strings.sushi`). They need
-no import either: the program loads the module when a unit calls one of them. Each one is
-bare and total: a call gives the value itself, with no `??`.
+methods below, and `upper`, `lower`, `cap`, `reverse`, `to_bytes`, `to_i32`, `to_i64`,
+`starts_with`, `ends_with`, `find_from` and `ieq`, are written in Sushi
+(`src_sushi/collections/strings.sushi`). They need no import either: the program loads the
+module when a unit calls one of them. Each one is bare and total: a call gives the value
+itself, with no `??`.
 
 ### Strict parses: `.parse_u8(i32 base)` to `.parse_i64(i32 base)`
 

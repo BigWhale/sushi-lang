@@ -1,0 +1,18 @@
+# The parsers bring no name into scope: the own `lenient_decimal` is the one that this unit
+# calls. A program can also declare the C functions of `to_f64` in its own external block.
+# EXPECT_STDOUT_EXACT: "4 12 2.5 3.5 false\n"
+# EXPECT_NO_LEAKS: true
+unsafe external "C" as libc because "the own declarations of the C functions of `to_f64`":
+    fn strtod(string s, ptr endp) f64 = "strtod"
+    fn malloc(i64 n) ptr = "malloc"
+    fn free(ptr p) ~ = "free"
+
+fn lenient_decimal(i32 n) i32:
+    return n * 2
+
+fn main() i32:
+    let ptr slot = libc.malloc(8)
+    let f64 own = libc.strtod("2.5", slot)
+    libc.free(slot)
+    println("{lenient_decimal(2)} {"12".to_i32().realise(0)} {own} {"3.5".to_f64().realise(0.0)} {"x".to_i64().is_some()}")
+    return 0

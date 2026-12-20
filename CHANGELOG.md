@@ -36,6 +36,9 @@ All notable changes to Sushi Lang will be documented in this file.
   program that calls one of them now compiles `<collections/strings>` as a unit, and the object
   comes from the cache of the user after the first build. `reverse` of a text that is not ASCII
   takes about 40 % less time.
+- **`to_i32` and `to_i64` of a `string` are written in Sushi.** The answers do not change, and
+  they need no import, as before. They make no copy of the text now, so a call takes less than
+  half the time at `--opt O2`.
 - **A one-file program is optimized together with the stdlib methods that it calls.** At
   `--opt O2` and `O3`, a program that calls a stdlib method written in Sushi, and that imports
   no module written in Sushi, gets a link-time optimization with no flag. The build report

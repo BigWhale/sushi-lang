@@ -47,11 +47,7 @@ from .methods.modify import (
     emit_string_strip_prefix,
     emit_string_strip_suffix,
 )
-from .methods.parse import (
-    emit_string_to_i32,
-    emit_string_to_i64,
-    emit_string_to_f64,
-)
+from .methods.parse import emit_string_to_f64
 
 
 @dataclass(frozen=True)
@@ -76,7 +72,7 @@ class MethodSpec:
         return len(self.arg_types)
 
 
-_S, _I32, _I64, _BOOL = BuiltinType.STRING, BuiltinType.I32, BuiltinType.I64, BuiltinType.BOOL
+_S, _I64, _BOOL = BuiltinType.STRING, BuiltinType.I64, BuiltinType.BOOL
 
 #: The mark of an index position in a row, and of an index position that is a count.
 _IDX = object()
@@ -126,8 +122,6 @@ METHOD_SPECS = {row[0]: _spec(*row) for row in (
     ("pad_left", (_COUNT, _S), _S),
     ("pad_right", (_COUNT, _S), _S),
 
-    ("to_i32", (), _maybe(_I32)),
-    ("to_i64", (), _maybe(_I64)),
     ("to_f64", (), _maybe(BuiltinType.F64)),
 )}
 
@@ -218,8 +212,6 @@ def generate_module_ir() -> ir.Module:
     emit_string_strip_prefix(module)
     emit_string_strip_suffix(module)
 
-    emit_string_to_i32(module)
-    emit_string_to_i64(module)
     emit_string_to_f64(module)
 
     return module
