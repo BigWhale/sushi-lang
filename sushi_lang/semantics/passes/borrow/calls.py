@@ -22,7 +22,7 @@ from sushi_lang.semantics.method_effects import (
     CONTRACT_FAMILIES, effect_of, receiver_convention)
 from sushi_lang.semantics.ownership import Provenance, TypeClass
 from sushi_lang.semantics.places import NAMED_PLACES, Step, walk_place
-from sushi_lang.semantics.typesys import ArrayType, BorrowMode, deref_type
+from sushi_lang.semantics.typesys import ArrayType, BorrowMode, ReferenceType, deref_type
 from sushi_lang.semantics.param_modes import Convention
 from sushi_lang.semantics.shir import exprs as e
 from sushi_lang.semantics.source_text import source_text
@@ -34,7 +34,9 @@ from .borrowed_returns import borrowed_call
 from .borrows import (
     BY_ADDRESS, acquire_borrow, borrow_of_constant, check_borrow,
     register_implicit_borrow)
-from .iterators import settle_borrowed_iterator, settle_iterator_call, take_lent_iterator
+from .iterators import (
+    iterator_inputs, lent_owners, settle_borrowed_iterator, settle_iterator_call,
+    take_lent_iterator)
 from .consume import (
     StatementTakes, consume, consume_once, decide, held_places, read_through_receiver,
     source_class, source_provenance, value_owners)
@@ -134,7 +136,7 @@ def _check_call(checker: 'BorrowChecker', node: e.Call, callee: Callee,
     unchanged = unchanged_borrowed_roots(checker, borrowed)
     if isinstance(callee, Method):
         arms.check(checker, callee.recv)
-    receiver = _read_receiver(callee)
+    receiver = _read_receiver(callee) or _adapted_receiver(checker, callee)
     if receiver is not None:
         parts.add(ReadOperand(receiver, len(changes),
                               not _receiver_copied(checker, callee, receiver)))
@@ -923,15 +925,19 @@ def reject_borrow_read_by_the_change(checker: 'BorrowChecker', values: Sequence[
 
 def _places_read(checker: 'BorrowChecker', value: e.ShirExpr) -> tuple[e.ShirExpr, ...]:
     """The values whose storage `value` reads: the sources of the call with a `peek` return
-    that it reads out of, and of each such call among them, else `value` itself. A plain
-    part of an answer (`s.sleft(3)[0]`) is a copy taken at its position, and reads none."""
+    that it reads out of, the inputs of the iterator that it makes (`iterator_inputs`), and
+    the same of each of them, else `value` itself. A plain part of an answer
+    (`s.sleft(3)[0]`) is a copy taken at its position, and reads none."""
     call = borrowed_call(checker, value)
     if call is None:
-        return (value,)
-    if isinstance(value, (e.Field, e.Index)) and copied_at_its_position(checker, value):
+        sources = iterator_inputs(checker, value)
+    elif isinstance(value, (e.Field, e.Index)) and copied_at_its_position(checker, value):
         return ()
-    return tuple(place for _, source in call_sources(checker.answers(), call)
-                 for place in _places_read(checker, source))
+    else:
+        sources = tuple(source for _, source in call_sources(checker.answers(), call))
+    if not sources:
+        return (value,) if call is None else ()
+    return tuple(place for source in sources for place in _places_read(checker, source))
 
 
 def _is_a_binding(state: Optional[BorrowState]) -> bool:
@@ -954,8 +960,10 @@ def _borrowed_args(checker: 'BorrowChecker', node: e.Call, callee: Callee,
     """The values that a call uses without taking them: the receiver that it reads
     (`_read_receiver`), each argument with no written `poke`, each `poke` of a lent
     iterator, which reads the storage of its owners, and each receiver and argument that it
-    writes through a `poke` reference, which points into the storage of its owner."""
-    receiver = _read_receiver(callee)
+    writes through a `poke` reference, which points into the storage of its owner. A lent
+    iterator that it takes is one too: the receiver of a lazy adapter, and an argument that
+    walks the storage behind a reference (any other one holds its owners, CE2407)."""
+    receiver = _read_receiver(callee) or _adapted_receiver(checker, callee)
     if receiver is None:
         written = _receiver_of(callee, Convention.INOUT)
         receiver = written if _through_a_reference(checker, written) else None
@@ -963,9 +971,25 @@ def _borrowed_args(checker: 'BorrowChecker', node: e.Call, callee: Callee,
         arg.value for arg, convention in zip(node.args, conventions, strict=True)
         if convention is not None and (
             convention.read_only and arg.marker is not Convention.INOUT
+            or convention is Convention.OWNED and _walks_a_reference(checker, arg.value)
             or arg.marker is Convention.INOUT and (
                 _lent_iterator(checker, arg.value)
                 or _through_a_reference(checker, arg.value)))]
+
+
+def _adapted_receiver(checker: 'BorrowChecker', callee: Callee) -> Optional[e.ShirExpr]:
+    """The receiver of a lazy adapter when it is a lent iterator: the adapter takes it, and its
+    answer walks the storage of the owners after the arguments ran."""
+    receiver = _receiver_of(callee, Convention.OWNED) if isinstance(callee, Builtin) else None
+    return receiver if receiver is not None and lent_owners(checker, receiver) is not None \
+        else None
+
+
+def _walks_a_reference(checker: 'BorrowChecker', value: e.ShirExpr) -> bool:
+    """Is `value` a lent iterator over the storage behind a `peek` or a `poke` reference?"""
+    return lent_owners(checker, value) is not None and any(
+        state is not None and isinstance(state.var_type, ReferenceType)
+        for _, state in (_arg_root(checker, place) for place in _places_read(checker, value)))
 
 
 def _through_a_reference(checker: 'BorrowChecker', value: Optional[e.ShirExpr]) -> bool:

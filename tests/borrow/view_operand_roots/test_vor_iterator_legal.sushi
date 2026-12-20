@@ -1,0 +1,37 @@
+# A change of a sibling field, and of the source of an iterator that owns its source, reaches no
+# lent iterator.
+# EXPECT_STDOUT_EXACT: "1\n2\n3\n2\n3\n4\n7\n"
+# EXPECT_NO_LEAKS
+use <collections/iter>
+
+fn renew(poke i64[] xs) i64:
+    xs := from([7, 8, 9, 10])
+    return 1
+
+fn other(poke i64[] xs) i64[]:
+    xs := from([7, 8, 9, 10])
+    return from([1, 2])
+
+fn walk(Iterator@(i64) it, i64 n) ~:
+    foreach(x in it.clone()):
+        println(x + n)
+
+fn drain(nom Iterator@(i64) it, i64 n) ~:
+    foreach(x in it):
+        println(x + n)
+
+struct Two:
+    i64[] left
+    i64[] right
+
+fn main() i32:
+    let Two p = Two(left: from([1, 2, 3]), right: from([4, 5, 6]))
+    foreach(x in p.left.iter().take(renew(poke p.right))):
+        println(x)
+    foreach(x in p.left.clone().iter().skip(renew(poke p.left))):
+        println(x)
+    walk(p.left[0..0].clone().iter(), renew(poke p.left))
+    p := Two(left: from([1, 2, 3]), right: from([4, 5, 6]))
+    drain(nom p.left.iter(), renew(poke p.right))
+    println(p.right[0])
+    return 0

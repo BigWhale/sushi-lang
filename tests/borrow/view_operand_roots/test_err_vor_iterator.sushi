@@ -1,0 +1,35 @@
+# A lent iterator walks the storage of its owners after the call that takes it, so an argument
+# of a lazy adapter that changes the owner is refused, and so is an argument beside an iterator
+# that a call borrows, or beside an iterator over the storage behind a reference.
+# EXPECT_ERROR_CODES_EXACT: CE2412 CE2412 CE2412 CE2412 CE2412
+use <collections/iter>
+
+fn renew(poke i64[] xs) i64:
+    xs := from([7, 8, 9, 10])
+    return 1
+
+fn other(poke i64[] xs) i64[]:
+    xs := from([7, 8, 9, 10])
+    return from([1, 2])
+
+fn walk(Iterator@(i64) it, i64 n) ~:
+    foreach(x in it.clone()):
+        println(x + n)
+
+fn drain(nom Iterator@(i64) it, i64 n) ~:
+    foreach(x in it):
+        println(x + n)
+
+fn main() i32:
+    let i64[] xs = from([1, 2, 3])
+    foreach(x in xs.iter().take(renew(poke xs))):
+        println(x)
+    foreach((a, b) in xs.iter().zip(nom other(poke xs).iter())):
+        println(a + b)
+    let Iterator@(i64) it = xs.iter()
+    foreach(x in it.take(renew(poke xs))):
+        println(x)
+    walk(xs.iter(), renew(poke xs))
+    let peek i64[] view = xs
+    drain(nom view.iter(), renew(poke xs))
+    return 0

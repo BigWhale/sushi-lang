@@ -239,7 +239,9 @@ deriving it in several.
   `both(v.sleft(9), poke s)` is CE2412, as `both(v, poke s)` is. The pass finds the root of
   each source, and of each source of a source (`_places_read`, `passes/borrow/calls.py`): for a
   `let` view, a `peek` or a `poke` reference and a binder, in an argument, a hole, a base, a
-  repeat value, an operand and a part of a tuple literal.
+  repeat value, an operand and a part of a tuple literal. A lent iterator (section 10g) reads
+  what its producer, its clone or its adapters read (`iterator_inputs`), also as the receiver
+  that a lazy adapter takes: `xs.iter().take(change(poke xs))` is CE2412.
 - **One change of a read place is one error (#1443).** A change that reaches more than one
   earlier operand of a call, or more than one earlier hole of an interpolation, gives one
   CE2412 at the change, with a note at each operand that it reaches. A move that a later

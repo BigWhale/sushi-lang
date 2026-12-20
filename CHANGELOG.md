@@ -130,6 +130,10 @@ All notable changes to Sushi Lang will be documented in this file.
   repeat, an operand of an operator and a part of a tuple literal that a `match` reads. A view
   of a `let` view beside a change of a sibling field is CE2412 too, because a `let` view
   freezes its whole owner.
+- **A change of the owner of a lent iterator in an argument beside it is CE2412.**
+  `xs.iter().take(change(poke xs))` and `xs.iter().zip(nom f(poke xs).iter())` compiled and
+  read freed memory, and so did `walk(xs.iter(), change(poke xs))` for a parameter
+  `Iterator@(T)` and `drain(nom v.iter(), poke xs)` with `let peek i64[] v = xs`.
 - **A write through a `poke` reference after a change of its owner is CE2412.** With
   `let poke i32 x = xs[0]`, the value of `x := xs.pop().realise(0)` changes `xs` before the
   store. It was the internal error CE0158. The same is true for a field write, an index write,

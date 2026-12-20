@@ -242,7 +242,7 @@ def _change(checker: 'BorrowChecker', node: e.ShirExpr, what: str, changes: tupl
         reported = calls.reject_borrow_read_by_the_change(checker, (*operands, *written),
                                                           unchanged)
         made = log[mark:]
-        calls.report_changes_before_the_end(
+        reported |= calls.report_changes_before_the_end(
             checker,
             [(calls.ReadOperand(value, 0, not calls.copied_at_its_position(checker, value),
                                 by_the_body=True), made) for value in operands
@@ -251,6 +251,8 @@ def _change(checker: 'BorrowChecker', node: e.ShirExpr, what: str, changes: tupl
                for value in written],
             reader=reader)
         for value, owners in lent:
+            if value.shir_id in reported:
+                break
             change = next((each for each in made if each.owner in owners), None)
             if change is not None:
                 emit_change_of_read_place(checker, [(value, reader())], change, during=True)
