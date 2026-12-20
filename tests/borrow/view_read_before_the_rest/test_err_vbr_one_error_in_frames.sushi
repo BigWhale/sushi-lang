@@ -1,0 +1,13 @@
+# One change in a bound is one error in each frame that shares the change: the inner slice,
+# the outer slice, the call and the interpolation (#1609).
+# EXPECT_ERROR_CODES_EXACT: CE2412
+
+fn change(poke string s) i64:
+    s := "zz".clone()
+    return 1
+
+fn main() i32:
+    let string s = "abcd".repeat(8)
+    let string v = s.trim()
+    println("{v.len()} {v[0..v[0..change(poke s)].len()].len()}")
+    return 0

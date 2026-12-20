@@ -1,0 +1,13 @@
+# The bound of a slice changes the owner of a `T[]` view, in a `let` (#1609).
+# EXPECT_ERROR_CODES_EXACT: CE2412
+
+fn change(poke i32[] a) i64:
+    a := from([7])
+    return 1
+
+fn main() i32:
+    let i32[] a = from([1, 2, 3])
+    let i32[] v = a[0..3]
+    let i32[] u = v[0..change(poke a)]
+    println(u.len())
+    return 0

@@ -1,0 +1,12 @@
+# The bound of a slice takes the owner of the sliced view with `nom` (#1609).
+# EXPECT_ERROR_CODES_EXACT: CE2412
+
+fn eat(nom string s) i64:
+    return s.len()
+
+fn main() i32:
+    let string s = "abcd".repeat(8)
+    let string v = s.trim()
+    let string u = v[0..eat(nom s)]
+    println(u)
+    return 0

@@ -1,0 +1,14 @@
+# The bound of a slice changes the owner of the sliced view: the slice is made after the
+# bound, and a rebind of the view reads it (#1609).
+# EXPECT_ERROR_CODES_EXACT: CE2412
+
+fn change(poke string s) i64:
+    s := "zz".clone()
+    return 1
+
+fn main() i32:
+    let string s = "abcd".repeat(8)
+    let string v = s.trim()
+    v := v[0..change(poke s)]
+    println(v)
+    return 0

@@ -561,13 +561,16 @@ def read_before_the_rest(checker: 'BorrowChecker', value: e.ShirExpr,
     a slice before its index or bounds, the value of a repeat before its count. The
     expression reads `value` again after the rest, so a change of an owner of a view in
     `value` there is CE2412 (`reject_change_before_the_end`, #1425), and so is a change or
-    a move of a place in `value`, unless `value` is `copied` at its position (#1408).
+    a move of a place in `value`, unless `value` is `copied` at its position (#1408). A
+    binding that `value` reads has its own check (`reject_binding_read_after_the_change`).
     `reader` gives the short spelling of the expression. `read` is `arms.check` when None."""
     with logged_changes(checker) as changes:
         (read or arms.check)(checker, value)
+        unchanged = unchanged_borrowed_roots(checker, () if copied else (value,))
         mark = len(changes)
         for part in rest:
             arms.check(checker, part)
+        reject_binding_read_after_the_change(checker, value, unchanged)
     reject_change_before_the_end(checker, value, changes[mark:], in_place=not copied,
                                  reader=reader)
 
@@ -698,7 +701,7 @@ def _first_change(checker: 'BorrowChecker', operand: ReadOperand,
     that no `let` names (a read through an owner whose value owns): the view ends at the
     end of the call, the join, the index, the slice or the repeat that consumes it, and
     `later` are the changes before that end (docs/design/ir.md 7.9). A binding has its own
-    check (`reject_borrow_read_by_the_change`).
+    check (`reject_borrow_read_by_the_change`, `reject_binding_read_after_the_change`).
 
     A place operand that the call, the join, the index, the slice or the repeat reads
     where it is (`in_place`) is read at its end too, so a later operand that changes the
@@ -872,6 +875,17 @@ def reject_borrow_read_by_the_change(checker: 'BorrowChecker', values: Sequence[
         emit_use_of_invalidated_borrow(checker, state.name, value.loc, state,
                                        by_the_change=not at_the_join,
                                        at_the_join=at_the_join)
+
+
+def reject_binding_read_after_the_change(checker: 'BorrowChecker', value: e.ShirExpr,
+                                         unchanged: frozenset) -> None:
+    """CE2412: the base of an index or a slice, or the value of a repeat, reads a binding
+    whose owner the index, a bound or the count changed. The expression reads it after that
+    part, so the read is a later use (#1609). The report spends the invalidation, so an outer
+    call or interpolation that reads the same binding gives no second error."""
+    local, state = _arg_root(checker, value)
+    if state is not None and local in unchanged and state.invalidated_at is not None:
+        emit_use_of_invalidated_borrow(checker, state.name, value.loc, state)
 
 
 def _arg_root(checker: 'BorrowChecker',

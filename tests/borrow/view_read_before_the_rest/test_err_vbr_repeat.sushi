@@ -1,0 +1,14 @@
+# The count of a repeat changes the owner of the repeated view: each slot takes its copy
+# after the count (#1609).
+# EXPECT_ERROR_CODES_EXACT: CE2412
+
+fn change(poke string s) i64:
+    s := "zz".clone()
+    return 1
+
+fn main() i32:
+    let string s = "abcd".repeat(8)
+    let string v = s.trim()
+    let string[] xs = from([v; change(poke s)])
+    println(xs.len())
+    return 0
