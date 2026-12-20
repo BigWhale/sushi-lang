@@ -3,9 +3,10 @@ collections/strings -- the Sushi half of the string module, opt in with `use <co
 
 The module has two halves. The built-in string methods (`len`, `split`, `trim` and the
 others) are compiled into the stdlib bitcode; the methods of this file (`upper`,
-`starts_with`, `parse_i64` and the others) and the number formatters ship as Sushi source. One import gives both halves. Every method here is bare
-and total, so a call gives the value directly, with no `??`. The import also gives
-`StringBuilder` of `<collections/string_builder>`, through a `public use`.
+`starts_with`, `parse_i64` and the others) and the number formatters ship as Sushi source.
+One import gives both halves. Every method here is bare and total, so a call gives the value
+directly, with no `??`. The import also gives `StringBuilder` of
+`<collections/string_builder>`, through a `public use`.
 :##
 public use <collections/string_builder>
 

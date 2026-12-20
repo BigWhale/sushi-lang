@@ -1,4 +1,4 @@
-"""The one bulk array copy: `extend`, `extend_range` and `ss` (#462).
+"""The one bulk array copy: `extend`, `extend_range`, `ss` and the clone of a `T[]` (#462).
 
 Three spellings over one emitter. `extend(src)` is `extend_range(src, 0, src.len())`, and
 `ss(start, count)` is a fresh array of a run-time length plus the same range copy. Writing

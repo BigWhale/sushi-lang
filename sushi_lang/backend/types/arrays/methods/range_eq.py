@@ -1,6 +1,7 @@
 """`starts_with(prefix)` and `eq_range(start, other)`: one range comparison, two spellings.
 
-A `u8` and an `i8` element use `memcmp`; any other element uses the counted walk.
+A `u8` and an `i8` element use `memcmp` for a range of `_MEMCMP_BYTES` or more; any other
+element, and a shorter range, uses the counted walk.
 """
 from __future__ import annotations
 from typing import TYPE_CHECKING
@@ -15,6 +16,9 @@ from .search import _BYTES, _element_equals
 if TYPE_CHECKING:
     from sushi_lang.backend.codegen_llvm import LLVMCodegen
     from sushi_lang.semantics.typesys import Type
+
+#: The shortest range where the call of `memcmp` costs less than the walk.
+_MEMCMP_BYTES = 8
 
 
 def emit_array_eq_range(codegen: 'LLVMCodegen', data_ptr: ir.Value, count: ir.Value,
@@ -44,7 +48,8 @@ def emit_array_eq_range(codegen: 'LLVMCodegen', data_ptr: ir.Value, count: ir.Va
     builder.position_at_end(compare_bb)
 
     if element_semantic_type in _BYTES:
-        equal_all = _bytes_equal(codegen, data_ptr, start, other_data, other_len)
+        equal_all = _bytes_equal(codegen, data_ptr, start, other_data, other_len,
+                                 element_semantic_type)
     else:
         equal_all = _elements_equal(codegen, data_ptr, start, other_data, other_len,
                                     element_semantic_type)
@@ -59,21 +64,28 @@ def emit_array_eq_range(codegen: 'LLVMCodegen', data_ptr: ir.Value, count: ir.Va
 
 
 def _bytes_equal(codegen: 'LLVMCodegen', data_ptr: ir.Value, start: ir.Value,
-                 other_data: ir.Value, other_len: ir.Value) -> ir.Value:
-    """The comparison of one-byte elements with `memcmp`, as an i1. A length of 0 makes no
-    call, because the data pointer of an empty array is NULL."""
+                 other_data: ir.Value, other_len: ir.Value,
+                 element_semantic_type: 'Type') -> ir.Value:
+    """The comparison of one-byte elements, as an i1: `memcmp` for `_MEMCMP_BYTES` or more,
+    else the walk. So a length of 0, where a data pointer can be NULL, makes no call."""
     builder = codegen.builder
-    entry = builder.block
-    with builder.if_then(builder.icmp_signed(">", other_len, ir.Constant(other_len.type, 0),
-                                             name="eq_range_has_bytes")):
-        at = gep_utils.gep_array_element(codegen, data_ptr, start, "eq_range_at")
-        order = builder.call(declare_libc(builder.module, "memcmp"), [at, other_data, other_len],
-                             name="eq_range_order")
-        same = builder.icmp_signed("==", order, ir.Constant(order.type, 0), name="eq_range_same")
-        compared = builder.block
+    long = builder.icmp_signed(">=", other_len, ir.Constant(other_len.type, _MEMCMP_BYTES),
+                               name="eq_range_long")
+    with builder.if_else(long) as (call, walk):
+        with call:
+            at = gep_utils.gep_array_element(codegen, data_ptr, start, "eq_range_at")
+            order = builder.call(declare_libc(builder.module, "memcmp"),
+                                 [at, other_data, other_len], name="eq_range_order")
+            same = builder.icmp_signed("==", order, ir.Constant(order.type, 0),
+                                       name="eq_range_same")
+            called = builder.block
+        with walk:
+            walked = _elements_equal(codegen, data_ptr, start, other_data, other_len,
+                                     element_semantic_type)
+            walk_end = builder.block
     equal = builder.phi(ir.IntType(1), name="eq_range_bytes_equal")
-    equal.add_incoming(ir.Constant(ir.IntType(1), 1), entry)
-    equal.add_incoming(same, compared)
+    equal.add_incoming(same, called)
+    equal.add_incoming(walked, walk_end)
     return equal
 
 

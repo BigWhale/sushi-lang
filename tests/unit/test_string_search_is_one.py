@@ -6,8 +6,8 @@ scan loop of its own -- an `outer_loop_cond` block -- is a copy of the
 search, and a fault in a copy must then be fixed more than once.
 
 The byte scan itself is one helper, `emit_find_bytes` in `backend/runtime/text_scan.py`
-(`memchr` for the first byte, then `memcmp` for the rest). The skeleton calls it, and so do `replace` and the steps of the
-`split` and `lines` iterators (`backend/runtime/iterators.py`).
+(`memchr` for the first byte, then `memcmp` for the rest). The skeleton calls it, and so do
+`replace` and the steps of the `split` and `lines` iterators (`backend/runtime/iterators.py`).
 
 The call of `memchr` is one helper too, `emit_memchr` in the same module. It has two callers:
 `emit_find_bytes`, and `_byte_search` of the array search

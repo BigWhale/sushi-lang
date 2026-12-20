@@ -28,6 +28,9 @@ All notable changes to Sushi Lang will be documented in this file.
 - **`starts_with` and `eq_range` of a `u8` or an `i8` element are faster for a long range.** They
   use `memcmp` for 8 elements or more, for an array, a slice and a `List@(T)`. A comparison of
   160 equal bytes took 49 ns and takes 4 ns now. The answers do not change.
+- **`clone()` of an array of plain elements is faster at the low optimization levels.** It copies
+  the elements with one `memcpy`. At the default level, a clone of 165 bytes took 60 ns and
+  takes 15 ns now.
 - **`upper`, `lower`, `cap`, `reverse`, `to_bytes`, `starts_with` and `ends_with` of a `string`
   are written in Sushi.** The answers do not change, and they need no import, as before. A
   program that calls one of them now compiles `<collections/strings>` as a unit, and the object

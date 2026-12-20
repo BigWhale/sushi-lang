@@ -190,7 +190,8 @@ def emit_utf8_char_range_intrinsic(module: ir.Module) -> ir.Function:
     i64 = ir.IntType(64)
     offset = emit_utf8_byte_offset_intrinsic(module)
     pair = ir.LiteralStructType([i64, i64])
-    func = ir.Function(module, call_signature(pair, [ir.IntType(8).as_pointer(), i64, i64, i64]).function_type,
+    params = [ir.IntType(8).as_pointer(), i64, i64, i64]
+    func = ir.Function(module, call_signature(pair, params).function_type,
                        name=UTF8_CHAR_RANGE)
     data, size, start, end = func.args
     builder = ir.IRBuilder(func.append_basic_block("entry"))

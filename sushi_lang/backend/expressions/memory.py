@@ -173,6 +173,8 @@ def emit_free_call(codegen: 'LLVMCodegen', ptr: ir.Value) -> None:
 
 def clone_dynamic_array_value(codegen: 'LLVMCodegen', array_struct: ir.Value, element_type: Type) -> ir.Value:
     """Clone a dynamic array struct value (creates deep copy with independent memory)."""
+    from sushi_lang.backend.types.arrays.copy import emit_range_copy
+
     zero = ir.Constant(codegen.types.i64, 0)
 
     source_len = gep_utils.extract_len(codegen, array_struct, "source_len")
@@ -205,14 +207,10 @@ def clone_dynamic_array_value(codegen: 'LLVMCodegen', array_struct: ir.Value, el
     new_data_ptr_i8 = emit_malloc(codegen, codegen.builder, total_bytes)
     new_data_ptr = codegen.builder.bitcast(new_data_ptr_i8, ir.PointerType(element_llvm_type))
 
-    # An owning element must get its OWN buffers, or the clone and the source share them
-    # and both free at scope exit. `emit_value_clone` is a no-op for a non-owning element
-    # and recursion-safe for a self-referential one.
-    def copy_element(src_elem_ptr: ir.Value, idx: ir.Value) -> None:
-        emit_value_clone_into(codegen, codegen.builder.gep(new_data_ptr, [idx]), src_elem_ptr,
-                              element_type)
-
-    emit_container_walk(codegen, source_data_ptr, source_len, copy_element, prefix="copy")
+    # An owning element gets its OWN buffers, or the clone and the source share them and
+    # both free at scope exit. A plain element is copied with one `memcpy`.
+    emit_range_copy(codegen, new_data_ptr, source_data_ptr, zero, source_len, element_type,
+                    element_llvm_type, prefix="clone")
     copy_exit = codegen.builder.block
 
     new_array = ir.Constant(array_struct_type, ir.Undefined)

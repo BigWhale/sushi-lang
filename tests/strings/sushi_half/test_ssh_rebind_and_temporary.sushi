@@ -1,0 +1,26 @@
+# `s := s.upper()` frees the old text, and the answer is an own copy. The owned answer of a
+# function is the receiver of each method: it is freed at the end of the statement.
+# EXPECT_STDOUT_EXACT: "ŽMOSTLY\nYLTSOMŽ\nyltsomŽ\nYltsomŽ\nHARMLESS 8\nHARMLESS harmless Harmless sselmrah 8 true true\nlessly\n"
+# EXPECT_NO_LEAKS: true
+# EXPECT_NO_OVERREAD: true
+fn word(string tail) string:
+    return "harm".concat(tail)
+
+fn main() i32:
+    let string s = "Žmost".concat("ly")
+    s := s.upper()
+    println(s)
+    s := s.reverse()
+    println(s)
+    s := s.lower()
+    println(s)
+    s := s.cap()
+    println(s)
+    s := word("less").upper()
+    let u8[] bytes = s.to_bytes()
+    println("{s} {bytes.len()}")
+    println("{word("less").upper()} {word("less").lower()} {word("less").cap()} {word("less").reverse()} {word("less").to_bytes().len()} {word("less").starts_with(word(""))} {word("less").ends_with("less".concat(""))}")
+    foreach(_ in 0..3):
+        s := s.lower().reverse()
+    println(s.reverse().sright(4).concat("ly"))
+    return 0

@@ -55,7 +55,8 @@ extension of that name in your program becomes this error.
 
 String methods do not change their receiver; each one returns a new value or a view of the
 receiver. These methods need no import:
-- **Inspection**: len, size, is_empty, is_ascii, contains, starts_with, ends_with, find, find_last, count, eq
+- **Inspection**: len, size, is_empty, is_ascii, contains, starts_with, ends_with, find,
+  find_last, find_from, count, eq, ieq
 - **Slicing**: sleft, sright, get
 - **Transformation**: upper, lower, cap, reverse, repeat, replace, trim, tleft, tright
 - **Padding**: pad_left, pad_right
@@ -65,15 +66,14 @@ receiver. These methods need no import:
   [Lazy iterators over the text](#lazy-iterators-over-the-text))
 - **Conversion**: to_bytes, to_i32, to_i64, to_f64
 - **Concatenation**: concat
-
-These need no import either (see [Methods written in Sushi](#methods-written-in-sushi)):
 - **Strict parses**: parse_u8, parse_u16, parse_u32, parse_u64, parse_i32, parse_i64
-- **Searches and compares**: find_from, ieq
 - **Trims of a given text**: trim_start_matches, trim_end_matches, trim_matches,
   trim_start_chars, trim_end_chars, trim_chars
 - **Number formatting** (on the integer and float types): to_hex, to_hex_width, to_bin,
   to_bin_width, to_fixed, to_str_exact
-- **Building**: the `StringBuilder` type of [`<collections/string_builder>`](string_builder.md), which the import re-exports
+
+The import gives one name: the `StringBuilder` type of
+[`<collections/string_builder>`](string_builder.md), which this module re-exports.
 
 ## Inspection Methods
 
@@ -762,7 +762,7 @@ fn main() i32:
 `a'a'` and `a'z'` are byte literals: the bytes 97 and 122, typed `u8` here (see
 [Numeric Literals](../../language-reference.md#numeric-literals)).
 
-`upper_ascii` allocates once and copies once, as the built-in `upper()` does; written
+`upper_ascii` allocates once and copies once, as `upper()` does; written
 over `to_bytes()` and a conversion back to a string it would copy twice.
 
 ### `.to_i32() -> Maybe@(i32)`

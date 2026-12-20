@@ -130,9 +130,11 @@ def named_methods(program: 'Program') -> frozenset:
     """Every method name that one unit calls, or declares as an extension.
 
     A declaration counts, so that an extension which takes the name of a stdlib method
-    on a built-in type meets that method and its refusal (C2).
+    on a built-in type meets that method and its refusal (C2). So does a method of a perk
+    implementation, and a default body of a perk, which an implementation can leave out.
     """
-    from sushi_lang.semantics.ast import DotCall, ExtendDef, MethodCall
+    from sushi_lang.semantics.ast import (
+        DotCall, ExtendDef, ExtendWithDef, MethodCall, PerkDef)
     from sushi_lang.semantics.ast_walk import walk_nodes
 
     names: set = set()
@@ -142,6 +144,10 @@ def named_methods(program: 'Program') -> frozenset:
             names.add(node.method)
         elif isinstance(node, ExtendDef):
             names.add(node.name)
+        elif isinstance(node, ExtendWithDef):
+            names.update(method.name for method in node.methods)
+        elif isinstance(node, PerkDef):
+            names.update(sig.name for sig in node.methods if sig.body is not None)
         return True
 
     walk_nodes(program, visit)
