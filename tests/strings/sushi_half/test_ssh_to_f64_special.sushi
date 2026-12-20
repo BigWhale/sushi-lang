@@ -1,0 +1,21 @@
+# The special texts of `to_f64`, as C `strtod` reads them: an infinity, a NaN and a value
+# above the range are values, and a number that is not complete is refused. `v != v` shows the
+# NaN, because its printed sign is not the same on each platform.
+# EXPECT_STDOUT_EXACT: "inf: inf\nnan: not a number value\n1e400: inf\n1e: none\n.: none\n"
+# EXPECT_NO_LEAKS: true
+fn show(string text) ~:
+    match text.to_f64():
+        Maybe.Some(v) ->
+            if (v != v):
+                println("{text}: not a number value")
+            else:
+                println("{text}: {v}")
+        Maybe.None -> println("{text}: none")
+
+fn main() i32:
+    show("inf")
+    show("nan")
+    show("1e400")
+    show("1e")
+    show(".")
+    return 0
