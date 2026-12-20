@@ -1,10 +1,8 @@
 """The `effects` pass, second half: which unit `var`s a call can change (#1608).
 
-The summary is an OVER-approximation: a name that the walk cannot resolve counts as each
-declaration that it can name. `var_change_facts.py` reads what one body does itself, and
-this module joins the bodies through their calls to a fixed point. The borrow pass asks the
-answer for each body that runs in a body that it walks (`borrow/var_calls.py`). The rule is
-in docs/design/unit-storage.md.
+An OVER-approximation: `var_change_facts.py` reads one body, this module joins the bodies to
+a fixed point, and `borrow/var_calls.py` reads the answer. The rule is in
+docs/design/unit-storage.md, the mechanism in docs/internals/semantic-passes.md.
 """
 from __future__ import annotations
 
@@ -12,15 +10,16 @@ import hashlib
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Callable, Iterable, NamedTuple, Optional, cast
 
-from sushi_lang.semantics.ast_walk import bodied_with_owner
+from sushi_lang.semantics.ast_walk import bodied_with_owner, declared_type_params
 from sushi_lang.semantics.drop_set import drop_type_names
+from sushi_lang.semantics.generics.contracts import DISPLAY, EQ, ORD
 from sushi_lang.semantics.generics.extension_targets import ARRAY_BASE_KEY
 from sushi_lang.semantics.generics.iterators import ITERATOR_BASE
 from sushi_lang.semantics.generics.types import GenericTypeRef, TypeParameter
 from sushi_lang.semantics.ownership import TypeClass, type_class_of
 from sushi_lang.semantics.param_modes import ParamMode, receiver_mode
 from sushi_lang.semantics.receiver import contains_receiver
-from sushi_lang.semantics.type_walk import walk_named_types
+from sushi_lang.semantics.type_walk import map_named_types, walk_named_types
 from sushi_lang.semantics.typesys import (
     ArrayType, BuiltinType, DynamicArrayType, EnumType, FunctionType, IteratorType,
     ReferenceType, StructType, Type, UnknownType, deref_type)
@@ -76,28 +75,47 @@ class BodyFacts:
 
 @dataclass(frozen=True)
 class Held:
-    """What the values of a type hold: the base name of each named type, and whether a
-    closure, an iterator or a type parameter hides more."""
+    """What the values of a type hold: the base name of each named type, whether a closure, an
+    iterator or a generic name with no arguments hides more, and whether a type parameter
+    does."""
     bases: frozenset[str]
-    hides_a_capture: bool
+    hides_more: bool
     has_a_parameter: bool
 
 
-# The perks whose methods the language calls where the source writes no call of them, the
-# operators that call one, and the built-in methods that call none.
-IMPLICIT_PERKS = frozenset({"Eq", "Ord", "Hashable", "Display", "Clone"})
-COMPARISONS = frozenset({"==", "!=", "<", "<=", ">", ">="})
-CALLS_NO_CONTRACT = frozenset({
-    "len", "is_empty", "capacity", "iter", "keys", "values", "entries", "pairs", "push",
-    "pop", "first", "last", "clear", "reserve", "truncate", "destroy", "free", "swap",
-    "reverse", "shrink_to_fit", "is_ok", "is_err", "is_some", "is_none"})
+# The contracts of the language, and what can run each where the source writes no call of it:
+# an operator, and a built-in method by its name. A method with no row can run each contract.
+# The `backend/types/contracts.py` and `backend/generics/hashmap/` bodies are the source.
+HASHABLE, CLONE = "Hashable", "Clone"
+CONTRACT_PERKS = frozenset({EQ, ORD, DISPLAY, HASHABLE, CLONE})
+OPERATOR_CONTRACTS: dict[str, frozenset[str]] = {
+    "==": frozenset({EQ}), "!=": frozenset({EQ}),
+    **dict.fromkeys(("<", "<=", ">", ">="), frozenset({ORD}))}
+METHOD_CONTRACTS: dict[str, frozenset[str]] = {
+    "eq": frozenset({EQ}), "compare": frozenset({ORD}), "to_str": frozenset({DISPLAY}),
+    "hash": frozenset({HASHABLE}), "clone": frozenset({CLONE}),
+    **dict.fromkeys(("contains", "index_of", "index_of_from"), frozenset({EQ})),
+    **dict.fromkeys(("get", "insert", "get_or_insert", "contains_key", "remove", "rehash"),
+                    frozenset({EQ, HASHABLE})),
+    **dict.fromkeys((
+        "len", "is_empty", "capacity", "iter", "keys", "values", "entries", "pairs", "push",
+        "pop", "first", "last", "clear", "reserve", "truncate", "destroy", "free", "swap",
+        "reverse", "shrink_to_fit", "is_ok", "is_err", "is_some", "is_none"), frozenset())}
 
 
-def has_type_arguments(ty: Optional[Type]) -> bool:
-    """Can a method of the type be a method of a template? A type that is not known can have
-    type arguments."""
-    return ty is None or bool(getattr(ty, "generic_base", None)) or isinstance(
-        ty, (GenericTypeRef, UnknownType, ArrayType, DynamicArrayType, IteratorType))
+def contracts_of_method(name: str) -> frozenset[str]:
+    """The contracts that a built-in method of the name can run."""
+    return METHOD_CONTRACTS.get(name, CONTRACT_PERKS)
+
+
+def with_parameters(ty: Optional[Type], parameters: frozenset[str]) -> Optional[Type]:
+    """A written type with each type parameter as one. A parameter can have the name of a
+    type of the program, and it hides that type."""
+    if not parameters:
+        return ty
+    return map_named_types(ty, lambda each: (
+        TypeParameter(each.name) if isinstance(each, UnknownType) and each.name in parameters
+        else each))
 
 
 def base_name(ty: Optional[Type]) -> Optional[str]:
@@ -165,7 +183,7 @@ class ProgramTypes:
 
     def _walk(self, ty: Type) -> Held:
         bases: set[str] = set()
-        capture = parameter = False
+        hidden = parameter = False
         templates = (self.tables.generic_structs.by_name, self.tables.generic_enums.by_name)
         work: list[Type] = [ty]
         while work:
@@ -174,16 +192,19 @@ class ProgramTypes:
                     stop=lambda each: isinstance(each, (ReferenceType, FunctionType))):
                 base = self.base_of(held)
                 if isinstance(held, FunctionType):
-                    capture = capture or held.captures != ()
+                    hidden = hidden or held.captures != ()
                 elif isinstance(held, IteratorType):
-                    capture = True
+                    hidden = True
                 elif base is None:
                     parameter = parameter or not isinstance(held, ReferenceType)
                 elif base not in bases:
                     bases.add(base)
                     if isinstance(held, (GenericTypeRef, UnknownType)):
+                        bare = isinstance(held, UnknownType) and any(
+                            base in each for each in templates)
+                        hidden, parameter = hidden or bare, parameter or bare
                         work += [cast(Type, table[base]) for table in templates if base in table]
-        return Held(frozenset(bases), capture, parameter)
+        return Held(frozenset(bases), hidden, parameter)
 
 
 class VarChangeSummary:
@@ -198,12 +219,14 @@ class VarChangeSummary:
         # The methods that write or take their receiver, and what each callable answers.
         self.writers: set[Declaration] = set()
         self.answers: dict[Declaration, list[Optional[Type]]] = {}
+        # The declarations with a type that only the caller knows.
+        self.templates: set[Declaration] = set()
         # The name of each field that can hold a function: `x.f(...)` can call through it.
         self.function_fields: set[str] = set()
         self._methods: dict[str, list[MethodCall]] = {}
         self._functions: dict[str, list[FunctionCall]] = {}
-        # The method names of each implementation of a perk that the language calls, by base.
-        self.contracts: dict[Optional[str], set[str]] = {}
+        # The implementations of the contracts: the perk and the base name of the target.
+        self.contracts: dict[tuple[str, Optional[str]], set[str]] = {}
         self._changes: dict[Declaration, frozenset[VarChange]] = {}
         self._answers: dict[Target, tuple[VarChange, ...]] = {}
 
@@ -251,22 +274,37 @@ class VarChangeSummary:
         if self.types is None or "drop" not in self._methods or ty is None:
             return []
         held = self.types.held(ty)
-        if held.hides_a_capture or held.has_a_parameter and unknown_drops:
+        if held.hides_more or held.has_a_parameter and unknown_drops:
             return [MethodCall("drop")]
         return [MethodCall("drop", base) for base in sorted(held.bases)]
 
-    def contracts_of(self, ty: Optional[Type]) -> list[Target]:
-        """The bodies of `Eq`, `Ord`, `Hashable`, `Display` and `Clone` that an operator, an
-        interpolation or a built-in method can run on a value of the type."""
+    def contracts_of(self, ty: Optional[Type], perks: frozenset[str], *,
+                     unknown_drops: bool = True) -> list[Target]:
+        """The implementations of `perks` that a use of a value of the type can run."""
         if self.types is None or not self.contracts:
             return []
         held = None if ty is None else self.types.held(ty)
-        if held is None or held.has_a_parameter:
-            bases: Iterable[Optional[str]] = self.contracts
-        else:
-            bases = [None, *sorted(held.bases)]
-        return [MethodCall(name, base) for base in bases
-                for name in sorted(self.contracts.get(base, ()))]
+        # None for a type that can hold each type.
+        bases = (None if held is None or held.hides_more or held.has_a_parameter
+                 else held.bases)
+        found: list[Target] = [
+            MethodCall(name, base) for (perk, base), names in self.contracts.items()
+            if perk in perks and (bases is None or base is None or base in bases)
+            for name in sorted(names)]
+        return self.with_type_arguments(found, [ty], unknown_drops=unknown_drops)
+
+    def with_type_arguments(self, targets: list[Target], types: Iterable[Optional[Type]], *,
+                            unknown_drops: bool = True) -> list[Target]:
+        """`targets`, and for a template among them the `Drop` bodies of `types`: a template
+        can drop a value of a type argument that it does not name. A type that is not known
+        (None) can hold each type."""
+        if "drop" not in self._methods or not any(
+                each in self.templates for target in targets
+                for each in self.declarations_of(target)):
+            return targets
+        return targets + [drop for ty in types for drop in (
+            [MethodCall("drop")] if ty is None
+            else self.drops_of(ty, unknown_drops=unknown_drops))]
 
     # -- the fixed point ------------------------------------------------------------------
 
@@ -313,8 +351,9 @@ class VarChangeSummary:
         facts = self.units.get(unit)
         if facts is None or self.is_empty or not facts.named:
             return ""
-        lines = sorted({f"{target}:{change}" for target in facts.calls
-                        for change in self._of_one(target) if change.symbol in facts.named})
+        lines = sorted({f"{each}:{change}" for target in facts.calls
+                        for each in self.declarations_of(target)
+                        for change in self._changes.get(each, ()) if change.symbol in facts.named})
         return hashlib.sha256("\n".join(lines).encode()).hexdigest() if lines else ""
 
 
@@ -325,10 +364,16 @@ class UnitFacts:
     calls: set[Target] = field(default_factory=set)
 
 
+def parameters_of(decl: object, owner: object) -> frozenset[str]:
+    """The names of the type parameters in scope in a body."""
+    return frozenset(param.name for each in (decl, owner)
+                     for param in declared_type_params(each, methods=False))
+
+
 def compute_var_changes(units: Iterable[Unit], tables: SymbolTables) -> VarChangeSummary:
     """The summary of the whole program. A program with no `var` that owns walks no body."""
-    from sushi_lang.semantics.ast import ExtendWithDef
-    from .var_change_facts import read_body, target_of_declaration
+    from sushi_lang.semantics.ast import ExtendWithDef, PerkDef
+    from .var_change_facts import read_body, read_initializer, target_of_declaration
 
     types = ProgramTypes(tables)
     if not any(record.is_var and types.owns(record.const_type)
@@ -341,6 +386,7 @@ def compute_var_changes(units: Iterable[Unit], tables: SymbolTables) -> VarChang
         for struct in table.by_name.values()
         for name, ty in struct.fields if isinstance(ty, (FunctionType, TypeParameter))}
     bodies = []
+    initializers = []
     for unit in units:
         if unit.ast is None:
             continue
@@ -348,12 +394,22 @@ def compute_var_changes(units: Iterable[Unit], tables: SymbolTables) -> VarChang
             declaration = target_of_declaration(types, unit.name, decl, owner)
             summary.add(declaration)
             bodies.append((unit.name, decl, owner, declaration))
-            summary.answers.setdefault(declaration, []).extend((decl.ret, decl.err_type))
+            parameters = parameters_of(decl, owner)
+            summary.answers.setdefault(declaration, []).extend(
+                with_parameters(ty, parameters) for ty in (decl.ret, decl.err_type))
+            if parameters or isinstance(owner, PerkDef):
+                summary.templates.add(declaration)
             if receiver_mode(decl.self_mode) in (ParamMode.POKE, ParamMode.NOM):
                 summary.writers.add(declaration)
-            if isinstance(owner, ExtendWithDef) and owner.perk_name in IMPLICIT_PERKS:
-                summary.contracts.setdefault(types.base_of(owner.target_type), set()).add(
-                    decl.name)
+            if isinstance(owner, ExtendWithDef) and owner.perk_name in CONTRACT_PERKS:
+                key = (owner.perk_name, types.base_of(owner.target_type))
+                summary.contracts.setdefault(key, set()).add(decl.name)
+        # Only a value of a type that holds a function can hold one.
+        initializers += [(unit.name, const.value) for const in unit.ast.constants
+                         if const.ty is None or types.held(const.ty).hides_more
+                         or types.held(const.ty).has_a_parameter]
+    for name, value in initializers:
+        read_initializer(summary, tables, name, value)
     for name, decl, owner, declaration in bodies:
         read_body(summary, tables, name, decl, owner, summary.bodies[declaration])
     summary.settle()

@@ -1,0 +1,92 @@
+# A template makes and drops a value of its type argument, and no argument moves into it. The
+# caller knows the type: in this body, and in a body that the summary reads.
+# EXPECT_ERROR_CODES_EXACT: CE2412, CE2412, CE2412, CE2412, CE2412, CE2412, CE2412, CE2412, CE2412
+
+var string G = ""
+
+perk Makes:
+    static fn make() Self
+    fn number() i64
+    fn again() i64:
+        let Self other = Self.make()
+        return other.number()
+
+struct Guard:
+    i32 n
+
+extend Guard with Drop:
+    fn drop(poke self) ~:
+        G := "zzzz".repeat(8)
+
+extend Guard with Makes:
+    static fn make() Guard:
+        return Guard(0)
+    fn number() i64:
+        return self.n as i64
+
+struct Holder@(T):
+    T value
+
+extend@(T: Makes) Holder@(T) fresh() i64:
+    let T other = T.make()
+    return other.number()
+
+extend@(T: Makes) Holder@(T) static probe(T value) i64:
+    let T other = T.make()
+    return other.number() + value.number()
+
+fn free_one@(T: Makes)(T value) i64:
+    let T other = T.make()
+    return other.number() + value.number()
+
+fn swallow@(T)(nom T value) i64:
+    let T[] kept = from([value])
+    return kept.len()
+
+fn in_a_body(Holder@(Guard) holder) i64:
+    return holder.fresh()
+
+fn static_in_a_body(Guard guard) i64:
+    return Holder.probe(guard)
+
+fn free_in_a_body(Guard guard) i64:
+    return free_one(guard)
+
+fn default_in_a_body(Guard guard) i64:
+    return guard.again()
+
+fn value_in_a_body(fn(nom Guard) -> i64 f, nom Guard guard) i64:
+    return f(nom guard)
+
+fn main() i32:
+    G := "abcd".repeat(8)
+    let Holder@(Guard) holder = Holder(Guard(1))
+    let Guard guard = Guard(2)
+    let string v0 = G.trim()
+    println(holder.fresh())
+    println(v0)
+    let string v1 = G.trim()
+    println(in_a_body(holder))
+    println(v1)
+    let string v2 = G.trim()
+    println(Holder.probe(guard))
+    println(v2)
+    let string v3 = G.trim()
+    println(static_in_a_body(guard))
+    println(v3)
+    let string v4 = G.trim()
+    println(free_one(guard))
+    println(v4)
+    let string v5 = G.trim()
+    println(free_in_a_body(guard))
+    println(v5)
+    let string v6 = G.trim()
+    println(guard.again())
+    println(v6)
+    let string v7 = G.trim()
+    println(default_in_a_body(guard))
+    println(v7)
+    let string v8 = G.trim()
+    println(value_in_a_body(swallow, nom Guard(3)))
+    println(v8)
+    return 0

@@ -1,0 +1,52 @@
+# A use runs its own contract only: a clone does not show the value, an equality does not order
+# it, and a method of the type runs none.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "true\ntrue\n3\n2\nstart;start;\ntag\ntrue\nstart;start;shown;ordered;\n"
+# EXPECT_NO_LEAKS: true
+
+var string G = ""
+
+struct Tag:
+    i32 n
+
+extend Tag with Display:
+    fn to_str() string:
+        G := "{G}shown;"
+        return "tag"
+
+extend Tag with Eq:
+    fn eq(Self other) bool:
+        return self.n == other.n
+
+extend Tag with Ord:
+    fn compare(Self other) i32:
+        G := "{G}ordered;"
+        return self.n - other.n
+
+extend Tag plus(Tag other) i32:
+    return self.n + other.n
+
+fn copy(Tag tag) Tag:
+    return tag.clone()
+
+fn same(Tag one, Tag two) bool:
+    return one == two
+
+fn sum(Tag one, Tag two) i32:
+    return one.plus(two)
+
+fn main() i32:
+    G := "start;".repeat(2)
+    let string v = G.trim()
+    let Tag tag = copy(Tag(1))
+    let Tag[] tags = from([Tag(1), Tag(2)])
+    println(same(tag, tags[0]))
+    println(tags.contains(tag))
+    println(sum(tag, tags[1]))
+    println(tags.clone().len())
+    println(v)
+    println(tag)
+    println(tag < tags[1])
+    println(G)
+    G := ""
+    return 0

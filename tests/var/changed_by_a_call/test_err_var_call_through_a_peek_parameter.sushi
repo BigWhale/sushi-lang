@@ -1,0 +1,28 @@
+# A `peek` parameter has the type behind the reference, so a hole shows what its fields hold.
+# EXPECT_ERROR_CODES_EXACT: CE2412
+
+var string G = ""
+
+struct Loud:
+    i32 n
+
+struct Pair:
+    Loud loud
+    i32 n
+
+extend Loud with Display:
+    fn to_str() string:
+        G := "zzzz".repeat(8)
+        return "loud"
+
+fn show(peek Pair pair) i32:
+    println(pair)
+    return pair.n
+
+fn main() i32:
+    G := "abcd".repeat(8)
+    let Pair pair = Pair(Loud(1), 2)
+    let string v0 = G.trim()
+    println(show(peek pair))
+    println(v0)
+    return 0

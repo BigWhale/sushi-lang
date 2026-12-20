@@ -1,10 +1,7 @@
 """What one body does to the unit `var`s: the changes that it writes and the calls that it
 makes, for the summary of `var_changes.py`.
 
-The walk is the structural walk of the AST (`ast_walk.children`), so it enters each node. A
-node with a row in `READERS` adds what it does itself. The walk knows the written types only.
-A receiver whose type it does not know is an unknown target, and a call of one counts as a
-call of each method of the name.
+The mechanism is in docs/internals/semantic-passes.md.
 """
 from __future__ import annotations
 
@@ -16,7 +13,8 @@ from sushi_lang.semantics.ast_walk import children
 from sushi_lang.semantics.conversions import CONVERSION_METHOD
 from sushi_lang.semantics.generics.iterators import (
     CONSUMERS, CONTAINER_ITERATORS, ITERATOR_BASE, NEXT, TEXT_ITERATORS)
-from sushi_lang.semantics.generics.types import GenericTypeRef
+from sushi_lang.semantics.generics.contracts import DISPLAY
+from sushi_lang.semantics.generics.types import GenericTypeRef, TypeParameter
 from sushi_lang.semantics.method_effects import effect_of
 from sushi_lang.semantics.passes.borrow.state import ANY_SLOT, Place
 from sushi_lang.semantics.param_modes import ParamMode, receiver_mode
@@ -29,9 +27,9 @@ from sushi_lang.semantics.unit_symbols import emitted_symbol
 
 from .scope_bindings import binders_of
 from .var_changes import (
-    CALLS_NO_CONTRACT, COMPARISONS, BodyFacts, Declaration, FunctionCall, LambdaBody,
+    METHOD_CONTRACTS, OPERATOR_CONTRACTS, BodyFacts, Declaration, FunctionCall, LambdaBody,
     MethodCall, ProgramTypes, Target, UnitFacts, ValueCall, VarChange, VarChangeSummary,
-    has_type_arguments)
+    contracts_of_method, parameters_of, with_parameters)
 
 if TYPE_CHECKING:
     from sushi_lang.semantics.tables import SymbolTables
@@ -41,6 +39,7 @@ if TYPE_CHECKING:
 _GET_OUTS = frozenset({"get", "first", "last", "get_or_insert", "or_err"})
 # The built-in methods of an iterator that call what the iterator holds while they run.
 _CALLS_A_FUNCTION = CONSUMERS | {NEXT}
+_PRINTS = frozenset({"print", "println"})
 
 
 class VarPlace(NamedTuple):
@@ -63,7 +62,7 @@ def target_of_declaration(types: ProgramTypes, unit: str, decl: Any, owner: Any)
 def read_body(summary: VarChangeSummary, tables: SymbolTables, unit: str, decl: Any, owner: Any,
               facts: BodyFacts) -> None:
     """Fill `facts` from the body of one declaration."""
-    reader = _BodyReader(summary, tables, unit, facts)
+    reader = _BodyReader(summary, tables, unit, facts, parameters_of(decl, owner))
     receiver = decl.target_type if isinstance(decl, a.ExtendDef) else getattr(
         owner, "target_type", None)
     reader.enter_callable(decl, receiver)
@@ -71,15 +70,23 @@ def read_body(summary: VarChangeSummary, tables: SymbolTables, unit: str, decl: 
     summary.units.setdefault(unit, UnitFacts()).calls.update(facts.calls)
 
 
+def read_initializer(summary: VarChangeSummary, tables: SymbolTables, unit: str,
+                     value: Any) -> None:
+    """The functions and the lambdas that the initializer of a constant or a `var` takes the
+    value of. The compiler folds the initializer, so it runs nothing itself."""
+    _BodyReader(summary, tables, unit, BodyFacts(), frozenset()).visit(value)
+
+
 class _BodyReader:
     """The walk of one body. A lambda in it is a body of its own."""
 
     def __init__(self, summary: VarChangeSummary, tables: SymbolTables, unit: str,
-                 facts: BodyFacts) -> None:
+                 facts: BodyFacts, parameters: frozenset[str]) -> None:
         assert summary.types is not None
         self.summary, self.types = summary, summary.types
         self.tables, self.unit, self.facts = tables, unit, facts
         self.namespaces = tables.namespaces.get(unit)
+        self.parameters = parameters
         self.named = summary.units.setdefault(unit, UnitFacts()).named
         self.scopes: list[dict[str, Optional[Type]]] = [{}]
         # The nodes whose value goes to an owner, so the statement does not drop it.
@@ -88,13 +95,18 @@ class _BodyReader:
     # -- names ----------------------------------------------------------------------------
 
     def enter_callable(self, decl: Any, receiver: Optional[Type]) -> None:
+        receiver = self.written(receiver)
         self.scopes[-1]["self"] = receiver
         for param in decl.params:
-            self.scopes[-1][param.name] = param.ty
+            ty = self.scopes[-1][param.name] = self.written(param.ty)
             if param.is_nom:
-                self.drop(param.ty)
+                self.drop(ty)
         if receiver_mode(decl.self_mode) is ParamMode.NOM:
             self.drop(receiver)
+
+    def written(self, ty: Optional[Type]) -> Optional[Type]:
+        """A type as this body writes it, with its type parameters."""
+        return with_parameters(ty, self.parameters)
 
     def is_local(self, name: str) -> bool:
         return any(name in scope for scope in self.scopes)
@@ -117,11 +129,12 @@ class _BodyReader:
             return None
         return self.namespaces.lookup(node.id, name)
 
-    def function(self, name: str) -> Any:
-        """The record of the free function that a bare name reaches, or None."""
+    def functions(self, name: str) -> list[Any]:
+        """The records of the free functions that a bare name can reach: a concrete one and a
+        generic one."""
         scope = None if self.namespaces is None else self.namespaces.scope
-        return (self.tables.funcs.lookup(name, self.unit, scope)
-                or self.tables.generic_funcs.lookup(name, self.unit, scope))
+        return [found for table in (self.tables.funcs, self.tables.generic_funcs)
+                if (found := table.lookup(name, self.unit, scope)) is not None]
 
     # -- places and types -------------------------------------------------------------------
 
@@ -173,7 +186,12 @@ class _BodyReader:
         return BuiltinType.CHAR if found is BuiltinType.STRING else None
 
     def type_of(self, expr: Any) -> Optional[Type]:
-        """The type of an expression when the written types give it, else None."""
+        """The type of an expression when the source states it, else None. A wrong answer
+        makes the set too small, so each row answers a declared type and guesses nothing. A
+        borrow has the type of its place."""
+        return deref_type(self._stated_type(expr))
+
+    def _stated_type(self, expr: Any) -> Optional[Type]:
         match expr:
             case a.Name():
                 if self.is_local(expr.id):
@@ -192,39 +210,74 @@ class _BodyReader:
                 return self.type_of(expr.expr)
             case a.TryExpr():
                 return self.payload_type(self.type_of(expr.expr))
-            case a.IntLit() | a.FloatLit():
-                return BuiltinType.I64
             case a.BoolLit():
                 return BuiltinType.BOOL
             case a.CharLit():
                 return BuiltinType.CHAR
             case a.StringLit() | a.InterpolatedString():
                 return BuiltinType.STRING
-            case a.BinaryOp():
-                return (BuiltinType.BOOL if expr.op in COMPARISONS
-                        else self.type_of(expr.left))
-            case a.UnaryOp():
-                return self.type_of(expr.expr)
             case a.CastExpr():
-                return expr.target_type
+                return self.written(expr.target_type)
             case a.Call() if isinstance(expr.callee, a.Name):
-                return self.answer_type(expr.callee.id, self.function(expr.callee.id))
+                return self.answer_of_a_name(expr.callee.id)
             case a.DotCall() | a.MethodCall():
                 binding = self.member(expr.receiver, expr.method)
                 if binding is not None:
-                    return self.answer_type(expr.method, binding.record)
-                if expr.method == "clone":
+                    return self.answer_of_a_binding(binding)
+                if expr.method == "clone" and self.type_before_dot(expr) is None:
                     return self.type_of(expr.receiver)
         return None
 
-    def answer_type(self, name: str, sig: Any) -> Optional[Type]:
-        """What a call of the function `sig` answers, or the struct that `name` constructs. A
-        channel and a generic function give no type here."""
-        if sig is None:
-            return self.types.resolve(UnknownType(name)) if self.types.names_a_type(name) else None
-        if getattr(sig, "type_params", None) or getattr(sig, "err_type", None) is not None:
+    def possible_types(self, expr: Any) -> tuple[Optional[Type], ...]:
+        """The stated type, or each primitive type for a number and for the answer of an
+        operator: the context gives a number its type, and an operator answers a primitive."""
+        ty = self.type_of(expr)
+        if ty is None and isinstance(expr, (a.IntLit, a.FloatLit, a.BinaryOp, a.UnaryOp)):
+            return tuple(BuiltinType)
+        return (ty,)
+
+    def answer_of_a_name(self, name: str) -> Optional[Type]:
+        """What the call `name(...)` answers. A local can hold a function value, and a name
+        with two meanings states nothing."""
+        functions = self.functions(name)
+        constructs = self.types.names_a_type(name)
+        if self.is_local(name) or self.constant(name) is not None:
             return None
-        return deref_type(getattr(sig, "ret_type", None))
+        if constructs:
+            return None if functions else self.types.resolve(UnknownType(name))
+        return self.declared_answer(functions[0]) if len(functions) == 1 else None
+
+    def answer_of_a_binding(self, binding: Any) -> Optional[Type]:
+        if binding.kind == "function":
+            return self.declared_answer(binding.record)
+        return (self.types.resolve(UnknownType(binding.name)) if binding.kind == "struct"
+                else None)
+
+    @staticmethod
+    def declared_answer(sig: Any) -> Optional[Type]:
+        """The return type of a concrete function with no channel."""
+        if getattr(sig, "type_params", None) or sig.err_type is not None:
+            return None
+        return sig.ret_type
+
+    def type_before_dot(self, node: Any) -> Optional[Type]:
+        """The type that the receiver names, also behind an alias, or None for a value. A type
+        parameter hides a type of its name."""
+        receiver = node.receiver
+        if getattr(node, "receiver_type", None) is not None:
+            return self.written(node.receiver_type)
+        if isinstance(receiver, a.MemberAccess):
+            binding = self.member(receiver.receiver, receiver.member)
+            return (UnknownType(receiver.member)
+                    if binding is not None and binding.kind in ("struct", "enum", "type")
+                    else None)
+        if not isinstance(receiver, a.Name) or self.is_local(receiver.id):
+            return None
+        if receiver.id in self.parameters:
+            return TypeParameter(receiver.id)
+        if self.constant(receiver.id) is None and self.types.names_a_type(receiver.id):
+            return UnknownType(receiver.id)
+        return None
 
     def payload_type(self, ty: Optional[Type]) -> Optional[Type]:
         found = self.types.resolve(deref_type(ty))
@@ -265,6 +318,17 @@ class _BodyReader:
     def drop(self, ty: Optional[Type]) -> None:
         self.facts.calls.update(self.summary.drops_of(ty, unknown_drops=False))
 
+    def hand_over(self, targets: list[Target], args: Any,
+                  types: tuple[Optional[Type], ...] = ()) -> None:
+        """A call of `targets` with the arguments `args`. `types` are the other types that
+        give a type argument: the receiver, and the written type arguments."""
+        for arg in args:
+            if getattr(arg, "nom_marked", False):
+                self.keep(arg)
+            types += self.possible_types(arg)
+        self.facts.calls.update(self.summary.with_type_arguments(
+            targets, types, unknown_drops=False))
+
     def drop_held(self, expr: Any) -> None:
         """A drop of what the place `expr` holds. The walk can lose the type of the place, and
         then each `Drop` body counts."""
@@ -273,16 +337,23 @@ class _BodyReader:
             self.call(MethodCall("drop"))
         self.drop(ty)
 
-    def contracts(self, *exprs: Any) -> None:
+    def contracts(self, perks: frozenset[str], *exprs: Any) -> None:
         for expr in exprs:
-            self.facts.calls.update(self.summary.contracts_of(self.type_of(expr)))
+            for ty in self.possible_types(expr):
+                self.facts.calls.update(self.summary.contracts_of(
+                    ty, perks, unknown_drops=False))
 
     def run_iterator(self, ty: Optional[Type]) -> None:
         """A walk of a value, or a method of the language that calls what the value holds."""
         base = self.types.base_of(ty)
-        self.call(MethodCall(NEXT, None if base == ITERATOR_BASE else base))
         if base in (None, ITERATOR_BASE):
+            ty, base = None, None
             self.call(ValueCall())
+        step = MethodCall(NEXT, base)
+        self.hand_over([step], (), (ty,))
+        for declared in self.summary.declarations_of(step):
+            for answer in self.summary.answers.get(declared, ()):
+                self.drop(answer)
 
     def take_value(self, declaration: Declaration, arity: int) -> None:
         self.summary.values.setdefault(declaration, arity)
@@ -336,16 +407,15 @@ def _let(reader: _BodyReader, node: a.Let) -> None:
         if node.ty.is_poke():
             reader.change(node.value)
     else:
-        reader.drop(node.ty)
         if node.targets is None:
+            reader.drop(reader.written(node.ty))
             reader.keep(node.value)
         else:
-            reader.drop(reader.type_of(node.value))
+            reader.drop_held(node.value)
     reader.visit(node.value)
-    written = {node.name: node.ty}
+    written = {node.name: reader.written(node.ty)}
     for target in a.destructure_binders(node.targets):
-        written[target.name] = target.ty
-        reader.drop(target.ty)
+        written[target.name] = reader.written(target.ty)
     _bind(reader, node, written)
 
 
@@ -364,14 +434,16 @@ def _return(reader: _BodyReader, node: a.Return) -> None:
 def _foreach(reader: _BodyReader, node: a.Foreach) -> None:
     if receiver_mode(node.item_borrow) is ParamMode.POKE:
         reader.change_items(node.iterable)
-    elif isinstance(node.iterable, (a.Name, a.MemberAccess)):
+    elif isinstance(node.iterable, (a.Name, a.MemberAccess, a.IndexAccess)):
         reader.change(node.iterable)
     if not _walks_a_builtin(reader, node.iterable):
         reader.run_iterator(reader.type_of(node.iterable))
-    reader.drop(node.item_type)
+        reader.drop_held(node.iterable)
     reader.visit(node.iterable)
     reader.scopes.append({})
-    _bind(reader, node, {node.item_name: node.item_type})
+    # The written type of a `??` binder is the type of what the `??` answers.
+    stated = None if node.item_try_let is not None else reader.written(node.item_type)
+    _bind(reader, node, {node.item_name: stated})
     reader.visit(node.body)
     reader.scopes.pop()
 
@@ -382,6 +454,8 @@ def _walks_a_builtin(reader: _BodyReader, iterable: Any) -> bool:
     if isinstance(iterable, a.RangeExpr):
         return True
     return (isinstance(iterable, (a.DotCall, a.MethodCall))
+            and reader.member(iterable.receiver, iterable.method) is None
+            and iterable.method not in reader.summary.function_fields
             and (iterable.method in CONTAINER_ITERATORS or iterable.method in TEXT_ITERATORS)
             and not reader.summary.declarations_of(MethodCall(
                 iterable.method, reader.types.base_of(reader.type_of(iterable.receiver)))))
@@ -423,10 +497,14 @@ def _lambda(reader: _BodyReader, node: a.Lambda) -> None:
     outer, reader.facts = reader.facts, reader.summary.add(declaration)
     reader.take_value(declaration, len(node.params))
     reader.scopes.append({})
+    written = {param.name: reader.written(param.ty) for param in node.params}
     for param in node.params:
-        if param.is_nom:
-            reader.drop(param.ty)
-    _bind(reader, node, {param.name: param.ty for param in node.params})
+        # A bare parameter takes its mode and its type from the type of its position.
+        if param.ty is None:
+            reader.call(MethodCall("drop"))
+        elif param.is_nom:
+            reader.drop(written[param.name])
+    _bind(reader, node, written)
     if not isinstance(node.body, a.Block):
         reader.keep(node.body)
     reader.visit(node.body)
@@ -446,12 +524,19 @@ def _name(reader: _BodyReader, node: a.Name) -> None:
     if reader.is_local(node.id):
         return
     if reader.place_of(node) is None:
-        _take_function(reader, node.id, reader.function(node.id))
+        for sig in reader.functions(node.id):
+            _take_function(reader, node.id, sig)
 
 
 def _take_function(reader: _BodyReader, name: str, sig: Any) -> None:
-    if sig is not None and hasattr(sig, "params"):
-        reader.take_value(FunctionCall(sig.unit_name, name), len(sig.params))
+    """The program takes the value of a function. No call of the value names a type argument
+    of a generic one, so its body counts each `Drop` body."""
+    if sig is None or not hasattr(sig, "params"):
+        return
+    declaration = FunctionCall(sig.unit_name, name)
+    reader.take_value(declaration, len(sig.params))
+    if getattr(sig, "type_params", None):
+        reader.summary.add(declaration).calls.add(MethodCall("drop"))
 
 
 def _member_access(reader: _BodyReader, node: a.MemberAccess) -> None:
@@ -466,7 +551,7 @@ def _member_access(reader: _BodyReader, node: a.MemberAccess) -> None:
 def _call(reader: _BodyReader, node: a.Call) -> None:
     callee = node.callee
     if not isinstance(callee, a.Name):
-        reader.call(ValueCall(len(node.args)))
+        _call_value(reader, node, reader.type_of(callee))
         reader.visit(callee)
     else:
         _call_name(reader, node, callee.id)
@@ -476,30 +561,32 @@ def _call(reader: _BodyReader, node: a.Call) -> None:
 
 def _call_name(reader: _BodyReader, node: a.Call, name: str) -> None:
     """A local that holds no function does not hide the function of its name, so both count."""
-    sig = reader.function(name)
-    if sig is not None:
+    functions = reader.functions(name)
+    for sig in functions:
         _call_function(reader, node, name, sig)
-    if reader.is_local(name) or reader.constant(name) is not None:
-        reader.call(ValueCall(len(node.args)))
-    elif sig is None or reader.types.names_a_type(name):
+    held = reader.is_local(name) or reader.constant(name) is not None
+    if held:
+        _call_value(reader, node, reader.type_of(node.callee))
+    if reader.types.names_a_type(name) or not functions and not held:
         _construct_or_print(reader, node, name)
 
 
 def _construct_or_print(reader: _BodyReader, node: Any, name: str) -> None:
     reader.pass_on(node, node.args)
     if not reader.types.names_a_type(name):
-        reader.contracts(*node.args)
+        reader.contracts(contracts_of_method(name) if name not in _PRINTS else
+                         frozenset({DISPLAY}), *node.args)
     elif id(node) not in reader.kept:
         reader.keep(*node.args)
         reader.drop(reader.types.resolve(UnknownType(name)))
 
 
 def _call_function(reader: _BodyReader, node: Any, name: str, sig: Any) -> None:
-    reader.call(FunctionCall(sig.unit_name, name))
-    _take_answer(reader, node, getattr(sig, "ret_type", None) or getattr(sig, "ret", None),
-                 getattr(sig, "err_type", None))
-    if getattr(sig, "type_params", None):
-        _hand_over(reader, node.args)
+    parameters = frozenset(param.name for param in getattr(sig, "type_params", None) or ())
+    answer = sig.ret if parameters else sig.ret_type
+    _take_answer(reader, node, *(with_parameters(ty, parameters) for ty in (answer, sig.err_type)))
+    reader.hand_over([FunctionCall(sig.unit_name, name)], node.args,
+                     tuple(map(reader.written, getattr(node, "type_args", None) or ())))
 
 
 def _take_answer(reader: _BodyReader, node: Any, *answers: Optional[Type]) -> None:
@@ -507,18 +594,6 @@ def _take_answer(reader: _BodyReader, node: Any, *answers: Optional[Type]) -> No
     if id(node) not in reader.kept:
         for ty in answers:
             reader.drop(ty)
-
-
-def _hand_over(reader: _BodyReader, args: Any) -> None:
-    """A template names no type argument, so the type of what a call hands over tells which
-    `Drop` body can run in it."""
-    for arg in args:
-        if isinstance(arg, a.Borrow):
-            if receiver_mode(arg.mutability) is ParamMode.POKE:
-                reader.drop_held(arg.expr)
-        elif arg.nom_marked:
-            reader.drop_held(arg)
-            reader.keep(arg)
 
 
 def _method_call(reader: _BodyReader, node: Any) -> None:
@@ -529,6 +604,8 @@ def _method_call(reader: _BodyReader, node: Any) -> None:
         sig = binding.record
         if binding.kind in ("function", "generic function"):
             _call_function(reader, node, node.method, sig)
+        elif binding.kind == "constant":
+            _call_value(reader, node, sig.const_type)
         elif binding.kind != "extern":
             _construct_or_print(reader, node, node.method)
     else:
@@ -538,83 +615,79 @@ def _method_call(reader: _BodyReader, node: Any) -> None:
         reader.visit(arg)
 
 
-def _type_before_dot(reader: _BodyReader, node: Any) -> Optional[Type]:
-    """The type that the receiver names, also behind an alias, or None for a value."""
-    receiver = node.receiver
-    if getattr(node, "receiver_type", None) is not None:
-        return node.receiver_type
-    if isinstance(receiver, a.MemberAccess):
-        binding = reader.member(receiver.receiver, receiver.member)
-        return (UnknownType(receiver.member)
-                if binding is not None and binding.kind in ("struct", "enum", "type") else None)
-    if (isinstance(receiver, a.Name) and not reader.is_local(receiver.id)
-            and reader.constant(receiver.id) is None
-            and reader.types.names_a_type(receiver.id)):
-        return UnknownType(receiver.id)
-    return None
-
-
 def _dotted(reader: _BodyReader, node: Any) -> None:
     types, method = reader.types, node.method
-    static = _type_before_dot(reader, node)
-    ty = static if static is not None else reader.type_of(node.receiver)
-    base = types.base_of(ty)
-    target = MethodCall(method, base)
-    reader.call(target)
-    _hand_over(reader, node.args)
-    for declared in reader.summary.declarations_of(target):
-        _take_answer(reader, node, *reader.summary.answers.get(declared, ()))
+    static = reader.type_before_dot(node)
+    receivers = (static,) if static is not None else reader.possible_types(node.receiver)
+    targets: list[Target] = [MethodCall(method, base) for base in dict.fromkeys(
+        map(types.base_of, receivers))]
+    declared = [each for target in targets for each in reader.summary.declarations_of(target)]
+    reader.hand_over(targets, node.args, receivers)
+    for each in declared:
+        _take_answer(reader, node, *reader.summary.answers.get(each, ()))
     if static is not None:
         reader.pass_on(node, node.args)
         return
-    reader.call(*_calls_of_a_field(reader, ty, method, len(node.args)))
+    _field_call(reader, node, reader.type_of(node.receiver))
     effect = effect_of(method)
-    writes = _writes_its_receiver(reader, target)
+    writes = any(each in reader.summary.writers for each in declared)
     if effect.mutates or method == NEXT or writes:
         reader.change(node.receiver, moves_storage=effect.moves_storage or not effect.mutates)
-    if (effect.drops_held or effect.gives_held and id(node) not in reader.kept
-            or writes and has_type_arguments(types.resolve(deref_type(ty)))):
+    answers_held = effect.gives_held or method == NEXT
+    if effect.drops_held or method in CONSUMERS or answers_held and id(node) not in reader.kept:
         reader.drop_held(node.receiver)
-    if effect.consumes_args:
+    if effect.consumes_args and not declared:
         reader.keep(*node.args)
     if method == "map_err":
         reader.call(ValueCall())
-    elif method in _CALLS_A_FUNCTION and base in (None, ITERATOR_BASE):
+    elif method in _CALLS_A_FUNCTION and any(
+            types.base_of(ty) in (None, ITERATOR_BASE) for ty in receivers):
         reader.run_iterator(None)
-    if method not in CALLS_NO_CONTRACT or reader.summary.declarations_of(target):
-        reader.contracts(node.receiver, *node.args)
+    # A method that the type declares is no built-in method, except a contract of one instance.
+    known = all(ty is not None and MethodCall(method, types.base_of(ty)) in reader.summary.bodies
+                for ty in receivers)
+    if not known or METHOD_CONTRACTS.get(method):
+        reader.contracts(contracts_of_method(method), node.receiver, *node.args)
 
 
-def _writes_its_receiver(reader: _BodyReader, target: MethodCall) -> bool:
-    return any(each in reader.summary.writers
-               for each in reader.summary.declarations_of(target))
+def _field_call(reader: _BodyReader, node: Any, ty: Optional[Type]) -> None:
+    """`x.f(...)` through a field of a function type. A type with no such field has none."""
+    found = reader.types.resolve(ty)
+    if isinstance(found, StructType):
+        field = found.get_field_type(node.method)
+        if isinstance(field, FunctionType):
+            _call_value(reader, node, field)
+    elif node.method in reader.summary.function_fields and (
+            ty is None or isinstance(found, (UnknownType, GenericTypeRef, TypeParameter))):
+        _call_value(reader, node, None)
 
 
-def _calls_of_a_field(reader: _BodyReader, ty: Optional[Type], name: str,
-                      count: int) -> list[Target]:
-    """`x.f(...)` through a field of a function type. A type with no field `f` has none."""
-    found = reader.types.resolve(deref_type(ty))
-    if isinstance(found, StructType) and not isinstance(
-            found.get_field_type(name), FunctionType):
-        return []
-    if ty is not None and not isinstance(found, (StructType, UnknownType, GenericTypeRef)):
-        return []
-    return [ValueCall(count)] if name in reader.summary.function_fields else []
+def _call_value(reader: _BodyReader, node: Any, ty: Optional[Type]) -> None:
+    """A call through a function value of the type `ty`. The type states what it answers, and
+    an answer of an unknown type can hold each type."""
+    reader.call(ValueCall(len(node.args)))
+    if id(node) in reader.kept:
+        return
+    if isinstance(ty, FunctionType):
+        _take_answer(reader, node, ty.ok_type, ty.err_type)
+    else:
+        reader.call(MethodCall("drop"))
 
 
 def _binary(reader: _BodyReader, node: a.BinaryOp) -> None:
-    if node.op in COMPARISONS:
-        reader.contracts(node.left)
+    if node.op in OPERATOR_CONTRACTS:
+        reader.contracts(OPERATOR_CONTRACTS[node.op], node.left)
     reader.visit_parts(node)
 
 
 def _interpolation(reader: _BodyReader, node: Any) -> None:
-    reader.contracts(*(part for part in node.parts if not isinstance(part, str)))
+    reader.contracts(frozenset({DISPLAY}),
+                     *(part for part in node.parts if not isinstance(part, str)))
     reader.visit_parts(node)
 
 
 def _print(reader: _BodyReader, node: Any) -> None:
-    reader.contracts(node.value)
+    reader.contracts(frozenset({DISPLAY}), node.value)
     reader.visit_parts(node)
 
 

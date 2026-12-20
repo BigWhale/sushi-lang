@@ -38,7 +38,7 @@ from .borrows import clear_borrows
 from .consume import consume, decide, held_places, source_class, value_owners
 from .diagnostics import emit_change_under_iterator, spelled
 from .expressions import reject_a_use_after_the_change
-from .iterators import lent_owners, owns_its_items, walks_in_place
+from .iterators import is_producer, lent_owners, owns_its_items, walks_in_place
 from .reads import (
     borrow_owner, field_path, names_an_owner, read_type, readonly_view_on_path,
     reads_a_refused_write)
@@ -118,7 +118,10 @@ def check_value_walk(checker: 'BorrowChecker', node: s.Loop, source: s.Items) ->
         if walk is not None:
             checker.borrow_state[source.binder].covered_by = walk.local
 
-    change_by_the_walk(checker, node, iterable)
+    # A producer of the language over a text or a container runs no body of the program.
+    runs_a_body = not is_producer(checker, iterable)
+    if runs_a_body:
+        change_by_the_walk(checker, node, iterable)
 
     def at_the_back_edge() -> None:
         if walk is not None and walk.invalidated_at is not None:
@@ -134,7 +137,7 @@ def check_value_walk(checker: 'BorrowChecker', node: s.Loop, source: s.Items) ->
             release_binding_borrow(checker.borrow_state.get(owner), binding)
         if walk is not None:
             checker.borrow_state.pop(walk.local, None)
-    if not in_place:
+    if runs_a_body and not in_place:
         change_by_a_drop(checker, read_type(checker, iterable), iterable.loc, "end the loop")
 
 

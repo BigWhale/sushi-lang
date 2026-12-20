@@ -1,0 +1,51 @@
+# The context gives a number its type: a method of a literal and of a computed number can be
+# the method of each primitive type, and not of `i64` alone.
+# EXPECT_ERROR_CODES_EXACT: CE2412, CE2412, CE2412, CE2412
+
+var string G = ""
+
+extend i32 touch() i64:
+    G := "zzzz".repeat(8)
+    return 1
+
+extend u8 touch() i64:
+    G := "zzzz".repeat(8)
+    return 1
+
+extend f32 touch() i64:
+    G := "zzzz".repeat(8)
+    return 1
+
+extend i64 touch() i64:
+    return 2
+
+extend f64 touch() i64:
+    return 2
+
+fn literal() i64:
+    return 5.touch()
+
+fn negated() i64:
+    return (-5).touch()
+
+fn beside_a_literal(u8 b) i64:
+    return (1 + b).touch()
+
+fn beside_a_float(f32 b) i64:
+    return (2.0 * b).touch()
+
+fn main() i32:
+    G := "abcd".repeat(8)
+    let string v0 = G.trim()
+    println(literal())
+    println(v0)
+    let string v1 = G.trim()
+    println(negated())
+    println(v1)
+    let string v2 = G.trim()
+    println(beside_a_literal(2))
+    println(v2)
+    let string v3 = G.trim()
+    println(beside_a_float(2.0 as f32))
+    println(v3)
+    return 0

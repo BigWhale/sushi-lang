@@ -144,11 +144,15 @@ is possible counts:
 | Call | Its set |
 |---|---|
 | a function, also behind an alias or in another unit | the set of that declaration |
-| a generic function or method | the set of the template, and the `Drop` bodies of the types that the call hands over |
+| a generic function or method, and a default body of a perk | the set of the template, and the `Drop` bodies of the receiver, the arguments and the written type arguments: the template can make a value of its type argument and drop it, also when it borrows each argument |
 | a method of a known type | the methods of the name on that type, and the default body of a perk |
-| a method of a type parameter, or of a type that the walk does not know | every method of the name |
-| a function value | each function and lambda with that count of parameters whose value the program takes |
-| an operator, an interpolation, `print`, a built-in method that compares, shows, hashes or clones | the `Eq`, `Ord`, `Hashable`, `Display` and `Clone` bodies of what the type holds |
+| a method of a type parameter, or of a type that the source does not state | every method of the name |
+| a method of a number literal, or of the answer of an operator | the methods of the name on every primitive type, because the context gives the type |
+| a function value | each function and lambda with that count of parameters whose value the program takes, in a body or in the initializer of a constant or a `var` |
+| `==`, `!=` | the `Eq` bodies of what the type holds |
+| `<`, `<=`, `>`, `>=` | the `Ord` bodies |
+| an interpolation, `print` | the `Display` bodies |
+| a built-in method | the contracts that it can run: `clone()` runs `Clone`, `contains()` runs `Eq`, a lookup of a map runs `Hashable` and `Eq`. A method with no row in the table (`METHOD_CONTRACTS`) counts as all five |
 | `??` and `as` | every conversion |
 | a `foreach` over a value, a consumer of an iterator | the `next()` of the type; for an `Iterator@(T)` each `next()` and each function value |
 | a drop | the `Drop` bodies of what the type holds; a closure and an iterator hide their types, so each `Drop` body counts |
@@ -164,6 +168,8 @@ holds. Each of these counts as a call of the body.
 - a `poke self` method counts as a rebind of its receiver, so `helper()` that writes to
   `stdout` ends a `let poke File out = stdout` of its caller;
 - two function values with one count of parameters are one target;
+- a template counts as a drop of its type arguments, so a generic call that only reads a value
+  whose `Drop` body changes the `var` is refused;
 - a local whose `Drop` body changes the `var` counts as dropped in its function, also when the
   function returns the local. `return Guard(n)` does not count.
 

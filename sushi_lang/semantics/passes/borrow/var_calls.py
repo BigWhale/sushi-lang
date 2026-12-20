@@ -1,27 +1,21 @@
 """The change of a unit `var` by a body that runs inside this one (#1608).
 
-A call, an operator, an interpolation and a drop run a body that the walk does not enter. The
-summary of the `effects` pass (`passes/var_changes.py`) gives the `var`s that the body can
-change, and this module names the bodies from the answers of typecheck. Each change goes
-through the seam of a write (`writes.check_place_not_borrowed`), so a view, a reference, a
-binder and a walk end as for a write in this body. The change occurs DURING the call: an
-operand that borrows the `var`, or that reads a view of it, is CE2412 at the call. An operand
-that moves into the call, and a plain one that was copied, is independent of the `var`.
-
-A program with no such change does no work here (`VarChangeSummary.is_empty`).
+This module names the bodies that a node runs, from the answers of typecheck. The summary
+(`passes/var_changes.py`) gives their changes, and `writes.check_place_not_borrowed` reports
+them. The rule is in docs/design/unit-storage.md.
 """
 from __future__ import annotations
 
 from typing import TYPE_CHECKING, Callable, Iterable, Optional, Sequence
 
 from sushi_lang.internals.report import Span
+from sushi_lang.semantics.generics.contracts import DISPLAY
 from sushi_lang.semantics.generics.iterators import CONSUMERS, NEXT
 from sushi_lang.semantics.method_effects import EFFECT_FAMILIES, ITERATOR_FAMILY, effect_of
 from sushi_lang.semantics.ownership import Provenance
-from sushi_lang.semantics.param_modes import Convention
 from sushi_lang.semantics.passes.var_changes import (
-    CALLS_NO_CONTRACT, COMPARISONS, FunctionCall, MethodCall, Target, ValueCall, VarChange,
-    base_name, has_type_arguments)
+    OPERATOR_CONTRACTS, FunctionCall, MethodCall, Target, ValueCall, VarChange, base_name,
+    contracts_of_method)
 from sushi_lang.semantics.shir import exprs as e
 from sushi_lang.semantics.shir import stmts as s
 from sushi_lang.semantics.shir.callee import (
@@ -45,6 +39,7 @@ if TYPE_CHECKING:
     from . import BorrowChecker
     from .state import Owner
 
+_DISPLAY = frozenset({DISPLAY})
 #: The expressions that can make a new value, which the statement drops when nothing takes it.
 _NEW_VALUES = (e.Call, e.Try, e.Cast, e.StructInit, e.EnumInit, e.TupleInit, e.ArrayInit)
 
@@ -71,7 +66,7 @@ def change_by_the_call(checker: 'BorrowChecker', node: e.Call, callee: Callee,
     if checker.var_changes.is_empty:
         return
     found = checker.var_changes.of(_bodies_of(checker, node, callee))
-    _change(checker, node, f"call `{spelled(checker, node)}`", found, operands, lent, written,
+    _change(checker, node, "call `{}`", found, operands, lent, written,
             reader=lambda: calls.call_spelling(checker, node))
 
 
@@ -79,17 +74,17 @@ def after_the_node(checker: 'BorrowChecker', node: object) -> None:
     """The bodies that the language calls for a node which is no call, and the note of a new
     value that the end of the statement can drop."""
     summary = checker.var_changes
-    if isinstance(node, e.Binary) and node.op in COMPARISONS:
-        targets = _contracts(checker, [read_type(checker, node.lhs)])
-        _change(checker, node, f"evaluate `{spelled(checker, node)}`", summary.of(targets),
+    if isinstance(node, e.Binary) and node.op in OPERATOR_CONTRACTS:
+        targets = _contracts(checker, OPERATOR_CONTRACTS[node.op], [read_type(checker, node.lhs)])
+        _change(checker, node, "evaluate `{}`", summary.of(targets),
                 (node.lhs, node.rhs))
     elif isinstance(node, e.Interp):
         holes = [part for part in node.parts if not isinstance(part, str)]
-        targets = _contracts(checker, [read_type(checker, hole) for hole in holes])
+        targets = _contracts(checker, _DISPLAY, [read_type(checker, hole) for hole in holes])
         _change(checker, node, "evaluate the interpolation", summary.of(targets), holes)
     elif (isinstance(node, e.Cast)
           and isinstance(checker.answers().conversion_of(node.shir_id), Conversion)):
-        _change(checker, node, f"convert with `{spelled(checker, node)}`",
+        _change(checker, node, "convert with `{}`",
                 summary.of([MethodCall(CONVERSION_METHOD)]))
     if isinstance(node, _NEW_VALUES) and _drops(checker, read_type(checker, node)):
         checker.new_values.append(node)
@@ -100,10 +95,11 @@ def change_by_the_walk(checker: 'BorrowChecker', node: s.Loop, iterable: e.ShirE
     kind = checker.answers().loop_kind_of(node.shir_id)
     targets: list[Target] = []
     if isinstance(kind, Protocol):
-        targets = [MethodCall(NEXT, base_name(read_type(checker, iterable)))]
+        ty = deref_type(read_type(checker, iterable))
+        targets = checker.var_changes.with_type_arguments([MethodCall(NEXT, base_name(ty))], [ty])
     elif isinstance(kind, IteratorValue):
-        targets = [MethodCall(NEXT), ValueCall()]
-    _change(checker, iterable, f"walk `{spelled(checker, iterable)}`",
+        targets = _of_an_iterator(checker)
+    _change(checker, iterable, "walk `{}`",
             checker.var_changes.of(targets))
 
 
@@ -154,23 +150,23 @@ def _drops(checker: 'BorrowChecker', ty: Optional[Type]) -> tuple[VarChange, ...
 def _bodies_of(checker: 'BorrowChecker', node: e.Call, callee: Callee) -> list[Target]:
     """Each body that the call runs. A C function calls none: Sushi gives no function to C
     (docs/ffi.md)."""
+    summary = checker.var_changes
     resolved = checker.answers().callee_of(node.shir_id) or ResolvedCall(callee)
+    types = [ty for arg in node.args
+             if (ty := deref_type(read_type(checker, arg.value))) is not None]
     if isinstance(callee, Free):
         called: list[Target] = [FunctionCall(resolved.unit, _written_name(checker, node, callee))]
-        return called + (_of_the_type_arguments(checker, node, callee, resolved.type_args)
-                         if resolved.type_args else [])
+        return summary.with_type_arguments(called, (*resolved.type_args, *types))
     if isinstance(callee, (Method, Static)):
         owner = read_type(checker, callee.recv) if isinstance(callee, Method) else callee.ty
         name = checker.decl_name(callee.decl).rpartition(".")[2]
         called = [MethodCall(name, base_name(owner))]
-        if resolved.type_args or has_type_arguments(deref_type(owner)):
-            called += _of_the_type_arguments(checker, node, callee, resolved.type_args)
-        return called
+        return summary.with_type_arguments(
+            called, (deref_type(owner), *resolved.type_args, *types))
     if isinstance(callee, Indirect):
         return [ValueCall(len(node.args))]
-    types = [read_type(checker, arg.value) for arg in node.args]
     if isinstance(callee, Intrinsic):
-        return _contracts(checker, types)
+        return _contracts(checker, _DISPLAY, types)
     if not isinstance(callee, Builtin):
         return []
     return _of_a_builtin(checker, callee, types)
@@ -183,10 +179,9 @@ def _of_a_builtin(checker: 'BorrowChecker', callee: Builtin,
     summary, method = checker.var_changes, callee.method
     receiver = deref_type(read_type(checker, callee.recv))
     found: list[Target] = []
-    if method.name not in CALLS_NO_CONTRACT:
-        found += _contracts(checker, (receiver, *arguments))
+    found += _contracts(checker, contracts_of_method(method.name), (receiver, *arguments))
     if method.family == ITERATOR_FAMILY and (method.name == NEXT or method.name in CONSUMERS):
-        found += [MethodCall(NEXT), ValueCall()]
+        found += _of_an_iterator(checker)
     elif method.name == "map_err":
         found.append(ValueCall())
     if method.family in EFFECT_FAMILIES and effect_of(method.name).drops_held:
@@ -194,25 +189,18 @@ def _of_a_builtin(checker: 'BorrowChecker', callee: Builtin,
     return found
 
 
-def _contracts(checker: 'BorrowChecker', types: Iterable[Optional[Type]]) -> list[Target]:
+def _of_an_iterator(checker: 'BorrowChecker') -> list[Target]:
+    """An iterator hides its state, so each `next()` and each function value can run, with
+    type arguments that no type here names."""
+    return [*checker.var_changes.with_type_arguments([MethodCall(NEXT)], [None]), ValueCall()]
+
+
+def _contracts(checker: 'BorrowChecker', perks: frozenset[str],
+               types: Iterable[Optional[Type]]) -> list[Target]:
     """The contracts that a value of each type can run. A value with no type is a value with
     an error of typecheck, which adds no second fault."""
     return [target for ty in types if ty is not None
-            for target in checker.var_changes.contracts_of(deref_type(ty))]
-
-
-def _of_the_type_arguments(checker: 'BorrowChecker', node: e.Call, callee: Callee,
-                           type_args: Iterable[Type]) -> list[Target]:
-    """A template names no type argument, so its body has no `Drop` body of one in the
-    summary: the types of the call give them. A borrowed value is not dropped."""
-    types: list[Optional[Type]] = list(type_args)
-    for position, arg in enumerate(node.args):
-        convention = checker.answers().convention_of(node.shir_id, position)
-        if convention in (Convention.OWNED, Convention.INOUT):
-            types.append(read_type(checker, arg.value))
-    if isinstance(callee, Method) and callee.receiver in (Convention.OWNED, Convention.INOUT):
-        types.append(read_type(checker, callee.recv))
-    return [target for ty in types for target in checker.var_changes.drops_of(deref_type(ty))]
+            for target in checker.var_changes.contracts_of(deref_type(ty), perks)]
 
 
 def _written_name(checker: 'BorrowChecker', node: e.Call, callee: Free) -> str:
@@ -242,9 +230,11 @@ def _change(checker: 'BorrowChecker', node: e.ShirExpr, what: str, changes: tupl
             written: Sequence[e.ShirExpr] = (), *,
             reader: Callable[[], str] = lambda: "") -> None:
     """Make `changes` while `operands` are read. One call is one fault: an operand that is a
-    binding reports itself, and the other operands share one diagnostic."""
+    binding reports itself, and the other operands share one diagnostic. `what` names the
+    change, with `{}` for the text of `node`."""
     if not changes:
         return
+    what = what.replace("{}", spelled(checker, node))
     with calls.logged_changes(checker) as log:
         unchanged = calls.unchanged_borrowed_roots(checker, (*operands, *written))
         mark = len(log)

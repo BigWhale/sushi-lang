@@ -1126,8 +1126,13 @@ memory (#1608). The rule and the answer for each kind of callee are in
   adds something, and `PASSED_THROUGH` names the others (gate:
   `tests/unit/test_var_change_walk_is_total.py`). A body gives its own changes
   (`VarChange`: the symbol, the place, and whether the storage can move) and its call
-  targets (`FunctionCall`, `MethodCall`, `ValueCall`). The walk knows the written types only.
-  An unknown receiver gives a `MethodCall` with no base, which is every method of the name.
+  targets (`FunctionCall`, `MethodCall`, `ValueCall`). A type makes the set SMALLER, so the
+  walk answers a type only when the source states it (`type_of`): a declared type of a
+  parameter, a `let`, a field, a constant or a return. A number, a binder, a bare lambda
+  parameter, a local with the name of a function and a generic answer state none. An unknown
+  receiver gives a `MethodCall` with no base, which is every method of the name.
+- **The initializers.** The compiler folds the initializer of a constant or a `var`, so it
+  runs no body. The walk reads it for the functions whose value it takes.
   The body of a lambda is a body of its own.
 - **The fixed point** (`VarChangeSummary.settle`). Each change goes back along the calls. The
   bodies are the WRITTEN declarations, templates included, so a copy that is cut after this
