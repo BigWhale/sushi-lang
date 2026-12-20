@@ -386,7 +386,11 @@ occur. This is the accepted rule, as in C and Rust. The backend does not mark th
 allocation calls `nobuiltin`. An allocation that the program uses stays, with its check.
 
 In an incremental build, each unit is its own module, so the optimizer cannot inline a
-function of one unit into another unit.
+function of one unit into another unit. An LTO build can: it links the bitcode of the units
+into one module and then optimizes it. `--lto` asks for it. The pipeline takes it with no
+flag at `O2` and `O3` (`AUTO_LTO_OPT_LEVELS`, `compiler/options.py`) for a program that
+names one unit, when the build loaded the others only for their methods (`one_own_unit`,
+`compiler/pipeline.py`).
 
 The IR directives of a fixture (`EXPECT_IR_HOLDS`, `EXPECT_IR_LACKS`, `EXPECT_IR_FUNCTION`)
 describe the IR at the level of that fixture, which is `mem2reg` unless the fixture sets

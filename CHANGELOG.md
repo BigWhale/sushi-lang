@@ -26,13 +26,17 @@ All notable changes to Sushi Lang will be documented in this file.
   use `memchr`, for an array, a slice and a `List@(T)`. A search for a byte at the end of 165
   bytes took 48 ns and takes 5 ns now. The answers do not change.
 - **`starts_with` and `eq_range` of a `u8` or an `i8` element are faster for a long range.** They
-  use `memcmp`, for an array, a slice and a `List@(T)`. A comparison of 160 equal bytes took
-  49 ns and takes 4 ns now; one of a single byte takes 1 ns more. The answers do not change.
+  use `memcmp` for 8 elements or more, for an array, a slice and a `List@(T)`. A comparison of
+  160 equal bytes took 49 ns and takes 4 ns now. The answers do not change.
 - **`upper`, `lower`, `cap`, `reverse`, `to_bytes`, `starts_with` and `ends_with` of a `string`
   are written in Sushi.** The answers do not change, and they need no import, as before. A
   program that calls one of them now compiles `<collections/strings>` as a unit, and the object
   comes from the cache of the user after the first build. `reverse` of a text that is not ASCII
   takes about 40 % less time.
+- **A one-file program is optimized together with the stdlib methods that it calls.** At
+  `--opt O2` and `O3`, a program that imports no module gets the link-time optimization of
+  `--lto` with no flag, when it calls a stdlib method that is written in Sushi. The build
+  report then says `Linking (LTO):`.
 
 ### Fixed
 

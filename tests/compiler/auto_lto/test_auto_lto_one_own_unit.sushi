@@ -1,0 +1,11 @@
+# At O2, a one-file program that the build gives a second unit only for the methods of the
+# stdlib is linked as one module, with no --lto. The optimizer inlines the small method,
+# so no symbol of it stays in the binary.
+# COMPILER_FLAGS: --opt O2
+# EXPECT_COMPILER_STDOUT_CONTAINS: "Linking (LTO): 2 units"
+# EXPECT_STDOUT_EXACT: "true\n"
+# EXPECT_BINARY_NO_SYMBOL: *string_ends_with
+fn main() i32:
+    let string text = "Mostly Harmless"
+    println(text.ends_with("less"))
+    return 0

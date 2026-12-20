@@ -1,7 +1,7 @@
 """Multi-file compilation orchestration."""
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Iterable, Optional
 import errno
 import os
@@ -12,6 +12,7 @@ from sushi_lang.compiler.loader import (
     load_unit_recursively,
 )
 from sushi_lang.compiler.cache import CacheManager, publish_atomically
+from sushi_lang.compiler.options import AUTO_LTO_OPT_LEVELS
 from sushi_lang.internals.diagnostics import StdlibBuildError, SushiError
 from sushi_lang.internals.host import host_key
 from sushi_lang.internals.report import Reporter, Span
@@ -739,6 +740,9 @@ def compile_multi_file(main_ast: Program, src_path: Path, reporter: Reporter,
                        and options.links
                        and not options.write_ll
                        and not (options.keep_object and own_unit))
+    if use_incremental and own_unit and options.opt in AUTO_LTO_OPT_LEVELS:
+        options = replace(options, lto=True)
+        cache = CacheManager.for_run(options, src_path.parent)
     reuse = _unit_reuse(options, cache, use_incremental, unit_manager)
     analyzer = _analyse(unit_manager, compilation_order, reporter, src_path.stem, options,
                         reuse)

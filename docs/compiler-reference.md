@@ -658,6 +658,16 @@ What the LTO build does:
   not the keys of a build without `--lto`, so the two builds do not share entries.
 - The build report says `Linking (LTO):`.
 
+**The automatic LTO build.** At `--opt O2` and `O3`, a one-file program that imports no
+module gets the LTO build with no flag, when it calls a method of the standard library that
+is written in Sushi (`s.upper()`, `xs.map(f)`). Such a method adds its module as a second
+unit, and the LTO build lets the optimizer inline the methods of the standard library, as in
+a program of one unit. The rule does not apply to a program with a second unit of its own,
+with an import of a module that is written in Sushi, or with a source library: ask for
+`--lto` there. It does not apply at `O1`, where the LTO build gains almost nothing.
+`--keep-object`, `--no-incremental`, `--dump-ll` and `--write-ll` take the monolithic path
+instead.
+
 ### Recommendations
 
 **Development:**

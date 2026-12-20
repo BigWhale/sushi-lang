@@ -1,0 +1,10 @@
+# A program of two own units keeps the link of the objects, so an edit of one unit does not
+# optimize the whole program again.
+# COMPILER_FLAGS: --opt O2
+# EXPECT_COMPILER_STDOUT_CONTAINS: "Linking: 3 units"
+# EXPECT_STDOUT_EXACT: "MOSTLY HARMLESS\n"
+use "answer"
+
+fn main() i32:
+    println(answer().upper())
+    return 0

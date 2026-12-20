@@ -1,0 +1,10 @@
+# A program that imports a source module has more than one unit that it names, so the
+# automatic LTO build does not apply.
+# COMPILER_FLAGS: --opt O2
+# EXPECT_COMPILER_STDOUT_CONTAINS: "Linking: 3 units"
+# EXPECT_STDOUT_EXACT: "MOSTLY HARMLESS\n"
+use <collections/strings>
+
+fn main() i32:
+    println("Mostly Harmless".upper())
+    return 0

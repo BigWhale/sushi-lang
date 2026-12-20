@@ -1,0 +1,7 @@
+# O1 gains no inlined call from the automatic LTO build, so it links the object of each unit.
+# COMPILER_FLAGS: --opt O1
+# EXPECT_COMPILER_STDOUT_CONTAINS: "Linking: 2 units"
+# EXPECT_STDOUT_EXACT: "MOSTLY HARMLESS\n"
+fn main() i32:
+    println("Mostly Harmless".upper())
+    return 0

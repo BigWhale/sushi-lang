@@ -87,6 +87,11 @@ when you add or change a flag, change the driver, compare IR, or build a library
   (`compile_multi_unit`) already has one module. Both call `backend/lto.py:internalize`
   before the optimizer: every definition but `main` becomes internal. The link goes
   through `LinkPlan`, as each link does.
+- The LTO build is automatic at `O2` and `O3` (`AUTO_LTO_OPT_LEVELS`) when the program names
+  one unit and each other unit was loaded only for its methods: `compile_multi_file` sets
+  `lto` in the `BuildOptions` and makes the `CacheManager` again. The predicate is
+  `pipeline.py:one_own_unit`. The `--keep-object` rule reads it too, and wins: such a build is
+  monolithic and writes the `.o`.
 - A fixture that reads the IR (`EXPECT_IR_*`) sees the module of the whole program after
   inlining: a function of the program is often gone.
 
