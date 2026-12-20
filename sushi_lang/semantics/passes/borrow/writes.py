@@ -7,14 +7,16 @@ from typing import Callable, Optional, TYPE_CHECKING
 from sushi_lang.internals import errors as er
 from sushi_lang.internals.errors.registry import ErrorMessage
 from sushi_lang.internals.report import Span
+from sushi_lang.semantics.ownership import TypeClass
 from sushi_lang.semantics.places import Step, is_place_call, walk_place
 from sushi_lang.semantics.shir import exprs as e
-from sushi_lang.semantics.typesys import ReferenceType
+from sushi_lang.semantics.typesys import ReferenceType, deref_type
 
 from .diagnostics import parameter_escape, spelled, write_escape
-from .reads import (chain_call_boundary, field_path, readonly_view_on_path,
-                    string_byte_view_receiver, view_receiver)
-from .state import ANY_SLOT, BorrowState, HeldPlace, OwnerChange, places_overlap
+from .reads import (chain_call_boundary, field_path, place_under_owner, read_type,
+                    readonly_view_on_path, string_byte_view_receiver, view_receiver)
+from .state import (
+    ANY_SLOT, BorrowState, HeldPlace, OwnerChange, is_poke_reference, places_overlap)
 
 if TYPE_CHECKING:
     from sushi_lang.semantics.shir.ids import LocalId
@@ -236,9 +238,8 @@ def check_owner_not_borrowed(checker: 'BorrowChecker', owner: Optional[LocalId],
     """
     if owner is None:
         return
-    if checker.owner_changes is not None:
-        checker.owner_changes.append(OwnerChange(
-            owner, span, what, is_move, () if place is None else field_path(checker, place)))
+    change = _log(checker, OwnerChange(
+        owner, span, what, is_move, () if place is None else field_path(checker, place)))
 
     def reaches(binding: BorrowState) -> bool:
         if binding.views_storage_of is not None:
@@ -248,17 +249,21 @@ def check_owner_not_borrowed(checker: 'BorrowChecker', owner: Optional[LocalId],
                     and not places_overlap(field_path(checker, place), binding.held_place[1]))
 
     _invalidate_bindings(checker, owner, span, what, reaches, spared)
+    if place is None or _can_free(checker, place):
+        _change_behind(checker, HeldPlace(owner, place_under_owner(checker, place)), change,
+                       moves_storage, spared)
 
 
 def check_place_not_borrowed(checker: 'BorrowChecker', written: HeldPlace,
                              span: Optional[Span], what: str, *, moves_storage: bool = True,
-                             spared: frozenset[Owner] = frozenset()) -> None:
+                             spared: frozenset[Owner] = frozenset(),
+                             through: Optional[OwnerChange] = None) -> None:
     """`check_owner_not_borrowed` for a write that a reference makes: it reaches a binding
     only when their places overlap (`BorrowState.places`), and a foreach iterator only when
-    it can move the storage of the walked container."""
+    it can move the storage of the walked container. `through` is the write of the reference
+    that the change comes from."""
     owner, place = written
-    if checker.owner_changes is not None:
-        checker.owner_changes.append(OwnerChange(owner, span, what, path=place.steps))
+    change = _log(checker, OwnerChange(owner, span, what, path=place.steps, through=through))
 
     def reaches(binding: BorrowState) -> bool:
         held = [each.place for each in binding.places if each.owner == owner]
@@ -267,6 +272,34 @@ def check_place_not_borrowed(checker: 'BorrowChecker', written: HeldPlace,
         return any(places_overlap(place.steps, each.steps) for each in held)
 
     _invalidate_bindings(checker, owner, span, what, reaches, spared)
+    _change_behind(checker, written, change, moves_storage, spared)
+
+
+def _log(checker: 'BorrowChecker', change: OwnerChange) -> OwnerChange:
+    if checker.owner_changes is not None:
+        checker.owner_changes.append(change)
+    return change
+
+
+def _can_free(checker: 'BorrowChecker', place: e.ShirExpr) -> bool:
+    """Does a write of `place` replace a value that can own storage?"""
+    return checker.types.type_class(deref_type(read_type(checker, place))) is TypeClass.MOVE
+
+
+def _change_behind(checker: 'BorrowChecker', written: HeldPlace, change: OwnerChange,
+                   moves_storage: bool, spared: frozenset[Owner]) -> None:
+    """A write through a `poke` reference is a write of the place that it points into
+    (#1597): the change goes on to each owner of the reference, and from an owner that is a
+    reference too to its owners. It spares the reference, and what the reference spares."""
+    state = checker.borrow_state.get(written.owner)
+    if state is None or not is_poke_reference(state):
+        return
+    for held in state.places:
+        check_place_not_borrowed(
+            checker, HeldPlace(held.owner, held.place.then(written.place)), change.span,
+            change.what if change.through else f"{change.what} through '{state.name}'",
+            moves_storage=moves_storage, spared=spared | state.spares | {written.owner},
+            through=change.through or change)
 
 
 def _invalidate_bindings(checker: 'BorrowChecker', owner: Owner, span: Optional[Span],

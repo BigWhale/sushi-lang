@@ -1,0 +1,13 @@
+# A field write through the reference frees the old field.
+# EXPECT_ERROR_CODES_EXACT: CE2412
+struct H:
+    i32[] xs
+    i32[][] g
+
+fn main() i32:
+    let H h = H(xs: from([1]), g: from([from([4])]))
+    let poke H w = h
+    let i32[] v = h.xs
+    w.xs := from([3])
+    println(v[0])
+    return 0

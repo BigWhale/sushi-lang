@@ -824,6 +824,9 @@ that can move or free storage that something still reads, with [`CE2412`](error-
 - **A borrowed argument to a call that changes its owner.** `a.fill(first)` and
   `put(first, poke a)`, where `first` borrows from `a`, are [`CE2412`](error-catalog.md#ce2412). Pass `first.clone()`.
 - **A store through a `poke` reference** after its owner changed.
+- **A view of the owner of a `poke` reference.** With `let poke i32[] w = h.xs`, a view such as
+  `let i32[] v = h.xs` is dead after `w.push(1)`, also when the view starts after the reference.
+  Read the view before the write, or take a `.clone()`.
 
 ```sushi
 fn main() i32:

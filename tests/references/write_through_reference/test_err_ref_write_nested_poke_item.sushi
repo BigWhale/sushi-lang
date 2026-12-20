@@ -1,0 +1,14 @@
+# A `poke` item of a walk of the reference is a write of the owner.
+# EXPECT_ERROR_CODES_EXACT: CE2412
+struct H:
+    i32[] xs
+    i32[][] g
+
+fn main() i32:
+    let H h = H(xs: from([1]), g: from([from([4])]))
+    let poke i32[][] rows = h.g
+    let i32[] v = h.g[0]
+    foreach(poke row in rows.iter()):
+        row.push(1)
+    println(v.len())
+    return 0

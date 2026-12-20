@@ -1,0 +1,83 @@
+# A write through a `poke` binder or a `poke` item reaches no other slot of the pattern, no
+# key, no other alternative and not its own walk.
+# EXPECT_STDOUT_EXACT: "1\n1\n4 3\n1\n2 1\na1\n5\n5\n9 2\n"
+# EXPECT_NO_LEAKS
+use <collections/hashmap>
+
+enum P:
+    Two(i32[], i32[])
+    Swapped(i32[], i32[])
+
+fn push_both(poke i32[] a, poke i32[] b) ~:
+    a.push(1)
+    b.push(1)
+
+fn siblings() ~:
+    let P p = P.Two(from([1]), from([2]))
+    match p:
+        P.Two(poke a, b) ->
+            a.push(3)
+            println(b.len())
+            a.push(4)
+            println(b.len())
+        P.Swapped(_, _) -> println("no")
+    match p:
+        P.Two(poke a, poke b) ->
+            b.push(a.len() as i32)
+            push_both(poke a, poke b)
+            println("{a.len()} {b.len()}")
+        P.Swapped(_, _) -> println("no")
+
+fn nested_match() ~:
+    let P p = P.Two(from([1]), from([2]))
+    match p:
+        P.Two(poke a, _) ->
+            match p:
+                P.Two(_, v) ->
+                    a.push(1)
+                    println(v.len())
+                P.Swapped(_, _) -> println("no")
+        P.Swapped(_, _) -> println("no")
+
+fn alternatives() ~:
+    let P p = P.Two(from([1]), from([2]))
+    match p:
+        P.Two(poke a, b) | P.Swapped(b, poke a) ->
+            a.push(1)
+            println("{a.len()} {b.len()}")
+
+fn slots() ~:
+    let HashMap@(string, i32[]) m = HashMap.new()
+    m.insert("a{1}", from([1]))
+    match m.get("a1"):
+        Maybe.Some(poke w) ->
+            foreach(k in m.keys()):
+                w.push(2)
+                println(k)
+            foreach(_ in m.values()):
+                w := from([5])
+            println(w[0])
+        Maybe.None -> println("no")
+    let poke i32[] again = m.get_or_insert("a1", from([]))
+    foreach(_ in m.keys()):
+        again.push(6)
+    println(again[0])
+
+fn items() ~:
+    let i32[][] rows = from([from([1]), from([2])])
+    foreach(poke row in rows.iter()):
+        row := from([9])
+        foreach(_ in rows.iter()):
+            row.push(1)
+        row.clear()
+        row.push(9)
+        row.push(2)
+    println("{rows[0][0]} {rows[1][1]}")
+
+fn main() i32:
+    siblings()
+    nested_match()
+    alternatives()
+    slots()
+    items()
+    return 0

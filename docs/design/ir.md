@@ -2455,7 +2455,9 @@ a place here when it is the whole scrutinee (`places.slot_receiver`): the binder
 slot, the receiver is the place that the write gate reads, and a `poke` moves no storage of the
 container. A `poke` item of a walk changes an element of the container, so it reaches only a
 binding whose place overlaps the element (`check_place_not_borrowed`, over the places that
-`record_owners` keeps in `BorrowState.places`). A `let peek` or a `let poke` whose value is no
+`record_owners` keeps in `BorrowState.places`). A write through a `poke` reference does the same
+for each owner of the reference (`_change_behind`, `passes/borrow/writes.py`), with the steps of
+the write after the place of the reference. A `let peek` or a `let poke` whose value is no
 place is
 [CE2404](../error-catalog.md#ce2404), and the reference freezes no owner, so a later change of the
 owner is no [CE2412](../error-catalog.md#ce2412). The

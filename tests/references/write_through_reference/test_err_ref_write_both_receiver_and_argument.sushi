@@ -1,0 +1,15 @@
+# The receiver and the `poke` argument are one array: one error.
+# EXPECT_ERROR_CODES_EXACT: CE2412
+struct H:
+    i32[] xs
+    i32[][] g
+
+extend i32[] add_to(poke self, poke i32[] other) ~:
+    self.push(1)
+    other.push(1)
+
+fn main() i32:
+    let H h = H(xs: from([1]), g: from([from([4])]))
+    let poke i32[] w = h.xs
+    h.xs.add_to(poke w)
+    return 0

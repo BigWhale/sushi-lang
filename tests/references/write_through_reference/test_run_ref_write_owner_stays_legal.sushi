@@ -1,0 +1,122 @@
+# A write through a `poke` reference reaches no view whose last use is before it, no copy,
+# no other place of the owner, and no walk whose buffer it keeps.
+# EXPECT_STDOUT_EXACT: "1\n2\n1\n1\n1\n1\n1\n1\n2\n1 1\n9\n9\n6\n1\n"
+# EXPECT_NO_LEAKS
+struct H:
+    i32[] xs
+    i32[][] g
+
+fn make() H:
+    return H(xs: from([1]), g: from([from([4])]))
+
+fn total(i32[] xs) i32:
+    let i32 sum = 0
+    foreach(x in xs.iter()):
+        sum := sum + x
+    return sum
+
+fn grow(poke i32[] xs, i32 n, i32[][] rows) ~:
+    xs.push(n + (rows.len() as i32))
+
+fn view_read_before() ~:
+    let H h = make()
+    let poke i32[] w = h.xs
+    let i32[] v = h.xs
+    println(v.len())
+    w.push(2)
+    println(h.xs.len())
+
+fn walk_ended_before() ~:
+    let H h = make()
+    let poke i32[] w = h.xs
+    foreach(n in h.xs.iter()):
+        println(n)
+    w.push(5)
+
+fn copy_out() ~:
+    let H h = make()
+    let poke i32[] w = h.xs
+    let i32 n = h.xs[0]
+    w.push(2)
+    println(n)
+
+fn sibling_places() ~:
+    let H h = make()
+    let poke i32[] w = h.xs
+    let i32[][] v = h.g
+    let i32[] row = v[0]
+    w.push(2)
+    w := from([8])
+    println(v.len())
+    println(row.len())
+    foreach(r in h.g.iter()):
+        w.push(3)
+        println(r.len())
+
+fn in_place() ~:
+    let H h = make()
+    let poke i32[] w = h.xs
+    foreach(n in h.xs.iter()):
+        w[0] := n
+    println(h.xs[0])
+
+fn in_a_loop() ~:
+    let H h = make()
+    let poke i32[] w = h.xs
+    foreach(i in 0..1):
+        let i32[] v = h.xs
+        w[0] := v[0]
+        w.push(i)
+    println(h.xs.len())
+
+fn chain() ~:
+    let H h = make()
+    let poke H r = h
+    let poke i32[][] rows = r.g
+    let poke i32[] w = rows[0]
+    let i32[] v = h.xs
+    let i32[] u = r.xs
+    w.push(1)
+    rows.push(from([2]))
+    println("{v.len()} {u.len()}")
+
+fn plain_value() ~:
+    let H h = make()
+    let poke i32 w = h.xs[0]
+    let i32[] v = h.xs
+    w := 9
+    println(v[0])
+    foreach(n in h.xs.iter()):
+        w := n
+        println(n)
+
+fn operands() ~:
+    let H h = make()
+    let poke i32[] w = h.xs
+    grow(poke w, total(h.xs), h.g)
+    w.push(h.xs.len() as i32)
+    w.push(total(h.xs) - 4)
+    println(total(h.xs))
+
+fn before_a_return(bool leave) ~:
+    let H h = make()
+    let poke i32[] w = h.xs
+    let i32[] v = h.xs
+    if (leave):
+        w.push(1)
+        return ~
+    println(v.len())
+
+fn main() i32:
+    view_read_before()
+    walk_ended_before()
+    copy_out()
+    sibling_places()
+    in_place()
+    in_a_loop()
+    chain()
+    plain_value()
+    operands()
+    before_a_return(true)
+    before_a_return(false)
+    return 0

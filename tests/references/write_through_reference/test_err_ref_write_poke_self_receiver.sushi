@@ -1,0 +1,16 @@
+# A `poke self` receiver that is the reference writes the owner.
+# EXPECT_ERROR_CODES_EXACT: CE2412
+struct H:
+    i32[] xs
+    i32[][] g
+
+extend i32[] add(poke self, i32 n) ~:
+    self.push(n)
+
+fn main() i32:
+    let H h = H(xs: from([1]), g: from([from([4])]))
+    let poke i32[] w = h.xs
+    let i32[] v = h.xs
+    w.add(1)
+    println(v.len())
+    return 0

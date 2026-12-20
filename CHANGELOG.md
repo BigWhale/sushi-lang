@@ -57,6 +57,11 @@ All notable changes to Sushi Lang will be documented in this file.
   `let i32[] v = g[0]`, an `if` block that pushes to `g`, and an `else` block that pushes to `g`
   and then reads `v`, gave the internal error CE0158. It is now CE2412. The same is true for the
   arms of a `match`, and for the code after a block that returns.
+- **A write through a `poke` reference ends each view of its owner (#1597).** With
+  `let poke i32[] w = h.xs` and then `let i32[] v = h.xs`, a `w.push(2)` moved the buffer, and a
+  later use of `v` read freed memory. That use is now CE2412. The same is true for a walk of
+  `h.xs.iter()` that pushes to `w`, for a `poke` binder of a `match`, and for `put(poke w, h.xs)`.
+  A view that the program reads before the write stays legal, and so does a view of another field.
 - **A `let poke` into an `Own` field in a walk of a sibling field is legal.** In
   `foreach(name in self.names.iter())`, `let poke i32[] xs = self.cell.get()` was CE2412.
 - **A change of the owner of a view before the exit of a walk of the view is legal (#1603).** In

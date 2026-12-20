@@ -1,0 +1,16 @@
+# The write in the first block does not hide the write in the second one.
+# EXPECT_ERROR_CODES_EXACT: CE2412
+struct H:
+    i32[] xs
+    i32[][] g
+
+fn main() i32:
+    let H h = H(xs: from([1]), g: from([from([4])]))
+    let poke i32[] w = h.xs
+    let i32[] v = h.xs
+    if (h.g.len() == 9):
+        w.push(2)
+    else:
+        w.push(2)
+        println(v.len())
+    return 0

@@ -123,6 +123,7 @@ def freeze_reference(checker: 'BorrowChecker', state: BorrowState, place: e.Shir
                   checker._scope_binding_borrows[-1] if frame is None else frame,
                   [held for part in parts
                    for held in places_through(checker, owner, target.then(part))])
+    state.spares |= siblings
     state.extra_owners = tuple(dict.fromkeys(
         (*state.extra_owners, *(extra for extra in owners_of_owner(checker, owner)
                                 if extra in state.borrows_from))))

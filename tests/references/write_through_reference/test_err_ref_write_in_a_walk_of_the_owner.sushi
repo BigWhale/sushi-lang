@@ -1,0 +1,12 @@
+# The walk reads the buffer that the reference grows.
+# EXPECT_ERROR_CODES_EXACT: CE2412
+struct H:
+    i32[] xs
+    i32[][] g
+
+fn main() i32:
+    let H h = H(xs: from([1]), g: from([from([4])]))
+    let poke i32[] w = h.xs
+    foreach(n in h.xs.iter()):
+        w.push(n)
+    return 0

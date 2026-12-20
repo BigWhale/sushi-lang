@@ -107,6 +107,12 @@ class OwnerChange(NamedTuple):
     what: str
     is_move: bool = False
     path: tuple[str, ...] = ()
+    through: Optional[OwnerChange] = None   # the write of a reference into the owner
+
+    @property
+    def fault(self) -> int:
+        """The identity of the write: the changes that one write makes are one fault."""
+        return id(self.through or self)
 
     def reaches(self, owner: Owner, path: tuple[str, ...]) -> bool:
         """Does the change write the storage at `path` under `owner`? A field path that is
@@ -144,6 +150,8 @@ class BorrowState:
     move_reported_by: Optional[Owner] = None  # the walk or later part that reports it
     borrows_from: tuple[Owner, ...] = ()      # the root owners a `let`-borrow reads out of
     places: tuple[HeldPlace, ...] = ()        # the places under them that it reads out of
+    # Of a `poke` reference: the bindings that a write through it does not reach.
+    spares: frozenset[Owner] = frozenset()
     extra_owners: tuple[Owner, ...] = ()      # of a reference: the owners of the owner of its place
     is_lent_iterator: bool = False            # a `let`-borrow that owns its iterator value
     lent_value: Optional[ShirExpr] = None        # the value a lent iterator `let` was bound to

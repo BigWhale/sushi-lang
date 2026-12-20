@@ -1,0 +1,11 @@
+# The same for a reference of `get_or_insert`.
+# EXPECT_ERROR_CODES_EXACT: CE2412
+use <collections/hashmap>
+
+fn main() i32:
+    let HashMap@(i32, i32[]) m = HashMap.new()
+    let poke i32[] w = m.get_or_insert(1, from([1]))
+    foreach(v in m.values()):
+        w.push(2)
+        println(v.len())
+    return 0
