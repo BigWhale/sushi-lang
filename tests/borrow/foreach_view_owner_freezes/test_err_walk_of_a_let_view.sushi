@@ -1,0 +1,26 @@
+# A walk of a view reads the storage of the owner of the view on each round, so a change of
+# the owner in the body is an error. Each body has one fault.
+# EXPECT_ERROR_CODES_EXACT: CE2412, CE2412, CE2412, CE2412, CE2412
+fn grow(poke i32[][] g) ~:
+    g.push(from([1]))
+
+fn main() i32:
+    let i32[][] g = from([from([1, 2, 3])])
+    let i32[] a = g[0]
+    foreach(n in a.iter()):
+        let poke i32[] r = g[0]
+        r := from([n, n, n, n, n, n, n, n, n])
+    let i32[] b = g[0]
+    foreach(n in b.iter()):
+        g[0].push(n)
+    let i32[] c = g[0]
+    foreach(_ in c.iter()):
+        grow(poke g)
+    let i32[] d = g[0][0..2]
+    foreach(n in d.iter()):
+        g[0].push(n)
+        println(d.len())
+    let peek i32[] e = g[0]
+    foreach(n in e.iter()):
+        g[0].push(n)
+    return 0

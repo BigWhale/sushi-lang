@@ -1,0 +1,10 @@
+# Two `poke` binders of one storage, through the two parts of a tuple literal.
+# EXPECT_ERROR_CODES_EXACT: CE2403
+fn main() i32:
+    let i32[] m = from([1])
+    match (m, m, 1):
+        (poke w, poke v, 1) ->
+            w.push(2)
+            println(v.len())
+        _ -> println("other")
+    return 0

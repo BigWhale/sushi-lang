@@ -8,10 +8,11 @@ type parameter), a wrong count is CE2009, and only then are the arguments read. 
 the type `K` and a value the type `V` (CE2006). The call answers the type of its row after
 each fault.
 
-The convention of each argument is the answer of `argument_conventions`: `insert` stores
-its key and its value into a slot, which takes each by position with no marker to compare
-(`Owned`). The key of a lookup borrows (`Guaranteed`), and a `nom` on it is CE2427. The key
-rules of the map are a rule of its WRITTEN type (`reject_unusable_key`), never of a call.
+The convention of each argument is the answer of `argument_conventions`: `insert` and
+`get_or_insert` store their key and their value into a slot, which takes each by position
+with no marker to compare (`Owned`). The key of a lookup borrows (`Guaranteed`), and a
+`nom` on it is CE2427. The key rules of the map are a rule of its WRITTEN type
+(`reject_unusable_key`), never of a call.
 """
 from __future__ import annotations
 
@@ -31,8 +32,9 @@ if TYPE_CHECKING:
     from sushi_lang.semantics.passes.types import TypeValidator
 
 
-#: The methods whose one argument is a key. `insert` takes a key, then a value.
+#: The methods whose one argument is a key, and the methods that take a key, then a value.
 _KEY_METHODS = frozenset({"get", "contains_key", "remove"})
+_ENTRY_METHODS = frozenset({"insert", "get_or_insert"})
 
 
 def check_hashmap_method(validator: TypeValidator, node: e.Call, receiver: Type, name: str,
@@ -41,7 +43,8 @@ def check_hashmap_method(validator: TypeValidator, node: e.Call, receiver: Type,
     its convention, and answer the type of the row (see the module docstring)."""
     def check_arguments(types: tuple[Type, Type]) -> None:
         key, value = types
-        expected = (key, value) if name == "insert" else (key,) if name in _KEY_METHODS else ()
+        expected = ((key, value) if name in _ENTRY_METHODS
+                    else (key,) if name in _KEY_METHODS else ())
         for position, ty in enumerate(expected):
             check_argument(validator, name, node.args[position], position + 1, ty,
                            mismatch_code=er.ERR.CE2006)

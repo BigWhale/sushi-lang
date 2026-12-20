@@ -1,0 +1,12 @@
+# A walk by reference over the slot writes the value that the map keeps.
+# EXPECT_STDOUT_EXACT: "2 3 4\n"
+# EXPECT_NO_LEAKS
+use <collections/hashmap>
+
+fn main() i32:
+    let HashMap@(string, i32[]) m = HashMap.new()
+    foreach(poke x in m.get_or_insert("a {1}", from([1, 2, 3])).iter()):
+        x := x + 1
+    let peek i32[] xs = m.get_or_insert("a {1}", from([]))
+    println("{xs[0]} {xs[1]} {xs[2]}")
+    return 0

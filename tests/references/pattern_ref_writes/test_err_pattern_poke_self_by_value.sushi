@@ -1,0 +1,15 @@
+# A method with no `poke self` only borrows its receiver.
+# EXPECT_ERROR_CODES_EXACT: CE2421
+enum Box:
+    Full(i32[])
+    Nothing
+
+extend Box grow() ~:
+    match self:
+        Box.Full(poke xs) -> xs.push(1)
+        Box.Nothing -> println("nothing")
+
+fn main() i32:
+    let Box b = Box.Full(from([1]))
+    b.grow()
+    return 0

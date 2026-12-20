@@ -1,0 +1,11 @@
+# The call is no place for an argument, as `Own.get()` is none.
+# EXPECT_ERROR_CODES_EXACT: CE2404
+use <collections/hashmap>
+
+fn grow(poke i32[] xs) ~:
+    xs.push(1)
+
+fn main() i32:
+    let HashMap@(string, i32[]) m = HashMap.new()
+    grow(poke m.get_or_insert("a", from([])))
+    return 0

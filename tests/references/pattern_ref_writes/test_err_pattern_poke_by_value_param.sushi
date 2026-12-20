@@ -1,0 +1,11 @@
+# A `poke` binder writes the storage of the caller, and a by-value parameter only lends it.
+# EXPECT_ERROR_CODES_EXACT: CE2422
+fn bump(Maybe@(i32[]) m) ~:
+    match m:
+        Maybe.Some(poke w) -> w.push(2)
+        Maybe.None -> println("none")
+
+fn main() i32:
+    let Maybe@(i32[]) m = Maybe.Some(from([1]))
+    bump(m)
+    return 0

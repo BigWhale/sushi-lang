@@ -1,0 +1,10 @@
+# The parts of a tuple literal can name one owner, so these two binders are no siblings.
+# EXPECT_ERROR_CODES_EXACT: CE2412
+fn main() i32:
+    let i32[] m = from([1])
+    match (m, m, 1):
+        (poke w, v, 1) ->
+            w.push(2)
+            println(v.len())
+        _ -> println("other")
+    return 0

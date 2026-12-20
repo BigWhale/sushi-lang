@@ -11,9 +11,11 @@ from typing import Optional, TYPE_CHECKING
 from sushi_lang.internals import errors as er
 from sushi_lang.internals.report import Span
 from sushi_lang.semantics.places import Step, Walked, walk_place
-from sushi_lang.semantics.method_effects import STRING_FAMILY, answers_view, is_string_byte_view
+from sushi_lang.semantics.method_effects import (
+    STRING_FAMILY, answers_view, is_string_byte_view, receiver_convention)
 from sushi_lang.semantics.generics.builtin_signatures import builtin_signature_of
 from sushi_lang.semantics.ownership import TypeClass
+from sushi_lang.semantics.param_modes import Convention
 from sushi_lang.semantics.shir import exprs as e
 from sushi_lang.semantics.shir.callee import Builtin
 from sushi_lang.semantics.shir.nodes import ShirNode
@@ -79,6 +81,23 @@ def owner_walk(checker: 'BorrowChecker', node: object) -> Walked:
         checker.answers().sources_of(call.shir_id) is None
         and (view_receiver(checker, call) is not None
              or read_through_receiver(checker, call) is not None)))
+
+
+def changes_what_it_reads(checker: 'BorrowChecker', node: object) -> bool:
+    """Whether the view `node` goes through a call of a built-in method that writes its
+    receiver before it answers the view (`m.get_or_insert(k, v)`)."""
+    callees = (checker.answers().callee_of(step.shir_id)
+               for step in owner_walk(checker, node).path if isinstance(step, e.Call))
+    return any(resolved is not None and isinstance(resolved.callee, Builtin)
+               and receiver_convention(resolved.callee.method) is Convention.INOUT
+               for resolved in callees)
+
+
+def reads_a_refused_write(checker: 'BorrowChecker', node: object) -> bool:
+    """Whether the place `node` goes through a call that writes its receiver and that the
+    write gate refused (`m.get_or_insert(k, v)` on a read-only map)."""
+    return any(step.shir_id in checker.refused_writes
+               for step in owner_walk(checker, node).path)
 
 
 def view_receiver(checker: 'BorrowChecker', node: object) -> Optional[e.ShirExpr]:

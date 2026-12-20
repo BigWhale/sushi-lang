@@ -1,0 +1,20 @@
+# D5: a `poke` binder of `get` points into the slot of the map.
+# EXPECT_STDOUT_EXACT: "none\n3\n"
+# EXPECT_NO_LEAKS
+use <collections/hashmap>
+
+fn add(poke HashMap@(string, i32[]) m, string key, i32 n) ~:
+    match m.get(key):
+        Maybe.Some(poke xs) -> xs.push(n)
+        Maybe.None -> println("none")
+
+fn main() i32:
+    let HashMap@(string, i32[]) m = HashMap.new()
+    m.insert("a", from([1]))
+    add(poke m, "a", 2)
+    add(poke m, "b", 9)
+    add(poke m, "a", 3)
+    match m.get("a"):
+        Maybe.Some(xs) -> println(xs.len())
+        Maybe.None -> println("none")
+    return 0

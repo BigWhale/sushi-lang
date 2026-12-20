@@ -1,0 +1,13 @@
+# A `poke` binder can move what the owner holds, so an earlier view is dead after it.
+# EXPECT_ERROR_CODES_EXACT: CE2412
+fn main() i32:
+    let Maybe@(i32[]) m = Maybe.Some(from([1]))
+    match m:
+        Maybe.Some(v) ->
+            match m:
+                Maybe.Some(poke w) ->
+                    w.push(2)
+                    println(v.len())
+                Maybe.None -> println("none")
+        Maybe.None -> println("none")
+    return 0

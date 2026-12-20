@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING, Optional
 from llvmlite import ir
 from sushi_lang.backend import gep_utils
 from sushi_lang.backend.types.arrays.bounds import emit_checked_maybe, emit_checked_maybe_into
+from sushi_lang.semantics.typesys import PointerType
 
 if TYPE_CHECKING:
     from sushi_lang.backend.codegen_llvm import LLVMCodegen
@@ -18,6 +19,8 @@ def emit_array_get_maybe(
     index_value: ir.Value,
     element_type: 'Type',
     dest: Optional[ir.Value] = None,
+    *,
+    as_address: bool = False,
 ) -> Optional[ir.Value]:
     """`.get()` on either array kind: `Maybe.Some(data_ptr[index])`, or `Maybe.None`.
 
@@ -27,7 +30,8 @@ def emit_array_get_maybe(
     rejects it (CE2411). `.pop()` is the one that still moves, because it removes the element.
 
     With `dest`, the `Maybe` is written into that slot and the answer is None: the bytes of
-    the element are copied from its address, with no load of the element.
+    the element are copied from its address, with no load of the element. With `as_address`,
+    the payload is the address of the element.
     """
     def element_address() -> ir.Value:
         return gep_utils.gep_array_element(codegen, data_ptr, index_value, "element_ptr")
@@ -35,6 +39,9 @@ def emit_array_get_maybe(
     def read_element() -> ir.Value:
         return codegen.builder.load(element_address(), name="element")
 
+    if as_address:
+        return emit_checked_maybe(codegen, index_value, count, PointerType(element_type),
+                                  element_address)
     if dest is not None:
         emit_checked_maybe_into(codegen, index_value, count, element_type, element_address,
                                 dest)

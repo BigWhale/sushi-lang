@@ -1,0 +1,15 @@
+# A method of a user type with the same name is an ordinary call, in a walk too.
+# EXPECT_STDOUT_EXACT: "3\n4\n"
+# EXPECT_NO_LEAKS
+struct Pool:
+    i32 pad
+    i32[] items
+
+extend Pool get_or_insert(i32 a, i32 b) i32[]:
+    return from([a, b])
+
+fn main() i32:
+    let Pool p = Pool(0, from([1]))
+    foreach(x in p.get_or_insert(3, 4).iter()):
+        println(x)
+    return 0

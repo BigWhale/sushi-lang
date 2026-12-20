@@ -999,7 +999,12 @@ fn main() i32:
   equality is the predefined `Eq`; a type with no equality (a function value, a `ptr`) is not a
   key unless it implements `Eq` ([`CE2055`](error-catalog.md#ce2055))
 
-**HashMap methods**: `.new()`, `.insert(key, value)`, `.get(key)`, `.remove(key)`, `.contains_key(key)`, `.len()`, `.keys()`, `.values()`, `.entries()`, `.debug()`, `.free()`
+**Update in place**: `let poke i32 n = counts.get_or_insert(key, 0)` binds the value in the map,
+and stores `0` first when the key is not there. `n := n + 1` then changes the map with one
+lookup. See [`.get_or_insert()`](stdlib/collections/hashmap.md#get_or_insertk-key-v-value-v).
+When a missing key is a case of its own, match `counts.get(key)` with `Maybe.Some(poke n)`.
+
+**HashMap methods**: `.new()`, `.insert(key, value)`, `.get(key)`, `.get_or_insert(key, value)`, `.remove(key)`, `.contains_key(key)`, `.len()`, `.keys()`, `.values()`, `.entries()`, `.debug()`, `.free()`
 
 **Memory Management**: HashMaps use recursive destruction - when you call `.free()` or when the HashMap goes out of scope, it destroys all entries and their contents. This works correctly even for complex value types like structs containing arrays or nested enums.
 
@@ -1918,8 +1923,9 @@ fn read_only(peek LargeData data) i32:
 ```
 
 **Reference bindings**: `let poke T x = <place>` and `let peek T x = <place>` bind a pointer into
-a place (a local, a field or index chain off one, or `Own@(T).get()`). The binding lives until the
-end of its block. While it lives, the owner is frozen ([`CE2412`](error-catalog.md#ce2412)), and only one `poke` binding can
+a place (a local, a field or index chain off one, `Own@(T).get()`, or
+`HashMap@(K, V).get_or_insert(k, v)`). The binding lives until the end of its block. While it
+lives, the owner is frozen ([`CE2412`](error-catalog.md#ce2412)), and only one `poke` binding can
 exist at a time ([`CE2403`](error-catalog.md#ce2403)). A write through a `peek` binding is [`CE2408`](error-catalog.md#ce2408):
 
 ```sushi

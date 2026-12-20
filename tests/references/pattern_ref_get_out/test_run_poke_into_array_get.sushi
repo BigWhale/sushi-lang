@@ -1,0 +1,49 @@
+# A `poke` binder of `get`, `first` and `last` points into the element of a `T[]` and of a
+# `T[N]`.
+# EXPECT_STDOUT_EXACT: "2 1 2\nnone\nnone\n7 1\n0 2\nnone\n"
+# EXPECT_NO_LEAKS
+struct Holder:
+    i32 n
+    i32[] items
+
+fn main() i32:
+    let i32[][] grid = from([from([]), from([1]), from([1])])
+    match grid.get(0):
+        Maybe.Some(poke row) -> row.push(1)
+        Maybe.None -> println("none")
+    match grid.first():
+        Maybe.Some(poke row) -> row.push(2)
+        Maybe.None -> println("none")
+    match grid.last():
+        Maybe.Some(poke row) -> row.push(2)
+        Maybe.None -> println("none")
+    println("{grid[0].len()} {grid[1].len()} {grid[2].len()}")
+    match grid.get(-1):
+        Maybe.Some(poke row) -> row.push(1)
+        Maybe.None -> println("none")
+    let i32[][] empty = from([])
+    match empty.last():
+        Maybe.Some(poke row) -> row.push(1)
+        Maybe.None -> println("none")
+
+    let Holder[2] pair = [Holder(0, from([])), Holder(0, from([]))]
+    match pair.get(0):
+        Maybe.Some(poke h) -> h.n := 6
+        Maybe.None -> println("none")
+    match pair.first():
+        Maybe.Some(poke h) ->
+            h.n := h.n + 1
+            h.items.push(1)
+        Maybe.None -> println("none")
+    match pair.last():
+        Maybe.Some(poke h) ->
+            h.items.push(1)
+            h.items.push(2)
+        Maybe.None -> println("none")
+    println("{pair[0].n} {pair[0].items.len()}")
+    println("{pair[1].n} {pair[1].items.len()}")
+    let i32 far = 9
+    match pair.get(far):
+        Maybe.Some(poke h) -> h.n := 1
+        Maybe.None -> println("none")
+    return 0

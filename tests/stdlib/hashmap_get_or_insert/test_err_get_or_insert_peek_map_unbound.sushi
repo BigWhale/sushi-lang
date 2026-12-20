@@ -1,0 +1,11 @@
+# The call changes the map, so a `peek` map refuses it with no `poke` binding too.
+# EXPECT_ERROR_CODES_EXACT: CE2408
+use <collections/hashmap>
+
+fn add(peek HashMap@(string, i32) m) i32:
+    return m.get_or_insert("a", 1)
+
+fn main() i32:
+    let HashMap@(string, i32) m = HashMap.new()
+    println(add(peek m))
+    return 0

@@ -1,0 +1,7 @@
+# The rebind of an owning value drops the old one through the reference.
+# EXPECT_ERROR_CODES_EXACT: CE2412
+fn main() i32:
+    let i32[][] rows = from([from([1, 2]), from([3])])
+    let poke i32[] x = rows[0]
+    x := rows.pop().realise(from([]))
+    return 0

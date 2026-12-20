@@ -1,0 +1,38 @@
+# A binder into a slot has each rule of a reference: no change of the container in the index,
+# in the value or in a move of it, no `poke` beside a `peek`, no write through a `peek`, and
+# no take of the payload.
+# EXPECT_ERROR_CODES_EXACT: CE2412, CE2412, CE2412, CE2407, CE2408, CE2411
+fn size(poke i32[][] g) i32:
+    g.push(from([1]))
+    return 0
+
+fn drain(nom i32[][] g) i32[]:
+    println(g.len())
+    return from([])
+
+fn main() i32:
+    let i32[][] g = from([from([1])])
+    match g.get(0):
+        Maybe.Some(poke r) -> r[size(poke g)] := 3
+        Maybe.None -> println("none")
+    match g.get(0):
+        Maybe.Some(poke r) -> r := g.pop().realise(from([]))
+        Maybe.None -> println("none")
+    match g.get(0):
+        Maybe.Some(peek r) ->
+            match g.get(0):
+                Maybe.Some(poke q) ->
+                    q.push(1)
+                    println(r.len())
+                Maybe.None -> println("none")
+        Maybe.None -> println("none")
+    match g.get(0):
+        Maybe.Some(peek r) -> r.push(1)
+        Maybe.None -> println("none")
+    match g.get(0):
+        Maybe.Some(poke r) -> g := from([r])
+        Maybe.None -> println("none")
+    match g.get(0):
+        Maybe.Some(poke r) -> r := drain(nom g)
+        Maybe.None -> println("none")
+    return 0

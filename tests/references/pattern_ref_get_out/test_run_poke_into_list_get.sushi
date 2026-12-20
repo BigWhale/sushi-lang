@@ -1,0 +1,25 @@
+# A `poke` binder of `get`, `first` and `last` points into the slot of the `List`.
+# EXPECT_STDOUT_EXACT: "2\n1\n3\nnone\n"
+# EXPECT_NO_LEAKS
+fn main() i32:
+    let List@(i32[]) rows = List.new()
+    rows.push(from([]))
+    rows.push(from([1]))
+    rows.push(from([1]))
+    match rows.get(0):
+        Maybe.Some(poke row) -> row.push(1)
+        Maybe.None -> println("none")
+    match rows.first():
+        Maybe.Some(poke row) -> row.push(2)
+        Maybe.None -> println("none")
+    match rows.last():
+        Maybe.Some(poke row) ->
+            row.push(2)
+            row.push(3)
+        Maybe.None -> println("none")
+    foreach(row in rows.iter()):
+        println(row.len())
+    match rows.get(9):
+        Maybe.Some(poke row) -> row.push(1)
+        Maybe.None -> println("none")
+    return 0

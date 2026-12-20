@@ -1,0 +1,9 @@
+# The call of the argument can move the slot of the receiver.
+# EXPECT_ERROR_CODES_EXACT: CE2412
+use <collections/hashmap>
+
+fn main() i32:
+    let HashMap@(i32, i32[]) m = HashMap.new()
+    let poke i32[] xs = m.get_or_insert(1, from([]))
+    xs.push(m.get_or_insert(2, from([5]))[0])
+    return 0

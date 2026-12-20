@@ -1,0 +1,9 @@
+# A constant is read-only storage, so no `poke` binder points into an element of it.
+# EXPECT_ERROR_CODES_EXACT: CE2400
+const i32[3] PRIMES = [2, 3, 5]
+
+fn main() i32:
+    match PRIMES.get(0):
+        Maybe.Some(poke n) -> n := 7
+        Maybe.None -> println("none")
+    return 0

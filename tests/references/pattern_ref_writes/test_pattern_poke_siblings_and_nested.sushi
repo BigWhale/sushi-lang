@@ -1,0 +1,95 @@
+# The binders of one pattern point into disjoint slots, so a `poke` binder leaves the others
+# alive: two `poke` binders, two fields of a tuple literal, and the two roots of `|`. A match
+# of a `poke` binder, of a `poke` parameter, of `poke self` and of a `nom` value is a legal
+# write too.
+# EXPECT_STDOUT_EXACT: "2 2\n2 3\n2 2\nview 1\nview 2\n2 2\n2 2\n2 3\n3 4\n4 5\n2\n"
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_NO_LEAKS
+struct Crates:
+    i32[] a
+    i32[] b
+
+enum Cargo:
+    Full(Maybe@(i32[]), i32[])
+    Nothing
+
+extend Cargo grow(poke self) ~:
+    match self:
+        Cargo.Full(poke m, poke ys) ->
+            match m:
+                Maybe.Some(poke xs) ->
+                    xs.push(5)
+                    ys.push(6)
+                    println("{xs.len()} {ys.len()}")
+                Maybe.None -> println("none")
+        Cargo.Nothing -> println("nothing")
+
+fn load(poke Cargo c, i32 extra) ~:
+    match c:
+        Cargo.Full(poke m, poke ys) ->
+            ys.push(extra)
+            match m:
+                Maybe.Some(poke xs) ->
+                    xs.push(extra)
+                    println("{xs.len()} {ys.len()}")
+                Maybe.None -> println("none")
+        Cargo.Nothing -> println("nothing")
+
+fn take(nom Cargo c) ~:
+    match nom c:
+        Cargo.Full(_, poke ys) ->
+            ys := from([1, 2])
+            println(ys.len())
+        Cargo.Nothing -> println("nothing")
+
+fn pick(i32 which) ~:
+    let i32[] a = from([1])
+    let i32[] b = from([1, 2])
+    match (a, b, which):
+        (poke w, v, 1) | (v, poke w, 2) ->
+            w.push(v.len() as i32)
+            println("{v.len()} {w.len()}")
+        _ -> println("other")
+
+fn one_owner(i32 which) ~:
+    let i32[] a = from([1])
+    match (a, a, which):
+        (poke w, _, 1) | (_, poke w, 2) ->
+            w.push(1)
+            println("{w.len()} {w[0] + 1}")
+        _ -> println("other")
+
+fn rounds() ~:
+    let Maybe@(i32[]) m = Maybe.Some(from([1]))
+    foreach(i in 0..2):
+        match m:
+            Maybe.Some(v) -> println("view {v.len()}")
+            Maybe.None -> println("none")
+        match m:
+            Maybe.Some(poke w) -> w.push(i)
+            Maybe.None -> println("none")
+
+fn main() i32:
+    let Crates p = Crates(a: from([1]), b: from([1, 2]))
+    match (p.a, p.b, 1):
+        (poke w, v, 1) ->
+            w.push(v.len() as i32)
+            println("{w.len()} {v.len()}")
+        _ -> println("other")
+    let Crates q = Crates(a: from([1]), b: from([1, 2]))
+    match (q.a, q.b, 1):
+        (poke w, poke v, 1) ->
+            w.push(1)
+            v.push(1)
+            println("{w.len()} {v.len()}")
+        _ -> println("other")
+    pick(1)
+    rounds()
+    one_owner(1)
+    one_owner(2)
+    let Cargo c = Cargo.Full(Maybe.Some(from([1])), from([7, 8]))
+    c.grow()
+    foreach(i in 0..2):
+        load(poke c, i)
+    take(nom c)
+    return 0

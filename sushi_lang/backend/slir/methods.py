@@ -7,6 +7,8 @@ address of their receiver. Every operand is evaluated before the family emits an
 """
 from __future__ import annotations
 
+from dataclasses import replace
+from functools import partial
 from typing import Any, Callable, Mapping
 
 from llvmlite import ir
@@ -14,9 +16,9 @@ from llvmlite import ir
 from sushi_lang.backend.expressions.calls.stdlib.strings import (
     emit_stdlib_string_call, emit_string_append)
 from sushi_lang.backend.generics.container_table import ContainerMethod, blank
-from sushi_lang.backend.generics.hashmap import emit_hashmap_method
+from sushi_lang.backend.generics.hashmap import emit_hashmap_address, emit_hashmap_method
 from sushi_lang.backend.generics.hashmap.cursor import emit_hashmap_cursor_next
-from sushi_lang.backend.generics.list import LIST_EMITTERS, emit_list_method
+from sushi_lang.backend.generics.list import LIST_EMITTERS, emit_list_address, emit_list_method
 from sushi_lang.backend.generics.maybe import (
     emit_builtin_maybe_method, emit_maybe_signature_method)
 from sushi_lang.backend.generics.own import emit_own_method
@@ -27,11 +29,12 @@ from sushi_lang.backend.slir.iterators import emit_iterator_method
 from sushi_lang.backend.slir.state import FunctionState
 from sushi_lang.backend.slir.values import (
     operand_address, operand_value, place_address, type_of_operand, type_of_place)
-from sushi_lang.backend.types.arrays import emit_array_method
+from sushi_lang.backend.types.arrays import emit_array_address, emit_array_method
 from sushi_lang.backend.types.arrays.runs import moves_by_address
 from sushi_lang.semantics.method_effects import (
-    ARRAY_FAMILY, CONCAT_IN_PLACE, CURSOR_NEXT, FOREIGN_PTR_FAMILY, HASHMAP_FAMILY,
-    ITERATOR_FAMILY, LIST_FAMILY, MAYBE_FAMILY, OWN_FAMILY, PRIMITIVE_FAMILY, RESULT_FAMILY, STRING_FAMILY, steps_a_cursor,
+    ADDRESS_OF, ARRAY_FAMILY, CONCAT_IN_PLACE, CURSOR_NEXT, FOREIGN_PTR_FAMILY, HASHMAP_FAMILY,
+    ITERATOR_FAMILY, LIST_FAMILY, MAYBE_FAMILY, OWN_FAMILY, PRIMITIVE_FAMILY, RESULT_FAMILY, STRING_FAMILY,
+    answers_address, steps_a_cursor,
 )
 from sushi_lang.semantics.param_modes import Convention
 from sushi_lang.semantics.shir.callee import BuiltinMethod
@@ -93,11 +96,13 @@ def _foreign_ptr(state: FunctionState, method: BuiltinMethod, statement: st.Call
                                    type_of_place(state, statement.dest))
 
 
-def _array(state: FunctionState, method: BuiltinMethod, statement: st.Call) -> ir.Value:
+def _array(state: FunctionState, method: BuiltinMethod, statement: st.Call, *,
+           emit: Callable[..., ir.Value] = emit_array_method) -> ir.Value:
     """A method of a `T[N]` or a `T[]`: the ADDRESS of the receiver, an `Inout` receiver
     and a `Guaranteed` one alike, then the value and the type of each argument. The family
     reads the length and the data of the array when it runs, after the last argument
-    (docs/design/ir.md 8.6)."""
+    (docs/design/ir.md 8.6). `emit` is the emitter of the family, or of its
+    `address_of` rows."""
     if not statement.args:
         state.fault(f"the call of '{method.name}' has no receiver")
     receiver, _ = statement.args[0]
@@ -107,7 +112,7 @@ def _array(state: FunctionState, method: BuiltinMethod, statement: st.Call) -> i
     address = operand_address(state, receiver)
     args = [(operand_value(state, operand), type_of_operand(state, operand))
             for operand, _ in statement.args[1:]]
-    return emit_array_method(state.codegen, method.name, address, receiver_type, args)
+    return emit(state.codegen, method.name, address, receiver_type, args)
 
 
 #: The emitter of a container family: the codegen, the method name, the address of the
@@ -148,6 +153,18 @@ def _container(base: str, emit: _ContainerEmitter,
             return emit(state.codegen, method.name, address, receiver_type, args,
                         place_address(state, statement.dest))
         return emit(state.codegen, method.name, address, receiver_type, args)
+    return row
+
+
+def _with_addresses(values: _MethodRow, addresses: _MethodRow) -> _MethodRow:
+    """The row of a family with `address_of` rows (docs/design/ir.md 8.6): `addresses` takes
+    the call of one, with the name of its method, and `values` any other call."""
+    def row(state: FunctionState, method: BuiltinMethod,
+            statement: st.Call) -> ir.Value | None:
+        if not answers_address(method):
+            return values(state, method, statement)
+        read = replace(method, name=method.name.removeprefix(ADDRESS_OF))
+        return addresses(state, read, statement)
     return row
 
 
@@ -214,9 +231,10 @@ def _wrapper(emit: _WrapperEmitter, emit_signature: _SignatureEmitter) -> _Metho
 
 #: One row for each family that the emitter handles, by the name of the family.
 METHOD_FAMILIES: dict[str, _MethodRow] = {
-    ARRAY_FAMILY: _array,
-    LIST_FAMILY: _container("List", emit_list_method, LIST_EMITTERS),
-    HASHMAP_FAMILY: _hashmap,
+    ARRAY_FAMILY: _with_addresses(_array, partial(_array, emit=emit_array_address)),
+    LIST_FAMILY: _with_addresses(_container("List", emit_list_method, LIST_EMITTERS),
+                                 _container("List", emit_list_address)),
+    HASHMAP_FAMILY: _with_addresses(_hashmap, _container("HashMap", emit_hashmap_address)),
     OWN_FAMILY: _container("Own", emit_own_method),
     PRIMITIVE_FAMILY: _primitive,
     STRING_FAMILY: _string,

@@ -131,8 +131,9 @@ def test_the_list_family_writes_a_receiver_that_its_row_mutates():
 
 def test_the_hashmap_family_writes_a_receiver_that_its_row_mutates():
     """The `HashMap@(K, V)` family (group B4) has the rule of the List family: `insert`,
-    `remove`, `free`, `destroy` and `rehash` take the receiver `Inout`, and each other method
-    reads it. `insert` takes its key and its value `Owned`; a key of a lookup borrows."""
+    `get_or_insert`, `remove`, `free`, `destroy` and `rehash` take the receiver `Inout`, and
+    each other method reads it. `insert` and `get_or_insert` take their key and their value
+    `Owned`; a key of a lookup borrows."""
     from sushi_lang.semantics import method_effects as me
     from sushi_lang.semantics.generics.hashmap import HASHMAP_METHOD_ARITY
     from sushi_lang.semantics.param_modes import Convention
@@ -142,13 +143,14 @@ def test_the_hashmap_family_writes_a_receiver_that_its_row_mutates():
     answers = {name: me.receiver_convention(family.callee(name))
                for name in HASHMAP_METHOD_ARITY}
     written = {name for name, answer in answers.items() if answer is Convention.INOUT}
-    assert written == {"insert", "remove", "free", "destroy", "rehash"}
+    assert written == {"insert", "get_or_insert", "remove", "free", "destroy", "rehash"}
     assert all(answer is Convention.GUARANTEED for name, answer in answers.items()
                if name not in written)
     owned = {name: me.argument_conventions(me.HASHMAP_FAMILY, name, count)
              for name, count in HASHMAP_METHOD_ARITY.items()
              if Convention.OWNED in me.argument_conventions(me.HASHMAP_FAMILY, name, count)}
-    assert owned == {"insert": (Convention.OWNED, Convention.OWNED)}
+    assert owned == {"insert": (Convention.OWNED, Convention.OWNED),
+                     "get_or_insert": (Convention.OWNED, Convention.OWNED)}
 
 
 def test_the_own_family_writes_a_receiver_that_its_row_mutates():

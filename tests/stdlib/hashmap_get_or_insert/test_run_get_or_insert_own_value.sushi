@@ -1,0 +1,13 @@
+# The place of an `Own` in the slot: the two steps of one chain.
+# EXPECT_STDOUT_EXACT: "6\n"
+# EXPECT_NO_LEAKS
+use <collections/hashmap>
+
+fn main() i32:
+    let HashMap@(i32, Own@(i32)) m = HashMap.new()
+    if (true):
+        let poke Own@(i32) o = m.get_or_insert(1, Own.alloc(5))
+        o := Own.alloc(6)
+    let peek i32 n = m.get_or_insert(1, Own.alloc(7)).get()
+    println(n)
+    return 0

@@ -1,0 +1,25 @@
+# The receiver of `get` is a field of a `poke self`.
+# EXPECT_STDOUT_EXACT: "3\n"
+# EXPECT_NO_LEAKS
+use <collections/hashmap>
+
+struct Index:
+    HashMap@(string, i32[]) index
+    i32 hits
+
+extend Index add(poke self, string k, i32 n) ~:
+    match self.index.get(k):
+        Maybe.Some(poke lines) ->
+            lines.push(n)
+            self.hits := self.hits + 1
+        Maybe.None -> self.index.insert(k.clone(), from([n]))
+
+fn main() i32:
+    let Index i = Index(HashMap.new(), 0)
+    i.add("towel", 1)
+    i.add("towel", 2)
+    i.add("towel", 3)
+    match i.index.get("towel"):
+        Maybe.Some(lines) -> println(lines.len())
+        Maybe.None -> println("none")
+    return 0

@@ -9,7 +9,9 @@ the length of either kind through `array_data` and `array_length`. A method that
 """
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Sequence
+from functools import partial
+from types import MappingProxyType
+from typing import TYPE_CHECKING, Callable, Mapping, Sequence
 
 from llvmlite import ir
 from sushi_lang.backend.string_layout import string_size_i64
@@ -35,9 +37,10 @@ Argument = tuple[ir.Value, Type]
 
 def emit_array_method(codegen: 'LLVMCodegen', name: str, receiver: ir.Value,
                       array_type: ArrayType | DynamicArrayType,
-                      args: Sequence[Argument]) -> ir.Value:
+                      args: Sequence[Argument], *, as_address: bool = False) -> ir.Value:
     """The value of the method `name` on the array at the address `receiver`. A name that
-    the family does not emit is an internal error."""
+    the family does not emit is an internal error. `as_address` is for the rows of
+    `ARRAY_ADDRESSES` alone: the payload of the answer is the address of the element."""
     element = array_type.base_type
     builder = require_builder(codegen)
     zero = ir.Constant(codegen.types.i64, 0)
@@ -68,7 +71,7 @@ def emit_array_method(codegen: 'LLVMCodegen', name: str, receiver: ir.Value,
         case "get":
             data, count = state()
             return emit_array_get_maybe(codegen, data, count, _index(codegen, args[0]),
-                                        element)
+                                        element, as_address=as_address)
 
         case "first" | "last":
             # `get()` with the index built in: 0, or len - 1. An empty array gives the last
@@ -77,7 +80,8 @@ def emit_array_method(codegen: 'LLVMCodegen', name: str, receiver: ir.Value,
             index = (zero if name == "first"
                      else builder.sub(count, ir.Constant(codegen.types.i64, 1),
                                       name="last_index"))
-            return emit_array_get_maybe(codegen, data, count, index, element)
+            return emit_array_get_maybe(codegen, data, count, index, element,
+                                        as_address=as_address)
 
         case "contains" | "index_of" | "index_of_from":
             needle = args[0][0]
@@ -206,6 +210,29 @@ def emit_array_method(codegen: 'LLVMCodegen', name: str, receiver: ir.Value,
                 element, extent_is_end=name == "s")
 
     raise_internal_error("CE0024", method=name, type=display_type(array_type))
+
+
+def _element_address(codegen: 'LLVMCodegen', receiver: ir.Value,
+                     array_type: ArrayType | DynamicArrayType, args: Sequence[Argument], *,
+                     name: str) -> ir.Value:
+    return emit_array_method(codegen, name, receiver, array_type, args, as_address=True)
+
+
+#: The emitter of each get-out that a reference binder points into: it answers `Maybe` of
+#: the address of the element (the `address_of` rows).
+ARRAY_ADDRESSES: Mapping[str, Callable[..., ir.Value]] = MappingProxyType({
+    name: partial(_element_address, name=name) for name in ("get", "first", "last")
+})
+
+
+def emit_array_address(codegen: 'LLVMCodegen', name: str, receiver: ir.Value,
+                       array_type: ArrayType | DynamicArrayType,
+                       args: Sequence[Argument]) -> ir.Value:
+    """`Maybe` of the address of the element that the method `name` reads."""
+    emit = ARRAY_ADDRESSES.get(name)
+    if emit is None:
+        raise_internal_error("CE0024", method=name, type=display_type(array_type))
+    return emit(codegen, receiver, array_type, args)
 
 
 def _index(codegen: 'LLVMCodegen', arg: Argument) -> ir.Value:

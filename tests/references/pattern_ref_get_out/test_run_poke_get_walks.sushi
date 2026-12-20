@@ -1,0 +1,33 @@
+# A `poke` into a slot moves no storage of the container, so a walk of the container, or of a
+# sibling field, goes on.
+# EXPECT_STDOUT_EXACT: "2 2\n2 1\n"
+# EXPECT_NO_LEAKS
+use <collections/hashmap>
+
+struct Index:
+    string[] names
+    HashMap@(string, i32[]) lines
+
+extend Index mark(poke self) ~:
+    foreach(name in self.names.iter()):
+        match self.lines.get(name):
+            Maybe.Some(poke xs) -> xs.push(9)
+            Maybe.None -> println("none")
+
+fn main() i32:
+    let HashMap@(i32, i32[]) m = HashMap.new()
+    m.insert(1, from([1]))
+    m.insert(2, from([2]))
+    foreach(k in m.keys()):
+        match m.get(k):
+            Maybe.Some(poke xs) -> xs.push(k)
+            Maybe.None -> println("none")
+    println("{m.get(1).realise(from([])).len()} {m.get(2).realise(from([])).len()}")
+
+    let HashMap@(string, i32[]) lines = HashMap.new()
+    lines.insert("a", from([1]))
+    lines.insert("b", from([2]))
+    let Index index = Index(from(["a"]), nom lines)
+    index.mark()
+    println("{index.lines.get("a").realise(from([])).len()} {index.lines.get("b").realise(from([])).len()}")
+    return 0

@@ -1,0 +1,15 @@
+# EXPECT_STDOUT_EXACT: "2\n1 2\n"
+# EXPECT_NO_LEAKS
+use <collections/hashmap>
+
+fn main() i32:
+    let HashMap@(string, HashMap@(string, i32)) m = HashMap.new()
+    if (true):
+        let poke HashMap@(string, i32) inner = m.get_or_insert("x {1}", HashMap.new())
+        inner.insert("a {1}", 1)
+        inner.insert("b {2}", 2)
+        println(inner.len())
+    let poke HashMap@(string, i32) again = m.get_or_insert("x {1}", HashMap.new())
+    let poke i32 n = again.get_or_insert("b {2}", 9)
+    println("{m.len()} {n}")
+    return 0

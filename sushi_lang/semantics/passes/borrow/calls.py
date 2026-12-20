@@ -41,7 +41,7 @@ from .diagnostics import (CopyUse, emit_change_of_read_place,
 from .reads import (borrow_owner, field_path, owner_state, owner_walk, read_type,
                     string_view_receiver, unknown, view_receiver)
 from .writes import check_owner_not_borrowed, reject_readonly_write
-from .state import BorrowState, OwnerChange
+from .state import BorrowState, OwnerChange, is_poke_reference
 
 if TYPE_CHECKING:
     from sushi_lang.semantics.shir.ids import LocalId, ShirId
@@ -368,7 +368,9 @@ def _write_builtin_receiver(checker: 'BorrowChecker', node: e.Call,
     name = callee.method.name
     what = f"call `.{name}()`"
     owner = borrow_owner(checker, receiver)
-    if not reject_readonly_write(checker, owner, node.loc, what, receiver=receiver):
+    if reject_readonly_write(checker, owner, node.loc, what, receiver=receiver):
+        checker.refused_writes.add(node.shir_id)
+    else:
         check_owner_not_borrowed(checker, owner, node.loc, what, place=receiver,
                                  moves_storage=effect_of(name).moves_storage)
         _hold_viewed_receiver(checker, node, receiver)
@@ -858,15 +860,26 @@ def _arg_root(checker: 'BorrowChecker',
 
 def _borrowed_args(checker: 'BorrowChecker', node: e.Call, callee: Callee,
                    conventions: Sequence[Optional[Convention]]) -> list[e.ShirExpr]:
-    """The values that a call reads without taking them: the receiver that it reads
-    (`_read_receiver`), each argument with no written `poke`, and each `poke` of a lent
-    iterator, which reads the storage of its owners."""
+    """The values that a call uses without taking them: the receiver that it reads
+    (`_read_receiver`), each argument with no written `poke`, each `poke` of a lent
+    iterator, which reads the storage of its owners, and each receiver and argument that it
+    writes through a `poke` reference, which points into the storage of its owner."""
     receiver = _read_receiver(callee)
+    if receiver is None:
+        written = _receiver_of(callee, Convention.INOUT)
+        receiver = written if _through_a_reference(checker, written) else None
     return ([] if receiver is None else [receiver]) + [
         arg.value for arg, convention in zip(node.args, conventions, strict=True)
         if convention is not None and (
             convention.read_only and arg.marker is not Convention.INOUT
-            or arg.marker is Convention.INOUT and _lent_iterator(checker, arg.value))]
+            or arg.marker is Convention.INOUT and (
+                _lent_iterator(checker, arg.value)
+                or _through_a_reference(checker, arg.value)))]
+
+
+def _through_a_reference(checker: 'BorrowChecker', value: Optional[e.ShirExpr]) -> bool:
+    """Is the root of `value` a `poke` reference?"""
+    return value is not None and is_poke_reference(_arg_root(checker, value)[1])
 
 
 def _lent_iterator(checker: 'BorrowChecker', value: e.ShirExpr) -> bool:

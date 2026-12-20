@@ -1,0 +1,27 @@
+# A `poke` binder of a whole primitive parameter rebinds the copy of the function: legal.
+# One of a whole owning parameter, or of a primitive field of a parameter, is CE2422.
+# EXPECT_ERROR_CODES_EXACT: CE2422, CE2422
+struct Point:
+    i32 x
+
+fn primitive(i32 n) i32:
+    match (n, 1):
+        (poke m, 1) ->
+            m := m + 1
+            return m
+        _ -> return 0
+
+fn owning(i32[] xs) ~:
+    match (xs, 1):
+        (poke ys, 1) -> ys.push(1)
+        _ -> println("other")
+
+fn field(Point p) ~:
+    match (p.x, 1):
+        (poke x, 1) -> x := 2
+        _ -> println("other")
+
+fn main() i32:
+    owning(from([1]))
+    field(Point(x: 1))
+    return primitive(1)

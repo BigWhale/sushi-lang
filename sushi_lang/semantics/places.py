@@ -20,7 +20,7 @@ from __future__ import annotations
 
 import enum
 from dataclasses import dataclass
-from typing import Any, Callable, Optional
+from typing import TYPE_CHECKING, Any, Callable, Optional
 
 from sushi_lang.semantics.ast import (
     ArrayLiteral, BinaryOp, BlankLit, BoolLit, Borrow, CharLit, Call, CastExpr, DotCall,
@@ -28,9 +28,14 @@ from sushi_lang.semantics.ast import (
     InterpolatedString, IntLit, Lambda, MemberAccess, MethodCall, Name, RangeExpr, Spread,
     StringLit, TryExpr, TupleLiteral, UnaryOp,
 )
+from sushi_lang.semantics.method_effects import gets_a_slot
 from sushi_lang.semantics.shir import exprs as e
+from sushi_lang.semantics.shir.callee import Builtin
 from sushi_lang.semantics.shir.ids import LocalId
 from sushi_lang.semantics.shir.nodes import Hole, ShirNode
+
+if TYPE_CHECKING:
+    from sushi_lang.semantics.shir.typeck import TypeckResults
 
 # The SHIR kinds that name storage of the program: SLIR lowering gives an operand of one the
 # place itself (`Lowering.operand`). Any other operand that is no constant is a temporary of
@@ -119,11 +124,35 @@ def walk_place(expr: Any, steps: Step, *,
         node = inner
 
 
-def is_get_call(node: Any) -> bool:
-    """Whether the SHIR `node` is a `get()` call with no argument: in a place, the payload of
-    an `Own@(T)`, which a reference may point into (#409). The caller asks the type."""
+#: The calls that are a step of a place, by name and count of arguments: the payload of an
+#: `Own@(T)` (#409) and the slot of a `HashMap@(K, V)`.
+PLACE_CALLS = frozenset({("get", 0), ("get_or_insert", 2)})
+
+
+def is_place_call(node: Any) -> bool:
+    """Whether the SHIR `node` has the shape of a call of `PLACE_CALLS`, which a reference
+    may point into. The caller asks the type."""
     return (isinstance(node, e.Call) and isinstance(node.target, e.Dotted)
-            and node.target.name == "get" and not node.args)
+            and (node.target.name, len(node.args)) in PLACE_CALLS)
+
+
+def is_a_place(expr: e.ShirExpr) -> bool:
+    """Whether `expr` is a name, or a field or an element chain off one."""
+    return isinstance(walk_place(expr, Step.MEMBER | Step.INDEX).node,
+                      (e.LocalRef, e.StorageRef, e.ConstRef))
+
+
+def slot_receiver(answers: TypeckResults, node: e.ShirExpr) -> Optional[e.ShirExpr]:
+    """The receiver of `node` when `node` is a get-out of a slot (`get`, `first` or `last` of
+    a container, `gets_a_slot`) on a place, else None. A reference binder of a match over the
+    whole call points into the slot. A slice is a new descriptor and no place
+    (docs/design/slices.md)."""
+    resolved = answers.callee_of(node.shir_id) if isinstance(node, e.Call) else None
+    callee = resolved.callee if resolved is not None else None
+    if (not isinstance(callee, Builtin) or not gets_a_slot(callee.method)
+            or isinstance(callee.recv, e.Slice) or not is_a_place(callee.recv)):
+        return None
+    return callee.recv
 
 
 def _ast_step(node: Optional[Expr]) -> Optional[tuple[Step, Expr]]:

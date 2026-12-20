@@ -1,0 +1,15 @@
+# A `get()` of a user type answers a new value, and not the payload of an `Own`.
+# EXPECT_STDOUT_EXACT: "1\n2\n"
+# EXPECT_NO_LEAKS
+struct Shelf:
+    i32 pad
+    i32[] items
+
+extend Shelf get() i32[]:
+    return self.items.clone()
+
+fn main() i32:
+    let Shelf s = Shelf(0, from([1, 2]))
+    foreach(x in s.get().iter()):
+        println(x)
+    return 0

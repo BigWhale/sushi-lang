@@ -6,8 +6,9 @@ emitter reads the length, the capacity and the data of the List after the last a
 when it runs.
 """
 
+from functools import partial
 from types import MappingProxyType
-from typing import Any, Mapping, Optional, Sequence
+from typing import Any, Callable, Mapping, Optional, Sequence
 
 import llvmlite.ir as ir
 
@@ -101,6 +102,25 @@ def emit_list_method(codegen: Any, name: str, address: ir.Value, list_type: Stru
     arguments. With `dest`, an `into_place` row writes its answer there and answers None."""
     return emit_with_operands(LIST_EMITTERS, "CE0083", codegen, name, address, list_type,
                               args, dest)
+
+
+#: The emitter of each get-out that a reference binder points into: it answers `Maybe` of
+#: the address of the element (the `address_of` rows).
+LIST_ADDRESSES: Mapping[str, Callable[..., Optional[ir.Value]]] = MappingProxyType({
+    "get": partial(emit_list_get, as_address=True),
+    "first": lambda c, v, t, _a: emit_list_end(c, v, t, last=False, as_address=True),
+    "last": lambda c, v, t, _a: emit_list_end(c, v, t, last=True, as_address=True),
+})
+
+
+def emit_list_address(codegen: Any, name: str, address: ir.Value, list_type: StructType,
+                      args: Sequence[ir.Value]) -> Optional[ir.Value]:
+    """`Maybe` of the address of the element that the method `name` reads (the `address_of`
+    rows)."""
+    emit = LIST_ADDRESSES.get(name)
+    if emit is None:
+        raise_internal_error("CE0083", method=name)
+    return emit(codegen, address, list_type, args)
 
 
 def emit_list_static(codegen: Any, name: str, list_type: StructType,

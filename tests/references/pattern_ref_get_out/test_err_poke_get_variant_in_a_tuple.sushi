@@ -1,0 +1,10 @@
+# D6: in a tuple literal the `Some(poke x)` of a get-out is a nested reference binder.
+# EXPECT_ERROR_CODES_EXACT: CE2424, CE2424
+fn main() i32:
+    let i32[] xs = from([1, 2])
+    match (xs.get(0), xs.get(0)):
+        (Maybe.Some(poke a), Maybe.Some(poke b)) ->
+            a := 1
+            b := 2
+        _ -> println("none")
+    return 0

@@ -1,0 +1,27 @@
+# A `get`, `first` or `last` of a user type that answers a view is a call, and no place.
+# EXPECT_ERROR_CODES_EXACT: CE2404, CE2404, CE2404
+struct Shelf:
+    Maybe@(i32[]) held
+
+extend Shelf get(string name) peek Maybe@(i32[]):
+    println(name)
+    return self.held
+
+extend Shelf first() peek Maybe@(i32[]):
+    return self.held
+
+extend Shelf last() peek Maybe@(i32[]):
+    return self.held
+
+fn main() i32:
+    let Shelf s = Shelf(Maybe.Some(from([1])))
+    match s.get("a"):
+        Maybe.Some(poke xs) -> xs.push(1)
+        Maybe.None -> println("none")
+    match s.first():
+        Maybe.Some(poke xs) -> xs.push(1)
+        Maybe.None -> println("none")
+    match s.last():
+        Maybe.Some(peek xs) -> println(xs.len())
+        Maybe.None -> println("none")
+    return 0

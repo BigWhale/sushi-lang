@@ -510,8 +510,8 @@ match b:
 
 A `let` may bind a **reference** into storage another variable owns, with the mode on the
 declaration: `let poke T x = <place>` writes through, `let peek T x = <place>` reads
-through. The place is a local, a field or element of one, a unit variable, or an
-`Own@(T)`'s payload (`o.get()`); it is written bare, and a call result or a `??` is a
+through. The place is a local, a field or element of one, a unit variable, an
+`Own@(T)`'s payload (`o.get()`), or the slot of a map (`m.get_or_insert(k, v)`); it is written bare, and a call result or a `??` is a
 temporary with no address to bind (**[CE2404](error-catalog.md#ce2404)**). The binding is block-scoped, and while it
 lives the owner is frozen: mutating, rebinding or moving the owner and then using the
 binding is **[CE2412](error-catalog.md#ce2412)**.
@@ -2788,7 +2788,10 @@ match open("out.log", FileMode.Write()):
 An arm takes the variant WHOLE: if any binding in it is `nom`, every other owning payload
 of that variant must be `nom` too ([CE2433](error-catalog.md#ce2433)). `nom` is not valid inside an `Own(...)`
 pattern ([CE2434](error-catalog.md#ce2434)), and a `peek`/`poke` binding still needs a scrutinee with storage -- a
-read through a live owner has none ([CE2404](error-catalog.md#ce2404)).
+`??` through a live owner has none ([CE2404](error-catalog.md#ce2404)). `get`, `first` and `last` of a
+`HashMap`, a `List` or an array have it, when the call is the whole scrutinee and its receiver is
+a variable, or a field or an element of one: `match m.get(key):` with
+`Maybe.Some(poke v) -> v.push(1)` changes the value in the map.
 
 A `peek`/`poke` binding is legal at the top of an arm: a payload of the arm's enum
 pattern, or an element of the arm's tuple pattern (also in a tuple pattern inside it).

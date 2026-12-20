@@ -1,0 +1,15 @@
+# The receiver is a unit variable, or a field of one; a `peek` binder reads a constant.
+# EXPECT_STDOUT_EXACT: "1 5 3\n3\n"
+# EXPECT_NO_LEAKS
+const i32[3] PRIMES = [2, 3, 5]
+var i32[3] counts = [1, 2, 3]
+
+fn main() i32:
+    match counts.get(1):
+        Maybe.Some(poke n) -> n := n + 3
+        Maybe.None -> println("none")
+    println("{counts[0]} {counts[1]} {counts[2]}")
+    match PRIMES.get(1):
+        Maybe.Some(peek n) -> println(n)
+        Maybe.None -> println("none")
+    return 0

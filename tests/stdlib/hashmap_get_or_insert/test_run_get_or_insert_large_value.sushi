@@ -1,0 +1,23 @@
+# A large value is written through the address of the slot.
+# EXPECT_STDOUT_EXACT: "42 new 2\n42 0\n"
+# EXPECT_NO_LEAKS
+use <collections/hashmap>
+
+struct Wide:
+    i64[16] cells
+    string name
+
+fn wide() Wide:
+    return Wide([0; 16], "old {1}")
+
+fn main() i32:
+    let HashMap@(string, Wide) m = HashMap.new()
+    if (true):
+        let poke Wide w = m.get_or_insert("a", wide())
+        w.cells[5] := 42
+        w.name := "new {2}"
+    let peek Wide w = m.get_or_insert("a", wide())
+    println("{w.cells[5]} {w.name}")
+    let i64[16] cells = w.cells.clone()
+    println("{cells[5]} {cells[6]}")
+    return 0

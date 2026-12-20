@@ -24,18 +24,20 @@ from typing import TYPE_CHECKING, Literal, Optional, TypeAlias, cast
 from sushi_lang.internals import errors as er
 from sushi_lang.internals.report import Span
 from sushi_lang.semantics.borrowed_return import RECEIVER_POSITION, call_sources
-from sushi_lang.semantics.method_effects import answers_view
+from sushi_lang.semantics.method_effects import (
+    OWN_FAMILY, address_row, answers_view, receiver_convention)
 from sushi_lang.semantics.ownership import Ownership
-from sushi_lang.semantics.places import Step, is_get_call, walk_place
+from sushi_lang.semantics.places import Step, is_place_call, walk_place
 from sushi_lang.semantics.shir import dispatch
 from sushi_lang.semantics.shir import exprs as e
 from sushi_lang.semantics.shir import stmts as s
-from sushi_lang.semantics.shir.callee import Builtin
+from sushi_lang.semantics.shir.callee import Builtin, BuiltinMethod
 from sushi_lang.semantics.shir.ids import LocalId as ShirLocalId
 from sushi_lang.semantics.shir.ids import ShirId
 from sushi_lang.semantics.shir.nodes import ShirBlock, ShirNode
 from sushi_lang.semantics.shir.walk import walk
 from sushi_lang.semantics.slir import lower_aggregate as agg
+from sushi_lang.semantics.slir import lower_calls as calls
 from sushi_lang.semantics.slir import lower_globals as globals_
 from sushi_lang.semantics.slir import places as p
 from sushi_lang.semantics.slir import rvalues as r
@@ -45,6 +47,7 @@ from sushi_lang.semantics.slir.drops import OpenRegion
 from sushi_lang.semantics.slir.ids import LocalId
 from sushi_lang.semantics.slir.function import STAGE
 from sushi_lang.semantics.slir.lower_values import CallValue, Value, ViewValue
+from sushi_lang.semantics.typesys import PointerType, Type
 
 if TYPE_CHECKING:
     from sushi_lang.semantics.shir.ownership import Region
@@ -222,10 +225,7 @@ def _region_root(low: Lowering, place: p.Place) -> p.Place:
     """The field place of `place` (`places.root_of`), as `borrow` keeps the field place of a
     foreach item (`BorrowState.held_place`). The answer of a step of a map walk holds a copy
     of a slot or its address, and its binder views the map too (`lower_iterators.py`)."""
-    root = p.root_of(place)
-    if isinstance(root, p.Local) and root.id in low.walk_owners:
-        return low.walk_owners[root.id]
-    return p.root_of(place, keep_fields=True)
+    return next(iter(_address_owner(low, place)), p.root_of(place, keep_fields=True))
 
 
 def bind_part_view(low: Lowering, local: ShirLocalId, read: p.Copy,
@@ -273,8 +273,9 @@ def bind_address(low: Lowering, local: ShirLocalId, value: r.Ref, span: Span,
 
 def let_reference(low: Lowering, stmt: s.Assign, target: e.LocalRef) -> None:
     """`let peek T x = <place>` / `let poke T x = <place>` (ir.md 8.9): an address local of
-    the block, written with the `Ref` of its place, in a region over the root of the place
-    and the owners of the region row, with the mode of the `Ref`, to the last uses of the
+    the block, written with the `Ref` of its place, in a region over the root of the place,
+    the container that keeps the place when the root is an address (`address_local`), and
+    the owners of the region row, with the mode of the `Ref`, to the last uses of the
     region row of `borrow`."""
     borrow = stmt.value
     region = low.answers.ownership.region_of(target.local)
@@ -286,9 +287,19 @@ def let_reference(low: Lowering, stmt: s.Assign, target: e.LocalRef) -> None:
     low.placement.address(ident, low.owns(ty))
     low.emit([st.StorageLive(ident, stmt.loc)])
     low.emit(low.placement.begin_region(
-        ident, _reference_owners(low, region, (p.root_of(place),), stmt.loc),
+        ident, _reference_owners(low, region, (*_address_owner(low, place), p.root_of(place)),
+                                 stmt.loc),
         frozenset(region.until), stmt.loc, borrow.mode))
     low.emit([st.Assign(p.Local(ident), r.Ref(place, borrow.mode), stmt.loc)])
+
+
+def _address_owner(low: Lowering, place: p.Place) -> tuple[p.Place, ...]:
+    """The container that keeps `place` when its root is an address that a call answered, or
+    the answer of a step of a map walk."""
+    root = p.root_of(place)
+    if isinstance(root, p.Local) and root.id in low.walk_owners:
+        return (low.walk_owners[root.id],)
+    return ()
 
 
 def _reference_owners(low: Lowering, region: Region, roots: tuple[p.Place, ...],
@@ -302,10 +313,12 @@ def _reference_owners(low: Lowering, region: Region, roots: tuple[p.Place, ...],
 
 def reference_place(low: Lowering, expr: e.ShirExpr, *, new_value: bool = False) -> p.Place:
     """The place that a reference points into: a local or a `var`, a field or an element of
-    one, the pointee of an `Own` (`o.get()`, `Deref(Field(place, 0))`), or a part of a
-    constant, read in its home (`Lowering.constant_place`, ir.md 8.9). With `new_value`,
+    one, the pointee of an `Own` (`o.get()`, `Deref(Field(place, 0))`), the slot of a map
+    (`m.get_or_insert(k, v)`, the `Deref` of the address that the call answers), or a part of
+    a constant, read in its home (`Lowering.constant_place`, ir.md 8.9). With `new_value`,
     any other root goes into a temporary of the statement: the container of a direct walk."""
-    walked = walk_place(expr, Step.MEMBER | Step.INDEX | Step.CALL, crosses_call=is_get_call)
+    walked = walk_place(expr, Step.MEMBER | Step.INDEX | Step.CALL,
+                        crosses_call=lambda call: _is_place_step(low, call))
     root = walked.node
     place: p.Place
     if isinstance(root, (e.LocalRef, e.StorageRef)):
@@ -320,10 +333,52 @@ def reference_place(low: Lowering, expr: e.ShirExpr, *, new_value: bool = False)
                                 detail="a reference into no place reached SLIR")
     for step in reversed(walked.path):
         if isinstance(step, e.Call):
-            place = p.Deref(p.Field(place, 0))
+            place = _place_of_call(low, step, place)
         else:
             place = agg.project(low, place, [step])
     return place
+
+
+def _is_place_step(low: Lowering, call: e.Call) -> bool:
+    """Whether `call` is a call of `PLACE_CALLS` of a built-in container: a method of a user
+    type with the same name answers a new value."""
+    resolved = low.typeck.callee_of(call.shir_id)
+    return (is_place_call(call) and resolved is not None
+            and isinstance(resolved.callee, Builtin))
+
+
+def _place_of_call(low: Lowering, call: e.Call, owner: p.Place) -> p.Place:
+    """The place that a call of `PLACE_CALLS` on `owner` reads: the cell of an `Own`, or the
+    `Deref` of the address that the call answers."""
+    resolved = low.typeck.callee_of(call.shir_id)
+    if resolved is None or not isinstance(resolved.callee, Builtin):
+        er.raise_internal_error("CE0000", span=call.loc,
+                                detail="a place call with no built-in callee reached SLIR")
+    method = resolved.callee.method
+    if method.family == OWN_FAMILY:
+        return p.Deref(p.Field(owner, 0))
+    return p.Deref(p.Local(address_local(low, PointerType(low.type_of(call)), method,
+                                         calls.arguments(low, call, resolved), owner,
+                                         call.loc)))
+
+
+def address_local(low: Lowering, answer: Type, method: BuiltinMethod,
+                  args: tuple[tuple[p.Operand, Convention], ...], owner: p.Place,
+                  span: Span, *, temporary: bool = False) -> LocalId:
+    """A hidden local of the type `answer` with the address of the slot of `owner` that
+    `method` reads: the answer of its `address_of` row (ir.md 8.6). It lives as long as the
+    block, because the region of a reference `let` is open after the statement. With
+    `temporary` it is a temporary of the statement: the arms of a `match` hold each region
+    of a binder. A region of a reference into the slot is over the container
+    (`walk_owners`)."""
+    row = address_row(method)
+    local = low.new_local(answer, None, None)
+    (low.placement.temporary if temporary else low.placement.declare)(local, False)
+    low.emit([st.StorageLive(local, span)])
+    low.write(p.Local(local), CallValue(
+        st.Builtin(row, ()), ((p.Copy(owner), receiver_convention(row)), *args)), span)
+    low.walk_owners[local] = next(iter(_address_owner(low, owner)), p.root_of(owner))
+    return local
 
 
 def view_of_item(low: Lowering, call: e.Call, value: CallValue, receiver: e.ShirExpr,

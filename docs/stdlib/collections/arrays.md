@@ -123,10 +123,26 @@ let i32 value = arr.get(2).or_err(nom StdError.Error)??
 
 **Note:** Direct indexing `arr[index]` is also available but throws [RE2020](../../error-catalog.md#re2020) runtime error on out-of-bounds.
 
+With `poke`, the binding points into the array, so a write reaches the element. `peek` gives the
+read-only twin. `.get()` must be the whole scrutinee, on a place
+([CE2404](../../error-catalog.md#ce2404)), and the array is frozen while the binding lives
+([CE2412](../../error-catalog.md#ce2412)):
+
+```sushi
+fn main() i32:
+    let i32[] counts = from([1, 2, 3])
+    match counts.get(1):
+        Maybe.Some(poke n) -> n := n + 40
+        Maybe.None -> println("out of bounds")
+    println(counts[1])   # 42
+    return 0
+```
+
 ### `.first() -> Maybe@(T)` and `.last() -> Maybe@(T)`
 
 `.get()` with the index built in: 0, and `len - 1`. An empty array answers
 `Maybe.None()`. Both are READS, like `.get()`: the array keeps the element.
+A `peek` or a `poke` binding of the `Some` points into the array, as it does for `.get()`.
 
 ```sushi
 let i32[] arr = from([10, 20, 30])

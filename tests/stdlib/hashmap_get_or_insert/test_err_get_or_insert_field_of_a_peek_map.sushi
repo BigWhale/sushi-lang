@@ -1,0 +1,16 @@
+# One error for a field of the slot too.
+# EXPECT_ERROR_CODES_EXACT: CE2408
+use <collections/hashmap>
+
+struct Pair:
+    i32 a
+    i32 b
+
+fn add(peek HashMap@(string, Pair) m) ~:
+    let poke i32 n = m.get_or_insert("a", Pair(1, 2)).a
+    n := 1
+
+fn main() i32:
+    let HashMap@(string, Pair) m = HashMap.new()
+    add(peek m)
+    return 0

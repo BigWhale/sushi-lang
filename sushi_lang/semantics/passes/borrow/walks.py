@@ -9,8 +9,10 @@ answer of a `next()`.
 A `Cursor` or a `HashMapCursor` makes no value. The walk reads the storage of its container
 on each round, so it is a `let`-borrow of the container with a key that no source can spell:
 a change that can move or free that storage and that reaches the next round is CE2412 at
-the change (#956). A walk of a temporary reads what only the loop keeps, and it freezes
-nothing (#1014).
+the change (#956). The next round reads the container again, so a container that is a view
+(a `let`, a binder, a `peek` reference) and whose owner the body changes is CE2412 too. A walk of
+the answer of a call with a `peek` return freezes the owners of its sources. A walk of any other
+temporary reads what only the loop keeps, and it freezes nothing (#1014).
 
 A bare binder is a read-only view of its element (CE2414): an owning item freezes the
 owner of the container to its last use, and it has a borrow region. A `peek` or a `poke`
@@ -35,8 +37,10 @@ from .bindings import declare_bare_binders, release_binding_borrow
 from .borrows import clear_borrows
 from .consume import consume, decide, source_class, value_owners
 from .diagnostics import emit_change_under_iterator, spelled
+from .expressions import reject_a_use_after_the_change
 from .iterators import lent_owners, owns_its_items, walks_in_place
-from .reads import borrow_owner, field_path, names_an_owner
+from .reads import (
+    borrow_owner, field_path, names_an_owner, reads_a_refused_write)
 from .references import freeze_reference
 from .regions import note_binder
 from .state import BorrowState, record_owners
@@ -58,7 +62,8 @@ def check_direct_walk(checker: 'BorrowChecker', node: s.Loop, source: s.Items) -
     clear_borrows(checker)
     temporary = not names_an_owner(checker, receiver)
     frame: list[tuple[Owner, Owner]] = []
-    walk = None if temporary else _freeze_owner(checker, node, receiver, iterable, frame)
+    walk = (_freeze_owners(checker, node, iterable, value_owners(checker, receiver), frame)
+            if temporary else _freeze_owner(checker, node, receiver, iterable, frame))
     item = () if isinstance(source.binder, s.Discard) else (source.binder,)
     if item:
         _declare_item(checker, node, source, receiver, temporary, frame)
@@ -68,6 +73,8 @@ def check_direct_walk(checker: 'BorrowChecker', node: s.Loop, source: s.Items) -
     def at_the_back_edge() -> None:
         if walk is not None and walk.invalidated_at is not None:
             emit_change_under_iterator(checker, walk, iterable, node.loc)
+        elif not temporary:
+            reject_a_use_after_the_change(checker, borrow_owner(checker, receiver), receiver.loc)
 
     try:
         check_loop_body(checker, node.body, at_the_back_edge, per_round=frozenset(item),
@@ -218,6 +225,8 @@ def _refuses_a_poke_item(checker: 'BorrowChecker', source: s.Items, receiver: e.
     read-only gate, and the item then freezes nothing."""
     if not (isinstance(source.by, s.Ref) and source.by.mode is BorrowMode.POKE):
         return False
+    if reads_a_refused_write(checker, receiver):
+        return True
     what = "take a `poke` item"
     if reject_write_through_view(checker, receiver, span, what) or temporary:
         return False

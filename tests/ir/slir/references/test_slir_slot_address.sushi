@@ -1,0 +1,18 @@
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "2\n"
+# EXPECT_NO_LEAKS
+# EXPECT_DUMP_SLIR: test_slir_slot_address.slir
+#
+# A reference into the slot of a map (ir.md 8.6, 8.9): the `address_of` row writes a pointer
+# into a hidden local of the block, the reference is the `Ref` of its `Deref`, and it has a
+# region over the map. With no reference, the call answers a view of the map, and its region
+# starts after the call.
+use <collections/hashmap>
+
+fn main() i32:
+    let HashMap@(i32, i32[]) m = HashMap.new()
+    let poke i32[] xs = m.get_or_insert(1, from([]))
+    xs.push(2)
+    let i32[] view = m.get_or_insert(1, from([]))
+    println(view[0])
+    return 0

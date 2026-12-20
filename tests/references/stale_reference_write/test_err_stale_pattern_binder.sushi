@@ -1,0 +1,12 @@
+# A `poke` pattern binder is a reference into the scrutinee.
+# EXPECT_ERROR_CODES_EXACT: CE2412
+fn wipe(poke Maybe@(i32) e) i32:
+    e := Maybe.None
+    return 1
+
+fn main() i32:
+    let Maybe@(i32) e = Maybe.Some(1)
+    match e:
+        Maybe.Some(poke w) -> w := wipe(poke e)
+        Maybe.None -> println(1)
+    return 0

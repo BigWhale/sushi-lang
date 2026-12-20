@@ -789,6 +789,24 @@ fn main() i32:
     return 0
 ```
 
+**A `match` can bind a reference into a container too.** When the whole scrutinee is `get`,
+`first` or `last` of a `HashMap`, a `List` or an array that has a name, `Maybe.Some(poke x)` is a
+pointer into the slot, with one lookup and no copy. The rules are those of the reference `let`:
+the container is frozen while `x` lives.
+
+```sushi
+use <collections/hashmap>
+
+fn main() i32:
+    let HashMap@(string, i32[]) pages = HashMap.new()
+    pages.insert("towel", from([3]))
+    match pages.get("towel"):
+        Maybe.Some(poke lines) -> lines.push(42)   # changes the value in the map
+        Maybe.None -> println("not found")
+    println(pages.get("towel").realise(from([])).len())   # 2
+    return 0
+```
+
 ### Other Freezes ([`CE2412`](error-catalog.md#ce2412))
 
 A `let`-borrow is not the only thing that freezes its owner. The compiler also refuses a change
@@ -797,6 +815,8 @@ that can move or free storage that something still reads, with [`CE2412`](error-
 - **A `foreach` over a container.** While a loop walks `c.iter()`, `.keys()`, `.values()` or
   `.entries()`, a change to `c` that can move or free its storage is [`CE2412`](error-catalog.md#ce2412): `push`, `insert`,
   `pop`, `remove`, `clear`, a rebind, or a `poke`/`nom` of `c`. A note shows the loop header.
+  If `c` is a view (`let i32[] c = g[0]`, or a bare binding), each round reads `g` through it, so
+  a change of `g` in the body is [`CE2412`](error-catalog.md#ce2412) too.
 - **A bare `foreach` item of an owning element** freezes its container for the body.
 - **A bare pattern binding of an owning payload** freezes its owner for the arm.
 - **A borrowed argument to a call that changes its owner.** `a.fill(first)` and

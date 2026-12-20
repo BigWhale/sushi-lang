@@ -1,6 +1,6 @@
 """HashMap<K, V> mutation method implementations."""
 
-from typing import Any, Sequence
+from typing import Any, Callable, Sequence
 from sushi_lang.semantics.typesys import StructType
 import llvmlite.ir as ir
 from ..types import HashMapFields, get_entry_type, get_hashmap_field_ptrs, emit_key_hash, ENTRY_OCCUPIED, ENTRY_TOMBSTONE
@@ -44,15 +44,74 @@ def emit_hashmap_insert(
     """Emit HashMap<K, V>.insert(K key, V value) -> ~. The key and the value are `Owned`
     operands, and the map stores each shallowly: it owns both from here on."""
     builder = codegen.builder
-
     key_type, value_type = parse_hashmap_types(hashmap_type, codegen, on_missing="raise")
+    key_value, value_value = _entry_operands(args, "insert")
 
+    def replace(entry_key_ptr: ir.Value, entry_value_ptr: ir.Value) -> None:
+        # An update REPLACES two owned values, not one. Both arguments were consumed
+        # by the call, so the map owns the incoming key and the incoming value; the entry
+        # already holds a key and a value it owns as well. Destroy each old half before
+        # its store, exactly as `_store_fill_element` does for an array slot -- without
+        # it the overwritten value leaked, and so did the key the call consumed (#591).
+        # The key equality check already read the old key.
+        destroy_old_value(codegen, entry_key_ptr, key_type)
+        builder.store(key_value, entry_key_ptr)
+        destroy_old_value(codegen, entry_value_ptr, value_type)
+        builder.store(value_value, entry_value_ptr)
+
+    _emit_find_or_store(codegen, hashmap_value, hashmap_type, key_value, value_value,
+                        on_found=replace, op="insert")
+    return blank(codegen)
+
+
+def emit_hashmap_get_or_insert(
+    codegen: Any,
+    hashmap_value: ir.Value,
+    hashmap_type: StructType,
+    args: Sequence[ir.Value],
+) -> ir.Value:
+    """Emit HashMap<K, V>.get_or_insert(K key, V value): the ADDRESS of the value slot. The
+    key and the value are `Owned` operands. A key that exists keeps its entry, and the two
+    operands are destroyed."""
+    builder = codegen.builder
+    key_type, value_type = parse_hashmap_types(hashmap_type, codegen, on_missing="raise")
+    key_value, value_value = _entry_operands(args, "get_or_insert")
+
+    def drop_the_operands(_entry_key_ptr: ir.Value, _entry_value_ptr: ir.Value) -> None:
+        for name, operand, ty in (("unused_key", key_value, key_type),
+                                  ("unused_value", value_value, value_type)):
+            slot = entry_alloca(builder, operand.type, name=name)
+            builder.store(operand, slot)
+            destroy_old_value(codegen, slot, ty)
+
+    return _emit_find_or_store(codegen, hashmap_value, hashmap_type, key_value, value_value,
+                               on_found=drop_the_operands, op="get_or_insert")
+
+
+def _entry_operands(args: Sequence[ir.Value], method: str) -> tuple[ir.Value, ir.Value]:
+    """The key and the value operand of a method that stores an entry."""
+    if len(args) != 2:
+        raise_internal_error("CE0023", method=method, expected=2, got=len(args))
+    return args[0], args[1]
+
+
+def _emit_find_or_store(
+    codegen: Any,
+    hashmap_value: ir.Value,
+    hashmap_type: StructType,
+    key_value: ir.Value,
+    value_value: ir.Value,
+    *,
+    on_found: Callable[[ir.Value, ir.Value], None],
+    op: str,
+) -> ir.Value:
+    """Grow the map when it is full, then find the key or store the key and the value in a
+    free slot. `on_found` gets the addresses of the key and of the value of an entry that
+    holds the key. Answers the address of the value slot."""
+    builder = codegen.builder
+    key_type, _ = parse_hashmap_types(hashmap_type, codegen, on_missing="raise")
     i64 = codegen.types.i64
     one = ir.Constant(i64, 1)
-
-    if len(args) != 2:
-        raise_internal_error("CE0023", method="insert", expected=2, got=len(args))
-    key_value, value_value = args
 
     # Get pointers to HashMap fields
     # hashmap_value should be a POINTER to the HashMap struct (like array_value for arrays)
@@ -94,7 +153,12 @@ def emit_hashmap_insert(
 
     key_hash = emit_key_hash(codegen, key_type, key_value)
 
-    insert_done_bb = builder.append_basic_block(name="insert_done")
+    insert_done_bb = builder.append_basic_block(name=f"{op}_done")
+    slots: list[tuple[ir.Value, ir.Block]] = []
+
+    def done(entry_value_ptr: ir.Value) -> None:
+        slots.append((entry_value_ptr, builder.block))
+        builder.branch(insert_done_bb)
 
     # Loop-carried across probe steps: the first tombstone this chain passed, or
     # -1. The key may still be live further along the chain, so a tombstone cannot
@@ -109,19 +173,9 @@ def emit_hashmap_insert(
                                        update_value_bb)
 
         builder.position_at_end(update_value_bb)
-        # An update REPLACES two owned values, not one. Both arguments were consumed
-        # above, so the map owns the incoming key and the incoming value; the entry
-        # already holds a key and a value it owns as well. Destroy each old half before
-        # its store, exactly as `_store_fill_element` does for an array slot -- without
-        # it the overwritten value leaked, and so did the key the call consumed (#591).
-        # The key equality check above has already read the old key.
-        destroy_old_value(codegen, entry_key_ptr, key_type)
-        builder.store(key_value, entry_key_ptr)
-
         entry_value_ptr = builder.gep(slot.entry_ptr, ENTRY_VALUE_INDICES, name="entry_value_ptr")
-        destroy_old_value(codegen, entry_value_ptr, value_type)
-        builder.store(value_value, entry_value_ptr)
-        builder.branch(insert_done_bb)
+        on_found(entry_key_ptr, entry_value_ptr)
+        done(entry_value_ptr)
 
     def on_tombstone(slot: ProbeSlot) -> None:
         first_tombstone = builder.load(first_tombstone_idx, name="first_tombstone")
@@ -148,18 +202,18 @@ def emit_hashmap_insert(
                           key_hash)
         builder.store(builder.add(size, one, name="new_size"), size_ptr)
         builder.store(builder.sub(tombstones, one, name="new_tombstones"), tombstones_ptr)
-        builder.branch(insert_done_bb)
+        done(builder.gep(tombstone_entry_ptr, ENTRY_VALUE_INDICES, name="entry_value_ptr"))
 
         builder.position_at_end(use_empty_bb)
         emit_insert_entry(codegen, slot.entry_ptr, key_value, value_value, key_type, key_hash)
         builder.store(builder.add(size, one, name="new_size"), size_ptr)
-        builder.branch(insert_done_bb)
+        done(builder.gep(slot.entry_ptr, ENTRY_VALUE_INDICES, name="entry_value_ptr"))
 
     # A live map always resizes below a 0.75 load factor, so there is always an
     # empty slot and the probe always ends. A DESTROYED map has capacity 0 and null
     # buckets, and reaches here: without the guard the probe masks the hash with
     # -1 and GEPs off the null pointer. Trap instead of corrupting memory.
-    no_slot_bb = builder.append_basic_block(name="insert_no_slot")
+    no_slot_bb = builder.append_basic_block(name=f"{op}_no_slot")
 
     emit_probe_loop(
         codegen, buckets_data, capacity, key_hash,
@@ -172,8 +226,10 @@ def emit_hashmap_insert(
     builder.unreachable()
 
     builder.position_at_end(insert_done_bb)
-
-    return blank(codegen)
+    slot_address = builder.phi(slots[0][0].type, name="value_slot")
+    for address, block in slots:
+        slot_address.add_incoming(address, block)
+    return slot_address
 
 
 def emit_hashmap_remove(

@@ -1,0 +1,9 @@
+# The value can move the slot before the store.
+# EXPECT_ERROR_CODES_EXACT: CE2412
+use <collections/hashmap>
+
+fn main() i32:
+    let HashMap@(i32, i32) m = HashMap.new()
+    let poke i32 x = m.get_or_insert(1, 0)
+    x := m.get_or_insert(2, 5)
+    return 0

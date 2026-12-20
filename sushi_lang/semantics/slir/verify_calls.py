@@ -25,7 +25,7 @@ from sushi_lang.semantics.generics.maybe import MAYBE_METHOD_MODES
 from sushi_lang.semantics.generics.results import RESULT_METHOD_MODES
 from sushi_lang.semantics.method_effects import (
     CONCAT_IN_PLACE, MAYBE_FAMILY, RESULT_FAMILY, RULED_EFFECT_FAMILIES, STRING_FAMILY,
-    steps_a_cursor,
+    steps_a_cursor, answers_address, gets_a_slot,
     argument_conventions, receiver_convention,
 )
 from sushi_lang.semantics.param_modes import BuiltinModes
@@ -33,10 +33,11 @@ from sushi_lang.semantics.shir.callee import BuiltinMethod, Intrinsic
 from sushi_lang.semantics.slir import places as p
 from sushi_lang.semantics.slir import statements as st
 from sushi_lang.semantics.slir.printer import show
-from sushi_lang.semantics.slir.verify_rules import CONVENTIONS, OWNED_COPY, RECEIVER_OPERAND
+from sushi_lang.semantics.slir.verify_rules import (
+    CONVENTIONS, OWNED_COPY, RECEIVER_OPERAND, TYPED_PLACES)
 from sushi_lang.semantics.slir.verify_values import copies_with_no_transfer, indirect_conventions
 from sushi_lang.semantics.statics import CONTAINER_STATIC_FAMILIES
-from sushi_lang.semantics.typesys import owns_resource
+from sushi_lang.semantics.typesys import EnumType, PointerType, owns_resource
 from sushi_lang.semantics.unit_symbols import function_symbol
 
 if TYPE_CHECKING:
@@ -205,6 +206,20 @@ WRAPPER_MODES: dict[str, BuiltinModes] = {
 }
 
 
+def _writes_an_address(check: Check, stmt: st.Call, method: BuiltinMethod, name: str) -> None:
+    """The destination of an `address_of` row: `Maybe` of a pointer for a get-out of
+    `SLOT_GET_OUTS`, else a pointer."""
+    ty = check.operand_type(p.Copy(stmt.dest), stmt.span)
+    what = "pointer"
+    if gets_a_slot(method):
+        what = "Maybe of a pointer"
+        some = ty.get_variant("Some") if isinstance(ty, EnumType) else None
+        ty = some.associated_types[0] if some is not None and some.associated_types else None
+    if not isinstance(ty, PointerType):
+        check.fail(TYPED_PLACES, f"{name} answers an address, and {show(stmt.dest)} is no "
+                                 f"{what}", stmt.span)
+
+
 def _method_conventions(check: Check, stmt: st.Call, method: BuiltinMethod) -> None:
     """A method of a container family with a receiver rule (`RULED_EFFECT_FAMILIES`): the
     receiver has the convention of `receiver_convention`, and each argument the convention
@@ -213,7 +228,9 @@ def _method_conventions(check: Check, stmt: st.Call, method: BuiltinMethod) -> N
     of the mode of its row. `concat_in_place` of the string family: the receiver has the
     convention of `receiver_convention`, and its one argument is `Guaranteed`. A
     `cursor_next` row of the map family: the map is `InGuaranteed`, and the cursor is
-    `Inout`. Any other family has no rule here."""
+    `Inout`. An `address_of` row of a container family has the conventions of its method,
+    and it writes a pointer; the row of a get-out of a slot has an `InGuaranteed` receiver,
+    and it writes `Maybe` of a pointer. Any other family has no rule here."""
     count = len(stmt.args) - 1
     name = f"{method.family}.{method.name}"
     arguments: tuple[Convention, ...]
@@ -224,6 +241,8 @@ def _method_conventions(check: Check, stmt: st.Call, method: BuiltinMethod) -> N
         arguments = (Convention.INOUT,)
     elif method.family in RULED_EFFECT_FAMILIES:
         arguments = argument_conventions(method.family, method.name, count)
+        if answers_address(method):
+            _writes_an_address(check, stmt, method, name)
     elif method.family in WRAPPER_MODES:
         modes = WRAPPER_MODES[method.family].of(method.name, count) or ()
         arguments = tuple(mode.convention for mode in modes)

@@ -369,7 +369,37 @@ The rules are the reference `let`'s, at the binding: the owner is the ROOT of th
 (`walk_place`), frozen for the arm ([CE2412](../error-catalog.md#ce2412)); one `poke` binding of an owner at a time
 ([CE2403](../error-catalog.md#ce2403)) and no `peek` beside a `poke` ([CE2407](../error-catalog.md#ce2407)), where the bindings of ONE pattern are
 exempt because they point into disjoint payload slots; a `poke` through a `peek` root is
-[CE2408](../error-catalog.md#ce2408). [CE2404](../error-catalog.md#ce2404) stays for a borrowed scrutinee that is not a place: a get-out behind a
+[CE2408](../error-catalog.md#ce2408). Two parts of a tuple-literal scrutinee can name one storage (`match (m, m):`), and
+then their bindings are not exempt.
+
+A `poke` binding is a WRITE of its owner, also when the arm does not use it. The owner must
+be writable: a by-value parameter only lends its value, so a `poke` binding into it is
+[CE2422](../error-catalog.md#ce2422) (a `self` with no `poke` is [CE2421](../error-catalog.md#ce2421), and a bare binding is [CE2414](../error-catalog.md#ce2414)). The write
+can move what the owner holds, so each earlier view of the owner is dead after it: a later
+use of the view is [CE2412](../error-catalog.md#ce2412), and a view with no later use is legal. A `peek` binding
+writes nothing and has neither rule. One `poke` binding is legal on a by-value parameter:
+a part of a tuple literal that is a parameter of a primitive type (`match (n, 1):`). A
+primitive has no part, so the write is a rebind of `n`, which is legal too.
+
+**A slot of a container (D5).** `get`, `first` and `last` of a
+`HashMap@(K, V)`, a `List@(T)`, a `T[]` or a `T[N]` answer a `Maybe` of what a SLOT holds. When
+the call is the WHOLE scrutinee and its receiver is a place (a name, or a member or index chain
+off one), a `peek` / `poke` binding of the `Some` points into that slot:
+`match m.get(key):` with `Maybe.Some(poke xs) -> xs.push(n)`. The call gives the address of
+the slot, so there is one lookup and no copy. Each rule above is the same, with the container
+as the owner: it is frozen for the binding, and a `poke` binding writes it. The payload can
+have any type, a plain `i32` too. A bare binding still reads a view of the payload.
+
+**A tuple literal has no slot (D6).** In `match (m.get(a), m.get(b)):` a reference binding
+into a get-out stays an error: CE2404 for a whole part (`(poke x, poke y)`), and
+[CE2424](../error-catalog.md#ce2424) for a payload (`(Maybe.Some(poke x), _)`), which is nested there. The keys
+`a` and `b` can be equal, and then two `poke` bindings have one slot. The compiler cannot read
+that from the program. Nest a second `match` in the arm of the first one instead; the freeze of
+the container then gives the usual errors.
+
+[CE2404](../error-catalog.md#ce2404) stays for a borrowed scrutinee that is not a place: a get-out of a temporary
+(`match make().get(0):`), a get-out of a slice (a slice is a new descriptor, `slices.md`), the
+answer of a method of a user type, also one named `get`, and a get-out behind a
 `??` (`match l.get(0).or_err(nom e)??:`), for example.
 
 A `poke` binding also needs a scrutinee with STORAGE, and a `const` has none: it is folded

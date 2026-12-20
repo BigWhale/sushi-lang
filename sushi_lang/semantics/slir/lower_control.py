@@ -33,6 +33,7 @@ from sushi_lang.semantics.slir import terminators as tm
 from sushi_lang.semantics.slir.drops import FlowState
 from sushi_lang.semantics.slir.function import STAGE
 from sushi_lang.semantics.slir.ids import BlockId, LocalId
+from sushi_lang.semantics.generics.maybe import ensure_maybe_type_in_table
 from sushi_lang.semantics.generics.type_display import display_type
 from sushi_lang.semantics.integer_width import wrap_to_integer_type
 from sushi_lang.semantics.typesys import BuiltinType, EnumType, IteratorType, Type
@@ -313,6 +314,17 @@ def variant_of(ty: Type, variant: str, span: Span) -> tuple[int, tuple[Type, ...
         er.raise_internal_error("CE0000", span=span,
                                 detail=f"the variant '{variant}' of no enum reached SLIR")
     return tag, tuple(info.associated_types)
+
+
+def maybe_of(low: Lowering, payload: Type, span: Span) -> tuple[EnumType, int]:
+    """The type `Maybe@(payload)` and the tag of its `Some`: the answer of a step of a walk,
+    and of the `address_of` row of a get-out."""
+    answer = ensure_maybe_type_in_table(low.tables.enums, payload,
+                                        struct_table=low.tables.structs.by_name)
+    some = answer.get_variant_index("Some") if isinstance(answer, EnumType) else None
+    if not isinstance(answer, EnumType) or some is None:
+        er.raise_internal_error("CE0000", span=span, detail="the answer of a step is no Maybe")
+    return answer, some
 
 
 def loop(low: Lowering, stmt: s.Loop) -> None:

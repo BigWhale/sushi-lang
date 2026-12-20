@@ -1,0 +1,13 @@
+# An `insert` can move every slot, so the binder is dead after it.
+# EXPECT_ERROR_CODES_EXACT: CE2412
+use <collections/hashmap>
+
+fn main() i32:
+    let HashMap@(string, i32[]) m = HashMap.new()
+    m.insert("a", from([1]))
+    match m.get("a"):
+        Maybe.Some(poke xs) ->
+            m.insert("b", from([2]))
+            xs.push(3)
+        Maybe.None -> println("none")
+    return 0

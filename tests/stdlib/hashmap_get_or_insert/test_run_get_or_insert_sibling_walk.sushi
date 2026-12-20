@@ -1,0 +1,19 @@
+# A walk of a sibling field of the map does not read what the call changes.
+# EXPECT_STDOUT_EXACT: "2 2\n"
+# EXPECT_NO_LEAKS
+use <collections/hashmap>
+
+struct Index:
+    string[] names
+    HashMap@(string, i32) lines
+
+extend Index count(poke self) ~:
+    foreach(name in self.names.iter()):
+        let poke i32 n = self.lines.get_or_insert(name.clone(), 0)
+        n := n + 1
+
+fn main() i32:
+    let Index index = Index(from(["a", "b", "a"]), HashMap.new())
+    index.count()
+    println("{index.lines.len()} {index.lines.get("a").realise(0)}")
+    return 0

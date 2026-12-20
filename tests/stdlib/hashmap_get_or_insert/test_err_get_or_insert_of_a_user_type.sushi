@@ -1,0 +1,13 @@
+# A method of a user type answers a new value, which is no place.
+# EXPECT_ERROR_CODES_EXACT: CE2404
+struct Pool:
+    i32[] items
+
+extend Pool get_or_insert(i32 a, i32 b) i32[]:
+    return from([a, b])
+
+fn main() i32:
+    let Pool p = Pool(from([1]))
+    let poke i32[] xs = p.get_or_insert(3, 4)
+    xs.push(1)
+    return 0

@@ -1,0 +1,15 @@
+# A bare binder is a read-only view, so a nested `poke` binder cannot write through it.
+# EXPECT_ERROR_CODES_EXACT: CE2414
+enum Box:
+    Full(Maybe@(i32[]))
+    Nothing
+
+fn main() i32:
+    let Box b = Box.Full(Maybe.Some(from([1])))
+    match b:
+        Box.Full(m) ->
+            match m:
+                Maybe.Some(poke xs) -> xs.push(1)
+                Maybe.None -> println("none")
+        Box.Nothing -> println("nothing")
+    return 0

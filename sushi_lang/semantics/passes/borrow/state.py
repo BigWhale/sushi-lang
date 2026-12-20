@@ -35,7 +35,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Iterable, NamedTuple, Optional
 from dataclasses import dataclass, field
 
-from sushi_lang.semantics.typesys import Type
+from sushi_lang.semantics.typesys import ReferenceType, Type
 from sushi_lang.internals.report import Span
 from sushi_lang.semantics.generics.monomorphize.unroll import WrittenLet
 
@@ -139,6 +139,13 @@ class BorrowState:
     def first_borrow_span(self) -> Optional[Span]:
         """The span of the first borrow of the statement, or None."""
         return self.statement_borrows[0].span if self.statement_borrows else None
+
+
+def is_poke_reference(state: Optional[BorrowState]) -> bool:
+    """Whether `state` is a `poke` parameter or a `poke` binding: a store through it reaches
+    the storage of its owner."""
+    return (state is not None and isinstance(state.var_type, ReferenceType)
+            and state.var_type.is_poke())
 
 
 def record_owners(borrow_state: dict[Owner, BorrowState], binding: BorrowState,

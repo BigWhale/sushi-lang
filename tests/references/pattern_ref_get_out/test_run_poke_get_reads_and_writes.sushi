@@ -1,0 +1,55 @@
+# The uses of a `poke` binder into a slot: an argument, an element, a walk, a nested get-out,
+# a tuple payload, a `Maybe` payload and a string that starts as a literal.
+# EXPECT_STDOUT_EXACT: "2 9 40\n4 2\n2 3\nlit!!\nhit 3\n"
+# EXPECT_NO_LEAKS
+fn add(poke i32[] xs) ~:
+    xs.push(1)
+
+fn main() i32:
+    let i32[][] grid = from([from([1]), from([2, 3])])
+    match grid.get(0):
+        Maybe.Some(poke r) ->
+            add(poke r)
+            r[0] := 8
+            foreach(poke x in r.iter()):
+                x := x + 1
+            match r.last():
+                Maybe.Some(poke z) -> z := 40
+                Maybe.None -> println("none")
+        Maybe.None -> println("none")
+    println("{grid[0].len()} {grid[0][0]} {grid[0][1]}")
+
+    let (i32, i32[])[] pairs = from([(1, from([1]))])
+    match pairs.get(0):
+        Maybe.Some(poke pair) ->
+            pair.0 := 4
+            pair.1.push(3)
+        Maybe.None -> println("none")
+    println("{pairs[0].0} {pairs[0].1.len()}")
+
+    let Maybe@(i32[])[] slots = from([Maybe.Some(from([1])), Maybe.None])
+    foreach(i in 0..2):
+        match slots.get(i):
+            Maybe.Some(poke slot) ->
+                match slot:
+                    Maybe.Some(poke xs) -> xs.push(1)
+                    Maybe.None -> slot := Maybe.Some(from([1, 2, 3]))
+            Maybe.None -> println("none")
+    println("{slots[0].realise(from([])).len()} {slots[1].realise(from([])).len()}")
+
+    let string[] words = from(["lit"])
+    foreach(_ in 0..2):
+        match words.first():
+            Maybe.Some(poke word) -> word := word.concat("!")
+            Maybe.None -> println("none")
+    println(words[0])
+
+    let i32[] caught = from([1, 2])
+    let fn(i32) -> ~ bump = |i32 i|:
+        match caught.get(i):
+            Maybe.Some(poke n) ->
+                n := n + 1
+                println("hit {n}")
+            Maybe.None -> println("none")
+    bump(1)
+    return 0

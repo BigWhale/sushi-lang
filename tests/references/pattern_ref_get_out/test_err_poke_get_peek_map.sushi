@@ -1,0 +1,13 @@
+# A `poke` binder writes the map, and a `peek` parameter is read-only.
+# EXPECT_ERROR_CODES_EXACT: CE2408
+use <collections/hashmap>
+
+fn add(peek HashMap@(string, i32[]) m) ~:
+    match m.get("a"):
+        Maybe.Some(poke xs) -> xs.push(1)
+        Maybe.None -> println("none")
+
+fn main() i32:
+    let HashMap@(string, i32[]) m = HashMap.new()
+    add(peek m)
+    return 0

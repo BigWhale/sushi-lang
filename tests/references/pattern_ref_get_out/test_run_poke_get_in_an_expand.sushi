@@ -1,0 +1,16 @@
+# The match in the body of an `expand`: each copy of the body has its own binder.
+# EXPECT_STDOUT_EXACT: "3 1\n"
+# EXPECT_NO_LEAKS
+use <collections/hashmap>
+
+fn tally@(...Ts: Display)(poke HashMap@(string, i32[]) m, ...Ts parts) ~:
+    expand(part in parts):
+        match m.get(part.to_str()):
+            Maybe.Some(poke xs) -> xs.push(1)
+            Maybe.None -> m.insert(part.to_str(), from([1]))
+
+fn main() i32:
+    let HashMap@(string, i32[]) m = HashMap.new()
+    tally(poke m, 1, true, 1, "1")
+    println("{m.get("1").realise(from([])).len()} {m.get("true").realise(from([])).len()}")
+    return 0
