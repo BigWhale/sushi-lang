@@ -1,4 +1,4 @@
-# `join` takes one argument, the parts to join.
+# `join` takes one argument, the separator.
 # EXPECT_ERROR_CODES_EXACT: CE2009
 use <collections/strings>
 

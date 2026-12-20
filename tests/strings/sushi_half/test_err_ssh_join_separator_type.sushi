@@ -1,0 +1,7 @@
+# The separator of `join` is a string: an i32 is refused at the argument.
+# EXPECT_ERROR_CODES_EXACT: CE2006
+# EXPECT_STDERR_CONTAINS: expected string, got i32
+fn main() i32:
+    let string[] parts = from(["a", "b"])
+    println(parts.join(1))
+    return 0

@@ -202,17 +202,18 @@ row type is CE0145); a BARE tuple answered by a generator is not supported -- a
   generator and no `.bc` unit is left for it, and the compiler has no registry of free
   functions: every free function of the stdlib is Sushi source.
 - **`<collections/strings>` has TWO halves**: the generated methods are the `.bc` unit, and
-  `src_sushi/collections/strings.sushi` (a `SOURCE_STDLIB_MODULES` row, NOT in `_virtual_units`)
-  holds the methods written in Sushi (`parse_*`, `to_hex`/`to_bin`/`to_fixed`, the
-  `trim_*_matches` and `trim_*_chars` methods, `find_from`, `ieq`, `upper`, `lower`, `cap`,
-  `reverse`, `to_bytes`, `starts_with`, `ends_with`, `to_i32`, `to_i64`, `to_f64`, `sleft`, `sright`,
-  `repeat`, `pad_left`, `pad_right`, and `join` of a
-  `string[]`). A new string method goes in the Sushi half, and a name is in one half only (CE2097). `TWO_HALF_MODULES` in
+  `src_sushi/collections/strings.sushi` (a `SOURCE_STDLIB_MODULES` row, NOT in
+  `_virtual_units`) holds the methods written in Sushi (`parse_*`,
+  `to_hex`/`to_bin`/`to_fixed`, the `trim_*_matches` and `trim_*_chars` methods,
+  `find_from`, `ieq`, `upper`, `lower`, `cap`, `reverse`, `to_bytes`, `starts_with`,
+  `ends_with`, `to_i32`, `to_i64`, `to_f64`, `sleft`, `sright`, `repeat`, `pad_left`,
+  `pad_right`, and `join` of a `string[]`). A new string method goes in the Sushi half, and
+  a name is in one half only (CE2097). `TWO_HALF_MODULES` in
   `tests/unit/test_stdlib_build_is_one_table.py` names the module. A program that calls a
   method of the Sushi half loads the module as a unit with no `use`. A private `unsafe
   external` block declares the libc functions that the module calls: `snprintf` for
-  `to_fixed` and `to_str_exact`, and `strtod`, `malloc` and `free` for `to_f64`.
-  It re-exports `<collections/string_builder>` with `public use`, so the builder must not call
+  `to_fixed` and `to_str_exact`, and `strtod`, `malloc` and `free` for `to_f64`. It
+  re-exports `<collections/string_builder>` with `public use`, so the builder must not call
   a method of the Sushi half: that is an import cycle.
 - **`<collections/string_builder>` is Sushi source**: `src_sushi/collections/string_builder.sushi`
   (a `SOURCE_STDLIB_MODULES` row and a `_virtual_units` row) holds `public opaque struct
