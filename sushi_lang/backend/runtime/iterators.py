@@ -669,7 +669,7 @@ def _split_step(codegen: 'LLVMCodegen', step: _TextStep) -> ir.Value:
     last piece the position is past the size. An empty delimiter matches nowhere, so the
     piece is the whole text."""
     from sushi_lang.backend.string_layout import string_size_i64
-    from sushi_lang.sushi_stdlib.src.collections.strings.methods.search import emit_find_bytes
+    from sushi_lang.backend.runtime.text_scan import emit_find_bytes
     b = codegen.builder
     i64 = codegen.types.i64
     _go_on(codegen, step, b.icmp_signed("<=", step.pos, step.size), "split.piece")
@@ -689,7 +689,7 @@ def _split_step(codegen: 'LLVMCodegen', step: _TextStep) -> ir.Value:
 def _lines_step(codegen: 'LLVMCodegen', step: _TextStep) -> ir.Value:
     """`lines`: the bytes up to the next `\\n`, without one `\\r` before it, or up to the
     end. A final `\\n` starts no line."""
-    from sushi_lang.sushi_stdlib.src.collections.strings.methods.search import emit_find_bytes
+    from sushi_lang.backend.runtime.text_scan import emit_find_bytes
     b = codegen.builder
     i64, i8 = codegen.types.i64, ir.IntType(8)
     one = ir.Constant(i64, 1)

@@ -10,8 +10,7 @@ from sushi_lang.semantics.generics.tuples import tuple_ref
 from sushi_lang.semantics.generics.types import GenericTypeRef
 from sushi_lang.semantics.typesys import Type, BuiltinType, DynamicArrayType, IteratorType
 
-from .intrinsics.utf8_count import emit_utf8_count_intrinsic
-from .intrinsics.utf8_byte_offset import emit_utf8_char_range_intrinsic
+from sushi_lang.backend.runtime.text_scan import emit_utf8_char_range_intrinsic, emit_utf8_count_intrinsic
 
 from .methods.basic import (
     emit_string_size,

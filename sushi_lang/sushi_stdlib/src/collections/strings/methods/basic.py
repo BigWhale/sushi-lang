@@ -4,7 +4,7 @@ import llvmlite.ir as ir
 from sushi_lang.backend.string_chars import emit_char_count
 from sushi_lang.backend.string_layout import ascii_of, owned_of, string_size_i64, string_value
 from ..common import declare_malloc, declare_memcpy
-from ..intrinsics.utf8_count import load_word
+from sushi_lang.backend.runtime.text_scan import load_word
 from sushi_lang.sushi_stdlib.src.type_definitions import get_string_types
 from sushi_lang.sushi_stdlib.src.libc_declarations import declare_realloc
 from sushi_lang.sushi_stdlib.src.string_helpers import emit_checked_malloc, emit_checked_realloc
