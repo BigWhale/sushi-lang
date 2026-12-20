@@ -1,0 +1,39 @@
+# A range reads its bounds one time, before the first round, so the region of a view that
+# only a bound reads ends there: the body can change the owner (#1604).
+# EXPECT_STDOUT_EXACT: "4\n7\n4 7\n10\n1\n"
+# EXPECT_NO_LEAKS
+
+fn main() i32:
+    let i32[][] g = from([from([1, 2, 3])])
+    let i32[] v = g[0]
+    foreach(n in 0..v.len()):
+        g.push(from([n as i32]))
+    println(g.len())
+
+    let i32[][] h = from([from([1, 2, 3])])
+    let i32[] w = h[0]
+    foreach(n in (w.len() - 1)..8):
+        h.push(from([n as i32]))
+    println(h.len())
+
+    let string s = "abcd".clone()
+    let string t = s.trim()
+    let i64 total = 0
+    foreach(n in (0..t.len()).rev()):
+        s := "{n}{s}"
+        total := total + 1
+    println("{total} {s.len() - 1}")
+
+    let i32[] q = from([1, 2, 3])
+    let i32[] u = q[0..3]
+    foreach(n in u.len()..=(u.len() * 3)):
+        q.push(n as i32)
+    println(q.len())
+
+    let i32[][] z = from([from([1])])
+    let i32[] e = z[0]
+    foreach(n in 1..e.len()):
+        z.push(from([n as i32]))
+    z := from([from([2])])
+    println(z.len())
+    return 0

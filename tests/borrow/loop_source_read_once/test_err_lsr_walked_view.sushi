@@ -1,0 +1,10 @@
+# Each round of a walk reads its container again (#1604).
+# EXPECT_ERROR_CODES_EXACT: CE2412
+
+fn main() i32:
+    let i32[][] g = from([from([1, 2, 3])])
+    let i32[] v = g[0]
+    foreach(n in v[0..v.len()].iter()):
+        g.push(from([n as i32]))
+    println(g.len())
+    return 0

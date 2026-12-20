@@ -1913,6 +1913,16 @@ on every path from such a node, so the paths that meet have the same open region
 loop uses the view (#1603). A change that can reach the next round is CE2412. The walk is
 `semantics/shir/value_ends.py`, and it gives the ends in a leaving arm too.
 
+**A source that is evaluated one time.** The source of a walk and of a counted loop runs one
+time, before the first round. An integer in it (a bound of a range or of a slice, the count of
+`take`) is a copy, so a view that only such an integer reads is dead after the source, unless
+the body or a later path reads it. Then `leaving` holds the `shir_id` of the iterable
+(`read_once`, `semantics/shir/value_ends.py`), and the region ends before the header, on the
+path with no round too. So `foreach(n in 0..v.len()): g.push(..)` is legal for a view `v` of
+`g` (#1604). The condition of a `while` runs in each round, and the container of a walk is
+read in each round, so a view in one of them is live for the whole loop. Any value in the
+source that is no integer counts as a read of each round.
+
 **One fact, one writer.** The walk in place and the iterator state are facts that
 `typecheck` and `borrow` can both decide. Each of those facts is a question about
 ownership, and `borrow` sees every input that `typecheck` sees. So `borrow` writes them, and
@@ -2023,7 +2033,10 @@ The rows of `OwnershipResults`:
   as a hole, or the call that takes it as an argument or as its receiver. A change of one
   of its owners before that end is CE2412 (`report_changes_before_the_end`; the change
   hook `check_owner_not_borrowed` logs each change while a call or a join reads its
-  operands). So `"{ys[0]} {wipe(poke ys)}"` is CE2412, and `names.push("{names[0]}!")`
+  operands). An index, a slice and a repeat read their base or value again after the index,
+  the bounds or the count, so a change or a move of an owner there is CE2412 for a view that
+  a `let` names too (`read_before_the_rest`, #1609). So `"{ys[0]} {wipe(poke ys)}"` is
+  CE2412, and `names.push("{names[0]}!")`
   and `xs.push(xs.get(0).realise("-"))` are legal: the join and `realise` (which answers
   an owned copy) end before `push` runs. An argument whose shared borrow already
   conflicts with a `poke` keeps its CE2407. A
@@ -2035,7 +2048,8 @@ The rows of `OwnershipResults`:
   the body ends with no error. A last use is a statement that uses the view, after which no
   path uses it again. The pass reads the statements backwards from the end of the block of
   the view. A use in a loop that does not hold the `let` is a use of the whole loop, because
-  the next round can use the view again. A use in an arm of an `if` or a `match` gives the
+  the next round can use the view again (a source that runs one time: see above). A use in
+  an arm of an `if` or a `match` gives the
   last uses of that arm, and a use in the condition alone gives the `if` or the `match`
   itself. A view that no statement uses has its `let` as its last use. A bare binder of
   an owning payload is a view too (see "Control flow in `borrow`"): its row holds the owners
@@ -3344,7 +3358,10 @@ the scope of a condition, before the switch, or at the top of each arm of a `mat
 scrutinee it is. A temporary view that a loop statement holds (the slice in
 `foreach(n in a[1..3].iter())`) is read at each step of the walk: it has the leaving ends of a view that
 only the header of the loop reads, and it ends on each path out of the loop
-(`DropPlacement.walk_temporaries`, `leave_loop`). It ends earlier, before a statement that
+(`DropPlacement.walk_temporaries`, `leave_loop`). A temporary view in a bound of a counted
+loop (`0..g[0][0..2].len()`) ends before the header, because each bound is an integer of its
+own (`_counted`, `semantics/slir/lower_control.py`). A temporary view ends earlier, before a
+statement that
 changes one of its owners and does not read it: the view ends at the end of the call or
 the join that consumes it (7.9), and `borrow` refuses a change of an owner before that
 end, so the change comes after it (`DropPlacement.end_before_change`). The verifier still

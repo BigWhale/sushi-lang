@@ -430,7 +430,8 @@ parameter from the function type.
 REJECT. A conditionally moved local gets a drop flag in SLIR lowering. `Region` (`owners`,
 `until`, `leaving`, `extra_owners`) is the borrow region of a view: each owner that it
 freezes, the statement of its last use on each path, its leaving ends (in an arm or a loop
-that a path leaves for good, `shir/value_ends.py`), and, for a reference, the owners that
+that a path leaves for good, and after the source of a loop that runs one time,
+`shir/value_ends.py`), and, for a reference, the owners that
 are not the owner of its place (the owners of a `let`-borrow root). SLIR lowering opens
 the region of a reference over the root of its place and `extra_owners`; it never reads
 `owners` by position. A binder of an arm with alternatives freezes the owner of its root
