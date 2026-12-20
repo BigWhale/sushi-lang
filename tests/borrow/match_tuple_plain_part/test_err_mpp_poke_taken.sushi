@@ -1,0 +1,23 @@
+# A `poke` binder stays in place, so a later part cannot take the owner of its part.
+# EXPECT_ERROR_CODES_EXACT: CE2401
+
+struct H:
+    i32[] xs
+    i32 n
+
+fn ch(poke H h) i32:
+    h.xs := from([])
+    return 1
+
+fn bump(poke H h) i32:
+    h.n := 9
+    return 1
+
+fn eat(nom H h) i32:
+    return h.n
+
+fn main() i32:
+    let H h = H(xs: from([10, 20, 30]), n: 5)
+    match (h.n, eat(nom h)):
+        (poke a, b) -> a := b
+    return 0

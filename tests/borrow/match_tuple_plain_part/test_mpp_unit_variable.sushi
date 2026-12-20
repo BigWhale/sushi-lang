@@ -1,0 +1,21 @@
+# A plain part that is a unit variable, or an element of one, has its value at its position.
+# EXPECT_STDOUT_EXACT: "5 6\n30 1\n"
+
+var i32 count = 5
+var i32[] table = from([])
+
+fn inc() i32:
+    count := count + 1
+    return count
+
+fn clear() i32:
+    table := from([])
+    return 1
+
+fn main() i32:
+    match (count, inc()):
+        (a, b) -> println("{a} {b}")
+    table.push(30)
+    match (table[0], clear()):
+        (a, b) -> println("{a} {b}")
+    return 0

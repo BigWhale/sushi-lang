@@ -14,6 +14,9 @@ from sushi_lang.internals.report import Span
 from sushi_lang.semantics.shir import exprs as e
 from sushi_lang.semantics.shir import patterns as p
 from sushi_lang.semantics.shir import stmts as s
+from sushi_lang.semantics.shir.ids import ShirId
+from sushi_lang.semantics.shir.walk import walk
+from sushi_lang.semantics.typesys import BorrowMode
 
 Part = Union[e.ShirExpr, tuple['Part', ...]]
 """A part of an in-place tuple literal: a leaf, which is a root of its own, or a nested
@@ -80,6 +83,21 @@ def _leaves(part: Part):
 def leaves(parts: tuple[Part, ...]) -> list[e.ShirExpr]:
     """The leaves of `parts`, in source order: the roots that the match reads."""
     return list(_leaves(parts))
+
+
+def written_leaves(match: s.Match) -> frozenset[ShirId]:
+    """The leaves of the tuple literal of `match` that a `poke` binder of an arm points into.
+    The match reads such a leaf where it is, also when its type is plain. It reads any other
+    plain leaf at its position."""
+    parts = in_place_parts(match)
+    return frozenset(leaf.shir_id for arm in match.arms
+                     for leaf, items in leaf_items(parts, arm.pattern)
+                     if any(_holds_a_poke(item) for item, _holder in items))
+
+
+def _holds_a_poke(item: Item) -> bool:
+    return any(isinstance(node, p.PatBinding) and isinstance(node.by, s.Ref)
+               and node.by.mode is BorrowMode.POKE for _path, node in walk(item, ""))
 
 
 def _collect(part: Part, item: Item, found: dict[int, list[tuple[Item, Span]]],

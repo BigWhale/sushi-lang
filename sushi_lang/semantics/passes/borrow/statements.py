@@ -36,6 +36,7 @@ from sushi_lang.internals import errors as er
 from sushi_lang.internals.report import Span
 
 from sushi_lang.semantics.ownership import Provenance, TypeClass
+from sushi_lang.semantics.places import Step, walk_place
 from sushi_lang.semantics.shir import exprs as e
 from sushi_lang.semantics.shir import patterns as p
 from sushi_lang.semantics.shir import stmts as s
@@ -44,9 +45,9 @@ from sushi_lang.semantics.shir.loop_kind import (
 from sushi_lang.semantics.shir.nodes import ShirBlock
 from sushi_lang.semantics.shir.paths import reached_statements, terminates
 from sushi_lang.semantics.shir.tuple_scrutinee import (
-    Part, in_place_parts, leaf_items, leaves, whole_binders)
+    Part, in_place_parts, leaf_items, leaves, whole_binders, written_leaves)
 from sushi_lang.semantics.shir.walk import walk
-from sushi_lang.semantics.typesys import ReferenceType
+from sushi_lang.semantics.typesys import ArrayType, ReferenceType, deref_type
 
 from . import arms
 from .bindings import (
@@ -588,8 +589,10 @@ def _read_the_roots(checker: 'BorrowChecker', node: s.Match,
     """Read each root of a scrutinee in the written order. `match nom r:` takes each one at
     its position. Any other match reads a leaf that owns, or that views what owns, where it
     is, after the last leaf ran: a change of its owner in a later leaf is CE2412, and a move
-    of a whole local is CE2401. A plain leaf has no check."""
+    of a whole local is CE2401. A plain leaf is a copy taken at its position, so it has no
+    check, but a leaf that a `poke` binder writes stays where it is (`written_leaves`)."""
     read: list[tuple[e.ShirExpr, frozenset]] = []
+    written = written_leaves(node)
     with logged_changes(checker) as changes, LaterParts(
             checker, changes, reader=lambda: "match (...)") as parts:
         for root in roots:
@@ -597,12 +600,23 @@ def _read_the_roots(checker: 'BorrowChecker', node: s.Match,
             parts.report_moves()
             if node.consumes:
                 consume(checker, root)
-            elif not copied_at_its_position(checker, root):
+            plain = copied_at_its_position(checker, root)
+            if root.shir_id in written if plain else not node.consumes:
                 read.append((root, unchanged_borrowed_roots(checker, (root,))))
-                parts.add(ReadOperand(root, len(changes)))
+                parts.add(ReadOperand(root, len(changes), written=plain))
         for root, unchanged in read:
             reject_binding_read_after_the_change(checker, root, unchanged)
-        parts.report(lambda operand: changes[operand.mark:])
+        parts.report(lambda operand: [
+            change for change in changes[operand.mark:]
+            if change.is_move or not operand.written or _moves_with_its_array(checker, operand.value)])
+
+
+def _moves_with_its_array(checker: 'BorrowChecker', place: e.ShirExpr) -> bool:
+    """Whether a change of the owner of `place` can free its storage: an element of a dynamic
+    array. A field and an element of a fixed array stay in the storage of the owner."""
+    return any(isinstance(step, e.Index)
+               and not isinstance(deref_type(read_type(checker, step.base)), ArrayType)
+               for step in walk_place(place, Step.MEMBER | Step.INDEX).path)
 
 
 def _positions(node: s.Match, pattern: p.ShirPattern, roots: tuple[Part, ...]

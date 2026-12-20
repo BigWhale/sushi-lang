@@ -1,0 +1,50 @@
+# A plain part of a matched tuple literal has its value at its position: a later part that
+# frees the array or changes the field does not reach it, at each depth and in each arm.
+# EXPECT_STDOUT_EXACT: "30 1\n5 1\n30 1\n30 9 1\n9 4 1 12\nold 1\n30 1\n30 1\n"
+# EXPECT_NO_LEAKS
+
+struct H:
+    i32[] xs
+    i32 n
+
+fn ch(poke H h) i32:
+    h.xs := from([])
+    return 1
+
+fn bump(poke H h) i32:
+    h.n := 9
+    return 1
+
+fn renumber(poke H h) i32:
+    h.n := 12
+    return 1
+
+fn full() i32[]:
+    return from([10, 20, 30])
+
+fn main() i32:
+    let H h = H(xs: from([10, 20, 30]), n: 5)
+    match (h.xs[2], ch(poke h)):
+        (a, b) -> println("{a} {b}")
+    match (h.n, bump(poke h)):
+        (a, b) -> println("{a} {b}")
+    h.xs := full()
+    match (h.xs[2], ch(poke h)):
+        (peek a, b) -> println("{a} {b}")
+    h.xs := full()
+    match ((h.xs[2], h.n), ch(poke h)):
+        ((a, b), c) -> println("{a} {b} {c}")
+    match ((h.n, 4), (renumber(poke h), h.n)):
+        ((a, b), (c, d)) -> println("{a} {b} {c} {d}")
+    match (h.n, bump(poke h)):
+        (9, b) -> println("new {b}")
+        (12, b) -> println("old {b}")
+        (_, _) -> println("other")
+    h.xs := full()
+    match nom (h.xs[2], ch(poke h)):
+        (a, b) -> println("{a} {b}")
+    h.xs := full()
+    match (h.xs[2], ch(poke h)):
+        (30, b) | (b, 30) -> println("30 {b}")
+        (_, _) -> println("other")
+    return 0

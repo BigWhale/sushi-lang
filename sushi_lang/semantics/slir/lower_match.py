@@ -26,11 +26,14 @@ from sushi_lang.semantics.shir import patterns as pt
 from sushi_lang.semantics.shir import stmts as s
 from sushi_lang.semantics.shir.callee import Builtin, Intrinsic
 from sushi_lang.semantics.shir.ids import LocalId as ShirLocalId
+from sushi_lang.semantics.shir.ids import ShirId
 from sushi_lang.semantics.shir.spelling import spell_pattern
 from sushi_lang.semantics.shir.stmts import Ref
-from sushi_lang.semantics.shir.tuple_scrutinee import Part, in_place_parts
+from sushi_lang.semantics.shir.tuple_scrutinee import (
+    Part, in_place_parts, leaves, written_leaves)
 from sushi_lang.semantics.shir.walk import walk
 from sushi_lang.semantics.slir import constants as k
+from sushi_lang.semantics.slir import lower_aggregate as agg
 from sushi_lang.semantics.slir import lower_calls as calls
 from sushi_lang.semantics.slir import lower_views as views
 from sushi_lang.semantics.slir import places as p
@@ -69,7 +72,7 @@ def match(low: Lowering, stmt: s.Match) -> None:
     scrutinee: p.Operand | _Operands
     parts = in_place_parts(stmt) if tuple_ else ()
     if parts:
-        scrutinee = _in_place(low, parts)
+        scrutinee = _in_place(low, stmt, parts)
     elif (slot_owner := _slot_owner(low, stmt)) is not None:
         scrutinee = _slot_address(low, stmt.scrutinee, slot_owner)
     else:
@@ -122,11 +125,23 @@ def _slot_address(low: Lowering, scrutinee: e.ShirExpr, owner: e.ShirExpr) -> p.
 _Operands = tuple['p.Operand | _Operands', ...]
 
 
-def _in_place(low: Lowering, parts: tuple[Part, ...]) -> _Operands:
+def _in_place(low: Lowering, stmt: s.Match, parts: tuple[Part, ...]) -> _Operands:
     """The operand of each leaf of an in-place tuple literal, from left to right, in the
-    shape of the literal: a nested tuple literal builds no tuple either."""
-    return tuple(_in_place(low, part) if isinstance(part, tuple)
-                 else _scrutinee(low, part, place=True) for part in parts)
+    shape of the literal: a nested tuple literal builds no tuple either. A plain leaf has its
+    value at its position (`lower_aggregate.settled`), but a leaf that a `poke` binder writes
+    stays where it is (docs/design/tuples.md, ruling 3)."""
+    order, written = leaves(parts), written_leaves(stmt)
+    operands: dict[ShirId, p.Operand] = {}
+    for at, leaf in enumerate(order):
+        operand = _scrutinee(low, leaf, place=True)
+        operands[leaf.shir_id] = (operand if leaf.shir_id in written else
+                                  agg.settled(low, leaf, operand, order[at + 1:]))
+    return _shaped(parts, operands)
+
+
+def _shaped(parts: tuple[Part, ...], operands: dict[ShirId, p.Operand]) -> _Operands:
+    return tuple(_shaped(part, operands) if isinstance(part, tuple)
+                 else operands[part.shir_id] for part in parts)
 
 
 def _scrutinee(low: Lowering, expr: e.ShirExpr, *, place: bool) -> p.Operand:
