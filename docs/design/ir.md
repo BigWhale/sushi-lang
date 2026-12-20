@@ -4465,7 +4465,8 @@ CE0158. It checks:
   legal: the rebind of the local to a view of a part of its owners (rule S9 of
   `slices.md`). Its value comes, through copies of locals that one statement writes, from
   a `Slice`, or from a call that answers a view, of the view local itself or of an owner
-  of a region that names it (`_rewrites_a_part`). A `Direct` call has no source row in SLIR,
+  of a region that names it, or of an owner of such an owner when that is a view local too, as a
+  binder is (`_rewrites_a_part`). A `Direct` call has no source row in SLIR,
   so one operand that reads such a place is sufficient. The region rule does not change: the
   write is a use of the local, so its regions are open there. The
   `_0` of a `peek` return is written one time on each path to a `return` (the rule of the

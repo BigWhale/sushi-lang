@@ -41,7 +41,8 @@ a character index), so a producer sets the bit only when it knows that every byt
 | `to_str` of an integer or a float (`backend/runtime/formatting.py`) | set: `sprintf` writes ASCII |
 | `to_str` of a `char` (`emit_char_to_string`, `backend/types/primitives/chars.py`) | set only for a char below 0x80, the one char of one byte; clear for every other char |
 | a string view `s[a..b]` (`slice_value`, `backend/types/arrays/indexing.py`) | kept from the source; the owned bit is clear |
-| a view from a string method: each part of `split_once` and `rsplit_once`, the answer of `trim`, `tleft`, `tright`, `strip_prefix`, `strip_suffix`, `sleft`, `sright`, the payload of `get(a, b)`, and each item of `split`, `lines` and `split_whitespace` (`string_view`, `common.py` of the string generators), and the answer of `__sushi_byte_view(start, size)` (a bundled stdlib unit only) | kept from the source; the owned bit is clear |
+| a view from a string method: each part of `split_once` and `rsplit_once`, the answer of `trim`, `tleft`, `tright`, `strip_prefix`, `strip_suffix`, the payload of `get(a, b)`, and each item of `split`, `lines` and `split_whitespace` (`string_view`, `common.py` of the string generators), and the answer of `__sushi_byte_view(start, size)` (a bundled stdlib unit only) | kept from the source; the owned bit is clear |
+| `sleft` and `sright` (`collections/strings.sushi`) | kept from the source: `sleft(n)` answers `get(0, n)`, and `sright(n)` a slice `self[first..]`, or `self` |
 | `repeat` (`collections/strings.sushi`, through `__sushi_string_from_valid_bytes`) | the answer of `is_ascii()` on the receiver |
 | `upper`, `lower`, `cap`, `reverse` (`collections/strings.sushi`, through `__sushi_string_from_valid_bytes`) | the answer of `is_ascii()` on the receiver, so it is exact. The case maps change ASCII bytes only, and `reverse` keeps each character whole, so the bytes are valid UTF-8 |
 | `replace` (`modify/replace.py`) | the AND of the receiver and the new part when a match occurs, else kept from the receiver |
@@ -526,7 +527,8 @@ S8):
 
 `trim`, `tleft`, `tright`, `strip_prefix`, `strip_suffix`, `sleft` and `sright` answer a
 view of the receiver: `{data + off, size, flags}` with the owned bit clear and the ASCII
-bit of the receiver (`string_view`, `common.py` of the string generators). They make no
+bit of the receiver. The first five make it with `string_view` (`backend/string_layout.py`).
+`sleft` answers the view of `get(0, n)`, and `sright` a slice. They make no
 copy and call no `malloc`. A miss of `strip_prefix` / `strip_suffix` answers a view of all
 of the receiver (ruling R4). `sleft(n)` / `sright(n)` clamp `n` to `0..len()` (ruling R3).
 The first five are rows of `VIEW_ANSWERS` (`semantics/method_effects.py`), so the rules

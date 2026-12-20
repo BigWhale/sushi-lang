@@ -495,11 +495,11 @@ fn main() i32:
 
 ## Padding Methods
 
-### `.pad_left(i64 width, string char) -> string`
+### `.pad_left(i64 width, string pad) -> string`
 
-Write copies of `char` before the text, one for each character that is missing to `width`. A
-`char` of more than one character gives a wider text: `"ab".pad_left(5, "xy")` is `xyxyxyab`. An
-empty `char`, or a text that is wide enough, gives a copy of the text.
+Write copies of `pad` before the text, one for each character that is missing to `width`. A
+`pad` of more than one character gives a wider text: `"ab".pad_left(5, "xy")` is `xyxyxyab`. An
+empty `pad`, or a text that is wide enough, gives a copy of the text.
 
 ```sushi
 let string s = "42"
@@ -512,9 +512,9 @@ println(name.pad_left(10, " "))  # "     Alice"
 println("{s.pad_left(5, "0")}")
 ```
 
-### `.pad_right(i64 width, string char) -> string`
+### `.pad_right(i64 width, string pad) -> string`
 
-Write copies of `char` after the text, with the rules of `pad_left`.
+Write copies of `pad` after the text, with the rules of `pad_left`.
 
 ```sushi
 let string s = "42"

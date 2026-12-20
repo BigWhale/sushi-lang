@@ -277,11 +277,11 @@ def _rewrites_a_part(stmt: st.SlirStatement, view: LocalId,
                      writes: dict[LocalId, list[st.SlirStatement]]) -> bool:
     """Whether `stmt` writes the view local `view` again with a view of a part of its owners
     (ir.md 8.13): through copies of locals that one statement writes, the value comes from
-    a `Slice`, or from a call that answers a view, of `view` itself, of an owner of a
-    region of `view`, or of a view local whose regions are over those owners only (a chain
+    a `Slice`, or from a call that answers a view, of `view` itself, of an owner of it
+    (`_all_owners`), or of a view local whose regions are over those owners only (a chain
     of views, `v := v.trim().sleft(2)`). A `Direct` call has no source row here, so one
     operand that reads such a place is sufficient: the borrow pass checked each source."""
-    allowed = owners.get(view, frozenset()) | {p.Local(view)}
+    allowed = _all_owners(view, owners) | {p.Local(view)}
     seen: set[LocalId] = set()
     while isinstance(stmt, st.Assign) and isinstance(stmt.rvalue, r.Use):
         operand = stmt.rvalue.operand
@@ -302,6 +302,22 @@ def _rewrites_a_part(stmt: st.SlirStatement, view: LocalId,
             and answers_view(stmt.callee.method)):
         reads = [stmt.args[0][0]]
     return any(_reads_a_part(read, view, allowed, owners) for read in reads)
+
+
+def _all_owners(view: LocalId,
+                owners: dict[LocalId, frozenset[p.Place]]) -> frozenset[p.Place]:
+    """The owners of the regions of `view`, and the owners of each view local among them: a
+    view of a binder is over the binder, which is over the owner of the value it matched."""
+    found: set[p.Place] = set()
+    work = list(owners.get(view, ()))
+    while work:
+        owner = work.pop()
+        if owner in found:
+            continue
+        found.add(owner)
+        if isinstance(owner, p.Local):
+            work.extend(owners.get(owner.id, ()))
+    return frozenset(found)
 
 
 def _reads_a_part(read: p.Operand | p.Place, view: LocalId, allowed: frozenset[p.Place],
