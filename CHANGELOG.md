@@ -44,9 +44,12 @@ All notable changes to Sushi Lang will be documented in this file.
   a view of the owners that `v` already has.
 - **The answer of a call with a `peek` return borrows only what the call reads.** A change of a
   sibling field in the same statement is legal: `p.left.grow(p.right[0].trim_chars("x"))` was
-  the internal error CE0158, and `p.left.fill(p.right[0].trim_chars("x"))` was CE2412. A `let`
-  of a plain element or field of the answer (`let char c = s.trim_chars("x")[0]`) is a copy and
-  borrows nothing: it was CE2412 after a change of `s`, and CE2444 on a temporary.
+  the internal error CE0158, and `p.left.fill(p.right[0].trim_chars("x"))` was CE2412. The
+  change can be in a later part of the statement too: `"{p.a.trim()} {change(poke p.b)}"` was
+  CE0158. A `let` of a plain element or field of the answer
+  (`let char c = s.trim_chars("x")[0]`) is a copy and borrows nothing: it was CE2412 after a
+  change of `s`, and CE2444 on a temporary. So a function with a `peek` return cannot give back
+  such a `let` (CE2443), as it cannot give back a `let` of a plain field of a parameter.
 - **The text of CE2444 is true for the receiver of a method.** It says "a temporary value", and
   not "a temporary argument".
 - **BREAKING: the count of `sleft`, `sright`, `repeat`, `pad_left` and `pad_right` of a `string`

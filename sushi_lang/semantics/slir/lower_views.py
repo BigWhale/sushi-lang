@@ -11,9 +11,9 @@ an `if` with no `else` ends it on its zero edge. An arm that leaves the scope of
 its own ends, from the `leaving` field of the row (ir.md 7.9), and so does a path that leaves
 a loop for good. An arm of a `match` ends the region of a temporary view of its scrutinee at
 its top, after its binders: the region of each binder is over the owners of that view (`owners_of`), so it stays open in the arm. An
-exit ends each region that it crosses (`drops.py`). A view that goes into a temporary (the answer of a get-out, the payload of a
-`??` over a borrowed wrapper) has a region over the root of the place that it reads, which
-ends with the storage of the temporary, or before a change of an owner that does not read
+exit ends each region that it crosses (`drops.py`). A view that goes into a temporary (the answer
+of a get-out or of a call with a `peek` return, the payload of a `??` over a borrowed wrapper)
+has a region over the field place of each place that it reads (`owners_of`), which ends with the storage of the temporary, or before a change of an owner that does not read
 it (`DropPlacement.end_before_change`). Each arm is a free function that takes the
 `Lowering` of `lower.py` first. This module reads `lower.py` for its types only.
 """

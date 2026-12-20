@@ -742,7 +742,10 @@ value. A plain answer (an `i32` from a template at `T = i32`) is a copy, and it 
 the owners, because the source set is the same at every type argument. A plain field or
 element that is read out of the answer (`s.trim()[0]`) is a copy too, and a `let` of it freezes
 nothing. A change of a field in the same statement is refused only when a source reads that
-field: `p.left.grow(p.right[0].trim())` is legal. The typecheck pass
+field: `p.left.grow(p.right[0].trim())` and `"{p.a.trim()} {change(poke p.b)}"` are legal, when
+the call itself makes the change and when a later part of the statement makes it. A source
+that reads through a `let` view, a binder of a `match` or a reference freezes the whole owner. The
+typecheck pass
 writes where the sources stand in the call (the source row of `TypeckResults`,
 `docs/design/ir.md` 7.3), and the borrow pass reads the owners there.
 

@@ -1,0 +1,69 @@
+# A later part of the statement changes a sibling field of the place that a view reads: a hole, a
+# later argument, an index, a bound, a count, the right operand of an operator and a part of a
+# tuple literal. The view stays good, for a method of the stdlib, a method of the program, a free
+# function, a built-in method, a view of a view and an item of a `foreach`.
+# EXPECT_STDOUT_EXACT: "Arthur 1\nArthur 1\n-Art 1\n-Trillian- new\nA\nrthur\nArthur\nfalse\nArthur 1\nrillian!\nTrillian 1\nZaphod 1\nTrillian!\nArthur\n"
+# EXPECT_NO_LEAKS
+struct Two:
+    string a
+    string b
+    string[] left
+    string[] right
+
+fn change(poke string s) i64:
+    s := "new".clone()
+    return 1
+
+fn clear(poke string[] xs) i64:
+    xs := from(["new".clone(), "new".clone()])
+    return 1
+
+fn both(string s, poke string t) ~:
+    t := "new".clone()
+    println("{s} {t}")
+
+fn show(string s, i64 n) ~:
+    println("{s} {n}")
+
+fn longer(string a, string b) peek string:
+    if (a.len() > b.len()):
+        return a
+    return b
+
+extend Two first() peek string:
+    return self.a
+
+extend string[] grow(poke self, string s) ~:
+    self.push("{s}!")
+
+fn make() Two:
+    return Two(a: "-Arthur-".clone(), b: "-Ford-".clone(), left: from(["-x-".clone(), "-y-".clone()]), right: from(["-Trillian-".clone(), "-Zaphod-".clone()]))
+
+struct Hold:
+    Two two
+    string s
+
+fn main() i32:
+    let Two p = make()
+    println("{p.a.trim_chars("-")} {change(poke p.b)}")
+    show(p.a.trim_chars("-"), clear(poke p.left))
+    show(p.a.sleft(4), change(poke p.b))
+    both(longer(p.left[0].trim(), p.right[0].trim()), poke p.a)
+    p := make()
+    let char c = p.a.trim_chars("-")[change(poke p.b) - 1]
+    println(c)
+    println(p.a.trim_chars("-")[change(poke p.b)..])
+    let string[] many = from([p.a.trim_chars("-"); clear(poke p.left)])
+    println(many[0])
+    println(p.a.sleft(3) == "{change(poke p.b)}")
+    match (p.a.trim_chars("-"), change(poke p.b)):
+        (text, n) -> println("{text} {n}")
+    p.left.grow(p.right[0].trim().trim_chars("-").sright(7))
+    println(p.left[2])
+    foreach(x in p.right.iter()):
+        show(x.trim_chars("-"), clear(poke p.left))
+    p.left.grow(p.right[0].trim().trim_chars("-"))
+    println(p.left[2])
+    let Hold h = Hold(two: make(), s: "s".clone())
+    println("{h.two.first().trim_chars("-").sleft(6 * change(poke h.s))}")
+    return 0
