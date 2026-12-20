@@ -1,0 +1,103 @@
+unit test_vwe_region_shape
+
+fn main() -> i32 {
+    let _0: i32
+    let _1: i32[]
+    let _2: i32[][]                        // g
+    let _3: i64
+    let _4: u64
+    let _5: bool
+    let _6: i32[] view                     // v
+    let _7: i64
+    let _8: i64
+    let _9: bool
+    let _10: i32                           // n
+    let _11: bool
+    let _12: i32[]
+    let _13: ~
+    let _14: i64
+    let _15: ~
+
+  bb0:
+    StorageLive(_1)
+    _1 = [const 1_i32, const 2_i32, const 3_i32]
+    StorageLive(_2)
+    _2 = [move _1]
+    StorageDead(_1)
+    StorageLive(_3)
+    _3 = len(_2)
+    _4 = copy _3 as u64
+    _5 = const 0_u64 < copy _4
+    switchInt(copy _5) -> [0: bb1, otherwise: bb2]
+
+  bb1:
+    trap RE2020(const 0_i64, copy _3)
+
+  bb2:
+    StorageLive(_6)
+    BeginBorrow(b0, _2, peek, for _6)
+    _6 = copy (_2[const 0_i64])
+    StorageDead(_3)
+    StorageLive(_7)
+    _7 = len(_6)
+    StorageLive(_8)
+    _8 = const 0_i64
+    goto -> bb3
+
+  bb3:
+    StorageLive(_9)
+    _9 = copy _8 < copy _7
+    switchInt(copy _9) -> [0: bb6, otherwise: bb4]
+
+  bb4:
+    StorageDead(_9)
+    StorageLive(_10)
+    _10 = copy (_6[copy _8])
+    StorageLive(_11)
+    _11 = user copy _10 == const 2_i32
+    switchInt(copy _11) -> [0: bb9, otherwise: bb8]
+
+  bb5:
+    _8 = copy _8 + const 1_i64
+    goto -> bb3
+
+  bb6:
+    StorageDead(_9)
+    EndBorrow(b0)
+    goto -> bb7
+
+  bb7:
+    StorageDead(_8)
+    StorageDead(_7)
+    StorageLive(_14)
+    _14 = call builtin array.len(copy _2 @guaranteed)
+    StorageLive(_15)
+    _15 = call builtin println@(i64)(copy _14 @guaranteed)
+    StorageDead(_15)
+    StorageDead(_14)
+    _0 = const 0_i32
+    StorageDead(_6)
+    Drop(_2)
+    StorageDead(_2)
+    return
+
+  bb8:
+    StorageDead(_11)
+    EndBorrow(b0)
+    StorageLive(_12)
+    _12 = [copy _10]
+    StorageLive(_13)
+    _13 = call builtin array.push(copy _2 @inout, move _12 @owned)
+    StorageDead(_13)
+    StorageDead(_12)
+    StorageDead(_10)
+    goto -> bb7
+
+  bb9:
+    StorageDead(_11)
+    goto -> bb10
+
+  bb10:
+    StorageDead(_10)
+    goto -> bb5
+}

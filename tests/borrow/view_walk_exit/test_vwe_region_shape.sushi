@@ -1,0 +1,17 @@
+# The regions of a walk in SLIR: the region of the view ends at the top of the arm that
+# leaves the loop, before the change, and on the edge of the normal end. Both paths bring no
+# open region to the exit block.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "2\n"
+# EXPECT_NO_LEAKS
+# EXPECT_DUMP_SLIR: vwe_region_shape.slir
+
+fn main() i32:
+    let i32[][] g = from([from([1, 2, 3])])
+    let i32[] v = g[0]
+    foreach(n in v.iter()):
+        if (n == 2):
+            g.push(from([n]))
+            break
+    println(g.len())
+    return 0

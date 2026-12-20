@@ -1,0 +1,22 @@
+# An arm that leaves the scope of the view, with a branch of its own: each path of the arm ends
+# the region one time, also when a later statement uses the view and no loop is there.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "3\n2\nskipped\n2\n3\n"
+# EXPECT_NO_LEAKS
+
+fn leave(bool stop, i32 k) i64:
+    let i32[][] g = from([from([1, 2, 3])])
+    let i32[] v = g[0]
+    if (stop):
+        match k:
+            1 -> println(v.len())
+            _ -> println("skipped")
+        g.push(from([k]))
+        return g.len()
+    return v.len()
+
+fn main() i32:
+    println(leave(true, 1))
+    println(leave(true, 2))
+    println(leave(false, 2))
+    return 0

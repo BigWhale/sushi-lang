@@ -1,0 +1,80 @@
+# The change and the `break` in one arm of an `if` or a `match`; the other paths go to the
+# next round and read the view again. The region of the view ends one time on each path: in
+# the arm, on the edge that skips the arm, and at the normal end of the loop.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "3\n2\n1\n2\n2\n2\nother\n1\n5\n"
+# EXPECT_NO_LEAKS
+
+fn one_arm(i32 stop) i64:
+    let i32[][] g = from([from([1, 2, 3])])
+    let i32[] v = g[0]
+    foreach(n in v.iter()):
+        if (n == stop):
+            g.push(from([n]))
+            break
+        if (n == 1 and stop == 2):
+            println(v.len())
+    return g.len()
+
+fn match_arm(i32 stop) i64:
+    let i32[][] g = from([from([1, 2, 3])])
+    let i32[] v = g[0]
+    foreach(n in v.iter()):
+        match n - stop:
+            0 ->
+                g.push(from([n]))
+                break
+            _ -> println(n)
+    return g.len()
+
+# The path that skips the `continue` leaves the loop on each path after it.
+fn after_a_continue() i64:
+    let i32[][] g = from([from([1, 2, 3])])
+    let i32[] v = g[0]
+    foreach(n in v.iter()):
+        if (n == 1):
+            continue
+        g.push(from([n]))
+        break
+    return g.len()
+
+fn change_on_some_paths(i32 first) i64:
+    let i32[][] g = from([from([first, 2, 3])])
+    let i32[] v = g[0]
+    foreach(n in v.iter()):
+        if (n == 1):
+            g.push(from([4]))
+        elif (n == 2):
+            g.push(from([5]))
+            g.push(from([6]))
+        else:
+            println("other")
+        break
+    return g.len()
+
+# The region of `v` is new in each round of the outer loop.
+fn each_round() i64:
+    let i32[][] g = from([from([1, 2, 3])])
+    foreach(round in 0..7):
+        let i32[] v = g[0]
+        let i32[] w = g[0]
+        foreach(n in v.iter()):
+            if (n == round):
+                if (round == 3 and w.len() == 3):
+                    g.push(from([n]))
+                    g.push(from([n]))
+                    return g.len()
+                g.push(from([n, n]))
+                break
+            elif (n == 3):
+                break
+    return 0 as i64
+
+fn main() i32:
+    println(one_arm(2))
+    println(match_arm(2))
+    println(after_a_continue())
+    println(change_on_some_paths(1))
+    println(change_on_some_paths(7))
+    println(each_round())
+    return 0

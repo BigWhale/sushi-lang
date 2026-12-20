@@ -1,0 +1,36 @@
+# The exit of an inner loop goes on to the next round of the outer loop, and it does not end
+# the region of the view. The exit of the last loop that reads the view ends it.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "1\n1\n3\n1\n1\n2\n"
+# EXPECT_NO_LEAKS
+
+fn inner_loops_around_the_change() i64:
+    let i32[][] g = from([from([1, 2, 3])])
+    let i32[] v = g[0]
+    foreach(n in v.iter()):
+        foreach(k in 0..3):
+            if (k == 1):
+                break
+            println(v[k])
+        if (n == 2):
+            foreach(k in 0..2):
+                g.push(from([k]))
+            break
+    return g.len()
+
+fn walk_in_a_round() i64:
+    let i32[][] g = from([from([1, 2, 3])])
+    let i32[] v = g[0]
+    foreach(k in 0..5):
+        foreach(n in v.iter()):
+            println(n)
+            break
+        if (k == 1):
+            g.push(from([k]))
+            break
+    return g.len()
+
+fn main() i32:
+    println(inner_loops_around_the_change())
+    println(walk_in_a_round())
+    return 0

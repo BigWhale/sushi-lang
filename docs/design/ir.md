@@ -1894,12 +1894,24 @@ whose scrutinee has an error (7.8), and a name of a constant whose initializer h
 a view (a `return`, a `break`, a `continue`) has no later use of the view on its path, also when
 the path that skips the arm uses the view again. So the region row has a third field, `leaving`.
 It holds the block of each such arm with no use of the view, where the region ends at the top of
-the arm, and each last use of the view in such an arm when a later statement uses the view.
+the arm, and each end of the region in such an arm when a later statement uses the view.
 A use in such an arm that is a last use of the view is no leaving end: the path that skips the
 arm has no use, so an arm with no use of that branch ends the region at its top, as for any
 other branch. `until` holds the last uses in `leaving` too, so the statement after a last use
 reads one field. A change of the owner in such an arm,
 after the end of the region, is legal, and a use after that change is CE2412.
+
+**A leaving end in a loop.** A loop that uses a view, and that does not hold its `let`, reads
+the view again in the next round. So the view is live on each path to the next round: a
+`continue`, the end of the body, and the exit of an inner loop. A `break`, a `return` or a
+call that never returns leaves the loop for good. After it, only the statements after the
+loop can read the view, and after a `return` none can. `leaving` also holds each node of the
+loop where the view stops being live: the block of an arm or of a loop body (at its top), an
+`if` with no `else` (on its zero edge), and any other statement (after it). The view is dead
+on every path from such a node, so the paths that meet have the same open regions. So
+`g.push(..)` and then `break`, in a walk of a view of `g`, is legal when no statement after the
+loop uses the view (#1603). A change that can reach the next round is CE2412. The walk is
+`semantics/shir/value_ends.py`, and it gives the ends in a leaving arm too.
 
 **One fact, one writer.** The walk in place and the iterator state are facts that
 `typecheck` and `borrow` can both decide. Each of those facts is a question about
@@ -3316,18 +3328,24 @@ last use is in the branch (in its condition, its scrutinee or another arm) and n
 arm; the zero edge of an `if` with no `else` goes to a block of its own for that end. The
 exit of a scope ends the region of each view local of the scope before its drops, so a
 `return`, a `break`, a `continue` and the error path of a `??` end each region that they
-cross. A view that goes into a TEMPORARY (the answer of a get-out that is no `let`, the
-payload of a `??` over a borrowed wrapper in an argument) is a view local of the
-statement. Its region is over the root local of the place that it reads (the receiver, or
-the wrapper), and it ends with the storage of the temporary: at the end of the statement,
-at the end of the scope of a condition, before the switch, or at the top of each arm of a
-`match` whose scrutinee it is. It ends earlier, before a statement that changes one of its
-owners and does not read it: the view ends at the end of the call or the join that
-consumes it (7.9), and `borrow` refuses a change of an owner before that end, so the
-change comes after it (`DropPlacement.end_before_change`). The verifier still checks each
-read of the view, so a read after that end is an internal error, never a read of changed
-storage. The view of a get-out of a temporary receiver (`make().get(0)`) has that
-temporary as its owner, and its region ends before the temporary drops. The local that a
+cross. In a loop, the regions end at the leaving ends (7.9). When a loop has a `break`,
+each region whose last use is the loop also ends on the edge of the normal end, in the
+block of that edge or in a block of its own, because the paths meet at the exit block. A
+view that goes into a TEMPORARY (the answer of a get-out that is no `let`, the payload of
+a `??` over a borrowed wrapper in an argument) is a view local of the statement. Its
+region is over the root local of the place that it reads (the receiver, or the wrapper),
+and it ends with the storage of the temporary: at the end of the statement, at the end of
+the scope of a condition, before the switch, or at the top of each arm of a `match` whose
+scrutinee it is. A temporary view that a loop statement holds (the slice in
+`foreach(n in a[1..3].iter())`) is read at each step of the walk: it has the leaving ends of a view that
+only the header of the loop reads, and it ends on each path out of the loop
+(`DropPlacement.walk_temporaries`, `leave_loop`). It ends earlier, before a statement that
+changes one of its owners and does not read it: the view ends at the end of the call or
+the join that consumes it (7.9), and `borrow` refuses a change of an owner before that
+end, so the change comes after it (`DropPlacement.end_before_change`). The verifier still
+checks each read of the view, so a read after that end is an internal error, never a read
+of changed storage. The view of a get-out of a temporary receiver (`make().get(0)`) has
+that temporary as its owner, and its region ends before the temporary drops. The local that a
 `Slice` writes is a view local of the statement too: its region is over the root of the
 place that it slices, or, when that root is a view local, over the owners of the open
 region of that root (a slice of a slice or of `trim()`), so a later part of the expression

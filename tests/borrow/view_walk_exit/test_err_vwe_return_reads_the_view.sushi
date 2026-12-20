@@ -1,0 +1,14 @@
+# The expression of the `return` reads the view after the change.
+# EXPECT_ERROR_CODES_EXACT: CE2412
+
+fn length() i64:
+    let i32[][] g = from([from([1, 2, 3])])
+    let i32[] v = g[0]
+    foreach(n in v.iter()):
+        g.push(from([n]))
+        return v.len()
+    return 0 as i64
+
+fn main() i32:
+    println(length())
+    return 0

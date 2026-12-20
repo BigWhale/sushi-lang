@@ -1,0 +1,55 @@
+# The same rule for a `let` that holds a lent iterator, in a `foreach` and in a `while` that
+# calls `next()`, and for a call that can leave the loop with `??`.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "1\n4\n1\n2\n4\n1\n2\nerr\n1\n2\n"
+# EXPECT_NO_LEAKS
+use <collections/iter>
+
+fn lent_iterator() i64:
+    let i32[] g = from([1, 2, 3])
+    let Iterator@(i32) it = g.iter()
+    foreach(n in it):
+        println(n)
+        g.push(n)
+        break
+    return g.len()
+
+fn next_calls() i64:
+    let i32[] g = from([1, 2, 3])
+    let Iterator@(i32) it = g.iter()
+    while (true):
+        match it.next():
+            Maybe.Some(n) ->
+                println(n)
+                if (n == 2):
+                    g.push(n)
+                    break
+            Maybe.None() -> break
+    return g.len()
+
+fn below(i32 n, i32 limit) i32 | StdError:
+    if (n >= limit):
+        return Result.Err(StdError.Error)
+    return Result.Ok(n)
+
+fn fails_in_the_walk(i32 limit, i32 stop) i64 | StdError:
+    let i32[][] g = from([from([1, 2, 3])])
+    let i32[] v = g[0]
+    foreach(n in v.iter()):
+        println(below(n, 3)??)
+        if (n == stop):
+            g.push(from([below(n, limit)??]))
+            break
+    return Result.Ok(g.len())
+
+fn show(Result@(i64, StdError) r) ~:
+    match r:
+        Result.Ok(x) -> println(x)
+        Result.Err(_) -> println("err")
+
+fn main() i32:
+    println(lent_iterator())
+    println(next_calls())
+    show(fails_in_the_walk(2, 2))
+    show(fails_in_the_walk(9, 1))
+    return 0

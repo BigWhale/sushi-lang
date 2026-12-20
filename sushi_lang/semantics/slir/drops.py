@@ -65,11 +65,13 @@ class _Scope:
 class OpenRegion:
     """The open borrow region of a view local: one `BorrowId` for each owner, and the
     statements of its last uses (none for a temporary, whose storage ends its region), and
-    the root of each owner."""
+    the root of each owner. `leaving` are the ends, in the rounds of a loop, of a temporary
+    view that the loop statement holds (`shir/value_ends.py`), or None for any other view."""
     view: LocalId
     ids: tuple[BorrowId, ...]
     until: frozenset[ShirId]
     owners: tuple[p.Place, ...] = ()
+    leaving: Optional[frozenset[ShirId]] = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -342,6 +344,21 @@ class DropPlacement:
 
     def open_regions(self) -> tuple[OpenRegion, ...]:
         return tuple(self._open)
+
+    def walk_temporaries(self, ends: frozenset[ShirId]) -> None:
+        """The newest scope is a loop statement: each temporary view of it is read at each
+        step of the walk, and `ends` are its ends in the rounds."""
+        held = self._scopes[-1].locals
+        self._open = [replace(region, leaving=ends) if region.view in held and not region.until
+                      else region for region in self._open]
+
+    def leave_loop(self, depth: int, loop: ShirId, span: Span) -> list[st.SlirStatement]:
+        """The end, on one path out of the statement `loop`, the newest scope of the first
+        `depth` ones, of each region that no path after it reads: a region whose last use is
+        the loop, and of each temporary view of the statement."""
+        held = self._scopes[depth - 1].locals
+        return self.end_regions(lambda region: loop in region.until
+                                or (not region.until and region.view in held), span)
 
     def meet_binders(self, states: Sequence[FlowState], flagged: frozenset[LocalId]) -> bool:
         """The paths `states` of an arm with alternatives meet at its body (ir.md 8.9): each

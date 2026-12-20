@@ -1,0 +1,13 @@
+# The `break` leaves the inner loop only, and the next round of the outer loop walks the view
+# again.
+# EXPECT_ERROR_CODES_EXACT: CE2412
+
+fn main() i32:
+    let i32[][] g = from([from([1, 2, 3])])
+    let i32[] v = g[0]
+    foreach(_ in 0..2):
+        foreach(n in v.iter()):
+            g.push(from([n]))
+            break
+    println(g.len())
+    return 0

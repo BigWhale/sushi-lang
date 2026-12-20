@@ -51,6 +51,14 @@ All notable changes to Sushi Lang will be documented in this file.
   is CE2411, as before.
 - **A `let poke` into an `Own` field in a walk of a sibling field is legal.** In
   `foreach(name in self.names.iter())`, `let poke i32[] xs = self.cell.get()` was CE2412.
+- **A change of the owner of a view before the exit of a walk of the view is legal (#1603).** In
+  `foreach(n in v.iter())` over a view `v` of `g`, the body `g.push(..)` and then `break` or
+  `return` was the internal error CE0158, although no path reads `v` again. The same is true for
+  a `while` loop that reads the view, for a `peek` or `poke` reference, for a `let` that holds an
+  iterator, and for an arm that calls a function that never returns. A change before a `break`
+  in a walk of a slice (`foreach(n in a[1..3].iter())`), a `match` in such a walk, and a branch
+  in an arm that leaves the scope of a view were internal errors too. A change that can reach
+  the next round stays CE2412.
 - **An unknown type name in an explicit type argument is CE2001 (#1582).** `any@(Nope)()`
   compiled, and `show@(Nope)()` with a constraint gave CE4006 for a type that does not exist.
   A written type argument now follows all the rules of a written type, so
