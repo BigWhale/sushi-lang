@@ -5,50 +5,10 @@ from sushi_lang.backend.string_layout import (
     ascii_at, ascii_of, empty_string, string_size_at, string_size_i64)
 from ..common import build_string_struct, declare_malloc, declare_memcpy
 from sushi_lang.sushi_stdlib.src.type_definitions import get_string_types, get_dynamic_array_type
-from sushi_lang.backend.gep_utils import extract_len, insert_cap, insert_len
+from sushi_lang.backend.gep_utils import extract_len
 from sushi_lang.backend.memory.allocas import entry_alloca
 from sushi_lang.backend.expressions.memory import emit_byte_size_product, emit_byte_size_sum
 from sushi_lang.sushi_stdlib.src.string_helpers import emit_checked_malloc
-
-
-def emit_string_to_bytes(module: ir.Module) -> ir.Function:
-    """Emit `{i64 len, i64 cap, u8* data} string_to_bytes({i8*, i64, i8} str)`."""
-    func_name = "string_to_bytes"
-
-    if func_name in module.globals:
-        func = module.globals[func_name]
-        if not func.is_declaration:
-            return func
-
-    i8, i8_ptr, _, i64, string_type = get_string_types()
-    dyn_array_type = get_dynamic_array_type(i8)
-
-    malloc = declare_malloc(module)
-    memcpy = declare_memcpy(module)
-
-    fn_ty = ir.FunctionType(dyn_array_type, [string_type])
-    func = ir.Function(module, fn_ty, name=func_name)
-    func.args[0].name = "str"
-
-    entry_block = func.append_basic_block("entry")
-    builder = ir.IRBuilder(entry_block)
-
-    data = builder.extract_value(func.args[0], 0, name="data")
-    size = string_size_i64(builder, func.args[0], name="size")
-
-    byte_data = emit_checked_malloc(builder, malloc, size, name="byte_data")
-
-    is_volatile = ir.Constant(ir.IntType(1), 0)
-    builder.call(memcpy, [byte_data, data, size, is_volatile])
-
-    undef_struct = ir.Constant(dyn_array_type, ir.Undefined)
-    struct_with_len = insert_len(None, undef_struct, size, builder=builder)
-    struct_with_cap = insert_cap(None, struct_with_len, size, builder=builder)
-    struct_complete = builder.insert_value(struct_with_cap, byte_data, 2, name="result")
-
-    builder.ret(struct_complete)
-
-    return func
 
 
 def emit_string_join(module: ir.Module) -> ir.Function:

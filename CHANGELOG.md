@@ -28,6 +28,11 @@ All notable changes to Sushi Lang will be documented in this file.
 - **`starts_with` and `eq_range` of a `u8` or an `i8` element are faster for a long range.** They
   use `memcmp`, for an array, a slice and a `List@(T)`. A comparison of 160 equal bytes took
   49 ns and takes 4 ns now; one of a single byte takes 1 ns more. The answers do not change.
+- **`upper`, `lower`, `cap`, `reverse`, `to_bytes`, `starts_with` and `ends_with` of a `string`
+  are written in Sushi.** The answers do not change, and they need no import, as before. A
+  program that calls one of them now compiles `<collections/strings>` as a unit, and the object
+  comes from the cache of the user after the first build. `reverse` of a text that is not ASCII
+  takes about 40 % less time.
 
 ### Fixed
 

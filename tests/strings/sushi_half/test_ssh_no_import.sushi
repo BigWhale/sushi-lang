@@ -1,0 +1,12 @@
+# A method of the Sushi half needs no import (R1), and its load brings no name of the module
+# (R2): the own `strict_digit` and `DIGIT_VAL` are the ones that this unit calls.
+# EXPECT_STDOUT_EXACT: "MOSTLY HARMLESS 42 7\n"
+# EXPECT_NO_LEAKS: true
+const i32 DIGIT_VAL = 7
+
+fn strict_digit(i32 n) i32:
+    return n * 2
+
+fn main() i32:
+    println("{"Mostly Harmless".upper()} {strict_digit(21)} {DIGIT_VAL}")
+    return 0

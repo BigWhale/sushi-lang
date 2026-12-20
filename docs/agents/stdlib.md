@@ -201,13 +201,17 @@ row type is CE0145); a BARE tuple answered by a generator is not supported -- a
   from `<sys/platform>`, and gives errors through `NetError.from_errno`. No Python
   generator and no `.bc` unit is left for it, and the compiler has no registry of free
   functions: every free function of the stdlib is Sushi source.
-- **`<collections/strings>` has TWO halves**: the built-in methods are the `.bc` unit, and
+- **`<collections/strings>` has TWO halves**: the generated methods are the `.bc` unit, and
   `src_sushi/collections/strings.sushi` (a `SOURCE_STDLIB_MODULES` row, NOT in `_virtual_units`)
   holds the methods written in Sushi (`parse_*`, `to_hex`/`to_bin`/`to_fixed`, the
-  `trim_*_matches` and `trim_*_chars` methods, `find_from`, `ieq`). A new string method
-  goes in the Sushi half; `TWO_HALF_MODULES` in `tests/unit/test_stdlib_build_is_one_table.py`
-  names it. `to_fixed` calls libc `snprintf` through a private `unsafe external` block.
-  It re-exports `<collections/string_builder>` with `public use`.
+  `trim_*_matches` and `trim_*_chars` methods, `find_from`, `ieq`, `upper`, `lower`, `cap`,
+  `reverse`, `to_bytes`, `starts_with`, `ends_with`). A new string method
+  goes in the Sushi half, and a name is in one half only (CE2097). `TWO_HALF_MODULES` in
+  `tests/unit/test_stdlib_build_is_one_table.py` names the module. A program that calls a
+  method of the Sushi half loads the module as a unit with no `use`. `to_fixed` calls libc
+  `snprintf` through a private `unsafe external` block.
+  It re-exports `<collections/string_builder>` with `public use`, so the builder must not call
+  a method of the Sushi half: that is an import cycle.
 - **`<collections/string_builder>` is Sushi source**: `src_sushi/collections/string_builder.sushi`
   (a `SOURCE_STDLIB_MODULES` row and a `_virtual_units` row) holds `public opaque struct
   StringBuilder` and its six methods. It imports no I/O module and no other stdlib module.

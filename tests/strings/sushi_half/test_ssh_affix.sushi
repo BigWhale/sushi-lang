@@ -1,0 +1,16 @@
+# `starts_with` and `ends_with` with no import compare bytes. An empty affix is always a
+# match, an affix longer than the text is never one, and a view as the receiver or as the
+# affix reads its own bytes only.
+# EXPECT_STDOUT_EXACT: "true true true true\ntrue true false false\nfalse false false false\ntrue false true false\ntrue true false false\ntrue true false\n"
+# EXPECT_NO_LEAKS: true
+# EXPECT_NO_OVERREAD: true
+fn main() i32:
+    println("{"ab".starts_with("")} {"ab".ends_with("")} {"".starts_with("")} {"".ends_with("")}")
+    println("{"abc".starts_with("ab")} {"abc".ends_with("bc")} {"abc".starts_with("bc")} {"abc".ends_with("ab")}")
+    println("{"a".ends_with("ba")} {"a".starts_with("ab")} {"".starts_with("a")} {"".ends_with("a")}")
+    println("{"éa".starts_with("é")} {"éa".starts_with("è")} {"aé".ends_with("é")} {"aé".ends_with("è")}")
+    let string text = "say abc now"
+    let string view = text[4..7]
+    println("{view.starts_with("abc")} {view.ends_with("abc")} {view.starts_with("abc ")} {view.ends_with(" abc")}")
+    println("{text.ends_with(text[8..11])} {text.starts_with(text[0..3])} {"abc".ends_with("xbc")}")
+    return 0

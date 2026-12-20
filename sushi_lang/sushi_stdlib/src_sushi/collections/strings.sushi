@@ -2,8 +2,8 @@
 collections/strings -- the Sushi half of the string module, opt in with `use <collections/strings>`.
 
 The module has two halves. The built-in string methods (`len`, `split`, `trim` and the
-others) are compiled into the stdlib bitcode; the methods of this file and the number
-formatters ship as Sushi source. One import gives both halves. Every method here is bare
+others) are compiled into the stdlib bitcode; the methods of this file (`upper`,
+`starts_with`, `parse_i64` and the others) and the number formatters ship as Sushi source. One import gives both halves. Every method here is bare
 and total, so a call gives the value directly, with no `??`. The import also gives
 `StringBuilder` of `<collections/string_builder>`, through a `public use`.
 :##
@@ -462,6 +462,143 @@ public extend string ieq(string other) bool:
         if (mine[i].to_ascii_lower() != theirs[i].to_ascii_lower()):
             return false
     return true
+
+##:
+Changes each ASCII letter of the text to upper case.
+
+Only the letters `a` to `z` change. Every other byte stays, so a letter such as `é` is not
+changed.
+
+- Returns: A new string of the same byte count.
+- Example:
+  ```sushi
+  println("Mostly Harmless".upper())
+  ```
+:##
+public extend string upper() string:
+    let bool ascii = self.is_ascii()
+    let u8[] bytes = self.as_bytes()
+    let u8[] out = from([0; bytes.len()])
+    foreach(i in 0..bytes.len()):
+        out[i] := bytes[i].to_ascii_upper()
+    return __sushi_string_from_valid_bytes(nom out, ascii)
+
+##:
+Changes each ASCII letter of the text to lower case.
+
+Only the letters `A` to `Z` change. Every other byte stays, so a letter such as `É` is not
+changed.
+
+- Returns: A new string of the same byte count.
+- Example:
+  ```sushi
+  println("Mostly Harmless".lower())
+  ```
+:##
+public extend string lower() string:
+    let bool ascii = self.is_ascii()
+    let u8[] bytes = self.as_bytes()
+    let u8[] out = from([0; bytes.len()])
+    foreach(i in 0..bytes.len()):
+        out[i] := bytes[i].to_ascii_lower()
+    return __sushi_string_from_valid_bytes(nom out, ascii)
+
+##:
+Changes the first byte to upper case when it is an ASCII letter, and each later ASCII letter
+to lower case.
+
+Every other byte stays. A text that starts with a letter such as `é` gets no upper-case
+letter.
+
+- Returns: A new string of the same byte count.
+- Example:
+  ```sushi
+  println("mostly HARMLESS".cap())
+  ```
+:##
+public extend string cap() string:
+    let bool ascii = self.is_ascii()
+    let u8[] bytes = self.as_bytes()
+    let u8[] out = from([0; bytes.len()])
+    foreach(i in 0..bytes.len()):
+        out[i] := bytes[i].to_ascii_lower()
+    if (out.len() > 0):
+        out[0] := out[0].to_ascii_upper()
+    return __sushi_string_from_valid_bytes(nom out, ascii)
+
+##:
+Writes the characters of the text in the opposite order.
+
+A character of more than one byte stays whole.
+
+- Returns: A new string of the same byte count and the same character count.
+- Example:
+  ```sushi
+  println("sushi".reverse())
+  ```
+:##
+public extend string reverse() string:
+    let bool ascii = self.is_ascii()
+    let u8[] bytes = self.as_bytes()
+    let u8[] out = from([0; bytes.len()])
+    foreach(i in 0..bytes.len()):
+        out[i] := bytes[bytes.len() - 1 - i]
+    if (not ascii):
+        # Each character of more than one byte is now its continuation bytes, then its lead byte.
+        let i64 first = 0
+        while (first < out.len()):
+            let i64 last = first
+            while ((out[last] & 0xC0) == 0x80):
+                last := last + 1
+            let i64 next = last + 1
+            while (first < last):
+                out.swap(first, last)
+                first := first + 1
+                last := last - 1
+            first := next
+    return __sushi_string_from_valid_bytes(nom out, ascii)
+
+##:
+Copies the UTF-8 bytes of the text into a new array.
+
+`as_bytes()` gives the same bytes as a view, with no copy.
+
+- Returns: The bytes, as an array that the caller owns.
+- Example:
+  ```sushi
+  println("sushi".to_bytes().len())
+  ```
+:##
+public extend string to_bytes() u8[]:
+    return self.as_bytes().clone()
+
+##:
+Tests if the text starts with `prefix`.
+
+- Parameter prefix: The text to look for at the start. An empty text is always a match.
+- Returns: True when the first bytes of the text are the bytes of `prefix`.
+- Example:
+  ```sushi
+  println("Mostly Harmless".starts_with("Mostly"))
+  ```
+:##
+public extend string starts_with(string prefix) bool:
+    return self.as_bytes().starts_with(prefix.as_bytes())
+
+##:
+Tests if the text ends with `suffix`.
+
+- Parameter suffix: The text to look for at the end. An empty text is always a match.
+- Returns: True when the last bytes of the text are the bytes of `suffix`.
+- Example:
+  ```sushi
+  println("Mostly Harmless".ends_with("less"))
+  ```
+:##
+public extend string ends_with(string suffix) bool:
+    let u8[] bytes = self.as_bytes()
+    let u8[] wanted = suffix.as_bytes()
+    return bytes.eq_range(bytes.len() - wanted.len(), wanted)
 
 unsafe external "C" as libc because "printf rounding for to_fixed and to_str_exact":
     fn snprintf(poke u8[] buf, i64 n, string fmt, ...) i32 = "snprintf"

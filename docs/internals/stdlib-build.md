@@ -60,7 +60,7 @@ sushi_lang/sushi_stdlib/
 │   │                            # (is_empty()/strcmp/strlen intrinsics needed pre-`use`)
 │   ├── _platform/         # the per-OS stdio names (darwin/, linux/) used by
 │   │                       # the generators above
-│   └── common.py, ir_builders.py, libc_declarations.py, ...   # shared helpers
+│   └── common.py, libc_declarations.py, ...   # shared helpers
 └── dist/                  # Build output, one directory per target platform
     ├── darwin/
     │   ├── collections/strings.bc
@@ -152,7 +152,7 @@ Each path is hashed as `<path relative to sushi_lang/>:<file bytes>`, sorted, so
 digest is stable across checkouts and platform-independent (the same sources produce
 both platforms' `.bc`; the digest doesn't encode which platform was built).
 Granularity is whole-tree, not per-unit — editing any one generator or a shared helper
-(`common.py`, `ir_builders.py`, ...) invalidates every platform's marker and triggers a
+(`common.py`, `string_helpers.py`, ...) invalidates every platform's marker and triggers a
 full rebuild of all units, not just the one that changed. This is deliberate: shared
 helpers legitimately affect many units, and stdlib rebuilds are cheap relative to a
 real compile.

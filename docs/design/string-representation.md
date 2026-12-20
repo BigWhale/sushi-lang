@@ -42,8 +42,8 @@ a character index), so a producer sets the bit only when it knows that every byt
 | `to_str` of a `char` (`emit_char_to_string`, `backend/types/primitives/chars.py`) | set only for a char below 0x80, the one char of one byte; clear for every other char |
 | a string view `s[a..b]` (`slice_value`, `backend/types/arrays/indexing.py`) | kept from the source; the owned bit is clear |
 | a view from a string method: each part of `split_once` and `rsplit_once`, the answer of `trim`, `tleft`, `tright`, `strip_prefix`, `strip_suffix`, `sleft`, `sright`, the payload of `get(a, b)`, and each item of `split`, `lines` and `split_whitespace` (`string_view`, `common.py` of the string generators), and the answer of `__sushi_byte_view(start, size)` (a bundled stdlib unit only) | kept from the source; the owned bit is clear |
-| a copy of one string: `reverse` and `repeat` (`modify/reverse.py`, `modify/pad.py`) | kept from the source |
-| `upper`, `lower`, `cap` (`case.py`) | kept from the source; they change ASCII bytes only |
+| `repeat` (`modify/pad.py`) | kept from the source |
+| `upper`, `lower`, `cap`, `reverse` (`collections/strings.sushi`, through `__sushi_string_from_valid_bytes`) | the answer of `is_ascii()` on the receiver, so it is exact. The case maps change ASCII bytes only, and `reverse` keeps each character whole, so the bytes are valid UTF-8 |
 | `replace` (`modify/replace.py`) | the AND of the receiver and the new part when a match occurs, else kept from the receiver |
 | `pad_left`, `pad_right` (`modify/pad.py`) | the AND of the receiver and the pad when a pad is added, else kept from the receiver |
 | `join` (`convert.py`) | the AND of the separator and every element; kept from the element for one element |
@@ -97,9 +97,9 @@ the edge of a word: the count reads each byte alone, so the edge has no effect.
 `llvm_utf8_byte_offset` uses the same `lead`. While eight bytes remain and
 `count + ctpop(lead) <= target`, the start of the target character is not in the word, so it
 adds the word and steps eight bytes. Then a byte loop finds the lead byte of the target in
-at most eight bytes. `reverse` reads the receiver once
-from the end: an ASCII text reverses its bytes; another text steps back over the
-continuation bytes of each character and copies the character forward.
+at most eight bytes. `reverse` is Sushi and counts nothing: it writes the bytes in the
+opposite order, and for a text that is not ASCII it then turns the bytes of each character
+of more than one byte back.
 
 The `size` field is an `i64` (ADR 0001, the index type is `i64`). The surface `size()`
 answers the field as it is, and `len()`, `find`, `find_last` and `count` answer an `i64`.

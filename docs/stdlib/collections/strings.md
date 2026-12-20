@@ -54,7 +54,7 @@ extension of that name in your program becomes this error.
 ## Overview
 
 String methods do not change their receiver; each one returns a new value or a view of the
-receiver. These methods are built in:
+receiver. These methods need no import:
 - **Inspection**: len, size, is_empty, is_ascii, contains, starts_with, ends_with, find, find_last, count, eq
 - **Slicing**: sleft, sright, get
 - **Transformation**: upper, lower, cap, reverse, repeat, replace, trim, tleft, tright
@@ -66,7 +66,7 @@ receiver. These methods are built in:
 - **Conversion**: to_bytes, to_i32, to_i64, to_f64
 - **Concatenation**: concat
 
-These are written in Sushi (see [Methods written in Sushi](#methods-written-in-sushi)):
+These need no import either (see [Methods written in Sushi](#methods-written-in-sushi)):
 - **Strict parses**: parse_u8, parse_u16, parse_u32, parse_u64, parse_i32, parse_i64
 - **Searches and compares**: find_from, ieq
 - **Trims of a given text**: trim_start_matches, trim_end_matches, trim_matches,
@@ -799,9 +799,10 @@ match "3.14".to_f64():
 
 ## Methods written in Sushi
 
-The module has two halves. The methods above are built into the stdlib bitcode. The
-methods below are written in Sushi (`src_sushi/collections/strings.sushi`). They need no
-import either: the program loads the module when a unit calls one of them. Each one is
+The module has two halves. Most of the methods above are built into the stdlib bitcode. The
+methods below, and `upper`, `lower`, `cap`, `reverse`, `to_bytes`, `starts_with`, `ends_with`,
+`find_from` and `ieq`, are written in Sushi (`src_sushi/collections/strings.sushi`). They need
+no import either: the program loads the module when a unit calls one of them. Each one is
 bare and total: a call gives the value itself, with no `??`.
 
 ### Strict parses: `.parse_u8(i32 base)` to `.parse_i64(i32 base)`

@@ -12,8 +12,6 @@ from .slice import (
     emit_string_sright,
 )
 from .search import (
-    emit_string_starts_with,
-    emit_string_ends_with,
     emit_string_contains,
     emit_string_find,
     emit_string_find_last,
@@ -24,18 +22,9 @@ from .trim import (
     emit_string_tleft,
     emit_string_tright,
 )
-from .case import (
-    emit_string_upper,
-    emit_string_lower,
-    emit_string_cap,
-)
-from .convert import (
-    emit_string_to_bytes,
-    emit_string_join,
-)
+from .convert import emit_string_join
 from .modify import (
     emit_string_replace,
-    emit_string_reverse,
     emit_string_repeat,
     emit_string_pad_left,
     emit_string_pad_right,
@@ -56,8 +45,6 @@ __all__ = [
     'emit_string_get',
     'emit_string_sleft',
     'emit_string_sright',
-    'emit_string_starts_with',
-    'emit_string_ends_with',
     'emit_string_contains',
     'emit_string_find',
     'emit_string_find_last',
@@ -65,13 +52,8 @@ __all__ = [
     'emit_string_trim',
     'emit_string_tleft',
     'emit_string_tright',
-    'emit_string_upper',
-    'emit_string_lower',
-    'emit_string_cap',
-    'emit_string_to_bytes',
     'emit_string_join',
     'emit_string_replace',
-    'emit_string_reverse',
     'emit_string_repeat',
     'emit_string_pad_left',
     'emit_string_pad_right',

@@ -20,15 +20,8 @@ from .methods.basic import (
     emit_string_concat,
     emit_string_append,
 )
-from .methods.convert import emit_string_join, emit_string_to_bytes
-from .methods.case import (
-    emit_string_upper,
-    emit_string_lower,
-    emit_string_cap,
-)
+from .methods.convert import emit_string_join
 from .methods.search import (
-    emit_string_starts_with,
-    emit_string_ends_with,
     emit_string_contains,
     emit_string_find,
     emit_string_find_last,
@@ -48,7 +41,6 @@ from .methods.slice import (
 )
 from .methods.modify import (
     emit_string_replace,
-    emit_string_reverse,
     emit_string_repeat,
     emit_string_pad_left,
     emit_string_pad_right,
@@ -108,22 +100,15 @@ METHOD_SPECS = {row[0]: _spec(*row) for row in (
     ("len", (), _I64),
     ("size", (), _I64),
     ("is_ascii", (), _BOOL),
-    ("upper", (), _S),
-    ("lower", (), _S),
-    ("cap", (), _S),
     ("trim", (), _S),
     ("tleft", (), _S),
     ("tright", (), _S),
-    ("to_bytes", (), DynamicArrayType(BuiltinType.U8)),
-    ("reverse", (), _S),
 
     ("concat", (_S,), _S),
     ("contains", (_S,), _BOOL),
     ("find", (_S,), _maybe(_I64)),
     ("find_last", (_S,), _maybe(_I64)),
     ("count", (_S,), _I64),
-    ("starts_with", (_S,), _BOOL),
-    ("ends_with", (_S,), _BOOL),
     ("strip_prefix", (_S,), _S),
     ("strip_suffix", (_S,), _S),
 
@@ -209,15 +194,8 @@ def generate_module_ir() -> ir.Module:
     emit_string_concat(module)
     emit_string_append(module)
 
-    emit_string_to_bytes(module)
     emit_string_join(module)
 
-    emit_string_upper(module)
-    emit_string_lower(module)
-    emit_string_cap(module)
-
-    emit_string_starts_with(module)
-    emit_string_ends_with(module)
     emit_string_contains(module)
     emit_string_find(module)
     emit_string_find_last(module)
@@ -234,7 +212,6 @@ def generate_module_ir() -> ir.Module:
     emit_string_sright(module)
 
     emit_string_replace(module)
-    emit_string_reverse(module)
     emit_string_repeat(module)
     emit_string_pad_left(module)
     emit_string_pad_right(module)
