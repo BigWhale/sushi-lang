@@ -1,0 +1,13 @@
+# The template has the error one time, with each type argument and with no call.
+# EXPECT_ERROR_CODES_EXACT: CE2446, CE2446
+fn same@(T)(nom T x) T:
+    return nom x
+
+fn uncalled@(T)(nom T x) T:
+    let T y = nom x
+    return y
+
+fn main() i32:
+    println(same(nom "ab".repeat(2)))
+    println(same(nom 3))
+    return 0

@@ -1,0 +1,16 @@
+# The change is of the whole owner of the field that the nested binder views.
+# EXPECT_ERROR_CODES_EXACT: CE2412
+
+struct H:
+    string[] xs
+    string t
+
+fn main() i32:
+    let H h = H(xs: from(["1a2a3".repeat(1)]), t: "t".repeat(4))
+    foreach(p in h.xs.iter()):
+        match p.split_once("a"):
+            Maybe.Some((x, _)) ->
+                h := H(xs: from([]), t: "t".clone())
+                println(x)
+            Maybe.None -> println("none")
+    return 0

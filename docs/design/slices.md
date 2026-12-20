@@ -67,6 +67,7 @@ an interpolation hole, and the array of another index or slice (`data[1..4][0]`,
 | A `return` of a slice of a local, of a temporary or of a parameter that is not a source, from a `peek` return | CE2443 |
 | A change of the array while a `let` of a slice of it lives | CE2412 |
 | A bound that changes the owner of the sliced view, or takes it with `nom` (`v[0..f(poke s)]` for a view `v` of `s`): the slice is made after its bounds | CE2412 |
+| A new value of a rebind (S9) that changes an owner of the view by its name (`v := g.b.sleft(f(poke g.a))` for a view `v` of `g`), with a use of the view after the rebind. A change through a live reference (`f(poke w)`) and a call that writes a `var` in its body do not name the owner, and they are legal there | CE2412 |
 | A `poke` of the array and a slice of it in one call | CE2407 |
 | A bulk copy into the array from a slice of the same array (`data.extend(data[0..2])`) | CE2430 |
 | A `let` of a slice of a temporary (a slice of a string literal is legal) | CE2437 |
@@ -153,7 +154,11 @@ a `List@(T)` reaches it as an argument and as a receiver.
   The rebind of S9 is `takes_a_smaller_view` (`passes/borrow/statements.py`): it is
   accepted before the gate of CE2426, the write of the local is a use of it (CE2412 after a
   change of an owner), and the value gets the row `REJECT` with no error, as at a `let`.
-  `borrows_from` does not change.
+  `borrows_from` does not change. The region of the local has one owner set, from its `let` to
+  its last use, so a change that the new value makes to an owner by its name stays a change of
+  the local after the rebind: `_keep_the_change_of_the_value` keeps it, and the next use of the
+  local (a read, or one more rebind) is CE2412. With no later use the rebind is legal. A value
+  that has an error of its own gives that one error only.
 - **The rebind in SLIR.** `rebind_view` (`semantics/slir/lower_views.py`) writes the view
   local again with a `Copy` of the new view, in the region that its `let` began. The old
   value owns nothing, so nothing drops, and the region keeps its owners and its end. The

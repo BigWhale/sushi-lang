@@ -412,6 +412,24 @@ The other candidate was to refuse the view at its birth while the reference live
 reference is ([CE2407](../error-catalog.md#ce2407)). It also refuses a view that the program reads
 before the write, which is safe.
 
+**A binder out of a binder (#1614).** A binder of a nested `match` reads the place that the
+outer binder or item reads, at any depth. A change that does not overlap that place (a sibling
+field of the owner) does not end the nested binder, and neither does it end a `let` of a view
+of the outer binder. A change that overlaps it (the walked field, an element of it, or the
+whole owner) ends it, and a later use is [CE2412](../error-catalog.md#ce2412). The rule is the
+same when the outer form is a `foreach` and when it is a `match`. The bare binder of an outer
+`match` itself freezes its whole owner, so a use of that binder after a change of a sibling
+field is CE2412.
+
+```sushi
+foreach(p in h.xs.iter()):
+    match p.split_once("a"):
+        Maybe.Some((x, _)) ->
+            h.t := "u".repeat(4)   # legal: `x` reads `h.xs`
+            println(x)
+        Maybe.None -> println("none")
+```
+
 **A slot of a container (D5).** `get`, `first` and `last` of a
 `HashMap@(K, V)`, a `List@(T)`, a `T[]` or a `T[N]` answer a `Maybe` of what a SLOT holds. When
 the call is the WHOLE scrutinee and its receiver is a place (a name, or a member or index chain
@@ -457,13 +475,14 @@ extend@(W) BufWriter@(W) into_inner(nom self) W | IoError:
 let File back = nom wrapper.out     # a let
 ```
 
-Four conditions, each of them load-bearing:
+Five conditions, each of them load-bearing:
 
 | condition | why |
 |---|---|
 | the marker is written | an unmarked field read is a borrow |
 | ONE step off a bare NAME | there is a local to spend, and no intermediate field is read through. `nom a.b.c` is [CE2411](../error-catalog.md#ce2411) |
 | the name is a local this function OWNS | a `peek`/`poke` parameter, a `let`-borrow or a match binding names storage the caller keeps, so a take out of one is [CE2411](../error-catalog.md#ce2411) |
+| the place is a FIELD | a `let` and a `return` consume a whole local by position, so `let T u = nom s` and `return nom s` are [CE2446](../error-catalog.md#ce2446), for each type of `s` |
 | the field OWNS something | a field that owns nothing has nothing to hand over, so the marker is an ordinary copy there and the receiver is untouched |
 
 **A take spends the WHOLE receiver.** This is [CE2433](../error-catalog.md#ce2433)'s all-or-nothing rule read on a

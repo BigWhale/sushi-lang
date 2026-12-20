@@ -1,0 +1,57 @@
+# The new value reads what its argument changes: that is the one fault of each function.
+# EXPECT_ERROR_CODES_EXACT: CE2412, CE2412, CE2412, CE2412, CE2412
+struct Guide:
+    string a
+    string b
+
+fn chs(poke string s) i64:
+    s := "zz".clone()
+    return 2
+
+fn add(i64 x, i64 y) i64:
+    return x + y
+
+fn same(string s, i64 n) i64:
+    return n + s.size()
+
+fn before() ~:
+    let Guide g = Guide("abcd".repeat(8), "efgh".repeat(8))
+    let string v = g.a.trim()
+    v := g.b.sleft(same(v, chs(poke g.a)))
+    println(v)
+
+fn after() ~:
+    let Guide g = Guide("abcd".repeat(8), "efgh".repeat(8))
+    let string v = g.a.trim()
+    v := g.b.sleft(add(chs(poke g.a), v.size()))
+    println(v)
+
+fn receiver() ~:
+    let Guide g = Guide("abcd".repeat(8), "efgh".repeat(8))
+    let string v = g.a.trim()
+    v := v.sleft(chs(poke g.a))
+    println(v)
+
+fn same_part() ~:
+    let Guide g = Guide("abcd".repeat(8), "efgh".repeat(8))
+    let string v = g.a.trim()
+    v := g.a.sleft(chs(poke g.a))
+    println(v)
+
+fn same_part_in_a_loop() ~:
+    let Guide g = Guide("abcd".repeat(8), "efgh".repeat(8))
+    let string v = g.a.trim()
+    let i32 i = 0
+    while (i < 3):
+        println(v)
+        i := i + 1
+        v := g.a.sleft(chs(poke g.a))
+    println(v)
+
+fn main() i32:
+    before()
+    after()
+    receiver()
+    same_part()
+    same_part_in_a_loop()
+    return 0

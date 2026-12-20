@@ -49,7 +49,7 @@ from sushi_lang.internals.report import Span
 from sushi_lang.semantics.ast import (
     ConstDef, ExtendDef, ExtendWithDef, FuncDef, Param, PerkDef, Program,
 )
-from sushi_lang.semantics.ast_walk import is_written
+from sushi_lang.semantics.ast_walk import is_template_copy, is_written
 from sushi_lang.semantics.generics.type_display import display_type
 from sushi_lang.semantics.lent_iterator_params import written_type_of
 from sushi_lang.semantics.param_modes import param_mode, receiver_mode
@@ -332,7 +332,9 @@ def _lower_block(decl: Declaration, lowerer: BodyLowerer) -> ShirBlock:
 def _origin(decl: Declaration, ctx: LoweringContext) -> BodyOrigin:
     if isinstance(decl, ConstDef):
         return Initializer()
-    return Instance() if ctx.template is None else TemplateCheck(ctx.template)
+    if ctx.template is not None:
+        return TemplateCheck(ctx.template)
+    return Instance(is_copy=is_template_copy(decl))
 
 
 def _owner_type(decl: Declaration, ctx: LoweringContext) -> Optional[TypeRef]:

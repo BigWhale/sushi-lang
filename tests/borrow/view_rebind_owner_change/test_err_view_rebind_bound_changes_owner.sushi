@@ -1,0 +1,16 @@
+# A bound of the slice changes an owner of the view that the rebind writes (#1616).
+# EXPECT_ERROR_CODES_EXACT: CE2412
+struct Guide:
+    string a
+    string b
+
+fn chs(poke string s) i64:
+    s := "zz".clone()
+    return 2
+
+fn main() i32:
+    let Guide g = Guide("abcd".repeat(8), "efgh".repeat(8))
+    let string v = g.a.trim()
+    v := g.b[0..chs(poke g.a)]
+    println(v)
+    return 0

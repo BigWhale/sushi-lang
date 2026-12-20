@@ -1,0 +1,82 @@
+# Each round reads what the iterator of the walk holds: the container of a producer, the
+# sources of a `peek` return, and each input of an adapter (#1612, #1613).
+# EXPECT_ERROR_CODES_EXACT: CE2412, CE2412, CE2412, CE2412, CE2412, CE2412, CE2412, CE2412, CE2412, CE2412, CE2412
+
+use <collections/iter>
+
+fn same(i32[] a) peek i32[]:
+    return a
+
+fn evens(nom Iterator@(i32) it) peek Iterator@(i32):
+    return it.filter(nom |i32 x| x % 2 == 0)
+
+fn walk_view() ~:
+    let i32[][] g = from([from([1, 2, 3])])
+    let i32[] v = g[0]
+    foreach(n in v.iter()):
+        g.push(from([n]))
+
+fn walk_slice() ~:
+    let i32[][] g = from([from([1, 2, 3])])
+    let i32[] v = g[0]
+    foreach(n in v[0..2].iter()):
+        g.push(from([n]))
+
+fn walk_peek_return() ~:
+    let i32[][] g = from([from([1, 2, 3])])
+    let i32[] v = g[0]
+    foreach(n in same(v).iter()):
+        g.push(from([n]))
+
+fn walk_peek_iterator() ~:
+    let i32[][] g = from([from([1, 2, 3])])
+    let i32[] v = g[0]
+    foreach(n in evens(nom v[0..2].iter())):
+        g.push(from([n]))
+
+fn walk_lent_let() ~:
+    let i32[][] g = from([from([1, 2, 3])])
+    let i32[] v = g[0]
+    let Iterator@(i32) it = v[0..2].iter()
+    foreach(n in it):
+        g.push(from([n]))
+
+fn walk_map() ~:
+    let i32[][] g = from([from([1, 2, 3])])
+    let i32[] v = g[0]
+    foreach(n in v.iter().map(nom |i32 x| x + 1)):
+        g.push(from([n]))
+
+fn walk_take() ~:
+    let i32[][] g = from([from([1, 2, 3])])
+    let i32[] v = g[0]
+    foreach(n in v[0..2].iter().take(v[0..1].len())):
+        g.push(from([n]))
+
+fn walk_chain() ~:
+    let i32[][] g = from([from([1, 2, 3])])
+    let i32[] v = g[0]
+    foreach(n in v.clone().iter().chain(nom v[0..2].iter())):
+        g.push(from([n]))
+
+fn walk_zip() ~:
+    let i32[][] g = from([from([1, 2, 3])])
+    let i32[] v = g[0]
+    foreach(_ in v.clone().iter().zip(nom v[0..2].iter())):
+        g.push(from([1]))
+
+fn walk_clone_of_iterator() ~:
+    let i32[][] g = from([from([1, 2, 3])])
+    let i32[] v = g[0]
+    foreach(n in v[0..2].iter().clone()):
+        g.push(from([n]))
+
+fn walk_nested() ~:
+    let i32[][] g = from([from([1, 2, 3])])
+    let i32[] v = g[0]
+    foreach(_ in v.iter()):
+        foreach(n in v.clone().iter()):
+            g.push(from([n]))
+
+fn main() i32:
+    return 0

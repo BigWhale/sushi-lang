@@ -19,51 +19,119 @@ that a loop statement holds (`slir/lower_control.py`).
   when only the part that runs one time reads the value (`read_once`).
 
 The value is live before such a node on every path, so the paths that meet agree.
+
+`read_in_rounds` says which values of the source each round reads, and `held_parts` which
+parts of a value stay in it. A new value that owns its storage holds no part: each part that
+goes into it is a consuming use, and `borrow` refuses the consuming use of a view (CE2411).
 """
 from __future__ import annotations
 
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Callable, Optional, TypeAlias
 
+from sushi_lang.semantics.borrowed_return import call_sources
+from sushi_lang.semantics.generics.iterators import SPLIT, TWO_SOURCE_ADAPTERS
+from sushi_lang.semantics.method_effects import answers_view
+from sushi_lang.semantics.ownership import Ownership
+from sushi_lang.semantics.shir import exprs as e
 from sushi_lang.semantics.shir import stmts as s
+from sushi_lang.semantics.shir.callee import Builtin
 from sushi_lang.semantics.shir.ids import ShirId
+from sushi_lang.semantics.shir.loop_kind import CountedRange, Cursor, HashMapCursor
 from sushi_lang.semantics.shir.nodes import ShirBlock
 from sushi_lang.semantics.shir.paths import terminates
 
 if TYPE_CHECKING:
+    from sushi_lang.semantics.shir.ownership import OwnershipResults
     from sushi_lang.semantics.shir.typeck import TypeckResults
 
 #: Whether a node, or the source of a loop, reads the value.
 Reads: TypeAlias = Callable[[object], bool]
 
 
-def read_once(loop: s.Loop, later: bool, reads: Reads, each_round: Reads) -> Optional[ShirId]:
+#: Whether each round of a loop reads the value in its source.
+EachRound: TypeAlias = Callable[[s.Loop], bool]
+
+
+def held_parts(value: e.ShirExpr, typeck: TypeckResults,
+               ownership: OwnershipResults) -> tuple[e.ShirExpr, ...]:
+    """The parts of `value` that it still reads after its evaluation: the base of a place, the
+    sources of the answer of a call with a `peek` return, the receiver of a call that answers
+    a view, and each input of a lent iterator. Empty for any other value, which is new."""
+    if isinstance(value, (e.Field, e.Index, e.Slice)):
+        return (value.base,)
+    if isinstance(value, (e.Borrow, e.Take)):
+        return (value.place,)
+    if isinstance(value, e.Try):
+        return (value.inner,)
+    if not isinstance(value, e.Call):
+        return ()
+    if typeck.sources_of(value.shir_id) is not None:
+        return tuple(source for _position, source in call_sources(typeck, value))
+    resolved = typeck.callee_of(value.shir_id)
+    if resolved is None or not isinstance(resolved.callee, Builtin):
+        return ()
+    callee = resolved.callee
+    if ownership.lent_of(value.shir_id):
+        second = callee.method.name in TWO_SOURCE_ADAPTERS or callee.method.name == SPLIT
+        return (callee.recv, *((arg.value for arg in value.args) if second else ()))
+    if (answers_view(callee.method)
+            or ownership.ownership_of(callee.recv.shir_id) is Ownership.REJECT):
+        return (callee.recv,)
+    return ()
+
+
+def read_in_rounds(loop: s.Loop, typeck: TypeckResults,
+                   ownership: OwnershipResults) -> tuple[e.ShirExpr, ...]:
+    """The values in the source of `loop` that each round reads: the condition of a `while`,
+    the container of a direct walk, the place of a walk in place, and what an iterator of the
+    loop holds. The bounds of a range are copies, and so is a place that the loop takes."""
+    source = loop.source
+    if not isinstance(source, s.Items):
+        return (source.cond,)
+    kind = typeck.loop_kind_of(loop.shir_id)
+    iterable = source.iterable
+    if isinstance(kind, CountedRange):
+        return ()
+    if isinstance(kind, (Cursor, HashMapCursor)):
+        resolved = typeck.callee_of(iterable.shir_id)
+        return ((resolved.callee.recv,) if resolved is not None
+                and isinstance(resolved.callee, Builtin) else (iterable,))
+    if ownership.in_place_of(loop.shir_id):
+        return (iterable,)
+    if isinstance(iterable, (e.LocalRef, e.Field, e.Index)):
+        return ()
+    return held_parts(iterable, typeck, ownership)
+
+
+def read_once(loop: s.Loop, later: bool, reads: Reads,
+              each_round: EachRound) -> Optional[ShirId]:
     """The iterable of `loop`, when its one evaluation is the last read of the value: no round
-    reads the value (`each_round` of the source, `reads` of the body), and no statement after
+    reads the value (`each_round` of the loop, `reads` of the body), and no statement after
     the loop does (`later`). None for any other loop."""
     source = loop.source
     if (later or not isinstance(source, s.Items) or not reads(source)
-            or each_round(source) or reads(loop.body)):
+            or each_round(loop) or reads(loop.body)):
         return None
     return source.iterable.shir_id
 
 
 def round_ends(loop: s.Loop, later: bool, reads: Reads, calls: Optional[TypeckResults],
-               each_round: Optional[Reads] = None) -> frozenset[ShirId]:
+               each_round: Optional[EachRound] = None) -> frozenset[ShirId]:
     """The ends inside `loop` of a value that is live at its header. `later` says whether a
     statement after the loop can read the value. `calls` says which call never returns.
-    `each_round` says whether each round of a loop reads the value in its source; it is
-    `reads` when None."""
-    walk = _Walk(reads, calls, each_round or reads)
+    `each_round` says whether each round of a loop reads the value in its source; with None,
+    a value that the source reads is read in each round."""
+    walk = _Walk(reads, calls, each_round or (lambda each: reads(each.source)))
     walk.rounds(loop, later)
     return frozenset(walk.ends)
 
 
 def block_ends(block: ShirBlock, reads: Reads, calls: Optional[TypeckResults],
-               each_round: Optional[Reads] = None) -> frozenset[ShirId]:
+               each_round: Optional[EachRound] = None) -> frozenset[ShirId]:
     """The ends in `block` of a value that is live before it and dead on each path out of
     it: a `break` and a `continue` of the block leave a loop that holds the value."""
-    walk = _Walk(reads, calls, each_round or reads)
+    walk = _Walk(reads, calls, each_round or (lambda each: reads(each.source)))
     walk.body(block, False, _Exits(False, False))
     return frozenset(walk.ends)
 
@@ -81,7 +149,7 @@ class _Walk:
     is live before its node, from whether it is live after it (`later`)."""
     reads: Reads
     calls: Optional[TypeckResults]
-    each_round: Reads
+    each_round: EachRound
     ends: set[ShirId] = field(default_factory=set)
 
     def rounds(self, loop: s.Loop, later: bool) -> None:

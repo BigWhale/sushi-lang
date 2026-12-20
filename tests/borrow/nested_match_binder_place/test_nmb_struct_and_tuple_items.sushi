@@ -1,0 +1,49 @@
+# A nested binder out of a field, a tuple part or a `peek` method of the item views the walked
+# field only, also when that field is in an inner struct.
+# EXPECT_STDOUT_EXACT: "xx1\nx1\nq1\nq1\nuu\n"
+# EXPECT_NO_LEAKS
+
+struct P:
+    string name
+    i32 n
+
+struct I:
+    P[] ps
+    (string, i32)[] ts
+    string u
+
+struct H:
+    I i
+    string t
+
+extend P tail(peek self) peek string:
+    return self.name[1..]
+
+fn main() i32:
+    let I i = I(ps: from([P(name: "xx1ay".repeat(1), n: 3)]), ts: from([("q1az".repeat(1), 7)]), u: "u".repeat(2))
+    let H h = H(i: i, t: "t".repeat(4))
+    foreach(p in h.i.ps.iter()):
+        match p.name.split_once("a"):
+            Maybe.Some((x, _)) ->
+                h.i.u := "v".repeat(2)
+                println(x)
+            Maybe.None -> println("none")
+        match p.tail().split_once("a"):
+            Maybe.Some((x, _)) ->
+                h.t := "v".repeat(2)
+                println(x)
+            Maybe.None -> println("none")
+    foreach(p in h.i.ts.iter()):
+        match p.0.split_once("a"):
+            Maybe.Some((x, _)) ->
+                h.i.ps := from([])
+                println(x)
+            Maybe.None -> println("none")
+    foreach((p, _) in h.i.ts.iter()):
+        match p.split_once("a"):
+            Maybe.Some((x, _)) ->
+                h.i.u := "u".repeat(2)
+                println(x)
+            Maybe.None -> println("none")
+    println(h.i.u)
+    return 0

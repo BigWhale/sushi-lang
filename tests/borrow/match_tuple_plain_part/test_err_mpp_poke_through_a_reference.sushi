@@ -1,0 +1,21 @@
+# A `poke` binder reads the reference after the later part changed its owner.
+# EXPECT_ERROR_CODES_EXACT: CE2412
+
+struct H:
+    i32[] xs
+    i32 n
+
+fn ch(poke H h) i32:
+    h.xs := from([])
+    return 1
+
+fn bump(poke H h) i32:
+    h.n := 9
+    return 1
+
+fn main() i32:
+    let H h = H(xs: from([10, 20, 30]), n: 5)
+    let poke i32[] r = h.xs
+    match (r[2], ch(poke h)):
+        (poke a, b) -> a := b
+    return 0

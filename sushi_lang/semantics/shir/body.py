@@ -13,7 +13,9 @@ from sushi_lang.semantics.shir.nodes import ShirBlock, TypeRef
 
 @dataclass(frozen=True, slots=True)
 class Instance:
-    """The body of a function or a method, concrete or a monomorphized copy."""
+    """The body of a function or a method. `is_copy` is true for a copy of a template: the
+    template took the path rules as written (CE0140, CE0107), and the copy does not."""
+    is_copy: bool = False
 
 
 @dataclass(frozen=True, slots=True)

@@ -151,7 +151,9 @@ class BodyLowerer:
         pass, and lowering records the written shape.
         """
         ident = self.ident()
-        return e.Take(ident, self.span(node), self.value(node))
+        start, end = node.nom_span, self.span(node)
+        span = end if start is None else Span(start.line, start.col, end.end_line, end.end_col)
+        return e.Take(ident, span, self.value(node))
 
     def value(self, node: Any) -> e.ShirExpr:
         """The expression `node`; the caller reads the marker that it carries."""

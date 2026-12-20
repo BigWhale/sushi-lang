@@ -36,6 +36,7 @@ from sushi_lang.internals import errors as er
 from sushi_lang.internals.report import Span
 
 from sushi_lang.semantics.ownership import Provenance, TypeClass
+from sushi_lang.semantics.places import Step, walk_place
 from sushi_lang.semantics.shir import exprs as e
 from sushi_lang.semantics.shir import patterns as p
 from sushi_lang.semantics.shir import stmts as s
@@ -44,9 +45,9 @@ from sushi_lang.semantics.shir.loop_kind import (
 from sushi_lang.semantics.shir.nodes import ShirBlock
 from sushi_lang.semantics.shir.paths import reached_statements, terminates
 from sushi_lang.semantics.shir.tuple_scrutinee import (
-    Part, in_place_parts, leaf_items, leaves, whole_binders)
+    Part, in_place_parts, leaf_items, leaves, whole_binders, written_leaves)
 from sushi_lang.semantics.shir.walk import walk
-from sushi_lang.semantics.typesys import ReferenceType
+from sushi_lang.semantics.typesys import ArrayType, ReferenceType, deref_type
 
 from . import arms
 from .bindings import (
@@ -77,7 +78,8 @@ from .flow import (
 from .reads import borrow_owner, changes_what_it_reads, read_type, view_receiver
 from .references import check_let_reference, declare_reference_binders
 from .regions import note_part_view, note_view
-from .state import BorrowState, HeldPlace, Place, is_poke_reference, record_owners
+from .state import BorrowState, ChangeCause, HeldPlace, Place, is_poke_reference, record_owners
+from .takes import reject_marked_local
 from .var_calls import change_by_a_drop, change_by_the_end_of_blocks
 from .walks import check_direct_walk, check_value_walk
 from .writes import check_owner_not_borrowed, reject_readonly_write
@@ -108,7 +110,9 @@ def check_block(checker: 'BorrowChecker', block: ShirBlock,
     try:
         for index, statement in reached_statements(block, checker.body, checker.typeck):
             checker.statement_at[-1] = (block, index)
+            errors = checker.err.errors
             arms.check(checker, statement)
+            reject_marked_local(checker, statement, errors)
         if not terminates(block, leaves_round=True, calls=checker.typeck):
             record_exit(checker, len(checker.block_locals) - 1)
             change_by_the_end_of_blocks(checker, len(checker.block_locals) - 1,
@@ -165,6 +169,9 @@ def _check_rebind(checker: 'BorrowChecker', node: s.Assign, local: LocalId) -> N
     smaller = takes_a_smaller_view(checker, local, node.value)
     if _reject_readonly_rebind(checker, node.target, node.loc, node.value, smaller=smaller):
         return
+    errors = checker.err.errors
+    if smaller:
+        checker.borrow_state[local].named_change = None
     arms.check(checker, node.value)
     _reject_a_write_after_the_change(checker, node.target)
     # Replacing what the owner holds invalidates every binding reading out of it (#242).
@@ -179,6 +186,22 @@ def _check_rebind(checker: 'BorrowChecker', node: s.Assign, local: LocalId) -> N
     state = checker.borrow_state.get(local)
     if state is not None:
         settle_rebound_function_value(checker, state, node.value)
+    if smaller and checker.err.errors == errors:
+        _keep_the_change_of_the_value(checker, node, local)
+
+
+def _keep_the_change_of_the_value(checker: 'BorrowChecker', node: s.Assign,
+                                  local: LocalId) -> None:
+    """A change that the new value of a view makes to an owner that it names is a change
+    while the view borrows: the region of the view has one owner set, from its `let` to its
+    last use (rule S9). So it ends the view again after the rebind, and the next use of the
+    view is CE2412 (#1616). A write through a live reference, and a call that writes a `var`
+    in its body, do not name the owner: the view takes its new value after them."""
+    state = checker.borrow_state[local]
+    change = state.named_change
+    if change is not None and not state.change_is_reported:
+        state.invalidated_at = change.span
+        state.invalidated_by = ChangeCause(change.owner, change.what, node.target.loc)
 
 
 def _drop_the_old_value(checker: 'BorrowChecker', node: s.Assign, local: LocalId) -> None:
@@ -566,8 +589,10 @@ def _read_the_roots(checker: 'BorrowChecker', node: s.Match,
     """Read each root of a scrutinee in the written order. `match nom r:` takes each one at
     its position. Any other match reads a leaf that owns, or that views what owns, where it
     is, after the last leaf ran: a change of its owner in a later leaf is CE2412, and a move
-    of a whole local is CE2401. A plain leaf has no check."""
+    of a whole local is CE2401. A plain leaf is a copy taken at its position, so it has no
+    check, but a leaf that a `poke` binder writes stays where it is (`written_leaves`)."""
     read: list[tuple[e.ShirExpr, frozenset]] = []
+    written = written_leaves(node)
     with logged_changes(checker) as changes, LaterParts(
             checker, changes, reader=lambda: "match (...)") as parts:
         for root in roots:
@@ -575,12 +600,23 @@ def _read_the_roots(checker: 'BorrowChecker', node: s.Match,
             parts.report_moves()
             if node.consumes:
                 consume(checker, root)
-            elif not copied_at_its_position(checker, root):
+            plain = copied_at_its_position(checker, root)
+            if root.shir_id in written if plain else not node.consumes:
                 read.append((root, unchanged_borrowed_roots(checker, (root,))))
-                parts.add(ReadOperand(root, len(changes)))
+                parts.add(ReadOperand(root, len(changes), written=plain))
         for root, unchanged in read:
             reject_binding_read_after_the_change(checker, root, unchanged)
-        parts.report(lambda operand: changes[operand.mark:])
+        parts.report(lambda operand: [
+            change for change in changes[operand.mark:]
+            if change.is_move or not operand.written or _moves_with_its_array(checker, operand.value)])
+
+
+def _moves_with_its_array(checker: 'BorrowChecker', place: e.ShirExpr) -> bool:
+    """Whether a change of the owner of `place` can free its storage: an element of a dynamic
+    array. A field and an element of a fixed array stay in the storage of the owner."""
+    return any(isinstance(step, e.Index)
+               and not isinstance(deref_type(read_type(checker, step.base)), ArrayType)
+               for step in walk_place(place, Step.MEMBER | Step.INDEX).path)
 
 
 def _positions(node: s.Match, pattern: p.ShirPattern, roots: tuple[Part, ...]
@@ -787,7 +823,7 @@ def _move_reported_by_walk(checker: 'BorrowChecker', walk: Optional[BorrowState]
     change = first_back.invalidation_of(walk.local)
     if change is None:
         return None
-    _span, (owner, _what) = change
+    _span, (owner, *_cause) = change
     if owner not in first_back.moved or owner in entry.moved:
         return None
     return checker.borrow_state.get(owner)

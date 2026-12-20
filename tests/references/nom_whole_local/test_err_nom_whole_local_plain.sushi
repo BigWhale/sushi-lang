@@ -1,0 +1,18 @@
+# The rule reads the name and not the type: a plain local, a string that a literal gave, a
+# view and a 'peek' reference have the same error as a local that owns.
+# EXPECT_ERROR_CODES_EXACT: CE2446, CE2446, CE2446, CE2446
+struct Box:
+    string a
+
+fn main() i32:
+    let i32 n = 3
+    let i32 m = nom n
+    let string lit = "lit"
+    let string copy = nom lit
+    let Box b = Box("ab".repeat(2))
+    let string view = b.a
+    let string again = nom view
+    let peek string r = b.a
+    let string seen = nom r
+    println("{m} {copy} {again} {seen}")
+    return 0

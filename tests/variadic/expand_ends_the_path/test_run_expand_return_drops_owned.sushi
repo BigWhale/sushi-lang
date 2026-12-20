@@ -1,0 +1,48 @@
+# The statement that no path reaches moves 's' and reads 't'. The copy that returns drops
+# both, and the empty pack moves 's' one time.
+# EXPECT_STDOUT_EXACT: "1:abab\n2\neat abab\n3:cdcd\n1:abab\n2\neat abab\n3:cdcd\n"
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_NO_LEAKS: true
+fn eat(nom string s) ~:
+    println("eat {s}")
+
+fn in_if@(...Ts)(bool c, ...Ts args) string:
+    let string s = "ab".repeat(2)
+    let string t = "cd".repeat(2)
+    if (c):
+        let string u = "ef".repeat(2)
+        expand(_ in args):
+            let string v = "gh".repeat(2)
+            if (u == v):
+                return u
+            return "1:{s}"
+    else:
+        return "2"
+    eat(nom s)
+    let string back = t
+    return "3:{back}"
+
+fn in_match@(...Ts)(Maybe@(string) m, ...Ts args) string:
+    let string s = "ab".repeat(2)
+    let string t = "cd".repeat(2)
+    foreach(_ in 0..2):
+        match m:
+            Maybe.Some(_) ->
+                expand(_ in args):
+                    return "1:{s}"
+            Maybe.None -> return "2"
+        break
+    eat(nom s)
+    let string back = t
+    return "3:{back}"
+
+fn main() i32:
+    println(in_if(true, 1, "two"))
+    println(in_if(false, 1, "two"))
+    println(in_if(true))
+    let Maybe@(string) some = Maybe.Some("xy".repeat(2))
+    let Maybe@(string) none = Maybe.None
+    println(in_match(some, 1, "two"))
+    println(in_match(none, 1, "two"))
+    println(in_match(some))
+    return 0

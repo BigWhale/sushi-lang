@@ -238,7 +238,8 @@ times, so a move of an outer value in it is a move in a loop. It is no loop of i
 `break` and a `continue` in it go to the frames of the enclosing loop. The binder is a borrow
 of the value of the caller, so a consuming use of it is
 [CE2411](../error-catalog.md#ce2411). In an instance, no path reaches a statement after a copy
-that ends every path (`reached_statements`, 7.2).
+that ends every path, or after a statement whose arms end every path because of a copy in
+one of them (`reached_statements`, 7.2).
 
 ### 4.6 A rebind frees the OLD value, in a fixed order
 
@@ -584,7 +585,8 @@ The pass order and every pass name stay (section 3).
 ```
 ShirBody
   fn_id   : DeclId                 # the declaration this body belongs to
-  origin  : Instance | TemplateCheck(TemplateId) | Initializer
+  origin  : Instance(is_copy) | TemplateCheck(TemplateId) | Initializer
+                                   # Instance: is_copy is true for a copy of a template
                                    # Initializer: a constant or `var` initializer (6.3)
   params  : [ShirParam]
   locals  : [ShirLocal]            # from the `scope` pass
@@ -640,10 +642,15 @@ dead-statement rule, the scope of each copy and the end of an element at a `brea
 `continue` or a `return`. Lowering is the one writer: for each block that holds copies, it
 records the statement range of each copy, in the order of the start, the outer copy first.
 One function answers which statements of a block a path reaches (`reached_statements`,
-`semantics/shir/paths.py`): it stops after a statement of a copy that ends every path, also
-at a `break` or a `continue`. `borrow`, its completeness check (`walk` with `reached_in`) and SLIR
-lowering read it, so they do not read the statements of the later copies; `typecheck` reads
-every statement (gate: `tests/unit/test_unrolled_run_end_is_one.py`).
+`semantics/shir/paths.py`): in a copy of a template it stops after each statement that
+ends every path, also at a `break` or a `continue`. The statement can be in a copy of an
+`expand`, or it can be an `if`, a `match` or a `while (true)` as written: the arms end
+every path only because one of them holds a copy that ends, or an empty pack takes away
+the one `break` of the loop. The template took CE0140 as written (4.3), so such a
+statement gives no diagnostic. In a body as written, a dead statement is CE0140, and
+`borrow` reads on. `borrow`, its completeness check (`walk` with `reached_in`) and SLIR
+lowering read it, so they do not read the statements of the later copies; `typecheck`
+reads every statement (gate: `tests/unit/test_unrolled_run_end_is_one.py`).
 A copy local keeps the name that the unroll gives it (`#line_x0`). The dump prints the
 table on a `copies` line, by the path of each block, only for a body that has a copy.
 
@@ -1916,14 +1923,23 @@ loop uses the view (#1603). A change that can reach the next round is CE2412. Th
 `semantics/shir/value_ends.py`, and it gives the ends in a leaving arm too.
 
 **A source that is evaluated one time.** The source of a walk and of a counted loop runs one
-time, before the first round. An integer in it (a bound of a range or of a slice, the count of
-`take`) is a copy, so a view that only such an integer reads is dead after the source, unless
+time, before the first round. A round reads only a part of it (`read_in_rounds`,
+`semantics/shir/value_ends.py`): the container of a direct walk, the place of a walk in place,
+and what a lent iterator holds. A view that is in no such part is dead after the source, unless
 the body or a later path reads it. Then `leaving` holds the `shir_id` of the iterable
-(`read_once`, `semantics/shir/value_ends.py`), and the region ends before the header, on the
-path with no round too. So `foreach(n in 0..v.len()): g.push(..)` is legal for a view `v` of
-`g` (#1604). The condition of a `while` runs in each round, and the container of a walk is
-read in each round, so a view in one of them is live for the whole loop. Any value in the
-source that is no integer counts as a read of each round.
+(`read_once`, the same module), and the region ends before the header, on the path with no
+round too. So `foreach(n in 0..v.len()): g.push(..)` is legal for a view `v` of `g` (#1604),
+and so is `foreach(n in v.clone().iter()): g.push(..)` (#1612). The condition of a `while` runs
+in each round, so a view in it is live for the whole loop.
+
+`held_parts` gives the parts of a value that the value still reads after its evaluation. A
+field, an element, a slice and a `??` hold their base. The answer of a call with a `peek`
+return holds its sources, and a call that answers a view or that reads through its receiver
+holds the receiver. A lent iterator holds the receiver of its producer or its adapter, the second input of `zip` and
+`chain`, and the delimiter of `split`. Any other value is NEW and holds no part: the answer of a
+call with an owned return, `.clone()`, a construction, an owned iterator, a text. The reason is
+the consuming use: each part that goes into a new value is one, and `borrow` refuses the
+consuming use of a view (CE2411), also for a capture of a lambda.
 
 **One fact, one writer.** The walk in place and the iterator state are facts that
 `typecheck` and `borrow` can both decide. Each of those facts is a question about
@@ -2400,7 +2416,9 @@ construction) are a take when the field is ONE step off a local that the body OW
 field owns (`passes/borrow/takes.py`). The take has a `move` row (on the `Take`, or on the
 `Field` of the argument) and spends the WHOLE receiver: a consuming use of the local with
 no row of its own, so a later mention is CE2405, a live borrow of the local in the
-statement is CE2401, and a take on some paths gives the local a `cond_moved` row. Any other
+statement is CE2401, and a take on some paths gives the local a `cond_moved` row. A `Take`
+of a whole local is CE2446 at the `nom`, when its statement gave no other error: the position
+consumes the local with no marker, so SLIR never reads such a `Take`. Any other
 `Take` is its place, and the marker is inert: the `Take` gets the decision of its place,
 which a position decides as for the place alone (a chain `nom a.b.c` and a take through a
 borrow read through an owner: a let-borrow in a `let`, CE2411 at a consuming use).
@@ -2801,7 +2819,7 @@ The dump lists the copies of a unit by name (`LoweredUnit.copies`), and the emit
 written functions of a unit in source order, then the instances by name. The functions of the
 lambdas of a body come with the body (`SlirFunction.lifted`), each with internal linkage in the
 module that defines the body, so each module holds its own copy. The body of a pack instance has no
-`Expand`, and a block ends at a copy that ends every path (`reached_statements`, 7.2).
+`Expand`, and a block ends at the first statement that ends every path (`reached_statements`, 7.2).
 
 **The body of a `Drop` implementation.** `fn drop(poke self) ~` lowers as a method body: its
 receiver is `_1` with the convention `Inout`, its symbol is the perk symbol of
@@ -3368,11 +3386,14 @@ the scope of a condition, before the switch, or at the top of each arm of a `mat
 scrutinee it is. A temporary view that a loop statement holds (the slice in
 `foreach(n in a[1..3].iter())`) is read at each step of the walk: it has the leaving ends of a view that
 only the header of the loop reads, and it ends on each path out of the loop
-(`DropPlacement.walk_temporaries`, `leave_loop`). A temporary view in a bound of a counted
-loop (`0..g[0][0..2].len()`) ends before the header, because each bound is an integer of its
-own (`_counted`, `semantics/slir/lower_control.py`). A temporary view ends earlier, before a
+(`DropPlacement.walk_temporaries`, `leave_loop`). A temporary view that no round reads ends
+before the header (`enter_header`, `semantics/slir/lower_control.py`): each one when
+`read_in_rounds` (7.9) is empty, as for a counted loop (`0..g[0][0..2].len()`), and else each
+one that is SPENT. Lowering makes a temporary view for the evaluation of a value, and the view
+is spent when that value is a copy or holds no part (`held_parts`, `Lowering._spend_parts`):
+the slice in `z.iter().take(v[0..2].len())` (#1613). A temporary view ends earlier, before a
 statement that
-changes one of its owners and does not read it: the view ends at the end of the call or
+changes a place that overlaps one of its owners and does not read it: the view ends at the end of the call or
 the join that consumes it (7.9), and `borrow` refuses a change of an owner before that
 end, so the change comes after it (`DropPlacement.end_before_change`). The verifier still
 checks each read of the view, so a read after that end is an internal error, never a read
@@ -3857,7 +3878,7 @@ backstop of the checker.
 | `Match` on an enum | when each arm is `_`, or a variant (or an `Or` of variants) whose items are binders or `_`: ONE `Discriminant` of the scrutinee into a local and ONE `SwitchInt` on it. Each variant of an arm is one case of that arm, at its tag, and `otherwise` is the `_` arm, or `None` when the arms cover the enum. Else a chain of tests in source order (see below). A binder reads its payload value through `Downcast` + `Field`. A `peek` or a `poke` binder over a get-out of a slot (`match m.get(k):`) reads each payload through one more step, the `Deref` of that `Field`, because the scrutinee is then the answer of the `address_of` row (see below). An `Own(...)` item tests nothing: its pointee is at `Deref(Field(place, 0))`, and a test or a binder inside it reads that place |
 | `Match` on an integer | with only literal arms: ONE `SwitchInt` on the value. Each literal alternative of an arm is one case of that arm, at the value that the type of the scrutinee reads (`semantics/integer_patterns.py`: lowering calls `literal_value` and `pattern_interval` over the written constant and the scrutinee type, and reads no row), and `otherwise` is the `_` arm, or `None` when the arms cover the type. With a range arm: a chain of tests in source order (see below). A literal is a `SwitchInt` on the value with one case; a range is two compares, `>=` its low bound and `<=` its high bound, each into a `bool` local and a `SwitchInt` on it |
 | `Match` on a string | a chain of tests in source order (see below): each a `Call` of the intrinsic `eq` (8.6) into a `bool` local, and a `SwitchInt` on it |
-| `Match` on a tuple | always a chain of tests in source order (see below). The parts of a tuple pattern are at the places `Field(place, index)` of the scrutinee, and each part is tested by the rule of its own kind: a literal, a range, a variant, a nested tuple; a binder and `_` test nothing. A place that owns is read where it is, and a new value is a temporary of the match statement, which drops it at its end. A tuple LITERAL builds no tuple, at each depth (ruling 3 of `tuples.md`, `in_place_parts`), so a `poke` binder writes the place of its leaf: each leaf is evaluated once, from left to right, as a scrutinee of its own (a place is read where it is, a new value and a leaf that the match takes go into a temporary of the statement), and the parts of a tuple pattern are at the operand of each leaf, in the shape of the literal. A binder of a whole nested literal is CE2445 of the typecheck pass, so no nested literal is ever built here |
+| `Match` on a tuple | always a chain of tests in source order (see below). The parts of a tuple pattern are at the places `Field(place, index)` of the scrutinee, and each part is tested by the rule of its own kind: a literal, a range, a variant, a nested tuple; a binder and `_` test nothing. A place that owns is read where it is, and a new value is a temporary of the match statement, which drops it at its end. A tuple LITERAL builds no tuple, at each depth (ruling 3 of `tuples.md`, `in_place_parts`), so a `poke` binder writes the place of its leaf: each leaf is evaluated once, from left to right, as a scrutinee of its own (a place is read where it is, a new value and a leaf that the match takes go into a temporary of the statement, and so does a place of a plain value when a later leaf can call, `settled`, but not a leaf that a `poke` binder writes, `written_leaves`), and the parts of a tuple pattern are at the operand of each leaf, in the shape of the literal. A binder of a whole nested literal is CE2445 of the typecheck pass, so no nested literal is ever built here |
 | `Loop`, kind `While` | header block, `SwitchInt`, body, `Goto` header. The blocks are made in the order header, the blocks of the condition (an `and` or an `or` in it), body, the zero block (when the condition has a local, see below), exit |
 | `Break`, `Continue` | the drops of each scope of the loop body that it leaves (8.10, rule 2), then `Goto` the exit, or for a `Continue` the next round: the header of a `While`, the step of a `CountedRange` |
 | `Loop`, kind `CountedRange` | in the scope of the loop statement: each bound one time, the start first, into an `i32` local (a constant stays a constant), the count `end - start` into a local (plus one when inclusive), and a counter local at 0. The header compares `counter < count` into a `bool` local and switches; a count below one walks nothing, so the count needs no clamp. The body writes the binder first: `start + counter`, or with `.rev()` `last - counter`, where `last` is `end` (less one, into a local, when exclusive). The step block adds one to the counter and goes to the header; the end of the body and a `Continue` go to the step. Two constant bounds take the count and the first value of `plan_range` (`semantics/ranges.py`) as constants. The zero edge goes to a block of its own as for a `While`. The blocks are made in the order header, body, step, the zero block, exit |
@@ -3926,7 +3947,8 @@ temporary, and the statement drops it at its end, or at the exit of an arm (a `r
 `peek` or a `poke` binder in one of its arms goes into a temporary of the type `Maybe@(T*)`, with
 the call of its `address_of` row. The payload of its `Some` is then
 `Deref(Field(Downcast(temporary, "Some"), 0))`, for each test and each binder of every arm, a
-bare one too. The region of a binder is over the root of the container (`Lowering.walk_owners`).
+bare one too. The region of a binder is over the root of the container (`Lowering.walk_owners`); in a map walk
+it is over the field place of the map.
 The same match with no reference binder reads the value.
 
 The pattern of an arm gives one or more PATHS. A path is the list of the tests of the
@@ -3944,11 +3966,15 @@ and it is the last arm (CE2041, CE2118).
 
 The binders of an arm are locals of the scope of its body. A bare binder gets `StorageLive`
 and the `Copy` of its place: over a plain payload it is an ordinary local, and over an
-owning payload it is a view local (8.2), which gets no drop: its region is over the root of
-the place of the scrutinee (the temporary of a new value, or the part of a tuple literal),
+owning payload it is a view local (8.2), which gets no drop: its region is over the field
+place of the scrutinee (the temporary of a new value, or the part of a tuple literal),
 or over the owners of the open regions of that root when the root is a view local (a
 `match s.split_once(":")`, a `match` of a `let` of a view), which owns nothing and whose
-region can end at the top of the arm (`owners_of`); from the write of the binder to the last uses of the region row of `borrow`, and a binder
+region can end at the top of the arm (`owners_of`). An open region keeps the field place of
+each owner (`OpenRegion.owners`), so a binder of a nested `match` has a region over the same
+place as the outer binder, at any depth: in `foreach(p in h.xs.iter())`, a binder out of
+`p.split_once(",")` is a view of `h.xs`, and a change of `h.t` is no change of its owner
+(#1614). The region goes from the write of the binder to the last uses of the region row of `borrow`, and a binder
 with no last use has no region. A `nom` binder of an owning payload is an owning local of
 the scope of the arm, written with the `Move` of its place, and its flag follows its write;
 the arm takes the variant whole, so its root (a temporary of the match statement) is moved

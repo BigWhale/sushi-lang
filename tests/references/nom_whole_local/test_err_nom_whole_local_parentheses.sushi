@@ -1,0 +1,11 @@
+# Parentheses around the name of a local do not change it: a 'let' takes it whole.
+# EXPECT_ERROR_CODES_EXACT: CE2446, CE2446
+fn give() string:
+    let string s = "ab".repeat(2)
+    return nom (s)
+
+fn main() i32:
+    let string s = give()
+    let string u = nom ((s))
+    println(u)
+    return 0

@@ -1,0 +1,7 @@
+# A destructure consumes a whole tuple local, so the marker has no meaning on it.
+# EXPECT_ERROR_CODES_EXACT: CE2446
+fn main() i32:
+    let (string, i32) t = ("ab".repeat(2), 1)
+    let (a, b) = nom t
+    println("{a} {b}")
+    return 0

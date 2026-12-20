@@ -332,6 +332,10 @@ function **owns**. Through a parameter, a `peek`/`poke` parameter or a `let`-bor
 [`CE2411`](error-catalog.md#ce2411), and so is a chain such as `nom a.b.c`. A field that owns nothing is copied; the marker
 changes nothing there.
 
+A **whole** local takes no marker in a `let` or a `return`, because the position consumes it:
+`let string u = s` and `return s`. With the marker it is [`CE2446`](error-catalog.md#ce2446). A call
+argument is different: `f(nom s)` needs the marker.
+
 **A take spends the whole receiver.** There are no partial moves: what suppresses `s`'s own free is
 the whole value and not one field, so the fields left behind are destroyed at the take and `s` is
 finished. A later mention of it is [`CE2405`](error-catalog.md#ce2405). If the type declares `Drop`, that `drop()` does **not**

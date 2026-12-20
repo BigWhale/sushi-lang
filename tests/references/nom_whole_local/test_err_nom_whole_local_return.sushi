@@ -1,0 +1,29 @@
+# A 'return' consumes a whole local: a local of the body, a 'nom' parameter, a 'nom self'
+# receiver and a 'nom' binder of a 'match', also in an arm and in a lambda.
+# EXPECT_ERROR_CODES_EXACT: CE2446, CE2446, CE2446, CE2446, CE2446
+struct Box:
+    string a
+
+extend Box same(nom self) Box:
+    return nom self
+
+fn local() string:
+    let string s = "ab".repeat(2)
+    return nom s
+
+fn param(nom string s) string:
+    return nom s
+
+fn binder(nom Maybe@(string) m) string:
+    match nom m:
+        Maybe.Some(nom s) -> return nom s
+        Maybe.None -> return "none"
+
+fn main() i32:
+    let fn(nom string) -> string f = |nom string q|:
+        return nom q
+    println(f(nom local()))
+    println(param(nom "ab".repeat(2)))
+    println(binder(nom Maybe.Some("ab".repeat(2))))
+    println(Box("ab".repeat(2)).same().a)
+    return 0

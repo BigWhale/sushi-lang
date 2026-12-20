@@ -1,0 +1,28 @@
+# A binder of a `match` in a `foreach` views the walked field only, at each depth: a change of
+# a sibling field is legal.
+# EXPECT_STDOUT_EXACT: "1\n1 2 3\nuuuu\n"
+# EXPECT_NO_LEAKS
+
+struct H:
+    string[] xs
+    string t
+
+fn main() i32:
+    let H h = H(xs: from(["1a2a3".repeat(1)]), t: "t".repeat(4))
+    foreach(p in h.xs.iter()):
+        match p.split_once("a"):
+            Maybe.Some((x, _)) ->
+                h.t := "v".repeat(4)
+                println(x)
+            Maybe.None -> println("none")
+    foreach(p in h.xs.iter()):
+        match p.split_once("a"):
+            Maybe.Some((x, r)) ->
+                match r.split_once("a"):
+                    Maybe.Some((y, z)) ->
+                        h.t := "u".repeat(4)
+                        println("{x} {y} {z}")
+                    Maybe.None -> println("none")
+            Maybe.None -> println("none")
+    println(h.t)
+    return 0

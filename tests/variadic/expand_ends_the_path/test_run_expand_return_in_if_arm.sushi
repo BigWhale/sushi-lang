@@ -1,0 +1,19 @@
+# A copy of an 'expand' in one arm of an 'if' returns, and the other arm returns too. With
+# an empty pack the 'expand' makes no copy, so the statement after the 'if' runs.
+# EXPECT_STDOUT_EXACT: "1\n2\nafter\n3\n2\n"
+# EXPECT_RUNTIME_EXIT: 0
+fn pick@(...Ts)(bool c, ...Ts args) i32:
+    if (c):
+        expand(_ in args):
+            return 1
+    else:
+        return 2
+    println("after")
+    return 3
+
+fn main() i32:
+    println(pick(true, 1, "two"))
+    println(pick(false, 1, "two"))
+    println(pick(true))
+    println(pick(false))
+    return 0

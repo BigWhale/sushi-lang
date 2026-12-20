@@ -46,6 +46,7 @@ from sushi_lang.semantics.slir import rvalues as r
 from sushi_lang.semantics.slir import statements as st
 from sushi_lang.semantics.shir.ids import ShirId
 from sushi_lang.semantics.slir.ids import BorrowId, LocalId
+from sushi_lang.semantics.slir.verify_flow import overlaps
 from sushi_lang.semantics.slir.verify_regions import changes
 from sushi_lang.semantics.typesys import BorrowMode
 
@@ -65,13 +66,16 @@ class _Scope:
 class OpenRegion:
     """The open borrow region of a view local: one `BorrowId` for each owner, and the
     statements of its last uses (none for a temporary, whose storage ends its region), and
-    the root of each owner. `leaving` are the ends, in the rounds of a loop, of a temporary
-    view that the loop statement holds (`shir/value_ends.py`), or None for any other view."""
+    the field place of each owner. `leaving` are the ends, in the rounds of a loop, of a temporary
+    view that the loop statement holds (`shir/value_ends.py`), or None for any other view. A
+    temporary view is `spent` when a new value is made and holds no part of it
+    (`value_ends.held_parts`)."""
     view: LocalId
     ids: tuple[BorrowId, ...]
     until: frozenset[ShirId]
     owners: tuple[p.Place, ...] = ()
     leaving: Optional[frozenset[ShirId]] = None
+    spent: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -195,11 +199,10 @@ class DropPlacement:
                                                    and local not in self._moved)
 
     def is_lent(self, place: p.Place) -> bool:
-        """Whether an open region has the root of `place` as an owner: a write of `place`
+        """Whether an open region has an owner that overlaps `place`: a write of `place`
         changes that owner, so a new value that reads the view goes into a temporary first,
         and the region ends before the store (ir.md 8.10, rule 6)."""
-        root = p.root_of(place)
-        return any(root in region.owners for region in self._open)
+        return any(overlaps(place, owner) for region in self._open for owner in region.owners)
 
     def holds_own_value(self, local: LocalId) -> bool:
         """Whether `local` holds a value of its own on every path here: a live owning
@@ -336,8 +339,7 @@ class DropPlacement:
         iterator) owns its value, so the region of either names none."""
         ids = tuple(BorrowId(self._borrows + at) for at in range(len(owners)))
         self._borrows += len(owners)
-        self._open.append(OpenRegion(view, ids, until, tuple(p.root_of(owner)
-                                                              for owner in owners)))
+        self._open.append(OpenRegion(view, ids, until, tuple(owners)))
         lends = None if owning or view in self._addresses else view
         return [st.BeginBorrow(ident, owner, mode, lends, span)
                 for ident, owner in zip(ids, owners, strict=True)]
@@ -351,6 +353,13 @@ class DropPlacement:
         held = self._scopes[-1].locals
         self._open = [replace(region, leaving=ends) if region.view in held and not region.until
                       else region for region in self._open]
+
+    def spend_views(self, first: int) -> None:
+        """The value that lowering made holds no view of its parts: each temporary view made
+        for it, a local from the index `first` on, is spent."""
+        self._open = [replace(region, spent=True)
+                      if region.view.index >= first and not region.until else region
+                      for region in self._open]
 
     def leave_loop(self, depth: int, loop: ShirId, span: Span) -> list[st.SlirStatement]:
         """The end, on one path out of the statement `loop`, the newest scope of the first
@@ -405,13 +414,14 @@ class DropPlacement:
         if not self._open:
             return []
         at = next((scope.at for scope in reversed(self._scopes) if scope.at is not None), None)
-        changed = {p.root_of(place) for place, _ in changes(stmt)}
+        changed = [place for place, _ in changes(stmt)]
         if not changed:
             return []
         read = _read_locals(stmt)
         return self.end_regions(lambda region: (not region.until or at in region.until)
                                 and region.view not in read
-                                and any(owner in changed for owner in region.owners),
+                                and any(overlaps(place, owner) for place in changed
+                                        for owner in region.owners),
                                 stmt.span)
 
     # -- exits ---------------------------------------------------------------------------

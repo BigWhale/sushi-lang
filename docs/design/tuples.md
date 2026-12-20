@@ -302,6 +302,17 @@ The rule is the same for Copy elements and Move elements, with or without a `pee
   **[CE2412](../error-catalog.md#ce2412)**, and a write through a `poke` binder changes it.
 - A bare binder of a Copy element is a copy. It freezes nothing, so the arm can change
   the place, and the binder keeps the old value.
+- A Copy element has its value at its position. When a later element can call a function, the
+  match copies the place first (`settled`, `semantics/slir/lower_aggregate.py`), as a binary
+  operator and a call do. So `match (h.n, bump(poke h)):` gives the OLD value of `h.n`, the
+  same as `h.n + bump(poke h)`, and `match (h.xs[2], clear(poke h)):` reads no freed memory
+  (#1617, ruling of 2026-12-20). A `peek` binder of such an element points at the copy.
+- An element that a `poke` binder of an arm writes is the one exception: it stays in place
+  for each arm (`written_leaves`), because the write must reach it. The binder then reads the
+  value that the later elements left. A later element that can free or take the storage of
+  such an element is an error: a change of the owner of an element of a dynamic array is
+  **[CE2412](../error-catalog.md#ce2412)**, and a move of the owner is
+  **[CE2401](../error-catalog.md#ce2401)**.
 - A `nom` binder of an element that is a name or a place is
   **[CE2432](../error-catalog.md#ce2432)**, as for a named scrutinee: the match only
   borrows the element. `match nom (a, b):` takes the elements, and then a `nom` binder is

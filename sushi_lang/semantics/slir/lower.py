@@ -47,7 +47,7 @@ the module of the unit that holds its body.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Callable, Optional, TypeAlias
+from typing import TYPE_CHECKING, Callable, Optional, TypeAlias, cast
 
 from sushi_lang.internals import errors as er
 from sushi_lang.internals.report import Span
@@ -67,6 +67,7 @@ from sushi_lang.semantics.shir.ids import LocalId as ShirLocalId
 from sushi_lang.semantics.shir.ids import ShirId
 from sushi_lang.semantics.shir.literals import negated_int_literal
 from sushi_lang.semantics.shir.typeck import TypeckResults
+from sushi_lang.semantics.shir.value_ends import held_parts
 from sushi_lang.semantics.slir import constants as k
 from sushi_lang.semantics.slir import lower_aggregate as agg
 from sushi_lang.semantics.slir import lower_arrays as arrays
@@ -99,7 +100,7 @@ from sushi_lang.semantics.slir.lower_values import (
     CallValue, Learned, ShortCircuit, Value, ViewValue, holds, moves_of, root_of_move,
     until_stable)
 from sushi_lang.semantics.slir.verify import SlirVerifier
-from sushi_lang.semantics.typesys import BuiltinType, Type, owns_resource
+from sushi_lang.semantics.typesys import BuiltinType, Type, deref_type, owns_resource
 from sushi_lang.semantics.unit_symbols import declaring_unit
 
 if TYPE_CHECKING:
@@ -482,9 +483,29 @@ class Lowering:
         arm = _VALUES.get(type(expr))
         if arm is None:
             dispatch.unhandled(STAGE, expr)
-        return arm(self, expr)
+        first = len(self.locals)
+        value = arm(self, expr)
+        self._spend_parts(expr, first)
+        return value
+
+    def _spend_parts(self, expr: e.ShirExpr, first: int) -> None:
+        """After the evaluation of `expr`: a copy, and a value that holds no part
+        (`value_ends.held_parts`), spend each temporary view made for them, from the local
+        index `first` on. A name is no new value."""
+        if len(self.locals) > first and not isinstance(
+                expr, (e.LocalRef, e.StorageRef)) and not (
+                self.owns(cast(Type, deref_type(self.type_of(expr))))
+                and held_parts(expr, self.typeck, self.answers.ownership)):
+            self.placement.spend_views(first)
 
     def operand(self, expr: e.ShirExpr, *, in_place: bool = False) -> p.Operand:
+        """The operand of `expr` (`_operand`), which spends the views that it does not hold."""
+        first = len(self.locals)
+        operand = self._operand(expr, in_place)
+        self._spend_parts(expr, first)
+        return operand
+
+    def _operand(self, expr: e.ShirExpr, in_place: bool) -> p.Operand:
         """The operand of `expr`, from its `Ownership` row and its shape (ir.md 7.9). A
         literal and a name of a constant are a constant with any other row: an `adopt` of a
         string constant takes a literal, which owns no heap. A read of a `var` goes into a

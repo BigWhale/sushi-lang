@@ -223,7 +223,8 @@ class Borrow(ExprNode):
 
 @dataclass(slots=True)
 class Take(ExprNode):
-    """A marked field take, `nom s.out`, in a `let` or a `return`."""
+    """A marked field take, `nom s.out`, in a `let` or a `return`. Its span
+    starts at the `nom`."""
     place: ShirExpr
 
 

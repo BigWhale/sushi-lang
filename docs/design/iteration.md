@@ -428,6 +428,15 @@ write through a lent `let` is legal: `count(poke it)` moves its own cursor, and 
 walks it in place.
 An owned iterator owns everything it walks, and it moves freely.
 
+**What the body can change.** The loop evaluates its iterable one time. A round reads only the
+container that the loop walks, and what a lent iterator borrows. So the body can change the
+owner of a view that only the evaluation reads: `foreach(n in v.clone().iter())`,
+`foreach(n in make(v).iter())` for an owned return, and `foreach(n in z.iter().take(v.len()))`
+(#1612, #1613). A walk of the view (`v.iter()`, `v[0..2].iter()`), of the answer of a `peek`
+return over it, or of a lent iterator with it as an input (`map`, `chain`, `zip`) reads it on
+each round, and a change of its owner that reaches the next round is
+**[CE2412](../error-catalog.md#ce2412)**. The compiler rule is in `ir.md` 7.9.
+
 **A returned iterator.** A lent iterator leaves its function in one form: a function or a
 method with a borrowed return, `peek Iterator@(T)` (#1229, `borrow-model.md` §10h).
 

@@ -3171,6 +3171,13 @@ fn main() i32:
   borrows `a`, so a change of `a` while the binding is live is **[CE2412](error-catalog.md#ce2412)**, and a `nom`
   binding of `a` without `match nom` is **[CE2432](error-catalog.md#ce2432)**. A bare binding of a Copy element is a
   copy, and the arm can change `a`.
+- **An element of a Copy type has its value at its position**, as an operand of an operator
+  has. So `match (h.n, bump(poke h)):` gives the old value of `h.n`, the same as
+  `h.n + bump(poke h)`. An element that a `poke` binding writes is the exception: it stays in
+  place, and the binding reads the value that the later elements left. When such an element is
+  in a dynamic array, a later element that changes the owner of the array is
+  **[CE2412](error-catalog.md#ce2412)**, and a later element that takes the owner of any such
+  element is **[CE2401](error-catalog.md#ce2401)**.
 
 ```sushi
 fn main() i32:
@@ -3822,6 +3829,8 @@ memory and copies. Every other type copies. These operations change ownership:
   owning field out of a local that the function owns. The take spends the whole receiver:
   the other owning fields are destroyed at the take, `drop()` does not run, and a later
   use of the local is [`CE2405`](error-catalog.md#ce2405). A take through a borrow, and `nom a.b.c`, are [`CE2411`](error-catalog.md#ce2411).
+  A whole local takes no marker in these positions (`let string u = s`, `return s`): `nom s` there is
+  [`CE2446`](error-catalog.md#ce2446).
 - **`??` over a named wrapper** spends the wrapper when the `Result` owns something in
   either arm: after `let string got = r??`, a use of `r` is [`CE2405`](error-catalog.md#ce2405).
 - **`m.or_err(nom e)`** and **`r.map_err(f)`** take their receiver `nom self`: a named

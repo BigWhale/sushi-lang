@@ -1,0 +1,87 @@
+# The owner is a `var`, a reference, a binder, a parameter or one of two owners. A change that
+# names the owner is the fault, also after a change that does not name it.
+# EXPECT_ERROR_CODES_EXACT: CE2412, CE2412, CE2412, CE2412, CE2412, CE2412, CE2412
+struct Guide:
+    string a
+    string b
+
+fn chs(poke string s) i64:
+    s := "zz".clone()
+    return 2
+
+fn add(i64 x, i64 y) i64:
+    return x + y
+
+var Guide h = Guide("abcd", "efgh")
+
+fn cha() i64:
+    h.a := "ab".repeat(9)
+    return 2
+
+enum Box:
+    Full(Guide)
+    Empty
+
+fn pick(peek string a, peek string b) peek string:
+    if (a.size() > 100):
+        return a
+    return b
+
+fn eat(nom string s) i64:
+    return s.size() - 20
+
+fn of_a_parameter(poke Guide g) ~:
+    let string v = g.a.trim()
+    v := g.b.sleft(chs(poke g.a))
+    println(v)
+
+fn of_a_var() ~:
+    let string v = h.a.trim()
+    v := h.b.sleft(chs(poke h.a))
+    println(v)
+
+fn a_call_and_the_name() ~:
+    let string v = h.a.trim()
+    v := h.b.sleft(add(cha(), chs(poke h.a)))
+    println(v)
+
+fn a_reference_and_the_name() ~:
+    let Guide g = Guide("abcd".repeat(8), "efgh".repeat(8))
+    let poke string w = g.a
+    let string v = g.a.trim()
+    v := g.b.sleft(add(chs(poke w), chs(poke g.a)))
+    println(v)
+
+fn of_a_reference() ~:
+    let Guide g = Guide("abcd".repeat(8), "efgh".repeat(8))
+    let poke Guide w = g
+    let string v = w.a.trim()
+    v := w.b.sleft(chs(poke w.a))
+    println(v)
+
+fn of_a_binder() ~:
+    let Box b = Box.Full(Guide("abcd".repeat(8), "efgh".repeat(8)))
+    match b:
+        Box.Full(poke x) ->
+            let string v = x.a.trim()
+            v := x.b.sleft(chs(poke x.a))
+            println(v)
+        Box.Empty -> println("empty")
+
+fn of_one_of_two_owners() ~:
+    let string k = "kkkk".repeat(5)
+    let string s = "ssss".repeat(6)
+    let string v = pick(peek s, peek k)
+    v := k.sleft(eat(nom s))
+    println(v)
+
+fn main() i32:
+    of_a_var()
+    a_call_and_the_name()
+    a_reference_and_the_name()
+    of_a_reference()
+    of_a_binder()
+    of_one_of_two_owners()
+    let Guide g = Guide("abcd".repeat(8), "efgh".repeat(8))
+    of_a_parameter(poke g)
+    return 0

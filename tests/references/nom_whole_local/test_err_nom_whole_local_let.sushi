@@ -1,0 +1,10 @@
+# A 'let' consumes a whole local, so 'nom' has no meaning on it. One error, at the 'nom'.
+# EXPECT_ERROR_CODES_EXACT: CE2446
+# EXPECT_STDERR_CONTAINS: test_err_nom_whole_local_let.sushi:8:20
+# EXPECT_STDERR_CONTAINS: remove `nom`
+fn main() i32:
+    let string s = "ab".repeat(2)
+    println("before")
+    let string u = nom s
+    println(u)
+    return 0

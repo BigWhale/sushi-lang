@@ -1,0 +1,32 @@
+# The item of a map walk views the field of the map only, and so does a nested binder out of
+# it: a change of a sibling field is legal.
+# EXPECT_STDOUT_EXACT: "v1av\nv1\nk1\nuu\n"
+# EXPECT_NO_LEAKS
+
+use <collections/hashmap>
+
+struct H:
+    HashMap@(string, string) m
+    string t
+
+fn main() i32:
+    let HashMap@(string, string) m = HashMap.new()
+    m.insert("k1ak".repeat(1), "v1av".repeat(1))
+    let H h = H(m: m, t: "t".repeat(4))
+    foreach(p in h.m.values()):
+        h.t := "v".repeat(2)
+        println(p)
+    foreach(p in h.m.values()):
+        match p.split_once("a"):
+            Maybe.Some((x, _)) ->
+                h.t := "v".repeat(2)
+                println(x)
+            Maybe.None -> println("none")
+    foreach(p in h.m.keys()):
+        match p.split_once("a"):
+            Maybe.Some((x, _)) ->
+                h.t := "u".repeat(2)
+                println(x)
+            Maybe.None -> println("none")
+    println(h.t)
+    return 0

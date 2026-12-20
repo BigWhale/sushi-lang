@@ -1,0 +1,15 @@
+# Each arm of the 'if' returns in each copy of the function, so the statement after it is
+# dead with each pack. The 'expand' before it changes nothing.
+# EXPECT_ERROR_CODES_EXACT: CE0140
+fn pick@(...Ts)(bool c, ...Ts args) i32:
+    if (c):
+        expand(_ in args):
+            println("one")
+        return 1
+    else:
+        return 2
+    println("after")
+    return 3
+
+fn main() i32:
+    return pick(true, 1, 2)
