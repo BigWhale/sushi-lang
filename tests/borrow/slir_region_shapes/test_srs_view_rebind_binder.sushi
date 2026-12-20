@@ -1,0 +1,48 @@
+# The rebind of a view that comes out of a binder or a reference is legal when its last use is
+# before the change of the owner.
+# EXPECT_STDOUT_EXACT: "Mostly Harmless\nfalse\ney\nMostly Harmless\nMostly Harmless\nMostly\nnew 1\n"
+# EXPECT_NO_LEAKS
+struct Guide:
+    string name
+    string motto
+
+fn make() Guide:
+    return Guide(name: "Ford {"Prefect"}", motto: "Mostly {"Harmless"}")
+
+fn longer(string a, string b) peek string:
+    if (a.len() >= b.len()):
+        return a
+    return b
+
+fn main() i32:
+    let Maybe@(Guide) found = Maybe.Some(make())
+    match found:
+        Maybe.Some(q) ->
+            let string v = q.name.trim()
+            v := longer(v, q.motto)
+            println(v)
+            found := Maybe.None
+        Maybe.None -> println("some")
+    println(found.is_some())
+    let string text = "key{":"}value"
+    match text.split_once(":"):
+        Maybe.Some((key, _)) ->
+            let string v = key.sleft(1)
+            v := longer(v, key.trim_chars("k"))
+            println(v)
+            text := "new {1}"
+        Maybe.None -> println("none")
+    let Guide[] guides = from([make(), make()])
+    foreach(q in guides.iter()):
+        let string v = q.name.trim()
+        v := longer(v, q.motto)
+        println(v)
+        guides[1].name := "new {1}"
+    let Guide g = make()
+    let peek Guide r = g
+    let string w = r.name.trim()
+    w := longer(w, r.motto).sleft(6)
+    println(w)
+    g.motto := "new {1}"
+    println(g.motto)
+    return 0

@@ -1,0 +1,48 @@
+# A call that changes a unit `var` in its body changes the owner of a view that reads through a
+# reference into the `var`: an argument and a receiver of that call, and an earlier argument,
+# hole, operand, base and part of a matched tuple literal. Each call is one error.
+# EXPECT_ERROR_CODES_EXACT: CE2412 CE2412 CE2412 CE2412 CE2412 CE2412 CE2412 CE2412 CE2412
+var string NOTE = ""
+
+fn count() i64:
+    NOTE := "new {1}"
+    return 1
+
+fn text() string:
+    NOTE := "new {1}"
+    return "new {1}"
+
+fn show(string s) ~:
+    NOTE := "new {1}"
+    println(s)
+
+fn pair(string s, i64 n) ~:
+    println("{s} {n}")
+
+extend string whole() peek string:
+    return self
+
+extend string tell() ~:
+    NOTE := "new {1}"
+    println(self)
+
+fn main() i32:
+    NOTE := "Mostly {"Harmless"}"
+    show(NOTE.whole())
+    let peek string a = NOTE
+    show(a.whole())
+    let peek string b = NOTE
+    b.trim_chars("M").tell()
+    let peek string c = NOTE
+    pair(c.sleft(3), count())
+    let peek string d = NOTE
+    println("{d.whole()} {count()}")
+    let peek string f = NOTE
+    let bool same = f.whole() == text()
+    let peek string g = NOTE
+    let char ch = g.trim_chars("M")[count()]
+    let peek string h = NOTE
+    match (h.sleft(3), count()):
+        (part, n) -> println("{part} {n} {ch} {same}")
+    println("{NOTE.sleft(3)} {count()}")
+    return 0
