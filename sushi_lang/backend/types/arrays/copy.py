@@ -1,9 +1,10 @@
 """The one bulk array copy: `extend`, `extend_range`, `ss` and the clone of a `T[]` (#462).
 
-Three spellings over one emitter. `extend(src)` is `extend_range(src, 0, src.len())`, and
-`ss(start, count)` is a fresh array of a run-time length plus the same range copy. Writing
-the copy three times is what this module exists to prevent: each site would carry its own
-bounds rule, its own per-element clone decision, and its own idea of what the source owns.
+Four spellings over one emitter. `extend(src)` is `extend_range(src, 0, src.len())`,
+`ss(start, count)` is a fresh array of a run-time length plus the same range copy, and
+`clone()` is a fresh array plus the copy of the full range. Writing the copy at each site is
+what this module exists to prevent: each site would carry its own bounds rule, its own
+per-element clone decision, and its own idea of what the source owns.
 
 **A bulk write borrows its source, and every slot it writes takes its own `copy_out`.**
 That is #478's Ruling 7 in its general form. A write that fills N slots cannot consume,

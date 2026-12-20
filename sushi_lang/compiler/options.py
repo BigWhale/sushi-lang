@@ -52,6 +52,9 @@ class BuildOptions:
     cache_report: bool
     dont_panic: bool
     lto: bool
+    # True when the pipeline chose the LTO build, with no `--lto`: the link keeps the
+    # linkage of each symbol, as the build of one module does.
+    auto_lto: bool = False
     # False for a run of `prints_only`: the program is checked and compiled, not linked.
     links: bool = True
     # `-L`: the search directories of the link, each resolved against the user's

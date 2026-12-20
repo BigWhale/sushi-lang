@@ -150,9 +150,14 @@ class LLVMDriver:
 
     def link_lto(self, bitcode_paths: list[Path], out: Path, opt: str, cc: str = "cc",
                  debug: bool = False, verify: bool = True,
-                 link: LinkInputs = NO_LINK_INPUTS) -> Path:
+                 link: LinkInputs = NO_LINK_INPUTS, keep_linkage: bool = False) -> Path:
         """Link the bitcode of each unit and of the stdlib into one module, optimize the
-        whole program, and link its one object to the native executable `out`."""
+        whole program, and link its one object to the native executable `out`.
+
+        `keep_linkage` is the automatic LTO build: no definition becomes internal, so the
+        optimizer gets the module that the build of one unit gives it. An internal function
+        with one caller is inlined early, and then LLVM does not move the pure call out of
+        a loop."""
         if not bitcode_paths:
             raise_internal_error("CE0000", detail="an LTO link with no unit bitcode")
         cg = self.codegen
@@ -162,7 +167,7 @@ class LLVMDriver:
         cg.stdlib.link_stdlib_modules(llmod, cg.declaration_table())
 
         tm = cg.optimizer.ensure_target(llmod, opt)
-        self._verify_and_optimize(llmod, opt, verify, " (LTO)", lto=True)
+        self._verify_and_optimize(llmod, opt, verify, " (LTO)", lto=not keep_linkage)
         return self.link_executable(llmod, out, cc, debug, tm=tm, link=link)
 
     def compile_stdlib_to_object(self, stdlib_unit: str, opt: str = "mem2reg") -> bytes:

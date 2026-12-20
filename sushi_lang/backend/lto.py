@@ -4,7 +4,8 @@ An LTO build has the module of every unit and of the stdlib in one module. Only 
 C side names by its symbol stays external: the C entry `main`. Sushi has no reverse FFI
 (`docs/ffi.md`), so no C library names another Sushi function or a unit variable. All
 other definitions become internal, so that the optimizer can inline them and drop the
-ones that nothing reaches. The user rules are in `docs/compiler-reference.md`.
+ones that nothing reaches. The automatic LTO build does not do this step
+(`LLVMDriver.link_lto`, `keep_linkage`). The user rules are in `docs/compiler-reference.md`.
 """
 from __future__ import annotations
 

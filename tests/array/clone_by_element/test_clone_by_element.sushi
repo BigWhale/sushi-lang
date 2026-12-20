@@ -1,0 +1,64 @@
+# `clone()` of a `T[]` copies plain elements with one `memcpy` and clones each owning element.
+# The copy keeps each value, for an element with padding, a `bool` and a `T[2]` too, and a
+# write to the source or to the copy does not change the other one. An empty array, and an
+# array with room that `reserve` made, clone to the same elements.
+# EXPECT_STDOUT_EXACT: "padded 1 70000000000 2 -5 | 9 1\nbool true false true | false\nfixed 3 4 5 6 | 40\nempty 0 0 1\nreserved 2 7 8 | 3\nstring harmless mostly | towel\nowning 42 don't panic 2 | 0\nnested 1 2 3 | 2\n"
+# EXPECT_NO_LEAKS: true
+# EXPECT_NO_OVERREAD: true
+struct Padded:
+    u8 tag
+    i64 size
+    bool last
+
+struct Guide:
+    i32 page
+    string title
+    u8[] notes
+
+fn word(string head, string tail) string:
+    return head.concat(tail)
+
+fn main() i32:
+    let Padded[] p = from([Padded(1, 70000000000, true), Padded(2, -5, false)])
+    let Padded[] pc = p.clone()
+    p[0] := Padded(9, 1, false)
+    println("padded {pc[0].tag} {pc[0].size} {pc[1].tag} {pc[1].size} | {p[0].tag} {p[0].size}")
+
+    let bool[] b = from([true, false, true])
+    let bool[] bc = b.clone()
+    b[0] := false
+    println("bool {bc[0]} {bc[1]} {bc[2]} | {b[0]}")
+
+    let i32[2][] f = from([[3, 4], [5, 6]])
+    let i32[2][] fc = f.clone()
+    f[0][1] := 40
+    println("fixed {fc[0][0]} {fc[0][1]} {fc[1][0]} {fc[1][1]} | {f[0][1]}")
+
+    let u8[] none = from([])
+    let u8[] nc = none.clone()
+    let i64 before = nc.len()
+    nc.push(1)
+    println("empty {none.len()} {before} {nc.len()}")
+
+    let i32[] r = from([7, 8])
+    r.reserve(100)
+    let i32[] rc = r.clone()
+    r.push(9)
+    println("reserved {rc.len()} {rc[0]} {rc[1]} | {r.len()}")
+
+    let string[] s = from([word("harm", "less"), word("most", "ly")])
+    let string[] sc = s.clone()
+    s[0] := word("to", "wel")
+    println("string {sc[0]} {sc[1]} | {s[0]}")
+
+    let Guide[] g = from([Guide(42, word("don't ", "panic"), from([1, 2]))])
+    let Guide[] gc = g.clone()
+    g[0].notes.clear()
+    println("owning {gc[0].page} {gc[0].title} {gc[0].notes.len()} | {g[0].notes.len()}")
+
+    let i32[][] n = from([from([1]), from([2, 3])])
+    let i32[][] nn = n.clone()
+    n[1].push(4)
+    n.truncate(2)
+    println("nested {nn[0][0]} {nn[1][0]} {nn[1][1]} | {nn[1].len()}")
+    return 0

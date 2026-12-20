@@ -3161,6 +3161,8 @@ A type constraint requires the type to implement a specific perk. Add an impleme
 
 **Message:** `method {method} conflicts with perk method from {perk}`
 
+**Help:** `rename the perk method: the stdlib method is visible in every unit`
+
 A regular extension method has the same name as a perk method. Rename one of the methods to avoid ambiguity. Every method of the perk counts, also a method with a default body that the implementation omits: the implementation gets a copy of the default, so the type has that method. For an omitted default, the caret is at the perk name of the implementation. When the implementation is in a bundled stdlib module and the extension method is not (an `extend File read_all` of a program), the caret is at the extension method, the declaration that the program wrote, and a note is at the implementation.
 
 ### CE4010 {#ce4010}

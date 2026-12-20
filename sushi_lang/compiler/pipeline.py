@@ -741,7 +741,7 @@ def compile_multi_file(main_ast: Program, src_path: Path, reporter: Reporter,
                        and not options.write_ll
                        and not (options.keep_object and own_unit))
     if use_incremental and own_unit and options.opt in AUTO_LTO_OPT_LEVELS:
-        options = replace(options, lto=True)
+        options = replace(options, lto=True, auto_lto=True)
         cache = CacheManager.for_run(options, src_path.parent)
     reuse = _unit_reuse(options, cache, use_incremental, unit_manager)
     analyzer = _analyse(unit_manager, compilation_order, reporter, src_path.stem, options,
@@ -997,7 +997,8 @@ def _compile_incremental(compilation_order, analyzer, out_path: Path, reporter: 
     link = _link_inputs(analyzer, options, compilation_order)
     if options.lto:
         driver.link_lto(obj_paths, out_path, opt=options.opt, cc="cc", debug=options.dump_ll,
-                        verify=not options.no_verify, link=link)
+                        verify=not options.no_verify, link=link,
+                        keep_linkage=options.auto_lto)
     else:
         driver.link_object_files(obj_paths, out_path, cc="cc", debug=options.dump_ll,
                                  link=link)

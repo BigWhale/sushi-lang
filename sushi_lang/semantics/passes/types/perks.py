@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, Optional
 from sushi_lang.semantics.typesys import DynamicArrayType, Type
 from sushi_lang.semantics.receiver import contains_receiver, substitute_receiver
 from sushi_lang.semantics.stdlib_registry import reject_unknown_perk, source_stdlib_module_of
+from sushi_lang.semantics.visibility import is_stdlib_builtin_method
 from sushi_lang.internals.report import Reporter
 from sushi_lang.internals import errors as er
 
@@ -656,6 +657,8 @@ def _reject_name_conflicts(perk_impl: ExtendWithDef, existing_methods: dict,
             if prev_span is not None:
                 diag.note_at(f"extension method '{name}' is defined here", prev_span,
                              filename=prev_file)
+            if is_stdlib_builtin_method(existing, perk_impl.target_type):
+                diag.help("rename the perk method: the stdlib method is visible in every unit")
             diag.emit()
 
     return False

@@ -37,9 +37,9 @@ All notable changes to Sushi Lang will be documented in this file.
   comes from the cache of the user after the first build. `reverse` of a text that is not ASCII
   takes about 40 % less time.
 - **A one-file program is optimized together with the stdlib methods that it calls.** At
-  `--opt O2` and `O3`, a program that imports no module gets the link-time optimization of
-  `--lto` with no flag, when it calls a stdlib method that is written in Sushi. The build
-  report then says `Linking (LTO):`.
+  `--opt O2` and `O3`, a program that calls a stdlib method written in Sushi, and that imports
+  no module written in Sushi, gets a link-time optimization with no flag. The build report
+  then says `Linking (LTO):`.
 
 ### Fixed
 

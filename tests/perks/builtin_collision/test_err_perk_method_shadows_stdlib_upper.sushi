@@ -2,6 +2,7 @@
 # implementation that writes a method of that name is refused also when no code calls it.
 # EXPECT_ERROR_CODES_EXACT: CE4007
 # EXPECT_STDERR_CONTAINS: "extension method 'upper' is defined here"
+# EXPECT_STDERR_CONTAINS: "rename the perk method: the stdlib method is visible in every unit"
 perk Shout:
     fn upper() string
 
