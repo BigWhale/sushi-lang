@@ -5,18 +5,17 @@ know which one your change belongs to before you start.
 
 ## 1. Compiled IR generators (`src/`)
 
-No bitcode unit is left: `STDLIB_BITCODE_UNITS` in `build.py` is empty. The twelve string
+No bitcode unit is left. The twelve string
 methods that stay generated are backend emitters (`backend/runtime/string_methods.py`),
 emitted in each module that calls them. `src/` keeps the shared helpers that those
-emitters and the backend import. `build.py` still runs the (empty) table once to produce
-per-platform output:
+emitters and the backend import. `build.py` writes the per-platform output:
 
 ```
 sushi_stdlib/
   src/            generators: collections/, _platform/
   src_sushi/      bundled real-Sushi source modules (see section 2)
   dist/<platform>/  symbols.json: what the .bc files DEFINE (none now)
-  build.py        drives src/ -> dist/<platform>/*.bc
+  build.py        writes dist/<platform>/symbols.json
 ```
 
 `symbols.json` is read by CE5013, which refuses an `unsafe external "C"` that names a

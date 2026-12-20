@@ -24,7 +24,6 @@ and links:
 |---|---|
 | `compile_multi_unit` | the monolithic path: one module for the whole program, then the link |
 | `compile_single_unit_to_object` | the incremental path: the module of one unit (`build_module_single_unit`) to one object |
-| `compile_stdlib_to_object` | a bitcode stdlib module to an object, for the cache |
 | `link_object_files` | the link of the objects with `cc` |
 
 The emit order in a module is: the declarations of the runtime and the libc externs, the

@@ -242,8 +242,8 @@ and the compare script are their only check.
 
 ### Distribution Structure
 
-Standard library bytecode is organized by platform. No `.bc` unit is left today
-(`STDLIB_BITCODE_UNITS` is empty); each platform directory holds the symbol manifest:
+Standard library bytecode is organized by platform. No `.bc` unit is left today;
+each platform directory holds the symbol manifest:
 
 ```
 sushi_stdlib/dist/
@@ -265,35 +265,10 @@ At compile time, the compiler:
 
 1. Detects the host platform via `get_current_platform()`
 2. Selects the matching `sushi_stdlib/dist/{platform}/` directory
-3. Links the platform-specific `.bc` files for every `use <...>` unit the program imports
+3. Reads the symbol manifest of that directory
 
-**Real implementation:** `backend/stdlib_linker.py`, class `StdlibLinker`
-
-```python
-def _detect_platform(self) -> str:
-    """Detect current platform for stdlib selection.
-
-    Returns:
-        Platform name: "darwin", "linux", or "unknown".
-    """
-    from sushi_lang.backend.platform_detect import get_current_platform
-
-    platform = get_current_platform()
-    if platform.is_darwin:
-        return "darwin"
-    elif platform.is_linux:
-        return "linux"
-    else:
-        return "unknown"
-```
-
-`self.platform` is combined with `self.stdlib_dir` (`sushi_stdlib/dist/`) to resolve both
-individual units (`"a/b"` -> `sushi_stdlib/dist/darwin/a/b.bc`)
-and directory imports (`"collections"` -> every `.bc` file under
-`sushi_stdlib/dist/darwin/collections/`). There is no
-`windows` case here either — a Windows host resolves to `"unknown"`, and `_resolve_stdlib_unit`
-then fails to find the (nonexistent) `sushi_stdlib/dist/unknown/` directory with a clear
-error rather than silently picking a wrong platform's bitcode.
+**Real implementation:** `backend/stdlib_builder.py`, function `detect_platform`. A Windows
+host gives an error, and the compiler never picks the directory of another platform.
 
 ## Supported Platforms
 

@@ -353,7 +353,7 @@ Thus `--clean-cache` is never necessary for a correct build.
 
 - `compiler/pipeline.py`: chooses the monolithic or the incremental path.
 - `compiler/cache.py`: `CacheManager`, the cache directories and the object names.
-- `compiler/fingerprint.py`: `compute_unit_fingerprint`, `compute_stdlib_fingerprint`,
+- `compiler/fingerprint.py`: `compute_unit_fingerprint`,
   `compute_lib_fingerprint`.
 - `backend/codegen_llvm.py`: `LLVMCodegen.build_module_single_unit`.
 - `backend/driver.py`: `LLVMDriver.compile_multi_unit`,

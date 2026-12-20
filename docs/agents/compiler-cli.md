@@ -82,8 +82,8 @@ when you add or change a flag, change the driver, compare IR, or build a library
   fixture with `--lto` spells `--opt` too.
 - The incremental path (`pipeline.py:_compile_incremental`) stores the bitcode of each
   unit before optimization (`LLVMDriver.unit_bitcode`; `.bc`, `CacheManager.artifact_suffix`,
-  `lto` is in `CacheManager.global_key`), and `LLVMDriver.link_lto` links the bitcode and
-  the stdlib bitcode (`link_stdlib_modules`) into one module. The monolithic path
+  `lto` is in `CacheManager.global_key`), and `LLVMDriver.link_lto` links the bitcode
+  into one module. The monolithic path
   (`compile_multi_unit`) already has one module. For a written `--lto`, both call
   `backend/lto.py:internalize` before the optimizer: every definition but `main` becomes
   internal. The link goes through `LinkPlan`, as each link does.

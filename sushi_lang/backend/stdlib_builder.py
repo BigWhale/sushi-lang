@@ -1,4 +1,4 @@
-"""On-the-fly stdlib bitcode builder."""
+"""On-the-fly stdlib builder: the symbol manifest and the build marker."""
 from __future__ import annotations
 
 import json
@@ -93,7 +93,7 @@ def _is_fresh(platform_name: str) -> bool:
 
 
 def ensure_stdlib_built(platform_name: str | None = None) -> None:
-    """Auto-build the current platform's stdlib `.bc` if missing or stale."""
+    """Auto-build the current platform's stdlib output if missing or stale."""
     if platform_name is None:
         platform_name = detect_platform()
 
@@ -104,7 +104,7 @@ def ensure_stdlib_built(platform_name: str | None = None) -> None:
         _checked.add(platform_name)
         return
 
-    print("Rebuilding stdlib (generator source changed or bitcode missing)...")
+    print("Rebuilding stdlib (generator source changed or output missing)...")
     from sushi_lang.sushi_stdlib.build import build_all
 
     build_all(platform_name, quiet=True)

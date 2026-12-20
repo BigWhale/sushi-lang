@@ -25,8 +25,7 @@ them uses the `.slib` format.
   `unsafe external` block (for example `math`, `time`, `sys/process`, `io/files`,
   `net/socket`), and a module can sit on another source module (for example `io/fs` over
   `io/files`, `net/tcp` over `net/socket`).
-- **Bitcode units (layer C).** None is left: `STDLIB_BITCODE_UNITS` in `build.py` is
-  empty. The back end emits the twelve string methods that stay generated
+- **Bitcode units (layer C).** None is left. The back end emits the twelve string methods that stay generated
   (`backend/runtime/string_methods.py`), each in the module that calls it.
   `tests/stdlib_python_lines.baseline` holds the count of Python lines under
   `sushi_stdlib/src/` (443 on 2026-12-20: the shared helpers);
@@ -51,7 +50,7 @@ reused. The rules are in [Semantic passes](semantic-passes.md#reuse-of-a-bundled
 
 ```
 sushi_lang/sushi_stdlib/
-├── build.py              # Build script: build_all() over the STDLIB_BITCODE_UNITS table
+├── build.py              # Build script: build_all(): the manifest and the marker
 ├── src_sushi/            # Stdlib modules written in Sushi (see Overview)
 ├── src/                  # Python IR generators, one package per unit
 │   ├── _platform/         # the per-OS stdio names (darwin/, linux/) used by
@@ -66,9 +65,8 @@ sushi_lang/sushi_stdlib/
 
 No bitcode unit holds the methods of the primitive types. The backend emits `to_str()` of
 a primitive at the call (`backend/types/display.py`), and the code of the primitive
-methods (`backend/types/primitives/`) is not a stdlib generator. After a build, `build.py`
-deletes each `.bc` that no row makes, and each empty directory (`prune_stale_bitcode`,
-#1324). The linker finds the units on disk, so a `.bc` of a removed row must not stay.
+methods (`backend/types/primitives/`) is not a stdlib generator. A build writes no
+`.bc` file, and no code links one.
 
 `dist/` is a build-artifact directory, not tracked in git. Only the platform(s) you've
 actually built on will have a subdirectory; on a fresh checkout `dist/` may be empty
@@ -102,11 +100,8 @@ precompile.
 python sushi_lang/sushi_stdlib/build.py [--platform darwin|linux]
 ```
 
-This calls `build_all(platform_name)`, which initializes LLVM's native target, loops
-over the rows of `STDLIB_BITCODE_UNITS` (for each row: import the generator, call
-`generate_module_ir()`, `llvm.parse_assembly()` the IR, write `.as_bitcode()` to
-`dist/<platform>/<unit>.bc`), then writes the symbol manifest `symbols.json` (every symbol
-that the `.bc` files define) and, last, the freshness marker described below. The manifest
+This calls `build_all(platform_name)`, which writes the symbol manifest `symbols.json`
+(empty: no `.bc` file is built) and, last, the freshness marker described below. The manifest
 comes first: a build that stops between the two leaves no marker, so the next compile
 builds again. `--platform`
 only affects which `dist/` subdirectory the output lands in; without it, the platform
@@ -219,17 +214,10 @@ A module written in Sushi (the usual choice when the module can be written in Su
    ([Per-platform source modules](#per-platform-source-modules)).
 3. Add the module name to `StdlibLinker._virtual_units` (`backend/stdlib_linker.py`).
 
-A bitcode unit. Do not add a new one: a new stdlib function is written in Sushi, because the
-FFI reaches C (`docs/ffi.md`). The Python line ratchet (`tests/stdlib_python_lines.baseline`)
-refuses new generator code without a change of the baseline and a written reason. The steps,
-for a change to a unit that is left:
-
-1. Write the generator: a package/module under `src/` with `generate_module_ir()`.
-2. Add one `StdlibBitcodeUnit(unit, generator)` row to `STDLIB_BITCODE_UNITS` in
-   `build.py`. `build_all()` builds every row.
-3. If the unit needs its own `.bc` resolution logic beyond the default
-   `dist/<platform>/<path>.bc` lookup (e.g. a directory import spanning several
-   `.bc` files, like `io`), extend `StdlibLinker._resolve_stdlib_unit`.
+There is no bitcode unit, and the build has no row to add. A new stdlib function is written
+in Sushi, because the FFI reaches C (`docs/ffi.md`). The Python line ratchet
+(`tests/stdlib_python_lines.baseline`) refuses new generator code without a change of the
+baseline and a written reason.
 
 `compute_stdlib_source_fingerprint()`'s whole-tree scan over `sushi_stdlib/src/`
 picks up any new generator automatically. A generator that lives outside that tree must
