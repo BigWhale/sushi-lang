@@ -708,12 +708,18 @@ def check_loop_body(checker: 'BorrowChecker', body: ShirBlock,
 def _leave_to_the_items(checker: 'BorrowChecker', walk: Optional[BorrowState],
                         first_back: FlowFacts | None, items: frozenset[LocalId]) -> None:
     """A change that does not reach the next round does not meet the walk again, so the walk
-    covers no item for it: a use of the item after the change is CE2412 at that use."""
+    covers no item for it: a use of the item after the change is CE2412 at that use. The
+    container can be a view whose owner changed: the next round reads it, so the view then
+    covers the items, and the change is one error."""
     if walk is None or (first_back is not None
                         and first_back.invalidation_of(walk.local) is not None):
         return
+    view = (None if walk.views_storage_of is None
+            else borrow_owner(checker, walk.views_storage_of))
+    reaches = (view is not None and first_back is not None
+               and first_back.invalidation_of(view) is not None)
     for local in items:
-        checker.borrow_state[local].covered_by = None
+        checker.borrow_state[local].covered_by = view if reaches else None
 
 
 def _move_reported_by_walk(checker: 'BorrowChecker', walk: Optional[BorrowState],

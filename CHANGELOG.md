@@ -39,6 +39,11 @@ All notable changes to Sushi Lang will be documented in this file.
   earlier view of the same owner is dead after the binder, so a later use of it is CE2412. The
   parts of `match (m, m, 1):` name one owner, so a `poke` binder beside another binder of it is
   an error too.
+- **A change of the owner of a view in a walk of the view is CE2412.** With
+  `let i32[] v = g[0]`, the body of `foreach(n in v.iter())` could take a `poke` reference into
+  `g[0]` and free what the walk reads. `g[0].push(n)` in that body was the internal error CE0158.
+  The view can be a `let`, a binder, a `peek` reference or the answer of a call with a `peek`
+  return. A `let` view freezes its whole owner, as it does for each other use.
 - **A `let poke` into an `Own` field in a walk of a sibling field is legal.** In
   `foreach(name in self.names.iter())`, `let poke i32[] xs = self.cell.get()` was CE2412.
 - **An unknown type name in an explicit type argument is CE2001 (#1582).** `any@(Nope)()`

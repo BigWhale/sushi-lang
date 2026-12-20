@@ -2314,7 +2314,9 @@ with each `Break` path of the second round. A `CountedRange` loop reads the boun
 range once, at the entry, and declares its binder as a read-only view, as a bare binder of
 a match is: a write or a rebind of it is CE2414, with a note at the binder. Then it checks
 its body as a `Cond` loop does. A `Loop` with any other `Items` source walks an iterator
-(`passes/borrow/walks.py`): a direct walk freezes the owner of its container for the loop,
+(`passes/borrow/walks.py`): a direct walk freezes the owner of its container for the loop
+(the owners of its sources for the answer of a call with a `peek` return), each next round is a
+use of a container that is a view,
 and a `Protocol` or an `IteratorValue` walk takes its iterator, or walks it in place (4.4).
 A `While` loop has no iterator, so it has no walk-in-place row: that row is a fact of a
 `Protocol` or an `IteratorValue` walk alone. `walk_place` (`semantics/places.py`) reads a

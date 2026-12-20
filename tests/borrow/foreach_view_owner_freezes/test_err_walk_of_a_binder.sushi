@@ -1,0 +1,37 @@
+# The view is the binder of a match or of an outer walk: a change of the container in the
+# inner walk is one error.
+# EXPECT_ERROR_CODES_EXACT: CE2412, CE2412, CE2412, CE2412
+use <collections/hashmap>
+
+struct Grid:
+    i32[][] rows
+
+extend Grid grow(poke self) ~:
+    foreach(row in self.rows.iter()):
+        foreach(n in row.iter()):
+            match self.rows.first():
+                Maybe.Some(poke r) -> r.push(n)
+                Maybe.None -> println("none")
+
+fn main() i32:
+    let i32[][] g = from([from([1, 2, 3])])
+    match g.get(0):
+        Maybe.Some(v) ->
+            foreach(n in v.iter()):
+                match g.get(0):
+                    Maybe.Some(poke r) -> r.push(n)
+                    Maybe.None -> println("none")
+        Maybe.None -> println("none")
+    foreach(v in g.iter()):
+        foreach(n in v.iter()):
+            g.push(from([n]))
+    let HashMap@(i32, i32[]) m = HashMap.new()
+    m.insert(1, from([1, 2]))
+    foreach(v in m.values()):
+        foreach(n in v.iter()):
+            match m.get(1):
+                Maybe.Some(poke r) -> r.push(n)
+                Maybe.None -> println("none")
+    let Grid grid = Grid(from([from([1])]))
+    grid.grow()
+    return 0

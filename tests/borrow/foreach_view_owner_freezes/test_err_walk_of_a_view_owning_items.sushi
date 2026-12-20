@@ -1,0 +1,16 @@
+# The items own text, so the item and the walked view both read the owner: one change is one
+# error. With a `break` after the change, the item alone meets it.
+# EXPECT_ERROR_CODES_EXACT: CE2412, CE2412
+fn main() i32:
+    let string[][] g = from([from(["a", "b"])])
+    let string[] v = g[0]
+    foreach(n in v.iter()):
+        g[0].push("c")
+        println(n)
+    let string[] w = g[0]
+    foreach(n in w.iter()):
+        let poke string[] r = g[0]
+        r := from([])
+        println(n)
+        break
+    return 0
