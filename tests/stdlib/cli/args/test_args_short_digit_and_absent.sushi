@@ -1,0 +1,32 @@
+# A digit as a short form, beside items with no short form, and a level where no item has a short form.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "ok 1 - false\nok 0 5 false\nok 1 9 true\np: unknown option: -1\nusage: p [-0] [-9 N] [--quiet] [--level L]\nTry 'p --help' for more information.\nA tool\n\nusage: p [-0] [-9 N] [--quiet] [--level L]\n\nOptions:\n  -0, --null     End with a null\n  -9, --nine N   A number\n      --quiet    Less output\n      --level L  The level\n  -h, --help     Print this help\nq: unknown option: -q\nusage: q [--quiet] [--level L]\nTry 'q --help' for more information.\nA tool\n\nusage: q [--quiet] [--level L]\n\nOptions:\n      --quiet    Less output\n      --level L  The level\n  -h, --help     Print this help\n"
+# EXPECT_NO_LEAKS: true
+use <cli/args>
+
+fn mixed() Command:
+    return (Command.new("p", "A tool")
+        .flag("null", "End with a null").short('0')
+        .option("nine", "N", "A number").short('9')
+        .flag("quiet", "Less output")
+        .option("level", "L", "The level"))
+
+fn long_only() Command:
+    return (Command.new("q", "A tool")
+        .flag("quiet", "Less output")
+        .option("level", "L", "The level"))
+
+fn show(Command cmd, string[] words) ~:
+    match cmd.parse(words):
+        Result.Ok(m) -> println("ok {m.count("null")} {m.value("nine").realise("-")} {m.flag("quiet")}")
+        Result.Err(e) -> println(e.text())
+
+fn main() i32:
+    show(mixed(), from(["p", "-0"]))
+    show(mixed(), from(["p", "-95"]))
+    show(mixed(), from(["p", "-09", "9", "--quiet"]))
+    show(mixed(), from(["p", "-1"]))
+    show(mixed(), from(["p", "-h"]))
+    show(long_only(), from(["q", "-q"]))
+    show(long_only(), from(["q", "-qh"]))
+    return 0
