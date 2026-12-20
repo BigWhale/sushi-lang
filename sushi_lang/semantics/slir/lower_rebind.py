@@ -106,8 +106,7 @@ def concat_in_place(low: Lowering, stmt: s.Assign, target: e.LocalRef,
     if views.views_local(low, node.args[0].value, target.local):
         return False
     held = p.Local(ident)
-    if not low.placement.holds_own_value(ident) or any(
-            held in region.owners for region in low.placement.open_regions()):
+    if not low.placement.holds_own_value(ident) or low.placement.is_lent(held):
         return False
     method = replace(callee.method, name=CONCAT_IN_PLACE)
     argument = calls.argument(low, node, 0, node.args[0])

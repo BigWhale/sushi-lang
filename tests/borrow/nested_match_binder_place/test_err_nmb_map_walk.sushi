@@ -1,0 +1,20 @@
+# The change is of the map that the nested binder views.
+# EXPECT_ERROR_CODES_EXACT: CE2412
+
+use <collections/hashmap>
+
+struct H:
+    HashMap@(string, string) m
+    string t
+
+fn main() i32:
+    let HashMap@(string, string) m = HashMap.new()
+    m.insert("k1ak".repeat(1), "v1av".repeat(1))
+    let H h = H(m: m, t: "t".repeat(4))
+    foreach(p in h.m.values()):
+        match p.split_once("a"):
+            Maybe.Some((x, _)) ->
+                h.m := HashMap.new()
+                println(x)
+            Maybe.None -> println("none")
+    return 0

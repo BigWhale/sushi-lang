@@ -3393,7 +3393,7 @@ one that is SPENT. Lowering makes a temporary view for the evaluation of a value
 is spent when that value is a copy or holds no part (`held_parts`, `Lowering._spend_parts`):
 the slice in `z.iter().take(v[0..2].len())` (#1613). A temporary view ends earlier, before a
 statement that
-changes one of its owners and does not read it: the view ends at the end of the call or
+changes a place that overlaps one of its owners and does not read it: the view ends at the end of the call or
 the join that consumes it (7.9), and `borrow` refuses a change of an owner before that
 end, so the change comes after it (`DropPlacement.end_before_change`). The verifier still
 checks each read of the view, so a read after that end is an internal error, never a read
@@ -3947,7 +3947,8 @@ temporary, and the statement drops it at its end, or at the exit of an arm (a `r
 `peek` or a `poke` binder in one of its arms goes into a temporary of the type `Maybe@(T*)`, with
 the call of its `address_of` row. The payload of its `Some` is then
 `Deref(Field(Downcast(temporary, "Some"), 0))`, for each test and each binder of every arm, a
-bare one too. The region of a binder is over the root of the container (`Lowering.walk_owners`).
+bare one too. The region of a binder is over the root of the container (`Lowering.walk_owners`); in a map walk
+it is over the field place of the map.
 The same match with no reference binder reads the value.
 
 The pattern of an arm gives one or more PATHS. A path is the list of the tests of the
@@ -3965,11 +3966,15 @@ and it is the last arm (CE2041, CE2118).
 
 The binders of an arm are locals of the scope of its body. A bare binder gets `StorageLive`
 and the `Copy` of its place: over a plain payload it is an ordinary local, and over an
-owning payload it is a view local (8.2), which gets no drop: its region is over the root of
-the place of the scrutinee (the temporary of a new value, or the part of a tuple literal),
+owning payload it is a view local (8.2), which gets no drop: its region is over the field
+place of the scrutinee (the temporary of a new value, or the part of a tuple literal),
 or over the owners of the open regions of that root when the root is a view local (a
 `match s.split_once(":")`, a `match` of a `let` of a view), which owns nothing and whose
-region can end at the top of the arm (`owners_of`); from the write of the binder to the last uses of the region row of `borrow`, and a binder
+region can end at the top of the arm (`owners_of`). An open region keeps the field place of
+each owner (`OpenRegion.owners`), so a binder of a nested `match` has a region over the same
+place as the outer binder, at any depth: in `foreach(p in h.xs.iter())`, a binder out of
+`p.split_once(",")` is a view of `h.xs`, and a change of `h.t` is no change of its owner
+(#1614). The region goes from the write of the binder to the last uses of the region row of `borrow`, and a binder
 with no last use has no region. A `nom` binder of an owning payload is an owning local of
 the scope of the arm, written with the `Move` of its place, and its flag follows its write;
 the arm takes the variant whole, so its root (a temporary of the match statement) is moved

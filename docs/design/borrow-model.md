@@ -412,6 +412,24 @@ The other candidate was to refuse the view at its birth while the reference live
 reference is ([CE2407](../error-catalog.md#ce2407)). It also refuses a view that the program reads
 before the write, which is safe.
 
+**A binder out of a binder (#1614).** A binder of a nested `match` reads the place that the
+outer binder or item reads, at any depth. A change that does not overlap that place (a sibling
+field of the owner) does not end the nested binder, and neither does it end a `let` of a view
+of the outer binder. A change that overlaps it (the walked field, an element of it, or the
+whole owner) ends it, and a later use is [CE2412](../error-catalog.md#ce2412). The rule is the
+same when the outer form is a `foreach` and when it is a `match`. The bare binder of an outer
+`match` itself freezes its whole owner, so a use of that binder after a change of a sibling
+field is CE2412.
+
+```sushi
+foreach(p in h.xs.iter()):
+    match p.split_once("a"):
+        Maybe.Some((x, _)) ->
+            h.t := "u".repeat(4)   # legal: `x` reads `h.xs`
+            println(x)
+        Maybe.None -> println("none")
+```
+
 **A slot of a container (D5).** `get`, `first` and `last` of a
 `HashMap@(K, V)`, a `List@(T)`, a `T[]` or a `T[N]` answer a `Maybe` of what a SLOT holds. When
 the call is the WHOLE scrutinee and its receiver is a place (a name, or a member or index chain

@@ -127,7 +127,7 @@ def _step_local(low: Lowering, answer: EnumType, view: bool, owner: p.Place,
     stepped = low.new_local(answer, None, None, view=view)
     low.placement.temporary(stepped, False)
     low.emit([st.StorageLive(stepped, span)])
-    low.walk_owners[stepped] = p.root_of(owner)
+    low.walk_owners[stepped] = p.root_of(owner, keep_fields=True)
     return stepped
 
 

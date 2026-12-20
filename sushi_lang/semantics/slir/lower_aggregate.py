@@ -79,8 +79,8 @@ def in_written_order(low: Lowering, values: Sequence[e.ShirExpr],
 def settled(low: Lowering, value: e.ShirExpr, operand: p.Operand,
             later: Sequence[e.ShirExpr]) -> p.Operand:
     """`operand`, or its copy in a temporary when it reads a place of a plain value (a `var`
-    that it reads where it is included) and a later value of the statement can call a function: the call can change the place through
-    a `poke`, or move its root, before the reader of the operand runs. A place of an owning
+    that it reads where it is included) and a later value of the statement can call a
+    function: the call can change the place through a `poke`, or move its root, before the reader of the operand runs. A place of an owning
     value (the borrowed value of a repeat run) stays where it is: a temporary would drop a
     copy that it does not own."""
     if (isinstance(operand, p.Copy)

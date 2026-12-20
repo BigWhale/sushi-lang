@@ -1,0 +1,24 @@
+# A later operand that changes a sibling field does not end the view of the walked field.
+# EXPECT_STDOUT_EXACT: "1a2a3-uuuu-1a2a3\n1-uuuu-2a3\n1a2a3uuuu1a2a3\n"
+# EXPECT_NO_LEAKS
+
+struct H:
+    string[] xs
+    string t
+
+fn set(poke string t) string:
+    t := "u".repeat(4)
+    return t.clone()
+
+fn three(string a, string b, string c) string:
+    return "{a}-{b}-{c}"
+
+fn main() i32:
+    let H h = H(xs: from(["1a2a3".repeat(1)]), t: "t".repeat(4))
+    foreach(p in h.xs.iter()):
+        println(three(p, set(poke h.t), p))
+        match p.split_once("a"):
+            Maybe.Some((x, y)) -> println(three(x, set(poke h.t), y))
+            Maybe.None -> println("none")
+        println("{p}{set(poke h.t)}{p}")
+    return 0
