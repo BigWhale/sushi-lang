@@ -20,6 +20,7 @@ if TYPE_CHECKING:
     from sushi_lang.semantics.shir.ids import LocalId
 
     from . import BorrowChecker
+    from .state import Owner
 
 
 @dataclass(frozen=True)
@@ -208,13 +209,15 @@ def reject_write_through_view(checker: 'BorrowChecker', receiver: e.ShirExpr,
 def check_owner_not_borrowed(checker: 'BorrowChecker', owner: Optional[LocalId],
                              span: Optional[Span], what: str, *,
                              place: Optional[e.ShirExpr] = None,
-                             moves_storage: bool = True, is_move: bool = False) -> None:
+                             moves_storage: bool = True, is_move: bool = False,
+                             spared: frozenset[Owner] = frozenset()) -> None:
     """Reject a change to `owner` while a `let`-borrow binding reads out of it (#242), and
     log the change while an interpolation is open (`calls.check_interp`). `is_move` is a
     change that moves the owner.
 
     `place` is what the change writes and `moves_storage` whether it can move or free
     the storage there; together they decide whether a foreach iterator's view is hit.
+    `spared` are the bindings that the change does not reach.
     """
     if owner is None:
         return
@@ -234,6 +237,9 @@ def check_owner_not_borrowed(checker: 'BorrowChecker', owner: Optional[LocalId],
     for name, bound_at in entries:
         binding = checker.borrow_state.get(name)
         if binding is None:
+            continue
+        if name in spared:
+            kept.append((name, bound_at))
             continue
         if binding.views_storage_of is not None and not changes_storage_of(
                 place, moves_storage, binding.views_storage_of):

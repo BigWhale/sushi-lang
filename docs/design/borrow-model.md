@@ -369,7 +369,19 @@ The rules are the reference `let`'s, at the binding: the owner is the ROOT of th
 (`walk_place`), frozen for the arm ([CE2412](../error-catalog.md#ce2412)); one `poke` binding of an owner at a time
 ([CE2403](../error-catalog.md#ce2403)) and no `peek` beside a `poke` ([CE2407](../error-catalog.md#ce2407)), where the bindings of ONE pattern are
 exempt because they point into disjoint payload slots; a `poke` through a `peek` root is
-[CE2408](../error-catalog.md#ce2408). [CE2404](../error-catalog.md#ce2404) stays for a borrowed scrutinee that is not a place: a get-out behind a
+[CE2408](../error-catalog.md#ce2408). Two parts of a tuple-literal scrutinee can name one storage (`match (m, m):`), and
+then their bindings are not exempt.
+
+A `poke` binding is a WRITE of its owner, also when the arm does not use it. The owner must
+be writable: a by-value parameter only lends its value, so a `poke` binding into it is
+[CE2422](../error-catalog.md#ce2422) (a `self` with no `poke` is [CE2421](../error-catalog.md#ce2421), and a bare binding is [CE2414](../error-catalog.md#ce2414)). The write
+can move what the owner holds, so each earlier view of the owner is dead after it: a later
+use of the view is [CE2412](../error-catalog.md#ce2412), and a view with no later use is legal. A `peek` binding
+writes nothing and has neither rule. One `poke` binding is legal on a by-value parameter:
+a part of a tuple literal that is a parameter of a primitive type (`match (n, 1):`). A
+primitive has no part, so the write is a rebind of `n`, which is legal too.
+
+[CE2404](../error-catalog.md#ce2404) stays for a borrowed scrutinee that is not a place: a get-out behind a
 `??` (`match l.get(0).or_err(nom e)??:`), for example.
 
 A `poke` binding also needs a scrutinee with STORAGE, and a `const` has none: it is folded

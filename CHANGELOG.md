@@ -20,6 +20,12 @@ All notable changes to Sushi Lang will be documented in this file.
 
 ### Fixed
 
+- **A `poke` pattern binder is a write of its owner (#1595).** `Maybe.Some(poke w)` on a
+  by-value parameter compiled, and a `w.push(x)` then left the caller with freed memory. It is
+  now CE2422, and it is CE2421 on a `self` with no `poke` and CE2414 on a bare binder. An
+  earlier view of the same owner is dead after the binder, so a later use of it is CE2412. The
+  parts of `match (m, m, 1):` name one owner, so a `poke` binder beside another binder of it is
+  an error too.
 - **An unknown type name in an explicit type argument is CE2001 (#1582).** `any@(Nope)()`
   compiled, and `show@(Nope)()` with a constraint gave CE4006 for a type that does not exist.
   A written type argument now follows all the rules of a written type, so
