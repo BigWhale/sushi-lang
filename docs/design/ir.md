@@ -2525,7 +2525,7 @@ its provenance is `BORROWED`, a `??` over it reads through, and a position that 
 over is CE2411. A `let` of it is a let-borrow of the owner of each source argument (the
 owners of a source that is the answer of a call with a `peek` return are the owners of its
 sources; a literal has none), with a region row. A `let` of a plain answer is a copy, and it
-still freezes those owners. A bare binder of a match over the answer views the same owners,
+still freezes those owners; a `let` of a plain field or element of the answer freezes nothing. A bare binder of a match over the answer views the same owners,
 and a `nom` binder there is CE2432. A source argument that is a temporary is legal in one
 statement, and a `let` of the answer is [CE2444](../error-catalog.md#ce2444), with a note at
 the temporary. A call with a `peek` return that answers an iterator makes a lent iterator
@@ -3380,7 +3380,8 @@ each region whose last use is the loop also ends on the edge of the normal end, 
 block of that edge or in a block of its own, because the paths meet at the exit block. A
 view that goes into a TEMPORARY (the answer of a get-out that is no `let`, the payload of
 a `??` over a borrowed wrapper in an argument) is a view local of the statement. Its
-region is over the root local of the place that it reads (the receiver, or the wrapper),
+region is over the field place that it reads (the receiver, the wrapper, or each source of a
+call with a `peek` return),
 and it ends with the storage of the temporary: at the end of the statement, at the end of
 the scope of a condition, before the switch, or at the top of each arm of a `match` whose
 scrutinee it is. A temporary view that a loop statement holds (the slice in

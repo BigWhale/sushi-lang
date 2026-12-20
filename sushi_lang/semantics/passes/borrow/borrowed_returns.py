@@ -125,10 +125,21 @@ def _is_builtin(checker: 'BorrowChecker', call: e.Call) -> bool:
     return resolved is not None and isinstance(resolved.callee, Builtin)
 
 
+def binds_the_answer(checker: 'BorrowChecker',
+                     value: e.ShirExpr) -> Optional[e.Call]:
+    """The borrowed call whose answer a `let` of `value` keeps: the whole answer, also of a
+    plain type, or a view of a part of it. None for another value, and for a plain field or
+    element of the answer (`s.trim()[0]`): that is a copy, read out before the `let`."""
+    if (isinstance(value, (e.Field, e.Index))
+            and checker.types.type_class(read_type(checker, value)) is TypeClass.PLAIN):
+        return None
+    return borrowed_call(checker, value)
+
+
 def reject_view_of_temporary(checker: 'BorrowChecker', value: e.ShirExpr) -> bool:
     """CE2444 for a `let` of the answer of a borrowed call over a temporary. True when
     refused. The temporary receiver of `it.next()` is the write gate's (CE2429)."""
-    call = borrowed_call(checker, value)
+    call = binds_the_answer(checker, value)
     if call is None or _is_builtin(checker, call):
         return False
     _owners, temporary = call_owners(checker, call)
@@ -139,8 +150,8 @@ def reject_view_of_temporary(checker: 'BorrowChecker', value: e.ShirExpr) -> boo
               if isinstance(call.target, e.Named) and isinstance(call.target.ref, e.GlobalRef)
               else spelled(checker, call))
     checker.err.emit_with(er.ERR.CE2444, value.loc, callee=callee) \
-        .note_at("this argument is a temporary", temporary.loc) \
-        .help("bind the argument first and give the binding, or copy the answer with "
+        .note_at("this value is a temporary", temporary.loc) \
+        .help("bind the temporary value first and use the binding, or copy the answer with "
               "`.clone()`").emit()
     return True
 

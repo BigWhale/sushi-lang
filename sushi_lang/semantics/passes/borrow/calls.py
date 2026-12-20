@@ -34,8 +34,8 @@ from .borrows import (
     register_implicit_borrow)
 from .iterators import settle_borrowed_iterator, settle_iterator_call, take_lent_iterator
 from .consume import (
-    StatementTakes, consume, consume_once, decide, read_through_receiver, source_class,
-    source_provenance, value_owners)
+    StatementTakes, consume, consume_once, decide, held_places, read_through_receiver,
+    source_class, source_provenance, value_owners)
 from .diagnostics import (CopyUse, emit_change_of_read_place,
                           emit_use_of_invalidated_borrow, spelled)
 from .reads import (borrow_owner, field_path, owner_state, owner_walk, read_type,
@@ -734,7 +734,8 @@ def _first_change(checker: 'BorrowChecker', operand: ReadOperand,
     of a bare local or `var` keeps its address and stays legal.
 
     A change reaches an operand only when their field paths under the owner overlap
-    (`OwnerChange.reaches`): a write of a sibling field is no change of the operand."""
+    (`OwnerChange.reaches`): a write of a sibling field is no change of the operand. The
+    answer of a call with a `peek` return reads the places of its operands (`held_places`)."""
     value, written = operand.value, operand.written
     if not later:
         return None
@@ -757,12 +758,11 @@ def _first_change(checker: 'BorrowChecker', operand: ReadOperand,
     _, root = _arg_root(checker, value)
     if root is not None and (root.is_let_borrow or root.is_borrowed_binding):
         return None
-    owner = borrow_owner(checker, value)
-    path = field_path(checker, value)
     owners = value_owners(checker, value)
+    places = held_places(checker, value)
     for change in later:
-        if change.owner in owners and change.reaches(change.owner,
-                                                     path if change.owner == owner else ()):
+        paths = [held.place.steps for held in places if held.owner == change.owner] or [()]
+        if change.owner in owners and any(change.reaches(change.owner, path) for path in paths):
             name = spelled(checker, value)
             return _Finding(change, BorrowState(name=name, var_type=read_type(checker, value),
                                                 invalidated_at=change.span,

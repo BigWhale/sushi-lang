@@ -1,0 +1,25 @@
+# A plain element or field of the answer of a call with a `peek` return is a copy: a `let` of it
+# does not borrow the owner, and the call can read a temporary.
+# EXPECT_STDOUT_EXACT: "b\n98\n7\nb\n"
+# EXPECT_NO_LEAKS
+struct Item:
+    string name
+    i32 count
+
+fn same(Item x) peek Item:
+    return x
+
+fn take(nom string s) ~:
+    s := "".clone()
+
+fn main() i32:
+    let string s = "-bc-".clone()
+    let char first = s.trim_chars("-")[0]
+    let u8 byte = s.trim_chars("-").as_bytes()[0]
+    take(nom s)
+    println("{first}\n{byte}")
+    let i32 count = same(Item(name: "x".clone(), count: 7)).count
+    println(count)
+    let char other = "-bc-".clone().trim_chars("-")[0]
+    println("{other}")
+    return 0

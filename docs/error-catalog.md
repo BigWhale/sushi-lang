@@ -2484,11 +2484,11 @@ Each value that a `peek T` function returns must be a borrow whose owner is a so
 
 **Error** · borrow
 
-**Message:** `cannot bind the answer of '{callee}': it borrows a temporary argument that is freed at the end of the statement`
+**Message:** `cannot bind the answer of '{callee}': it borrows a temporary value that is freed at the end of the statement`
 
-**Help:** `` bind the argument first and give the binding, or copy the answer with `.clone()` ``
+**Help:** `` bind the temporary value first and use the binding, or copy the answer with `.clone()` ``
 
-The answer of a borrowed return views the arguments in its source set (see [the borrow model](design/borrow-model.md), S10h). A temporary argument lives until the end of the statement, so the answer is legal inside that statement: an argument, the iterable of a `foreach`. A `let` keeps the answer after the statement, and it would view freed storage. This is rule S8 of the slice ([CE2437](#ce2437)) at a call.
+The answer of a borrowed return views its source set: the receiver of a method (`make().trim()`), and each argument that the set names (see [the borrow model](design/borrow-model.md), S10h). A temporary value lives until the end of the statement, so the answer is legal inside that statement: an argument, the iterable of a `foreach`. A `let` keeps the answer after the statement, and it would view freed storage. A plain field or element of the answer (`make().trim()[0]`) is a copy, and a `let` of it is legal. This is rule S8 of the slice ([CE2437](#ce2437)) at a call.
 
 ### CE2445 {#ce2445}
 

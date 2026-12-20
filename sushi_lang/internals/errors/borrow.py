@@ -385,14 +385,17 @@ _add(ErrorMessage("CE2443", Severity.ERROR,
     "`peek` and return an owned value."))
 
 _add(ErrorMessage("CE2444", Severity.ERROR,
-    "cannot bind the answer of '{callee}': it borrows a temporary argument that is freed at the end of the statement",
+    "cannot bind the answer of '{callee}': it borrows a temporary value that is freed at the end of the statement",
     Category.BORROW,
-    "The answer of a borrowed return views the arguments in its source set (#1229, "
-    "docs/design/borrow-model.md S10h). When such an argument is a temporary (a call "
+    "The answer of a borrowed return views its source set: the receiver of a method "
+    "(`make().trim()`), and each argument that the set names (#1229, "
+    "docs/design/borrow-model.md S10h). When such a value is a temporary (a call "
     "result, a `from([...])`), the temporary lives until the end of the statement, so the "
     "answer is legal inside that statement: an argument, the iterable of a `foreach`. A "
     "`let` keeps the answer after the statement, and it would view freed storage. Bind "
-    "the argument first and give the binding, or copy the answer with `.clone()`. This is "
+    "the temporary value first and use the binding, or copy the answer with `.clone()`. A "
+    "plain field or element of the answer (`make().trim()[0]`) is a copy, and a `let` of it "
+    "is legal. This is "
     "rule S8 of the slice (CE2437) at a call."))
 
 _add(ErrorMessage("CE2445", Severity.ERROR,

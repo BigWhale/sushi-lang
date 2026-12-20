@@ -42,6 +42,13 @@ All notable changes to Sushi Lang will be documented in this file.
 - **A view local can be rebound to the answer of a call with a `peek` return.** `v := v.trim_chars("x")`
   was CE2426, and `v := v.trim()` was legal. Now the two are legal when each source of the call is
   a view of the owners that `v` already has.
+- **The answer of a call with a `peek` return borrows only what the call reads.** A change of a
+  sibling field in the same statement is legal: `p.left.grow(p.right[0].trim_chars("x"))` was
+  the internal error CE0158, and `p.left.fill(p.right[0].trim_chars("x"))` was CE2412. A `let`
+  of a plain element or field of the answer (`let char c = s.trim_chars("x")[0]`) is a copy and
+  borrows nothing: it was CE2412 after a change of `s`, and CE2444 on a temporary.
+- **The text of CE2444 is true for the receiver of a method.** It says "a temporary value", and
+  not "a temporary argument".
 - **BREAKING: the count of `sleft`, `sright`, `repeat`, `pad_left` and `pad_right` of a `string`
   is an `i64`.** A variable of another integer type was legal and is CE2006 now: write
   `s.sleft(n as i64)`. A literal needs no change. The five methods are written in Sushi, and

@@ -828,8 +828,9 @@ fn main() i32:
 - **The caller.** The answer borrows the owners of every source argument: they are frozen
   while it lives ([`CE2412`](error-catalog.md#ce2412)), and the answer cannot be stored,
   returned or given with `nom` ([`CE2411`](error-catalog.md#ce2411)); `.clone()` takes an
-  independent value. A temporary source argument is legal inside one statement, and a
-  `let` of its answer is [`CE2444`](error-catalog.md#ce2444).
+  independent value. A temporary receiver or source argument is legal inside one statement,
+  and a `let` of its answer is [`CE2444`](error-catalog.md#ce2444). A plain field or element
+  of the answer (`s.trim()[0]`) is a copy, and a `let` of it borrows nothing.
 - **Where it is legal.** On a free function, an extension method and a static. A lambda and
   a perk method are [`CE2439`](error-catalog.md#ce2439), a `nom self` method is
   [`CE2440`](error-catalog.md#ce2440), and a function value of such a function is

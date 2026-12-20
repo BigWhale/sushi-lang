@@ -730,12 +730,15 @@ consuming use, a store, a return and a `nom` of the answer are the consuming use
 borrowed wrapper (§10d). `longer(a, b)` freezes `a` and `b` even when the function returns
 only from `a`: to avoid that, the caller gives `b` with `nom`, or the function takes a plain
 value. A plain answer (an `i32` from a template at `T = i32`) is a copy, and it still freezes
-the owners, because the source set is the same at every type argument. The typecheck pass
+the owners, because the source set is the same at every type argument. A plain field or
+element that is read out of the answer (`s.trim()[0]`) is a copy too, and a `let` of it freezes
+nothing. A change of a field in the same statement is refused only when a source reads that
+field: `p.left.grow(p.right[0].trim())` is legal. The typecheck pass
 writes where the sources stand in the call (the source row of `TypeckResults`,
 `docs/design/ir.md` 7.3), and the borrow pass reads the owners there.
 
-**A temporary source.** When an argument in the source set is a temporary (a call result, a
-`from([...])`), the answer is legal inside that one statement: an argument, the iterable of a
+**A temporary source.** When the receiver or an argument in the source set is a temporary (a
+call result, a `from([...])`), the answer is legal inside that one statement: an argument, the iterable of a
 `foreach`. A `let` of it is [CE2444](../error-catalog.md#ce2444), because the temporary is
 freed at the end of the statement. A string literal is not a temporary: it is storage the
 program keeps.

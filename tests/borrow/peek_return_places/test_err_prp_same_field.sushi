@@ -1,0 +1,18 @@
+# The answer of a call with a `peek` return views the field that the call reads, and a second
+# source in the call is read too: a change of either in the same statement is refused.
+# EXPECT_ERROR_CODES_EXACT: CE2412, CE2412
+struct Pair:
+    string[] left
+    string[] right
+
+fn longer(string a, string b) peek string:
+    if (a.len() > b.len()):
+        return a
+    return b
+
+fn main() i32:
+    let Pair p = Pair(left: from(["-a-".clone()]), right: from(["-q-".clone()]))
+    p.left.fill(p.left[0].trim_chars("-"))
+    p.left.fill(longer(p.right[0], p.left[0]))
+    println(p.left[0])
+    return 0

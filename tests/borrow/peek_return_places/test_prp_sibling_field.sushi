@@ -1,0 +1,32 @@
+# The answer of a call with a `peek` return views the field that the call reads, so a change of a
+# sibling field in the same statement is legal: a `poke self` method, a `poke` argument and a
+# built-in method that writes its receiver.
+# EXPECT_STDOUT_EXACT: "q\nr\nq q\na q\n"
+# EXPECT_NO_LEAKS
+struct Pair:
+    string[] left
+    string[] right
+    string name
+
+extend string[] grow(poke self, string s) ~:
+    self.push(s.clone())
+
+fn add(poke string[] out, string s) ~:
+    out.push(s.clone())
+
+fn inner(string s) peek string:
+    return s.trim_chars("-")
+
+fn main() i32:
+    let Pair p = Pair(left: from(["a".clone()]), right: from(["-q-".clone(), "-r-".clone()]), name: "a".clone())
+    p.left.grow(inner(p.right[0]))
+    println(p.left[1])
+    add(poke p.left, p.right[1].trim_chars("-"))
+    println(p.left[2])
+    p.left.truncate(2)
+    p.left.fill(p.right[0].trim_chars("-"))
+    println("{p.left[0]} {p.left[1]}")
+    p.left.resize(1, "")
+    p.left.grow(p.right[0].trim_chars("-"))
+    println("{p.name} {p.left[1]}")
+    return 0

@@ -400,13 +400,13 @@ def view_of_item(low: Lowering, call: e.Call, value: CallValue, receiver: e.Shir
 
 def view_of_sources(low: Lowering, value: CallValue, sources: tuple[int, ...],
                     method: bool) -> ViewValue:
-    """The answer of a call with a `peek` return (ir.md 8.9): a view over the root of the
-    operand of each argument at a position of the source row, the receiver of a method
+    """The answer of a call with a `peek` return (ir.md 8.9): a view over the field place of
+    the operand of each argument at a position of the source row, the receiver of a method
     first, or over the owners of a view local (`owners_of`). A constant has no owner."""
     offset = 1 if method else 0
     operands = [value.args[0 if position == RECEIVER_POSITION else position + offset][0]
                 for position in sources]
-    owners = [p.root_of(owner) for operand in operands
+    owners = [owner for operand in operands
               if isinstance(operand, (p.Copy, p.Move))
               for owner in owners_of(low, operand.place)]
     return ViewValue(value, tuple(dict.fromkeys(owners)))
