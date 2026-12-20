@@ -66,12 +66,15 @@ class OpenRegion:
     """The open borrow region of a view local: one `BorrowId` for each owner, and the
     statements of its last uses (none for a temporary, whose storage ends its region), and
     the root of each owner. `leaving` are the ends, in the rounds of a loop, of a temporary
-    view that the loop statement holds (`shir/value_ends.py`), or None for any other view."""
+    view that the loop statement holds (`shir/value_ends.py`), or None for any other view. A
+    temporary view is `spent` when a new value is made and holds no part of it
+    (`value_ends.held_parts`)."""
     view: LocalId
     ids: tuple[BorrowId, ...]
     until: frozenset[ShirId]
     owners: tuple[p.Place, ...] = ()
     leaving: Optional[frozenset[ShirId]] = None
+    spent: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -351,6 +354,13 @@ class DropPlacement:
         held = self._scopes[-1].locals
         self._open = [replace(region, leaving=ends) if region.view in held and not region.until
                       else region for region in self._open]
+
+    def spend_views(self, first: int) -> None:
+        """The value that lowering made holds no view of its parts: each temporary view made
+        for it, a local from the index `first` on, is spent."""
+        self._open = [replace(region, spent=True)
+                      if region.view.index >= first and not region.until else region
+                      for region in self._open]
 
     def leave_loop(self, depth: int, loop: ShirId, span: Span) -> list[st.SlirStatement]:
         """The end, on one path out of the statement `loop`, the newest scope of the first

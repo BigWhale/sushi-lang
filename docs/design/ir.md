@@ -1923,14 +1923,23 @@ loop uses the view (#1603). A change that can reach the next round is CE2412. Th
 `semantics/shir/value_ends.py`, and it gives the ends in a leaving arm too.
 
 **A source that is evaluated one time.** The source of a walk and of a counted loop runs one
-time, before the first round. An integer in it (a bound of a range or of a slice, the count of
-`take`) is a copy, so a view that only such an integer reads is dead after the source, unless
+time, before the first round. A round reads only a part of it (`read_in_rounds`,
+`semantics/shir/value_ends.py`): the container of a direct walk, the place of a walk in place,
+and what a lent iterator holds. A view that is in no such part is dead after the source, unless
 the body or a later path reads it. Then `leaving` holds the `shir_id` of the iterable
-(`read_once`, `semantics/shir/value_ends.py`), and the region ends before the header, on the
-path with no round too. So `foreach(n in 0..v.len()): g.push(..)` is legal for a view `v` of
-`g` (#1604). The condition of a `while` runs in each round, and the container of a walk is
-read in each round, so a view in one of them is live for the whole loop. Any value in the
-source that is no integer counts as a read of each round.
+(`read_once`, the same module), and the region ends before the header, on the path with no
+round too. So `foreach(n in 0..v.len()): g.push(..)` is legal for a view `v` of `g` (#1604),
+and so is `foreach(n in v.clone().iter()): g.push(..)` (#1612). The condition of a `while` runs
+in each round, so a view in it is live for the whole loop.
+
+`held_parts` gives the parts of a value that the value still reads after its evaluation. A
+field, an element, a slice and a `??` hold their base. The answer of a call with a `peek`
+return holds its sources, and a call that answers a view or that reads through its receiver
+holds the receiver. A lent iterator holds the receiver of its producer or its adapter, the second input of `zip` and
+`chain`, and the delimiter of `split`. Any other value is NEW and holds no part: the answer of a
+call with an owned return, `.clone()`, a construction, an owned iterator, a text. The reason is
+the consuming use: each part that goes into a new value is one, and `borrow` refuses the
+consuming use of a view (CE2411), also for a capture of a lambda.
 
 **One fact, one writer.** The walk in place and the iterator state are facts that
 `typecheck` and `borrow` can both decide. Each of those facts is a question about
@@ -3377,9 +3386,12 @@ the scope of a condition, before the switch, or at the top of each arm of a `mat
 scrutinee it is. A temporary view that a loop statement holds (the slice in
 `foreach(n in a[1..3].iter())`) is read at each step of the walk: it has the leaving ends of a view that
 only the header of the loop reads, and it ends on each path out of the loop
-(`DropPlacement.walk_temporaries`, `leave_loop`). A temporary view in a bound of a counted
-loop (`0..g[0][0..2].len()`) ends before the header, because each bound is an integer of its
-own (`_counted`, `semantics/slir/lower_control.py`). A temporary view ends earlier, before a
+(`DropPlacement.walk_temporaries`, `leave_loop`). A temporary view that no round reads ends
+before the header (`enter_header`, `semantics/slir/lower_control.py`): each one when
+`read_in_rounds` (7.9) is empty, as for a counted loop (`0..g[0][0..2].len()`), and else each
+one that is SPENT. Lowering makes a temporary view for the evaluation of a value, and the view
+is spent when that value is a copy or holds no part (`held_parts`, `Lowering._spend_parts`):
+the slice in `z.iter().take(v[0..2].len())` (#1613). A temporary view ends earlier, before a
 statement that
 changes one of its owners and does not read it: the view ends at the end of the call or
 the join that consumes it (7.9), and `borrow` refuses a change of an owner before that

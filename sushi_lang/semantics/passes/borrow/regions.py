@@ -10,8 +10,9 @@ of an owner after the last use is legal.
 The statements are read backwards from the end of the block of the view. A use in a loop
 that does not hold the `let` is a use of the whole loop: the next round can use the view
 again. A path that leaves such a loop for good has its leaving ends in the loop
-(`shir/value_ends.py`). The iterable of a loop is evaluated one time, so a view that only an
-integer in it reads (a bound of a range) has its leaving end there, before the first round. A use in an arm of an `if` or a `match` gives the last uses of that
+(`shir/value_ends.py`). The iterable of a loop is evaluated one time, so a view that no
+round reads (`read_in_rounds`: a bound of a range, an argument of a call that answers a new
+container) has its leaving end there, before the first round. A use in an arm of an `if` or a `match` gives the last uses of that
 arm, and an arm with no use ends the region at its top (SLIR lowering). An arm that always
 leaves the scope of the view has its own leaving ends, also when a later statement uses the
 view (ir.md 7.9). A view that no statement uses ends its region at its `let`. A bare binder of
@@ -25,12 +26,12 @@ from typing import TYPE_CHECKING, Iterable, NamedTuple, Optional
 from sushi_lang.semantics.ownership import Ownership
 from sushi_lang.semantics.shir import exprs as e
 from sushi_lang.semantics.shir import stmts as s
-from sushi_lang.semantics.shir.nodes import ShirBlock, ShirNode
+from sushi_lang.semantics.shir.nodes import ShirBlock
 from sushi_lang.semantics.shir.paths import terminates
 from sushi_lang.semantics.shir.ownership import Region
-from sushi_lang.semantics.shir.value_ends import block_ends, read_once, round_ends
-from sushi_lang.semantics.shir.walk import parts, walk
-from sushi_lang.semantics.type_predicates import is_integer_type
+from sushi_lang.semantics.shir.value_ends import (
+    block_ends, held_parts, read_in_rounds, read_once, round_ends)
+from sushi_lang.semantics.shir.walk import walk
 
 if TYPE_CHECKING:
     from sushi_lang.semantics.shir.ids import LocalId, ShirId
@@ -88,7 +89,7 @@ def write_regions(views: dict[LocalId, View], table: OwnershipResults,
     the body never returns: an arm that ends in one leaves, as an arm with a `return`."""
     for view, kept in views.items():
         until = set(last_uses(kept.block, kept.index, view))
-        leaving = _leaving_ends(kept.block.statements[kept.index + 1:], view, calls,
+        leaving = _leaving_ends(kept.block.statements[kept.index + 1:], view, table, calls,
                                 later=False) - until
         table.record_region(view, Region(kept.owners, tuple(sorted(until | leaving)), leaving,
                                          kept.extra_owners))
@@ -134,7 +135,7 @@ def _arms(stmt: s.ShirStmt) -> list[ShirBlock]:
     return []
 
 
-def _leaving_ends(statements: Iterable[s.ShirStmt], view: LocalId,
+def _leaving_ends(statements: Iterable[s.ShirStmt], view: LocalId, table: OwnershipResults,
                   calls: Optional[TypeckResults], *, later: bool) -> frozenset[ShirId]:
     """The leaving ends of `view` in `statements` (ir.md 7.9). `later` says whether a
     statement after them uses the view. A `break` and a `continue` of this walk leave a loop
@@ -142,8 +143,8 @@ def _leaving_ends(statements: Iterable[s.ShirStmt], view: LocalId,
     def reads(node: object) -> bool:
         return _uses(node, view)
 
-    def each_round(source: object) -> bool:
-        return _read_each_round(source, view, calls)
+    def each_round(loop: s.Loop) -> bool:
+        return _read_each_round(loop, view, table, calls)
 
     found: set[ShirId] = set()
     for stmt in reversed(list(statements)):
@@ -151,7 +152,7 @@ def _leaving_ends(statements: Iterable[s.ShirStmt], view: LocalId,
             if terminates(arm, leaves_round=True, calls=calls):
                 found |= block_ends(arm, reads, calls, each_round)
             else:
-                found |= _leaving_ends(arm.statements, view, calls, later=later)
+                found |= _leaving_ends(arm.statements, view, table, calls, later=later)
         used_here = reads(stmt)
         if isinstance(stmt, s.Loop) and (used_here or later):
             once = read_once(stmt, later, reads, each_round)
@@ -166,16 +167,16 @@ def _uses(node: object, view: LocalId) -> bool:
                for _path, value in walk(node, ""))
 
 
-def _read_each_round(node: object, view: LocalId, calls: Optional[TypeckResults]) -> bool:
-    """Whether each round of a loop with the source `node` can read `view`. The condition of a
-    `while` runs in each round, and so does a lambda of the source. An integer in the source
-    of a walk or of a counted loop is a copy that its one evaluation makes: a bound of a
-    range or of a slice, an argument. Any other value can hold the view."""
-    if isinstance(node, (s.Cond, e.Lambda)):
-        return _uses(node, view)
-    if isinstance(node, e.LocalRef):
-        return node.local == view
-    if (isinstance(node, ShirNode) and calls is not None
-            and is_integer_type(calls.type_of(node.shir_id))):
-        return False
-    return any(_read_each_round(part, view, calls) for part in parts(node))
+def _read_each_round(loop: s.Loop, view: LocalId, table: OwnershipResults,
+                     calls: Optional[TypeckResults]) -> bool:
+    """Whether each round of `loop` can read `view` in its source: a value that a round reads
+    (`read_in_rounds`) is the view, or holds it."""
+    if calls is None or not isinstance(loop.source, s.Items):
+        return _uses(loop.source, view)
+    read = list(read_in_rounds(loop, calls, table))
+    while read:
+        value = read.pop()
+        if isinstance(value, e.LocalRef) and value.local == view:
+            return True
+        read.extend(held_parts(value, calls, table))
+    return False

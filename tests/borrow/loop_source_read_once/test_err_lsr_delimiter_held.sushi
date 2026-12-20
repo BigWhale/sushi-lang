@@ -1,0 +1,10 @@
+# A lent `split` reads its delimiter on each step, so each round reads the view (#1613).
+# EXPECT_ERROR_CODES_EXACT: CE2412
+
+fn main() i32:
+    let string[] g = from([",".clone()])
+    let string t = "a,b,c".clone()
+    foreach(part in t.split(g[0][0..1])):
+        g.push(part.clone())
+    println(g.len())
+    return 0

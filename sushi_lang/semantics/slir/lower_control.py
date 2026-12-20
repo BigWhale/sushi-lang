@@ -24,7 +24,7 @@ from sushi_lang.semantics.shir.ids import ShirId
 from sushi_lang.semantics.shir.loop_kind import CountedRange, While
 from sushi_lang.semantics.shir.nodes import ShirBlock, ShirNode
 from sushi_lang.semantics.shir.paths import terminates
-from sushi_lang.semantics.shir.value_ends import round_ends
+from sushi_lang.semantics.shir.value_ends import read_in_rounds, round_ends
 from sushi_lang.semantics.slir import constants as k
 from sushi_lang.semantics.slir import places as p
 from sushi_lang.semantics.slir import rvalues as r
@@ -362,15 +362,11 @@ def _while(low: Lowering, stmt: s.Loop, source: s.Cond) -> None:
 
 def _counted(low: Lowering, stmt: s.Loop, source: s.Items, range_: e.Range) -> None:
     """The bounds, the count and the counter `k` at 0 in the scope of the loop statement,
-    with the end of each temporary view of a bound, because a bound is an integer of its own,
     then a header that compares `k` with the count, the body, which binds the item, a step
     block that adds one to `k` and goes to the header, and the exit block. A `continue`
     goes to the step. The blocks are made in the order header, body, step, the zero block
     (see `_while`), exit."""
     count, item = _range_formula(low, range_)
-    low.emit(low.placement.end_regions(
-        lambda region: not region.until and low.placement.ends_at_close(region.view),
-        range_.loc))
     counted_walk(low, stmt, count, lambda at: () if isinstance(source.binder, s.Discard) else (
         (None, ((source.binder, item(at)),)),), item_type=range_item_type(low, range_))
 
@@ -533,12 +529,17 @@ def int_of(operand: p.Operand) -> int | None:
 
 def enter_header(low: Lowering, stmt: s.Loop) -> Block:
     """The header block. The region of a view that only the evaluation of the iterable reads
-    ends before it (`value_ends.read_once`). A temporary view that the loop statement holds
-    is read at each step of the walk, and no statement after the loop reads it."""
+    ends before it (`value_ends.read_once`), and so does each temporary view that no round
+    reads: a `spent` one, or each one when the source gives the rounds only copies
+    (`value_ends.read_in_rounds`). Any other temporary view that the loop statement holds is
+    read at each step of the walk, and no statement after the loop reads it."""
     if isinstance(stmt.source, s.Items):
         once = stmt.source.iterable
-        low.emit(low.placement.end_regions(lambda region: once.shir_id in region.until,
-                                           once.loc))
+        copied = not read_in_rounds(stmt, low.typeck, low.answers.ownership)
+        low.emit(low.placement.end_regions(
+            lambda region: once.shir_id in region.until or (
+                not region.until and (copied or region.spent)
+                and low.placement.ends_at_close(region.view)), once.loc))
     low.placement.walk_temporaries(round_ends(
         stmt, False, lambda node: node is stmt.source, low.typeck))
     header = low.new_block()

@@ -1,0 +1,67 @@
+# A view with no name that only an argument of the source reads ends before the first round
+# (#1613).
+# EXPECT_STDOUT_EXACT: "3\n3\n3\n3\n5\n4\n"
+# EXPECT_NO_LEAKS
+
+use <collections/iter>
+
+struct Down:
+    i32 left
+
+extend Down next(poke self) Maybe@(i32):
+    if (self.left <= 0):
+        return Maybe.None()
+    self.left := self.left - 1
+    return Maybe.Some(self.left)
+
+fn taken() i64:
+    let i32[][] g = from([from([1, 2, 3])])
+    let i32[] z = from([7, 8, 9])
+    let i32[] v = g[0]
+    foreach(n in z.iter().take(v[0..2].len())):
+        g.push(from([n]))
+    return g.len()
+
+fn taken_by_an_element() i64:
+    let i64[][] g = from([from([1 as i64, 2, 3])])
+    let i32[] z = from([7, 8, 9])
+    foreach(n in z.iter().take(g[0][0..3][1])):
+        g.push(from([n as i64]))
+    return g.len()
+
+fn sliced() i64:
+    let i32[][] g = from([from([1, 2, 3])])
+    let i32[] z = from([7, 8, 9])
+    foreach(n in z[0..g[0][0..2].len()].iter()):
+        g.push(from([n]))
+    return g.len()
+
+fn cloned() i64:
+    let i32[][] g = from([from([1, 2, 3])])
+    let i32[] v = g[0]
+    foreach(n in v[0..2].clone().iter()):
+        g.push(from([n]))
+    return g.len()
+
+fn nested() i64:
+    let i32[][] g = from([from([1, 2, 3])])
+    let i32[] z = from([7, 8, 9])
+    foreach(_ in z.iter().take(g[0][0..2].len())):
+        foreach(n in z.iter().take(g[0][0..2].len())):
+            g.push(from([n]))
+    return g.len()
+
+fn copied_item() i64:
+    let Down[][] g = from([from([Down(3)])])
+    foreach(n in g[0][0..1][0]):
+        g.push(from([Down(n)]))
+    return g.len()
+
+fn main() i32:
+    println(taken())
+    println(taken_by_an_element())
+    println(sliced())
+    println(cloned())
+    println(nested())
+    println(copied_item())
+    return 0
