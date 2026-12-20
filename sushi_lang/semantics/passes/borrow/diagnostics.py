@@ -124,14 +124,17 @@ def emit_use_of_invalidated_borrow(checker: 'BorrowChecker', name: str,
     that one change reaches, each with a note of its own and its own `at_the_join` (#1443,
     #1458).
     """
-    owner_local, what = state.invalidated_by
+    owner_local, what, rebound_at = state.invalidated_by
     owner = checker.name_of(owner_local)
     diag = checker.err.emit_with(er.ERR.CE2412, state.invalidated_at,
                                  owner=owner, name=name)
     if state.bound_at_span is not None:
         diag.note_at(f"'{name}' borrows from '{owner}' here", state.bound_at_span)
+    if rebound_at is not None:
+        diag.note_at(f"the rebind of '{name}' is here, after the change, and '{name}' still "
+                     f"borrows from '{owner}'", rebound_at)
     for used, span, joined in ((name, use_span, at_the_join), *more_uses):
-        if span is None:
+        if span is None or span == rebound_at:
             continue
         if by_the_change:
             use = f"'{used}' is read here, by the call that changes '{owner}'"
@@ -148,6 +151,9 @@ def emit_use_of_invalidated_borrow(checker: 'BorrowChecker', name: str,
                   f"changes '{owner}'")
     elif by_the_change:
         diag.help(f"pass an independent value: `{name}.clone()`")
+    elif rebound_at is not None:
+        diag.help(f"give the new value a name of its own with a `let`, so that the last use of "
+                  f"'{name}' is before the change")
     elif no_clone:
         diag.help(f"{what} after the last use of '{name}': "
                   f"{no_clone_reason(checker, name, state.var_type)}")
@@ -159,6 +165,7 @@ def emit_use_of_invalidated_borrow(checker: 'BorrowChecker', name: str,
     # must consume nothing -- clearing there erases the real pass's invalidation.
     if not checker.err.suppressed:
         state.invalidated_at = None
+        state.change_is_reported = True
         for source in state.borrows_from:
             release_binding_borrow(checker.borrow_state.get(source), state.local)
 
@@ -237,7 +244,7 @@ def emit_change_under_iterator(checker: 'BorrowChecker', walk: BorrowState,
                                iterable: e.ShirExpr, header: Optional[Span]) -> None:
     """Report CE2412 at a change of the container that a walk still walks (#956). A lent
     iterator that is no producer has no container to clone."""
-    owner, what = walk.invalidated_by
+    owner, what, _ = walk.invalidated_by
     text = spelled(checker, iterable)
     diag = checker.err.emit_with(er.ERR.CE2412, walk.invalidated_at,
                                  owner=checker.name_of(owner), name=text)

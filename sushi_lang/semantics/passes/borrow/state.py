@@ -131,6 +131,14 @@ class OwnerChange(NamedTuple):
         return self.owner == owner and places_overlap(path, self.path)
 
 
+class ChangeCause(NamedTuple):
+    """What ended a binding: the owner that changed and what the change was. `rebound_at` is
+    the rebind whose value made the change (`statements._keep_the_change_of_the_value`)."""
+    owner: Owner
+    what: str
+    rebound_at: Optional[Span] = None
+
+
 @dataclass
 class BorrowState:
     """Tracks the borrow state of a single variable."""
@@ -170,7 +178,10 @@ class BorrowState:
     held_place: Optional[tuple[Owner, tuple[str, ...]]] = None
     covered_by: Optional[Owner] = None        # the walk whose freeze covers this one
     invalidated_at: Optional[Span] = None     # where that owner changed or was released
-    invalidated_by: tuple = ()                # (owner, what the change was)
+    invalidated_by: Optional[ChangeCause] = None
+    change_is_reported: bool = False          # a fact of the body, and not of one path
+    # The first change that names an owner, since the start of the last rebind.
+    named_change: Optional[OwnerChange] = None
     # A tuple per entry, not a set: `Span` is an unfrozen dataclass and so unhashable.
     binding_borrows: list = field(default_factory=list)
     # The `let` as written in an `expand` body, when this is one of its copies (#1022).

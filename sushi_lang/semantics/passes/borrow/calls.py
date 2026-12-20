@@ -41,7 +41,7 @@ from .diagnostics import (CopyUse, emit_change_of_read_place,
 from .reads import (borrow_owner, field_path, owner_state, owner_walk, read_type,
                     string_view_receiver, unknown, view_receiver)
 from .writes import check_owner_not_borrowed, reject_readonly_write
-from .state import ANY_SLOT, BorrowState, OwnerChange, is_poke_reference
+from .state import ANY_SLOT, BorrowState, ChangeCause, OwnerChange, is_poke_reference
 
 if TYPE_CHECKING:
     from sushi_lang.semantics.shir.ids import LocalId, ShirId
@@ -766,7 +766,7 @@ def _first_change(checker: 'BorrowChecker', operand: ReadOperand,
             name = spelled(checker, value)
             return _Finding(change, BorrowState(name=name, var_type=read_type(checker, value),
                                                 invalidated_at=change.span,
-                                                invalidated_by=(change.owner, change.what)))
+                                                invalidated_by=ChangeCause(change.owner, change.what)))
     return None
 
 

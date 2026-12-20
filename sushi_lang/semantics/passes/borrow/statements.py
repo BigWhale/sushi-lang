@@ -77,7 +77,7 @@ from .flow import (
 from .reads import borrow_owner, changes_what_it_reads, read_type, view_receiver
 from .references import check_let_reference, declare_reference_binders
 from .regions import note_part_view, note_view
-from .state import BorrowState, HeldPlace, Place, is_poke_reference, record_owners
+from .state import BorrowState, ChangeCause, HeldPlace, Place, is_poke_reference, record_owners
 from .var_calls import change_by_a_drop, change_by_the_end_of_blocks
 from .walks import check_direct_walk, check_value_walk
 from .writes import check_owner_not_borrowed, reject_readonly_write
@@ -165,6 +165,9 @@ def _check_rebind(checker: 'BorrowChecker', node: s.Assign, local: LocalId) -> N
     smaller = takes_a_smaller_view(checker, local, node.value)
     if _reject_readonly_rebind(checker, node.target, node.loc, node.value, smaller=smaller):
         return
+    errors = checker.err.errors
+    if smaller:
+        checker.borrow_state[local].named_change = None
     arms.check(checker, node.value)
     _reject_a_write_after_the_change(checker, node.target)
     # Replacing what the owner holds invalidates every binding reading out of it (#242).
@@ -179,6 +182,22 @@ def _check_rebind(checker: 'BorrowChecker', node: s.Assign, local: LocalId) -> N
     state = checker.borrow_state.get(local)
     if state is not None:
         settle_rebound_function_value(checker, state, node.value)
+    if smaller and checker.err.errors == errors:
+        _keep_the_change_of_the_value(checker, node, local)
+
+
+def _keep_the_change_of_the_value(checker: 'BorrowChecker', node: s.Assign,
+                                  local: LocalId) -> None:
+    """A change that the new value of a view makes to an owner that it names is a change
+    while the view borrows: the region of the view has one owner set, from its `let` to its
+    last use (rule S9). So it ends the view again after the rebind, and the next use of the
+    view is CE2412 (#1616). A write through a live reference, and a call that writes a `var`
+    in its body, do not name the owner: the view takes its new value after them."""
+    state = checker.borrow_state[local]
+    change = state.named_change
+    if change is not None and not state.change_is_reported:
+        state.invalidated_at = change.span
+        state.invalidated_by = ChangeCause(change.owner, change.what, node.target.loc)
 
 
 def _drop_the_old_value(checker: 'BorrowChecker', node: s.Assign, local: LocalId) -> None:
@@ -787,7 +806,7 @@ def _move_reported_by_walk(checker: 'BorrowChecker', walk: Optional[BorrowState]
     change = first_back.invalidation_of(walk.local)
     if change is None:
         return None
-    _span, (owner, _what) = change
+    owner = change[1].owner
     if owner not in first_back.moved or owner in entry.moved:
         return None
     return checker.borrow_state.get(owner)

@@ -15,18 +15,26 @@ class PassErrorReporter:
         # DRY analysis run whose diagnostics must not reach the user -- e.g. the borrow
         # checker's first (fixed-point discovery) pass over a loop body.
         self.suppressed = False
+        # The count of the errors that the pass gave, those of a dry run included.
+        self.errors = 0
 
     def emit(self, error_msg: er.ErrorMessage, span: Optional[Span], **kwargs) -> None:
         """Emit an error or warning."""
+        self._count(error_msg)
         if self.suppressed:
             return
         er.emit(self.reporter, error_msg, span, **kwargs)
 
     def emit_with(self, error_msg: er.ErrorMessage, span: Optional[Span], **kwargs) -> DiagnosticBuilder:
         """Emit an error or warning and return a builder for attaching notes/help."""
+        self._count(error_msg)
         if self.suppressed:
             return _NullDiagnosticBuilder()  # type: ignore[return-value]  # no-op stand-in
         return er.emit_with(self.reporter, error_msg, span, **kwargs)
+
+    def _count(self, error_msg: er.ErrorMessage) -> None:
+        if error_msg.severity is er.Severity.ERROR:
+            self.errors += 1
 
 
 class _NullDiagnosticBuilder:

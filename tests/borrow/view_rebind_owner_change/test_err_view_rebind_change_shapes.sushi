@@ -1,0 +1,63 @@
+# Each function has one fault: the new value changes an owner of the view, and the view is used later.
+# EXPECT_ERROR_CODES_EXACT: CE2412, CE2412, CE2412, CE2412, CE2412, CE2412
+struct Guide:
+    string a
+    string b
+
+fn chs(poke string s) i64:
+    s := "zz".clone()
+    return 2
+
+fn add(i64 x, i64 y) i64:
+    return x + y
+
+fn pick(bool more) i64:
+    if (more):
+        return 2
+    return 1
+
+fn nested() ~:
+    let Guide g = Guide("abcd".repeat(8), "efgh".repeat(8))
+    let string v = g.a.trim()
+    v := g.b.sleft(add(1, chs(poke g.a)))
+    println(v)
+
+fn in_a_hole() ~:
+    let Guide g = Guide("abcd".repeat(8), "efgh".repeat(8))
+    let string v = g.a.trim()
+    v := g.b.sleft("{chs(poke g.a)}".size())
+    println(v)
+
+fn on_some_paths() ~:
+    let Guide g = Guide("abcd".repeat(8), "efgh".repeat(8))
+    let string v = g.a.trim()
+    v := g.b.sleft(pick(g.b.size() > 3 and chs(poke g.a) > 1))
+    println(v)
+
+fn view_of_a_view() ~:
+    let Guide g = Guide("abcd".repeat(8), "efgh".repeat(8))
+    let string v = g.a.trim()
+    let string u = v.trim()
+    u := g.b.sleft(chs(poke g.a))
+    println(u)
+
+fn bytes() ~:
+    let Guide g = Guide("abcd".repeat(8), "efgh".repeat(8))
+    let u8[] t = g.a.as_bytes()
+    t := g.b[0..chs(poke g.a)].as_bytes()
+    println(t.len())
+
+fn later_rebind() ~:
+    let Guide g = Guide("abcd".repeat(8), "efgh".repeat(8))
+    let string v = g.a.trim()
+    v := g.b.sleft(chs(poke g.a))
+    v := g.b.trim()
+
+fn main() i32:
+    nested()
+    in_a_hole()
+    on_some_paths()
+    view_of_a_view()
+    bytes()
+    later_rebind()
+    return 0

@@ -16,7 +16,7 @@ from .diagnostics import parameter_escape, spelled, write_escape
 from .reads import (chain_call_boundary, field_path, place_under_owner, read_type,
                     readonly_view_on_path, string_byte_view_receiver, view_receiver)
 from .state import (
-    ANY_SLOT, BorrowState, HeldPlace, OwnerChange, is_poke_reference, places_overlap)
+    ANY_SLOT, BorrowState, ChangeCause, HeldPlace, OwnerChange, is_poke_reference, places_overlap)
 
 if TYPE_CHECKING:
     from sushi_lang.semantics.shir.ids import LocalId
@@ -249,6 +249,8 @@ def check_owner_not_borrowed(checker: 'BorrowChecker', owner: Optional[LocalId],
                     and not places_overlap(field_path(checker, place), binding.held_place[1]))
 
     ended = _invalidate_bindings(checker, owner, change, reaches, spared, set())
+    for binding in ended:
+        binding.named_change = binding.named_change or change
     if place is None or _can_free(checker, place):
         written = HeldPlace(owner, place_under_owner(checker, place))
         _end_the_views_of(checker, ended, written, change, moves_storage, spared)
@@ -362,7 +364,7 @@ def _invalidate_bindings(checker: 'BorrowChecker', owner: Owner, change: OwnerCh
         ended.append(binding)
         if binding.invalidated_at is None:
             binding.invalidated_at = change.span
-            binding.invalidated_by = (change.owner, change.what)
+            binding.invalidated_by = ChangeCause(change.owner, change.what)
             binding.bound_at_span = binding.bound_at_span or bound_at
     return ended
 

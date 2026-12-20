@@ -130,7 +130,7 @@ def reinitialize(state: BorrowState) -> None:
     state.move_reported_by = None
     state.is_destroyed = False
     state.invalidated_at = None
-    state.invalidated_by = ()
+    state.invalidated_by = None
 
 
 @dataclass
@@ -176,7 +176,8 @@ def restore_flow(checker: 'BorrowChecker', facts: FlowFacts) -> None:
         state.moved_at_span, state.consumed_by_method = moved_at.get(name, (None, None))
         state.is_destroyed = name in facts.destroyed
         state.owns_no_heap = name in facts.owns_no_heap
-        span, by = invalidation.get(name, (None, ()))
+        span, by = ((None, None) if state.change_is_reported
+                    else invalidation.get(name, (None, None)))
         state.invalidated_at = span
         state.invalidated_by = by
 

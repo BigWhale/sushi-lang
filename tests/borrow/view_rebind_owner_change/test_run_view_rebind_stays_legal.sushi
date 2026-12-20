@@ -1,0 +1,119 @@
+# The new value changes an owner of the view and does not name it: through a live reference, or
+# in the body of a call that writes a `var`. A change of another value, and a change after the
+# last use of the view, are legal too (#1616).
+# EXPECT_NO_LEAKS
+# EXPECT_STDOUT_EXACT: "ef\nzz\nef\nzz\nef\nef\nef\nefg\nababababababababab\nkk\nef\nzz\n32\nzz\n32\nzz\n"
+struct Guide:
+    string a
+    string b
+
+fn chs(poke string s) i64:
+    s := "zz".clone()
+    return 2
+
+fn add(i64 x, i64 y) i64:
+    return x + y
+
+var Guide h = Guide("abcd", "efgh")
+
+fn cha() i64:
+    h.a := "ab".repeat(9)
+    return 2
+
+enum Box:
+    Full(Guide)
+    Empty
+
+fn pick(peek string a, peek string b) peek string:
+    if (a.size() > 100):
+        return a
+    return b
+
+fn through_a_reference() ~:
+    let Guide g = Guide("abcd".repeat(8), "efgh".repeat(8))
+    let poke string w = g.a
+    let string v = g.a.trim()
+    v := g.b.sleft(chs(poke w))
+    println(v)
+    println(g.a)
+
+fn through_two_references() ~:
+    let Guide g = Guide("abcd".repeat(8), "efgh".repeat(8))
+    let poke string w = g.a
+    let poke string x = w
+    let string v = g.a.trim()
+    v := g.b[0..chs(poke x)]
+    println(v)
+    println(g.a)
+
+fn through_a_reference_in_a_loop() ~:
+    let Guide g = Guide("abcd".repeat(8), "efgh".repeat(8))
+    let poke string w = g.a
+    let string v = g.a.trim()
+    let i32 i = 0
+    while (i < 2):
+        v := g.b.sleft(chs(poke w))
+        println(v)
+        i := i + 1
+
+fn under_a_binder() ~:
+    let Box b = Box.Full(Guide("abcd".repeat(8), "efgh".repeat(8)))
+    match b:
+        Box.Full(poke x) ->
+            let poke string w = x.a
+            let string v = x.a.trim()
+            v := x.b.sleft(chs(poke w))
+            println(v)
+        Box.Empty -> println("empty")
+
+fn by_a_call() ~:
+    let string v = h.a.trim()
+    v := h.b.sleft(add(1, cha()))
+    println(v)
+    println(h.a)
+    h.a := "ab"
+
+fn of_the_owner_of_a_reference() ~:
+    let string k = "kkkk".repeat(5)
+    let Guide g = Guide("abcd".repeat(8), "efgh".repeat(8))
+    let poke string w = g.a
+    let string v = pick(peek w, peek k)
+    v := k.sleft(chs(poke g.a))
+    println(v)
+
+fn of_another_local() ~:
+    let Guide g = Guide("abcd".repeat(8), "efgh".repeat(8))
+    let string other = "x".repeat(3)
+    let string v = g.a.trim()
+    v := g.b.sleft(chs(poke other))
+    println(v)
+    println(other)
+
+fn after_the_last_use() ~:
+    let Guide g = Guide("abcd".repeat(8), "efgh".repeat(8))
+    let string v = g.a.trim()
+    println(v.size())
+    v := g.b.sleft(chs(poke g.a))
+    println(g.a)
+
+fn on_a_path_that_leaves() ~:
+    let Guide g = Guide("abcd".repeat(8), "efgh".repeat(8))
+    let string v = g.a.trim()
+    let i32 i = 0
+    while (i < 3):
+        println(v.size())
+        v := g.b.sleft(chs(poke g.a))
+        break
+    println(g.a)
+
+fn main() i32:
+    through_a_reference()
+    through_two_references()
+    through_a_reference_in_a_loop()
+    under_a_binder()
+    by_a_call()
+    of_the_owner_of_a_reference()
+    of_another_local()
+    after_the_last_use()
+    on_a_path_that_leaves()
+    return 0
