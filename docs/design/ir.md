@@ -2001,7 +2001,10 @@ The rows of `OwnershipResults`:
   is no such use: the one `interp` call reads each hole when it joins the holes, after
   every hole ran (8.9). So a view in a hole and a change of its owner in a later hole of
   the same interpolation is a use after the change, CE2412 (`check_interp`,
-  `passes/borrow/calls.py`, #1404). A view that no `let` names (an element, a field, the
+  `passes/borrow/calls.py`, #1404). A store is a use of the `poke` reference that it goes
+  through, and it comes after the value and after each index of its place; a call writes an
+  `Inout` operand after every argument. So a change of the owner in one of them is CE2412
+  (`_reject_a_write_after_the_change`, `passes/borrow/statements.py`). A view that no `let` names (an element, a field, the
   answer of a get-out or of a call with a `peek` return) is a TEMPORARY view: it ends at
   the end of the expression that consumes it, the join of the interpolation that holds it
   as a hole, or the call that takes it as an argument or as its receiver. A change of one

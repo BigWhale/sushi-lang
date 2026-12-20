@@ -74,7 +74,7 @@ from .flow import (
 from .reads import borrow_owner, read_type, view_receiver
 from .references import check_let_reference, declare_reference_binders
 from .regions import note_part_view, note_view
-from .state import BorrowState, record_owners
+from .state import BorrowState, is_poke_reference, record_owners
 from .walks import check_direct_walk, check_value_walk
 from .writes import check_owner_not_borrowed, reject_readonly_write
 
@@ -159,6 +159,7 @@ def _check_rebind(checker: 'BorrowChecker', node: s.Assign, local: LocalId) -> N
     if _reject_readonly_rebind(checker, node.target, node.loc, node.value, smaller=smaller):
         return
     arms.check(checker, node.value)
+    _reject_a_write_after_the_change(checker, node.target)
     # Replacing what the owner holds invalidates every binding reading out of it (#242).
     check_owner_not_borrowed(checker, local, node.loc, "assign", place=node.target)
     if smaller:
@@ -246,9 +247,10 @@ def _reinitialize(checker: 'BorrowChecker', local: LocalId) -> None:
 def _check_place_write(checker: 'BorrowChecker', node: s.Assign,
                        target: e.Field | e.Index) -> None:
     """`p.x := v` and `a[i] := v`: a write of a field or of an element changes its root in
-    place, and takes the value as a consuming use."""
+    place, and takes the value as a consuming use. The value is evaluated before the place."""
     _reject_readonly_place_write(checker, target, node.loc)
     arms.check(checker, node.value)
+    _read_written_place(checker, target)
     # Replacing what the owner holds invalidates every binding reading out of it (#242).
     check_owner_not_borrowed(checker, borrow_owner(checker, target), node.loc, "assign",
                              place=target)
@@ -257,15 +259,28 @@ def _check_place_write(checker: 'BorrowChecker', node: s.Assign,
 
 def _reject_readonly_place_write(checker: 'BorrowChecker', target: e.Field | e.Index,
                                  span: Optional[Span]) -> None:
-    """The gate of a write of a field or of an element, then the read of the place. A write
-    is allowed unless its root is a read-only view, where the store cannot reach what it
-    writes, a temporary (CE2429), or a slice (CE2426)."""
+    """The gate of a write of a field or of an element. A write is allowed
+    unless its root is a read-only view, where the store cannot reach what it writes, a
+    temporary (CE2429), or a slice (CE2426)."""
     if isinstance(target, e.Field):
         what = "assign to a field"
     else:
         what = "assign to an array element"
     reject_readonly_write(checker, borrow_owner(checker, target), span, what, receiver=target.base)
+
+
+def _read_written_place(checker: 'BorrowChecker', target: e.Field | e.Index) -> None:
+    """The read of the place of a write, with its indexes, before the store."""
     arms.check(checker, target)
+    _reject_a_write_after_the_change(checker, target)
+
+
+def _reject_a_write_after_the_change(checker: 'BorrowChecker', target: e.ShirExpr) -> None:
+    """CE2412 for a store through a `poke` reference when a part of the assignment changed
+    the owner of the reference: the store comes after the value and after each index."""
+    owner = borrow_owner(checker, target)
+    if is_poke_reference(checker.borrow_state.get(owner)):
+        reject_a_use_after_the_change(checker, owner, target.loc)
 
 
 def check_destructure(checker: 'BorrowChecker', node: s.Destructure) -> None:
@@ -377,6 +392,7 @@ def _rebind_place(checker: 'BorrowChecker', place: e.ShirExpr) -> None:
     first."""
     if isinstance(place, (e.Field, e.Index)):
         _reject_readonly_place_write(checker, place, place.loc)
+        _read_written_place(checker, place)
         check_owner_not_borrowed(checker, borrow_owner(checker, place), place.loc, "assign",
                                  place=place)
         return

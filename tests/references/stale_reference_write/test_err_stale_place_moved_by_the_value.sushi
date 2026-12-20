@@ -1,0 +1,9 @@
+# The value takes the array, so the store has no place.
+# EXPECT_ERROR_CODES_EXACT: CE2405
+fn size(nom i32[] xs) i32:
+    return xs.len() as i32
+
+fn main() i32:
+    let i32[] xs = from([1, 2])
+    xs[0] := size(nom xs)
+    return 0

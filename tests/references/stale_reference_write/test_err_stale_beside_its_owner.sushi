@@ -1,0 +1,11 @@
+# A callee that changes the owner can free the storage of the other argument.
+# EXPECT_ERROR_CODES_EXACT: CE2412
+fn both(poke i32[] xs, poke i32[][] rows) ~:
+    rows.push(from([1]))
+    xs.push(1)
+
+fn main() i32:
+    let i32[][] rows = from([from([1, 2]), from([3])])
+    let poke i32[] x = rows[0]
+    both(poke x, poke rows)
+    return 0

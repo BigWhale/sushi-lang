@@ -1,0 +1,8 @@
+# The index of the place is read after the value, so it reads the reference after the change.
+# EXPECT_ERROR_CODES_EXACT: CE2412
+fn main() i32:
+    let i32[] out = from([0, 0, 0, 0])
+    let i32[] xs = from([1, 2, 3])
+    let poke i32 x = xs[0]
+    out[x] := xs.pop().realise(0)
+    return 0

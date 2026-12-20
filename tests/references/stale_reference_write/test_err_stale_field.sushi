@@ -1,0 +1,11 @@
+# A field write through the reference comes after the value.
+# EXPECT_ERROR_CODES_EXACT: CE2412
+struct Pair:
+    i32 f
+    i32 g
+
+fn main() i32:
+    let Pair[] ps = from([Pair(1, 2), Pair(3, 4)])
+    let poke Pair p = ps[0]
+    p.f := ps.pop().realise(Pair(0, 0)).f
+    return 0

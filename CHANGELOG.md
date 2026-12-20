@@ -20,6 +20,11 @@ All notable changes to Sushi Lang will be documented in this file.
 
 ### Fixed
 
+- **A write through a `poke` reference after a change of its owner is CE2412.** With
+  `let poke i32 x = xs[0]`, the value of `x := xs.pop().realise(0)` changes `xs` before the
+  store. This and the same fault in a field or an index write, an index, a method argument and
+  a `poke` argument was the internal error CE0158. `xs[0] := size(nom xs)` was CE0158 too, and
+  is now CE2405.
 - **A `poke` pattern binder is a write of its owner (#1595).** `Maybe.Some(poke w)` on a
   by-value parameter compiled, and a `w.push(x)` then left the caller with freed memory. It is
   now CE2422, and it is CE2421 on a `self` with no `poke` and CE2414 on a bare binder. An
