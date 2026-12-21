@@ -221,11 +221,12 @@ def drop_unreached_method_units(units: list[Unit],
 
 
 def one_own_unit(units: Iterable[Unit]) -> bool:
-    """Whether the build has one unit that the program names, and beside it only units that
-    it loaded for their methods (`Unit.for_methods`). To the user this is a program of one
-    unit, also when the build compiles more than one."""
-    own = [unit.for_methods for unit in units]
-    return len(own) > 1 and own.count(False) == 1
+    """Whether the build has one unit of the user, and beside it only bundled stdlib modules
+    (`Unit.is_bundled_stdlib`), each with a `use` line or without one. To the user this is a
+    program of one unit, also when the build compiles more than one. A unit of a source
+    library counts as a unit of the user."""
+    bundled = [unit.is_bundled_stdlib for unit in units]
+    return len(bundled) > 1 and bundled.count(False) == 1
 
 
 _Origin = tuple[str, Optional[Span], Optional[str]]

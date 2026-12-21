@@ -16,7 +16,8 @@ OPT_LEVELS = ("none", "mem2reg", "O1", "O2", "O3")
 DEFAULT_OPT_LEVEL = "mem2reg"
 # The levels that run the optimizer, the only ones that `--lto` accepts (U8).
 LTO_OPT_LEVELS = ("O1", "O2", "O3")
-# The levels where a program of one own unit takes the LTO build with no `--lto`
+# The levels where a program of one own unit takes the LTO build with no `--lto`. A bundled
+# stdlib module is not an own unit, with a `use` line or without one
 # (`pipeline.one_own_unit`). `O1` gains no inlined call from it.
 AUTO_LTO_OPT_LEVELS = ("O2", "O3")
 
