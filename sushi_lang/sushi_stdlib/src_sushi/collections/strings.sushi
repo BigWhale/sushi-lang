@@ -397,37 +397,52 @@ public extend string trim_chars(string set) peek string:
 ##: A distance in bytes below which a read of each byte costs less than a call of `memchr`. :##
 const i64 NEAR_BYTES = 16
 
+##: The count of near candidates in a row that starts the read of each byte. :##
+const i64 NEAR_RUN = 2
+
 ##:
 Finds the first match of `needle` at or after the byte offset `start`.
 
-`index_of_from` (`memchr`) finds the next first byte of the needle. When the last one was
-near, the next `NEAR_BYTES` bytes are read one at a time first: a text with many such bytes
-then needs few calls.
+`__sushi_index_of_from` (`memchr`) finds the next candidate, which is the first byte of the
+needle. After `NEAR_RUN` near candidates in a row, the next `NEAR_BYTES` bytes are read one at
+a time first: a text with many candidates then needs few calls. One near candidate does not
+start this read, because two candidates that are near can come before a long gap.
+
+`__sushi_index_of_from` needs a start from 0 to the length of `hay`. A negative `start` is
+refused, and `next` and `at` only become larger. The loop holds `next <= last`, the read of
+each byte stops at `last`, and `last` is not more than the length of `hay`.
 
 - Parameter hay: The bytes of the text.
 - Parameter needle: The bytes to find. They are not empty.
-- Parameter start: The byte offset where the search starts, 0 to the length of `hay`.
+- Parameter start: The byte offset where the search starts. A negative offset has no match.
 - Parameter near: True when the match before `start` was near.
 - Returns: The byte offset of the match, or -1.
 :##
 fn find_bytes(u8[] hay, u8[] needle, i64 start, bool near) i64:
+    if (start < 0):
+        return -1
     let u8 first = needle[0]
     let i64 last = hay.len() - needle.len()
     let i64 next = start
-    let bool walk = near
+    let i64 run = 0
+    if (near):
+        run := NEAR_RUN
     while (next <= last):
         let i64 at = next
-        if (walk):
-            let i64 end = next + NEAR_BYTES
-            while (at < end and at < last and hay[at] != first):
+        if (run >= NEAR_RUN):
+            let i64 end = (next + NEAR_BYTES).min(last)
+            while (at < end and hay[at] != first):
                 at := at + 1
-        if (hay[at] != first):
-            at := hay.index_of_from(first, at).realise(-1)
+        if (run < NEAR_RUN or hay[at] != first):
+            at := hay.__sushi_index_of_from(first, at).realise(-1)
             if (at < 0 or at > last):
                 return -1
         if (needle.len() == 1 or hay.eq_range(at, needle)):
             return at
-        walk := at - next < NEAR_BYTES
+        if (at - next < NEAR_BYTES):
+            run := run + 1
+        else:
+            run := 0
         next := at + 1
     return -1
 

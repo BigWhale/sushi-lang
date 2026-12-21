@@ -199,13 +199,15 @@ method be written in Sushi over bytes:
   nothing checks it. It exists because the compiler cannot prove that range. When the compiler
   proves it and removes the clamp of `index_of_from`, this method goes.
 
-A search from the start needs no intrinsic. `contains`, `index_of` and `index_of_from` of a
-`u8` and an `i8` element call `memchr`, so `index_of_from` finds the first byte of the needle
+A search from the start needs no intrinsic that holds the search. `contains`, `index_of` and
+`index_of_from` of a `u8` and an `i8` element call `memchr`, so `index_of_from` finds the first byte of the needle
 and `eq_range`, which calls `memcmp` for 8 or more elements of these two types, compares the
 rest. `find_from` is written in this way, and so is `find_bytes`, the search of `contains`,
-`find`, `count` and `replace`. When the last first byte was near (less than 16 bytes),
-`find_bytes` reads the next 16 bytes one at a time before it calls `memchr`: a text with many
-such bytes then needs few calls. `find_last` calls `__sushi_find_last_bytes`.
+`find`, `count` and `replace`, which knows that its start is in range and calls
+`__sushi_index_of_from`. When the last two first bytes were near (each less than 16 bytes
+after the search started), `find_bytes` reads the next 16 bytes one at a time before it calls
+`memchr`: a text with many such bytes then needs few calls. `find_last` calls
+`__sushi_find_last_bytes`.
 
 The C `main` keeps argc and argv in two globals (`SAVED_ARGC_SYMBOL`, `SAVED_ARGV_SYMBOL`,
 `semantics/externs_manifest.py`), and `<sys/env>` reads them as C variables, so

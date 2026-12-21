@@ -1,0 +1,56 @@
+# `find_bytes` of `<collections/strings>` calls `memchr` for each candidate, and reads each
+# byte after two near candidates in a row. The answers of `find`, `contains`, `count` and
+# `replace` are those of a naive search, for each gap between the candidates (0 to 40 bytes),
+# each length of a run of candidates, and a match at the start, at the end and nowhere.
+# EXPECT_STDOUT_EXACT: "0\n7 7 7 true\n-1 -1 0 false\n0 3 true\nx-x-x\n"
+# EXPECT_NO_LEAKS: true
+# EXPECT_NO_OVERREAD: true
+fn naive(u8[] hay, u8[] needle, i64 start) i64:
+    let i64 at = start
+    while (at + needle.len() <= hay.len()):
+        if (hay.eq_range(at, needle)):
+            return at
+        at := at + 1
+    return -1
+
+fn naive_count(u8[] hay, u8[] needle) i64:
+    let i64 found = 0
+    let i64 at = naive(hay, needle, 0)
+    while (at >= 0):
+        found := found + 1
+        at := naive(hay, needle, at + needle.len())
+    return found
+
+fn faults(string text, string needle) i64:
+    let i64 at = naive(text.as_bytes(), needle.as_bytes(), 0)
+    let i64 count = naive_count(text.as_bytes(), needle.as_bytes())
+    let i64 bad = 0
+    if (text.find(needle).realise(-1) != at):
+        bad := bad + 1
+    if (text.contains(needle) != (at >= 0)):
+        bad := bad + 1
+    if (text.count(needle) != count):
+        bad := bad + 1
+    if (text.replace(needle, "").size() != text.size() - count * needle.size()):
+        bad := bad + 1
+    return bad
+
+fn main() i32:
+    let i64 bad = 0
+    foreach(gap in 0..41):
+        let string unit = "k".concat(".".repeat(gap as i64))
+        foreach(run in 0..5):
+            let string near = unit.repeat(run as i64)
+            let string far = near.concat(".".repeat(50)).concat(near)
+            foreach(tail in from(["", "k", "ko", "kon", "kon.", "konkon", "ko.kon"]).iter()):
+                bad := bad + faults(near.concat(tail), "kon")
+                bad := bad + faults(far.concat(tail), "kon")
+                bad := bad + faults(far.concat(tail), "k")
+                bad := bad + faults(tail.concat(far).concat(tail), "kon")
+    println(bad)
+    let string text = "k.k.k.žkon"
+    println("{text.find("kon").realise(-1)} {text.find("ko").realise(-1)} {text.find("kon").realise(-1)} {text.contains("kon")}")
+    println("{"k.k.k.ko".find("kon").realise(-1)} {"".find("k").realise(-1)} {"kk".count("kkk")} {"k".contains("kk")}")
+    println("{"kkkkkk".find("kk").realise(-1)} {"kkkkkk".count("kk")} {"aaaaaaaaaaaaaaaaaaaaab".contains("aab")}")
+    println("kon-kon-kon".replace("kon", "x"))
+    return 0
