@@ -161,7 +161,7 @@ def _packed_payload(codegen: 'LLVMCodegen', data_array_type: ir.ArrayType,
         return builder.insert_value(ir.Constant(data_array_type, ir.Undefined), value, 0,
                                     name="packed_data")
 
-    # ENTRY block: a Maybe built inside a loop must not grow the frame (BUGS.md B1).
+    # ENTRY block: a Maybe built inside a loop must not grow the frame.
     # The data member is a [K x i64] array (#300 phase 2), so the slot is 8-aligned.
     temp_alloca = entry_alloca(builder, data_array_type, "enum_data_temp")
     value_ptr = builder.bitcast(temp_alloca, ir.PointerType(value.type), name="value_ptr_typed")
