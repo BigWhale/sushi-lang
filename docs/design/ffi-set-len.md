@@ -81,6 +81,11 @@ out.set_len(bytes.len())
   allocates one time and writes each element one time, for example a map of exact size. When such
   a form exists, it replaces these uses of `set_len`.
 
+Other stdlib buffers keep the fill (#1628). With `set_len` and an input of 1 MiB or more, at
+`--opt O2`, `encode`, `encode_upper` and `decode` of `<encoding/hex>` and of `<encoding/base64>`
+gain 0 to 4 %, `secure_bytes` gains nothing, and `normal_host` of `<net/url>` is 22 % slower. The
+limit for a change is a gain of 5 %.
+
 Outside such a unit, the compiler still gives the full guarantee. Inside one, a program can
 already read unwritten memory: `malloc`, then `load_u8` on the `ptr`. `set_len` adds a new way
 for that mistake to leave the unit, inside a normal `u8[]`.
