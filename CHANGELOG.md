@@ -41,9 +41,9 @@ All notable changes to Sushi Lang will be documented in this file.
   comes from the cache of the user after the first build. `reverse` of a text that is not ASCII
   takes about 40 % less time. `upper`, `lower` and `cap` take the time of the old generated code
   at the two levels.
-- **`replace`, `repeat`, `pad_left`, `pad_right`, `join` and `StringBuilder.push` do not scan the
-  text for ASCII.** They copy the ASCII flag of their parts. For a long text whose first character
-  that is not ASCII comes late, they take about 40 to 60 % less time at `--opt O2`.
+- **`replace`, `repeat`, `pad_left`, `pad_right` and `join` of a `string` do not scan the text for
+  ASCII.** They copy the ASCII flag of their parts. For a long text whose first character
+  that is not ASCII comes late, they take about 40 to 50 % less time at `--opt O2`.
 - **`to_i32`, `to_i64` and `to_f64` of a `string` are written in Sushi.** The answers do not
   change, and they need no import, as before. `to_i32` and `to_i64` make no copy of the text
   now, so a call takes less than half the time at `--opt O2`.

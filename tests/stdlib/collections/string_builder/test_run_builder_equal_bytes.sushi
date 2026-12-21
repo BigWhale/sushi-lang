@@ -1,0 +1,15 @@
+# Two builders with the same bytes are equal, have the same hash and print the same text. A
+# piece can be a view of the ASCII part of a mixed text, whose ASCII bit is clear.
+# EXPECT_STDOUT_EXACT: "true true true\n"
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_NO_LEAKS: true
+use <collections/string_builder>
+
+fn main() i32:
+    let string mixed = "abé"
+    let StringBuilder a = StringBuilder.new()
+    a.push(mixed[0..2])
+    let StringBuilder b = StringBuilder.new()
+    b.push("ab")
+    println("{a == b} {a.hash() == b.hash()} {"{a}" == "{b}"}")
+    return 0

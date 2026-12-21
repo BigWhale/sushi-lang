@@ -1,13 +1,14 @@
-# `replace`, `repeat`, `pad_left`, `pad_right`, `join` and `StringBuilder.push` copy the ASCII
-# bits of their inputs and scan no text. The answer of `is_ascii()`, `len()` and an index stays
-# exact for each mix of ASCII text, text that is not ASCII, and a view of the ASCII part of a
-# text that is not ASCII, whose bit is clear.
+# `replace`, `repeat`, `pad_left`, `pad_right` and `join` copy the ASCII bits of their inputs
+# and scan no text. `StringBuilder.push` scans, because its flag is a part of the equality and
+# the hash of the builder. The answer of `is_ascii()`, `len()` and an index stays exact for each
+# mix of ASCII text, text that is not ASCII, and a view of the ASCII part of a mixed text, whose
+# bit is clear.
 # COMPILER_FLAGS: --opt none
 # EXPECT_IR_LACKS: string_replace is_ascii_word
 # EXPECT_IR_LACKS: string_repeat is_ascii_word
 # EXPECT_IR_LACKS: padded is_ascii_word
 # EXPECT_IR_LACKS: arr__string_join is_ascii_word
-# EXPECT_IR_LACKS: StringBuilder_push is_ascii_word
+# EXPECT_IR_HOLDS: StringBuilder_push is_ascii_word
 # EXPECT_STDOUT_EXACT: "abab+ab true 7 a|xb true 2 b|abab true 4 a|..ab true 4 .|ab.. true 4 .|abab true 4 a|\nabéabé+abé false 10 é|xbé false 3 b|abéabé false 6 é|.abé false 4 a|abé. false 4 é|abéabé false 6 é|\nabab+ab true 7 a|xb true 2 b|abab true 4 a|..ab true 4 .|ab.. true 4 .|abab true 4 a|\néb false 2 éb|\n"
 # EXPECT_RUNTIME_EXIT: 0
 # EXPECT_NO_LEAKS: true
