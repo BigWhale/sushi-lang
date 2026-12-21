@@ -12,7 +12,8 @@ from typing import TYPE_CHECKING, Callable, Iterable, NamedTuple, Optional, cast
 
 from sushi_lang.semantics.ast_walk import bodied_with_owner, declared_type_params
 from sushi_lang.semantics.drop_set import drop_type_names
-from sushi_lang.semantics.ffi_boundary import ARRAY_INDEX_OF_FROM_METHOD
+from sushi_lang.semantics.ffi_boundary import (ARRAY_INDEX_OF_FROM_METHOD,
+                                               ARRAY_LAST_INDEX_BEFORE_METHOD)
 from sushi_lang.semantics.generics.contracts import DISPLAY, EQ, ORD
 from sushi_lang.semantics.generics.extension_targets import ARRAY_BASE_KEY
 from sushi_lang.semantics.generics.iterators import ITERATOR_BASE
@@ -96,7 +97,8 @@ METHOD_CONTRACTS: dict[str, frozenset[str]] = {
     "eq": frozenset({EQ}), "compare": frozenset({ORD}), "to_str": frozenset({DISPLAY}),
     "hash": frozenset({HASHABLE}), "clone": frozenset({CLONE}),
     **dict.fromkeys(("contains", "index_of", "index_of_from",
-                     ARRAY_INDEX_OF_FROM_METHOD), frozenset({EQ})),
+                     ARRAY_INDEX_OF_FROM_METHOD, ARRAY_LAST_INDEX_BEFORE_METHOD),
+                    frozenset({EQ})),
     **dict.fromkeys(("get", "insert", "get_or_insert", "contains_key", "remove", "rehash"),
                     frozenset({EQ, HASHABLE})),
     **dict.fromkeys((

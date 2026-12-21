@@ -1,0 +1,10 @@
+# The gate of `__sushi_last_index_before` comes before the receiver and the argument count, so
+# a user program gets CE0165 one time for each call and no other error.
+# EXPECT_ERROR_CODES_EXACT: CE0165, CE0165, CE0165
+fn main() i32:
+    let i32[] words = from([7, 1, 7])
+    let u8[3] fixed = [1, 2, 3]
+    println(words.__sushi_last_index_before(7, 1))
+    println(fixed.__sushi_last_index_before(2, 0))
+    println("abc".as_bytes().__sushi_last_index_before(98))
+    return 0

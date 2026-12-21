@@ -290,66 +290,120 @@ def emit_find_bytes(builder: ir.IRBuilder, hay_data: ir.Value, hay_size: ir.Valu
     return found
 
 
-def emit_find_last_bytes(builder: ir.IRBuilder, hay_data: ir.Value, hay_size: ir.Value,
-                         needle_data: ir.Value, needle_size: ir.Value) -> ir.Value:
-    """The twin of `emit_find_bytes` that scans down from the end: the byte offset of the
-    last match of a needle that is not empty, or -1. While eight or more of the starts
-    `0..end` are left, one load reads the last eight, and a word with no first byte of the
-    needle (the "has a zero byte" test) is skipped. A word with one, and the last starts
-    below eight, are read one byte at a time, and `memcmp` compares the rest at each first
-    byte. Each load is inside `0..hay_size`. The builder stays at the end of the answer's
-    block."""
+def emit_last_byte(builder: ir.IRBuilder, data: ir.Value, byte: ir.Value,
+                   end: ir.Value) -> ir.Value:
+    """The last index below `end` that holds `byte` (an i8), or -1. The "has a zero byte" test
+    skips 16 bytes at a time, as two words, then eight, and the last bytes below eight are
+    read one at a time. In a word with a hit, the highest zero byte is the last match: this
+    needs the exact test, because a borrow in the first test can mark a byte above a zero
+    byte. Each load is inside `0..end`. The builder stays at the end of the answer's block."""
     i64 = ir.IntType(64)
-    zero, one, eight = (ir.Constant(i64, n) for n in (0, 1, 8))
-    low, high = ir.Constant(i64, 0x0101010101010101), ir.Constant(i64, 0x8080808080808080)
-    first = builder.load(needle_data, name="first")
-    pattern = builder.mul(builder.zext(first, i64), low, name="pattern")
-    start_end = builder.add(builder.sub(hay_size, needle_size), one, name="start_end")
+    zero, one, eight, sixteen = (ir.Constant(i64, n) for n in (0, 1, 8, 16))
+    low, high, rest = (ir.Constant(i64, n * _LOW_BIT_OF_EACH_BYTE) for n in (1, 0x80, 0x7F))
+    ctlz = declare_extern(builder.module, "llvm.ctlz.i64", i64, [i64, ir.IntType(1)])
+    pattern = builder.mul(builder.zext(byte, i64), low, name="pattern")
     entry = builder.block
-    window, wide, scan, lead, compare, below, done = (
-        builder.append_basic_block(f"find_last_bytes_{name}")
-        for name in ("window", "wide", "scan", "lead", "compare", "below", "done"))
+    window, pair, which, single, word, hit, tail, read, done = (
+        builder.append_basic_block(f"last_byte_{name}")
+        for name in ("window", "pair", "which", "single", "word", "hit", "tail", "read", "done"))
+
+    def marked_at(index: ir.Value) -> tuple[ir.Value, ir.Value]:
+        """The word at `index` with a zero byte for each hit, and its test: 0 for no hit."""
+        marked = builder.xor(load_word(builder, data, index), pattern, name="marked")
+        return marked, builder.and_(builder.sub(marked, low), builder.not_(marked))
+
+    def no_hit(test: ir.Value) -> ir.Value:
+        return builder.icmp_unsigned("==", builder.and_(test, high), zero, name="no_hit")
+
     builder.branch(window)
 
     builder.position_at_end(window)
-    end = builder.phi(i64, name="end")
-    top = builder.sub(end, one, name="top")
-    builder.cbranch(builder.icmp_signed(">=", end, eight), wide, scan)
+    left = builder.phi(i64, name="left")
+    builder.cbranch(builder.icmp_signed(">=", left, sixteen), pair, single)
 
-    builder.position_at_end(wide)
-    floor = builder.sub(end, eight, name="floor")
-    word = builder.load(builder.bitcast(builder.gep(hay_data, [floor]), i64.as_pointer()),
-                        name="word", align=1)
-    marked = builder.xor(word, pattern, name="marked")
-    zeros = builder.and_(builder.and_(builder.sub(marked, low), builder.not_(marked)), high)
-    builder.cbranch(builder.icmp_unsigned("==", zeros, zero, name="no_first"), window, scan)
+    builder.position_at_end(pair)
+    middle = builder.sub(left, eight, name="middle")
+    below = builder.sub(left, sixteen, name="below")
+    upper, upper_test = marked_at(middle)
+    lower, lower_test = marked_at(below)
+    builder.cbranch(no_hit(builder.or_(upper_test, lower_test)), window, which)
+
+    builder.position_at_end(which)
+    in_lower = no_hit(upper_test)
+    pair_top = builder.select(in_lower, middle, left, name="pair_top")
+    pair_word = builder.select(in_lower, lower, upper, name="pair_word")
+    builder.branch(hit)
+
+    builder.position_at_end(single)
+    builder.cbranch(builder.icmp_signed(">=", left, eight), word, tail)
+
+    builder.position_at_end(word)
+    floor = builder.sub(left, eight, name="floor")
+    last_word, last_test = marked_at(floor)
+    builder.cbranch(no_hit(last_test), tail, hit)
+
+    builder.position_at_end(hit)
+    top = builder.phi(i64, name="top")
+    marked = builder.phi(i64, name="hit_word")
+    filled = builder.or_(builder.add(builder.and_(marked, rest), rest), marked)
+    exact = builder.and_(builder.not_(filled), high, name="exact")
+    above = builder.lshr(builder.call(ctlz, [exact, ir.Constant(ir.IntType(1), 1)]),
+                         ir.Constant(i64, 3), name="above")
+    in_word = builder.sub(builder.sub(top, one), above, name="in_word")
+    builder.branch(done)
+
+    builder.position_at_end(tail)
+    stop = builder.phi(i64, name="stop")
+    at = builder.sub(stop, one, name="at")
+    builder.cbranch(builder.icmp_signed(">", stop, zero, name="more"), read, done)
+
+    builder.position_at_end(read)
+    found = builder.icmp_unsigned("==", builder.load(builder.gep(data, [at])), byte, name="found")
+    builder.cbranch(found, done, tail)
+
+    builder.position_at_end(done)
+    last = builder.phi(i64, name="last_byte")
+    for phi, incoming in ((left, ((end, entry), (below, pair))),
+                          (top, ((pair_top, which), (left, word))),
+                          (marked, ((pair_word, which), (last_word, word))),
+                          (stop, ((left, single), (floor, word), (at, read))),
+                          (last, ((ir.Constant(i64, -1), tail), (in_word, hit), (at, read)))):
+        for value, block in incoming:
+            phi.add_incoming(value, block)
+    return last
+
+
+def emit_find_last_bytes(builder: ir.IRBuilder, hay_data: ir.Value, hay_size: ir.Value,
+                         needle_data: ir.Value, needle_size: ir.Value) -> ir.Value:
+    """The twin of `emit_find_bytes` that scans down from the end: the byte offset of the
+    last match of a needle that is not empty, or -1. `emit_last_byte` finds each first byte
+    of the needle, and `memcmp` compares the rest. The builder stays at the end of the
+    answer's block."""
+    i64 = ir.IntType(64)
+    one = ir.Constant(i64, 1)
+    first = builder.load(needle_data, name="first")
+    start_end = builder.add(builder.sub(hay_size, needle_size), one, name="start_end")
+    entry = builder.block
+    scan, compare, done = (builder.append_basic_block(f"find_last_bytes_{name}")
+                           for name in ("scan", "compare", "done"))
+    builder.branch(scan)
 
     builder.position_at_end(scan)
-    pos = builder.phi(i64, name="at")
-    stop = builder.phi(i64, name="stop")
-    builder.cbranch(builder.icmp_signed(">=", pos, stop), lead, below)
-
-    builder.position_at_end(lead)
-    byte = builder.load(builder.gep(hay_data, [pos]), name="byte")
-    before = builder.sub(pos, one, name="before")
-    builder.cbranch(builder.icmp_unsigned("==", byte, first, name="lead_hit"), compare, scan)
+    end = builder.phi(i64, name="end")
+    end.add_incoming(start_end, entry)
+    at = emit_last_byte(builder, hay_data, first, end)
+    scanned = builder.block
+    builder.cbranch(builder.icmp_signed("<", at, ir.Constant(i64, 0), name="none"), done, compare)
 
     builder.position_at_end(compare)
+    end.add_incoming(at, compare)
     differs = builder.call(declare_libc(builder.module, "memcmp"), [
-        builder.gep(hay_data, [builder.add(pos, one)]), builder.gep(needle_data, [one]),
+        builder.gep(hay_data, [builder.add(at, one)]), builder.gep(needle_data, [one]),
         builder.sub(needle_size, one)], name="differs")
     builder.cbranch(builder.icmp_signed("==", differs, ir.Constant(differs.type, 0)), done, scan)
 
-    builder.position_at_end(below)
-    builder.cbranch(builder.icmp_signed(">", stop, zero, name="more"), window, done)
-
-    for phi, incoming in ((end, ((start_end, entry), (floor, wide), (stop, below))),
-                          (pos, ((top, window), (top, wide), (before, lead), (before, compare))),
-                          (stop, ((zero, window), (floor, wide), (stop, lead), (stop, compare)))):
-        for value, block in incoming:
-            phi.add_incoming(value, block)
     builder.position_at_end(done)
     found = builder.phi(i64, name="found_last")
-    found.add_incoming(ir.Constant(i64, -1), below)
-    found.add_incoming(pos, compare)
+    found.add_incoming(at, scanned)
+    found.add_incoming(at, compare)
     return found

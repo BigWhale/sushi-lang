@@ -1,9 +1,0 @@
-# `__sushi_find_last_bytes(hay, needle)` reads the first byte of the needle with no check, so
-# an empty needle is a read past the end. Only a bundled stdlib unit may call it.
-# EXPECT_ERROR_CODES_EXACT: CE0165
-# EXPECT_STDERR_CONTAINS: __sushi_find_last_bytes
-fn main() i32:
-    let u8[] hay = from([1, 2, 1])
-    let u8[] needle = from([1])
-    println(__sushi_find_last_bytes(hay, needle))
-    return 0

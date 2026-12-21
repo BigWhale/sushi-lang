@@ -1,0 +1,29 @@
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "checks=4920 wrong=0\n"
+# EXPECT_NO_LEAKS: true
+# The search from the end reads 16 bytes, then eight, then one at a time. One match stands at
+# each offset of texts of 1 to 40 bytes, and `find_last` and `rsplit_once` find it. The byte
+# after the match differs from the first byte of the needle in the lowest bit only (`b` and
+# `c`), which a test of the word that is not exact takes for a match.
+use <collections/strings>
+
+fn main() i32:
+    let string[] fills = from(["c", "x"])
+    let string[] needles = from(["b", "bc", "bcccccccccc"])
+    let i64 checks = 0
+    let i64 wrong = 0
+    foreach(fill in fills.iter()):
+        foreach(needle in needles.iter()):
+            foreach(before in 0 as i64..40):
+                foreach(after in 0 as i64..40 - before):
+                    let string text = fill.repeat(before).concat(needle).concat("c".repeat(after))
+                    checks := checks + 1
+                    if (text.find_last(needle).realise(-1) != before):
+                        wrong := wrong + 1
+                    match text.rsplit_once(needle):
+                        Maybe.Some((head, tail)) ->
+                            if (head.size() != before or tail.size() != after):
+                                wrong := wrong + 1
+                        Maybe.None -> wrong := wrong + 1
+    println("checks={checks} wrong={wrong}")
+    return 0
