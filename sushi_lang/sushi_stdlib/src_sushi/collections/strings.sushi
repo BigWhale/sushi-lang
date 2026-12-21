@@ -705,7 +705,7 @@ A character of more than one byte stays whole.
   ```
 :##
 public extend string reverse() string:
-    let bool ascii = self.__sushi_ascii_bit()
+    let bool ascii = self.is_ascii()
     let u8[] out = reversed_bytes(self.as_bytes())
     if (not ascii):
         # Each character of more than one byte is now its continuation bytes, then its lead byte.
