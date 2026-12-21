@@ -210,8 +210,8 @@ rest. `find_from` is written in this way, and so is `find_bytes`, the search of 
 `find`, `count` and `replace`, which knows that its start is in range and calls
 `__sushi_index_of_from`. When the last two first bytes were near (each less than 16 bytes
 after the search started), `find_bytes` reads the next 16 bytes one at a time before it calls
-`memchr`: a text with many such bytes then needs few calls. `find_last` has
-the same form from the end: `__sushi_last_index_before` finds each first byte of the needle,
+`memchr`: a text with many such bytes then needs few calls. In `count` and `replace`, one near
+match is enough: the next search starts with this read. `find_last` has the same form from the end: `__sushi_last_index_before` finds each first byte of the needle,
 and `eq_range` compares the rest.
 
 The C `main` keeps argc and argv in two globals (`SAVED_ARGC_SYMBOL`, `SAVED_ARGV_SYMBOL`,

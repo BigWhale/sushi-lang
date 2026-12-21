@@ -397,7 +397,7 @@ public extend string trim_chars(string set) peek string:
 ##: A distance in bytes below which a read of each byte costs less than a call of `memchr`. :##
 const i64 NEAR_BYTES = 16
 
-##: The count of near candidates in a row that starts the read of each byte. :##
+##: The count of near candidates in a row, in one search, that starts the read of each byte. :##
 const i64 NEAR_RUN = 2
 
 ##:
@@ -405,8 +405,9 @@ Finds the first match of `needle` at or after the byte offset `start`.
 
 `__sushi_index_of_from` (`memchr`) finds the next candidate, which is the first byte of the
 needle. After `NEAR_RUN` near candidates in a row, the next `NEAR_BYTES` bytes are read one at
-a time first: a text with many candidates then needs few calls. One near candidate does not
-start this read, because two candidates that are near can come before a long gap.
+a time first: a text with many candidates then needs few calls. One near candidate that is no
+match does not start this read, because two candidates that are near can come before a long
+gap. After one near match the read starts at once: the caller tells this with `near`.
 
 `__sushi_index_of_from` needs a start from 0 to the length of `hay`. A negative `start` is
 refused, and `next` and `at` only become larger. The loop holds `next <= last`, the read of
