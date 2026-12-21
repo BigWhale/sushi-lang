@@ -189,8 +189,11 @@ method be written in Sushi over bytes:
 - `s.__sushi_byte_view(i64 start, i64 size) string` is a view of `size` bytes of `s` at the
   byte offset `start`. Nothing checks the range, and the caller gives character boundaries.
   It is a method with a row of `VIEW_ANSWERS`, so its answer has the borrow rules of `trim`.
-- `__sushi_find_last_bytes(u8[] hay, u8[] needle) i64` is the byte offset of the last match,
-  or -1. The needle must not be empty, and nothing checks it.
+- `bytes.__sushi_last_index_before(u8 v, i64 end) i64` is the last index below `end` of a
+  `u8[]` or an `i8[]` that holds `v`, or -1. The caller promises `end <= bytes.len()`, and
+  nothing checks it. It reads eight bytes as one word, which Sushi cannot express, and a loop
+  in Sushi over single bytes is much slower. When Sushi can express that read, the loop can be
+  Sushi, and this method goes.
 - `s.__sushi_ascii_bit() bool` is the cached ASCII bit of `s`, and it reads no byte. False can
   mean "not known", so a producer uses it only to copy the bit. `is_ascii()` scans a text whose
   bit is clear up to its first byte at or above 0x80, on each call. When the string value gets a
@@ -207,8 +210,9 @@ rest. `find_from` is written in this way, and so is `find_bytes`, the search of 
 `find`, `count` and `replace`, which knows that its start is in range and calls
 `__sushi_index_of_from`. When the last two first bytes were near (each less than 16 bytes
 after the search started), `find_bytes` reads the next 16 bytes one at a time before it calls
-`memchr`: a text with many such bytes then needs few calls. `find_last` calls
-`__sushi_find_last_bytes`.
+`memchr`: a text with many such bytes then needs few calls. `find_last` has
+the same form from the end: `__sushi_last_index_before` finds each first byte of the needle,
+and `eq_range` compares the rest.
 
 The C `main` keeps argc and argv in two globals (`SAVED_ARGC_SYMBOL`, `SAVED_ARGV_SYMBOL`,
 `semantics/externs_manifest.py`), and `<sys/env>` reads them as C variables, so

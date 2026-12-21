@@ -32,6 +32,7 @@ from sushi_lang.internals import errors as er
 from sushi_lang.internals.errors import Span
 from sushi_lang.internals.report import Reporter
 from sushi_lang.semantics.ffi_boundary import (ARRAY_INDEX_OF_FROM_METHOD,
+                                               ARRAY_LAST_INDEX_BEFORE_METHOD,
                                                unit_declares_external_block)
 from sushi_lang.semantics.generics.builtin_methods import reject_builtin_miscount
 from sushi_lang.semantics.generics.type_display import display_type
@@ -342,7 +343,8 @@ def _a_comparable_element(validator: 'TypeValidator', node: e.Call,
 
 def _a_comparable_element_and_a_start(validator: 'TypeValidator', node: e.Call,
                                       array_type: ArrayReceiver) -> None:
-    """`index_of_from(v, start)`: the needle, then the start, an index position."""
+    """`index_of_from(v, start)`: the needle, then the start, an index position. The end of
+    `__sushi_last_index_before(v, end)` is one too."""
     if check_search_needle(validator, node, array_type.base_type):
         return
     _check_an_index(validator, node, array_type, 1)
@@ -559,6 +561,11 @@ _ARRAY_METHODS: dict[str, ArraySpec] = {
     ARRAY_INDEX_OF_FROM_METHOD: ArraySpec(2, Receiver.ONE_BYTE, _a_maybe_index,
                                           arguments=_a_comparable_element_and_a_start,
                                           stdlib_only=True),
+    # The search from the end: the last index below an end that the caller promises to be in
+    # range, or -1.
+    ARRAY_LAST_INDEX_BEFORE_METHOD: ArraySpec(2, Receiver.ONE_BYTE, _answers(BuiltinType.I64),
+                                              arguments=_a_comparable_element_and_a_start,
+                                              stdlib_only=True),
     # Range equality: a borrowed array of the element type, fixed or dynamic, as the
     # source of `extend`.
     "starts_with": ArraySpec(1, Receiver.ANY, _answers(BuiltinType.BOOL),

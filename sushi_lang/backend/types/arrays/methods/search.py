@@ -11,7 +11,7 @@ from llvmlite import ir
 from sushi_lang.semantics.typesys import BuiltinType
 from sushi_lang.backend import gep_utils
 from sushi_lang.backend.generics.container_walk import emit_container_search
-from sushi_lang.backend.runtime.text_scan import emit_byte_distance, emit_memchr
+from sushi_lang.backend.runtime.text_scan import emit_byte_distance, emit_last_byte, emit_memchr
 
 if TYPE_CHECKING:
     from sushi_lang.backend.codegen_llvm import LLVMCodegen
@@ -147,6 +147,18 @@ def emit_array_index_of_from(codegen: 'LLVMCodegen', data_ptr: ir.Value, count: 
     found, offset = _search(codegen, rest_data, rest, needle, element_semantic_type)
     index = builder.add(offset, start, name="from_index")
     return _maybe_index(codegen, found, index)
+
+
+def emit_array_last_index_before(codegen: 'LLVMCodegen', data_ptr: ir.Value,
+                                 needle: ir.Value, end: ir.Value,
+                                 element_semantic_type: 'Type') -> ir.Value:
+    """`__sushi_last_index_before(v, end)` of a one-byte element, for the bundled stdlib only:
+    the last index below `end` that holds `v`, or -1. The caller promises `end <= len()`.
+    Delete it when Sushi can read eight bytes of a `u8[]` as one word: the loop of
+    `emit_last_byte` can then be Sushi too.
+    """
+    needle = _normalize_needle(codegen, needle, element_semantic_type)
+    return emit_last_byte(codegen.builder, data_ptr, needle, end)
 
 
 def _maybe_index(codegen: 'LLVMCodegen', found: ir.Value, index: ir.Value) -> ir.Value:

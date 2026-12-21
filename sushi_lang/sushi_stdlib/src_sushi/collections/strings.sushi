@@ -492,10 +492,17 @@ Finds the last match of `needle`.
 public extend string find_last(string needle) Maybe@(i64):
     if (needle.is_empty()):
         return Maybe.Some(self.len())
-    let i64 at = __sushi_find_last_bytes(self.as_bytes(), needle.as_bytes())
-    if (at < 0):
-        return Maybe.None()
-    return Maybe.Some(self.__sushi_byte_view(0, at).len())
+    let u8[] hay = self.as_bytes()
+    let u8[] wanted = needle.as_bytes()
+    let u8 first = wanted[0]
+    # `wanted` is not empty, so the end of the starts is never above `hay.len()`.
+    let i64 at = hay.len() - wanted.len() + 1
+    while (true):
+        at := hay.__sushi_last_index_before(first, at)
+        if (at < 0):
+            return Maybe.None()
+        if (hay.eq_range(at, wanted)):
+            return Maybe.Some(self.__sushi_byte_view(0, at).len())
 
 ##:
 Counts the matches of `needle`. Two matches do not overlap.
