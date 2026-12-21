@@ -249,9 +249,10 @@ with `.reserve(n)`, which writes no byte, and gives C the buffer and its `.capac
 the call it checks the answer, and then it sets the length with
 [`.set_len(count)`](stdlib/collections/arrays.md#set_len).
 
-Only `set_len` makes an array longer and writes no element. Only a unit that declares an
-`unsafe external` block can call it ([`CE5021`](error-catalog.md#ce5021)). The wrapper promises that each byte
-below the new length has a value. A count that is negative or above the capacity stops the
+Only `set_len` makes an array longer and writes no element. A unit that declares no
+`unsafe external` block cannot call it ([`CE5021`](error-catalog.md#ce5021)); the units of the bundled standard
+library are the one exception. The caller promises that each byte below the new length is
+written before a read: by C, or by the standard library function itself. A count that is negative or above the capacity stops the
 program with [`RE2035`](error-catalog.md#re2035), so do the check for an error answer first. A C function such as
 `snprintf` can answer more than the capacity; then write
 `buf.set_len(n.min(buf.capacity()))`. A forgotten `set_len` is safe: the array is empty.

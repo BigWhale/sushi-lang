@@ -613,7 +613,12 @@ changed.
 public extend string upper() string:
     let bool ascii = self.is_ascii()
     let u8[] bytes = self.as_bytes()
-    let u8[] out = from([0; bytes.len()])
+    if (bytes.len() <= 0):
+        return ""
+    let u8[] out = from([])
+    out.reserve(bytes.len())
+    # The loop writes each index 0..bytes.len() before a read. Delete when a safe exact-size form exists.
+    out.set_len(bytes.len())
     foreach(i in 0..bytes.len()):
         out[i] := bytes[i].to_ascii_upper()
     return __sushi_string_from_valid_bytes(nom out, ascii)
@@ -633,7 +638,12 @@ changed.
 public extend string lower() string:
     let bool ascii = self.is_ascii()
     let u8[] bytes = self.as_bytes()
-    let u8[] out = from([0; bytes.len()])
+    if (bytes.len() <= 0):
+        return ""
+    let u8[] out = from([])
+    out.reserve(bytes.len())
+    # The loop writes each index 0..bytes.len() before a read. Delete when a safe exact-size form exists.
+    out.set_len(bytes.len())
     foreach(i in 0..bytes.len()):
         out[i] := bytes[i].to_ascii_lower()
     return __sushi_string_from_valid_bytes(nom out, ascii)
@@ -654,7 +664,12 @@ letter.
 public extend string cap() string:
     let bool ascii = self.is_ascii()
     let u8[] bytes = self.as_bytes()
-    let u8[] out = from([0; bytes.len()])
+    if (bytes.len() <= 0):
+        return ""
+    let u8[] out = from([])
+    out.reserve(bytes.len())
+    # The loop writes each index 0..bytes.len() before a read. Delete when a safe exact-size form exists.
+    out.set_len(bytes.len())
     foreach(i in 0..bytes.len()):
         out[i] := bytes[i].to_ascii_lower()
     if (out.len() > 0):
@@ -675,7 +690,12 @@ A character of more than one byte stays whole.
 public extend string reverse() string:
     let bool ascii = self.is_ascii()
     let u8[] bytes = self.as_bytes()
-    let u8[] out = from([0; bytes.len()])
+    if (bytes.len() <= 0):
+        return ""
+    let u8[] out = from([])
+    out.reserve(bytes.len())
+    # The first loop writes each index 0..bytes.len() before a read. Delete when a safe exact-size form exists.
+    out.set_len(bytes.len())
     foreach(i in 0..bytes.len()):
         out[i] := bytes[bytes.len() - 1 - i]
     if (not ascii):

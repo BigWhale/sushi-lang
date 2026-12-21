@@ -246,6 +246,11 @@ class TypeValidator:
         """The types that implement `Drop`, the second way a type can own something."""
         return drop_type_names(self.perk_impl_table)
 
+    @property
+    def may_use_stdlib_internals(self) -> bool:
+        """Whether the unit is a bundled stdlib unit (`MarkerGate.stdlib`)."""
+        return self.marker_gate is not None and self.marker_gate.stdlib
+
     def func_sig(self, name: str) -> Optional['FuncSig']:
         """What the name of a function means INSIDE the unit being validated.
 

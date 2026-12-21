@@ -727,8 +727,7 @@ FAMILY_ARMS: Mapping[str, FamilyArm] = MappingProxyType({
 def _reject_stdlib_only(validator: TypeValidator, name: str, loc: Optional[Span]) -> bool:
     """CE0165 for a call of the stdlib-only built-in `name` in a unit that may not use the
     stdlib internals. True when it was reported."""
-    gate = validator.marker_gate
-    if gate is not None and gate.stdlib:
+    if validator.may_use_stdlib_internals:
         return False
     er.emit(validator.reporter, er.ERR.CE0165, loc, name=name)
     return True

@@ -16,8 +16,8 @@ one there.
 (`visit/calls.py:FAMILY_ARMS`). Its five questions come in a fixed order, because each
 answer is what makes the next one readable: an in-place method may not write a constant
 (CE2096), the receiver must be a kind the method takes (CE2023), the count must match
-(CE2009), an `ffi_only` method must stand in a unit with an `unsafe external` block
-(CE5021), and only then are the arguments read. The call answers the type of its row
+(CE2009), an `ffi_only` method must stand in a unit with an `unsafe external` block or
+in a bundled stdlib unit (CE5021), and only then are the arguments read. The call answers the type of its row
 after each fault, as the type of a call does not depend on its arguments.
 """
 from __future__ import annotations
@@ -529,7 +529,8 @@ def _a_fresh_array(array_type: ArrayReceiver, validator: 'TypeValidator') -> Opt
 class ArraySpec:
     """What one built-in array method accepts, and what it answers. `slot` is the position
     of the argument that a slot of the array takes by position (`push`, `insert`). Only a
-    unit with an `unsafe external` block can call an `ffi_only` method (CE5021)."""
+    unit with an `unsafe external` block and a bundled stdlib unit can call an `ffi_only`
+    method (CE5021, `_may_set_a_length`)."""
 
     arity: int
     receiver: Receiver
@@ -681,13 +682,19 @@ def check_array_method(validator: 'TypeValidator', node: e.Call, receiver: Type,
     if reject_builtin_miscount(validator.reporter, node.loc, name, len(node.args),
                                f"{display_type(array_type)}.{name}", ARRAY_METHOD_ARITY):
         return answer
-    if spec.ffi_only and not unit_declares_external_block(validator.external_table,
-                                                          validator.current_unit_name):
+    if spec.ffi_only and not _may_set_a_length(validator):
         er.emit(validator.reporter, er.ERR.CE5021, node.loc)
         return answer
     spec.arguments(validator, node, array_type)
     _record_conventions(validator, node, spec)
     return answer
+
+
+def _may_set_a_length(validator: 'TypeValidator') -> bool:
+    """May the current unit call an `ffi_only` method: it declares an `unsafe external`
+    block, or it may use the stdlib internals."""
+    return validator.may_use_stdlib_internals or unit_declares_external_block(
+        validator.external_table, validator.current_unit_name)
 
 
 def _record_conventions(validator: 'TypeValidator', node: e.Call, spec: ArraySpec) -> None:

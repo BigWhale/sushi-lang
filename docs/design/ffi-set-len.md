@@ -1,7 +1,8 @@
 # Design: `set_len` on a `u8[]` in an FFI unit
 
 **Status:** implemented 2026-12-19 (issue #1357). The measurements
-and the code facts are for `b3bca6f09` (0.20.1).
+and the code facts are for `b3bca6f09` (0.20.1). Section 4 and L3 have the change of #1625: a bundled
+standard library unit can call the method with no block.
 
 ## 1. The problem
 
@@ -28,7 +29,8 @@ These are not goals:
 
 - A read into a buffer of the caller (`Reader.read_into`). It is faster by only 2-4 % more, so
   it is a question of API design and not a part of this change.
-- The encoders (`hex`, `base64`, `url`). They write their buffers in Sushi, not in C.
+- The encoders (`hex`, `base64`, `url`). They write their buffers in Sushi, not in C. Section 4
+  has the later rule for such a buffer.
 - `calloc` for `from([0; n])`.
 - A smaller capacity after a short read. The answer keeps its capacity, as today.
 
@@ -53,8 +55,28 @@ Also rejected:
 and no new intrinsic sets a length". The new rule is:
 
 > Only `set_len` makes an array longer and writes no element. Only a unit that declares an
-> `unsafe external` block can call it. The wrapper promises that each byte below the new length
-> has a value.
+> `unsafe external` block, or a unit of the bundled standard library, can call it. The caller
+> promises that each byte below the new length is written before a read: by C, or by the
+> standard library function itself.
+
+**The bundled standard library (#1625).** `from([0; n])` with a run-time `n` becomes a `calloc`,
+so a function that then writes each byte writes a long buffer two times. `upper`, `lower`, `cap`
+and `reverse` of `string` use this form:
+
+```sushi
+if (bytes.len() <= 0):
+    return ""
+let u8[] out = from([])
+out.reserve(bytes.len())
+out.set_len(bytes.len())
+```
+
+- The test is `<= 0`, not `== 0`: then LLVM proves a count above 0 and removes the path of L5.
+- `reserve` and `push` in a loop is not a replacement. `push` stops the vectorisation, and the
+  loop is 5 times slower.
+- Each use has a comment with its proof and its delete condition: Sushi has no safe form that
+  allocates one time and writes each element one time, for example a map of exact size. When such
+  a form exists, it replaces these uses of `set_len`.
 
 Outside such a unit, the compiler still gives the full guarantee. Inside one, a program can
 already read unwritten memory: `malloc`, then `load_u8` on the `ptr`. `set_len` adds a new way
@@ -74,7 +96,7 @@ buf.set_len(got)
 |---|---|
 | **L1** | `buf.set_len(n)` sets the length to `n` and answers `~`. It writes no element, and the capacity and the buffer stay. `n` can be less or more than the old length. |
 | **L2** | The receiver is a `u8[]`. Any other array is [CE2023](../error-catalog.md#ce2023), as for `extend_str`. A `List@(u8)` does not have the method. Only a `u8[]` crosses to C, each bit pattern is a valid `u8`, and a `u8` has no destructor. |
-| **L3** | The unit of the call declares an `unsafe external` block. If not, the call is a new error, [CE5021](../error-catalog.md#ce5021). For a generic function, the unit is the one that declares the function, as for `errno()`. |
+| **L3** | The unit of the call declares an `unsafe external` block, or it is a unit of the bundled standard library. If not, the call is a new error, [CE5021](../error-catalog.md#ce5021). For a generic function, the unit is the one that declares the function, as for `errno()`. |
 | **L4** | `n` is an index position: any integer type (docs/adr/0001). |
 | **L5** | When `n` is negative or more than `capacity()`, the program stops with a new runtime error, [RE2035](../error-catalog.md#re2035). Its text shows the count and the capacity. |
 | **L6** | The method changes its receiver. A `peek` receiver, a constant and a live slice of the array are refused as they are for `truncate`. |
@@ -94,7 +116,7 @@ Sushi source in the repository has one.
 | What | Where |
 |---|---|
 | The row: one argument, `Receiver.BYTES`, `_an_index`, and the field `ffi_only`, which says "FFI unit only" | `_ARRAY_METHODS`, `semantics/passes/types/arrays.py` |
-| The confinement check, after the receiver and the argument count | `check_array_method`, the same file. It calls `unit_declares_external_block` (`semantics/ffi_boundary.py`), the predicate of [CE5014](../error-catalog.md#ce5014) |
+| The confinement check, after the receiver and the argument count | `check_array_method`, the same file. Its predicate `_may_set_a_length` accepts a bundled standard library unit, and calls `unit_declares_external_block` (`semantics/ffi_boundary.py`), the predicate of [CE5014](../error-catalog.md#ce5014) |
 | The effect `_MUTATES` | `METHOD_EFFECTS`, `semantics/method_effects.py` |
 | The emitter `emit_dynamic_array_set_len`: one unsigned compare of `n` with the capacity (`emit_bounds_check`, inclusive), which also finds a negative `n`, then `store_len` | `backend/types/arrays/methods/core.py`, with a case in `dispatcher.py` |
 | [CE5021](../error-catalog.md#ce5021) and [RE2035](../error-catalog.md#re2035) | `internals/errors/ffi.py`, `internals/errors/runtime.py`, `docs/error-catalog.md` |

@@ -1,0 +1,17 @@
+# `upper`, `lower`, `cap` and `reverse` write each byte of the result one time: the new
+# buffer has no fill before the loop.
+# COMPILER_FLAGS: --opt none
+# EXPECT_IR_LACKS: string_upper llvm.memset
+# EXPECT_IR_LACKS: string_lower llvm.memset
+# EXPECT_IR_LACKS: string_cap llvm.memset
+# EXPECT_IR_LACKS: string_reverse llvm.memset
+# EXPECT_STDOUT_EXACT: "DON'T PANIC\ndon't panic\nDon't panic\ncinaP t'noD\n"
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_NO_LEAKS: true
+fn main() i32:
+    let string text = "Don't Panic"
+    println(text.upper())
+    println(text.lower())
+    println(text.cap())
+    println(text.reverse())
+    return 0

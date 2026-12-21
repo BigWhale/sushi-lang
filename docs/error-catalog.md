@@ -3480,7 +3480,7 @@ A link name that starts with `llvm.` names an LLVM intrinsic, and LLVM gives eac
 
 **Message:** `` `set_len()` is called in a unit with no `unsafe external` block ``
 
-`buf.set_len(n)` makes a `u8[]` longer and writes no byte, so the unit must promise that C wrote each byte below the new length. Only a unit that declares an `unsafe external` block can call C, so the method has the same confinement as `errno()` ([CE5014](#ce5014)). For a generic function, the unit is the one that declares the function. In a unit with no block, use `truncate(n)` to make an array shorter, or `resize(n, v)` to make it longer. See [the design of `set_len`](design/ffi-set-len.md).
+`buf.set_len(n)` makes a `u8[]` longer and writes no byte, so the caller promises that each byte below the new length is written before a read: by C, or by the function itself in the bundled standard library. A unit that declares an `unsafe external` block can call the method, as it can call C, and a unit of the bundled standard library can call it with no block. Each other unit has the confinement of `errno()` ([CE5014](#ce5014)). For a generic function, the unit is the one that declares the function. In a unit with no block, use `truncate(n)` to make an array shorter, or `resize(n, v)` to make it longer. See [the design of `set_len`](design/ffi-set-len.md).
 
 ## CE6xxx: Syntax errors {#ce6xxx}
 
