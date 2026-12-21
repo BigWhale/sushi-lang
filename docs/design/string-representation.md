@@ -43,14 +43,14 @@ a character index), so a producer sets the bit only when it knows that every byt
 | a string view `s[a..b]` (`slice_value`, `backend/types/arrays/indexing.py`) | kept from the source; the owned bit is clear |
 | a view from a string method: each part of `split_once` and `rsplit_once`, the answer of `trim`, `tleft`, `tright`, `strip_prefix`, `strip_suffix`, the payload of `get(a, b)`, and each item of `split`, `lines` and `split_whitespace` (`string_view`, `backend/string_layout.py`), and the answer of `__sushi_byte_view(start, size)` (a bundled stdlib unit only) | kept from the source; the owned bit is clear |
 | `sleft` and `sright` (`collections/strings.sushi`) | kept from the source: `sleft(n)` answers `get(0, n)`, and `sright(n)` a slice `self[first..]`, or `self` |
-| `repeat` (`collections/strings.sushi`, through `__sushi_string_from_valid_bytes`) | the answer of `is_ascii()` on the receiver |
-| `upper`, `lower`, `cap`, `reverse` (`collections/strings.sushi`, through `__sushi_string_from_valid_bytes`) | the answer of `is_ascii()` on the receiver, so it is exact. The case maps change ASCII bytes only, and `reverse` keeps each character whole, so the bytes are valid UTF-8 |
-| `replace` (`collections/strings.sushi`, through `__sushi_string_from_valid_bytes`) | the AND of `is_ascii()` of the receiver and of the new part when a match occurs, else kept from the receiver (a clone) |
-| `pad_left`, `pad_right` (`collections/strings.sushi`, through `__sushi_string_from_valid_bytes`) | the AND of `is_ascii()` of the receiver and of the pad when a pad is added, else kept from the receiver (a clone) |
-| `join` of a `string[]` (`collections/strings.sushi`, through `__sushi_string_from_valid_bytes`) | the AND of `is_ascii()` of the separator and of every element; kept from the element for one element (a clone) |
+| `repeat` (`collections/strings.sushi`, through `__sushi_string_from_valid_bytes`) | kept from the receiver (`__sushi_ascii_bit()`), with no scan |
+| `upper`, `lower`, `cap`, `reverse` (`collections/strings.sushi`, through `__sushi_string_from_valid_bytes`) | kept from the receiver (`__sushi_ascii_bit()`), with no scan. The case maps change ASCII bytes only, and `reverse` keeps each character whole, so the bytes are valid UTF-8 |
+| `replace` (`collections/strings.sushi`, through `__sushi_string_from_valid_bytes`) | the AND of the bits of the receiver and of the new part (`__sushi_ascii_bit()`) when a match occurs, else kept from the receiver (a clone) |
+| `pad_left`, `pad_right` (`collections/strings.sushi`, through `__sushi_string_from_valid_bytes`) | the AND of the bits of the receiver and of the pad (`__sushi_ascii_bit()`) when a pad is added, else kept from the receiver (a clone) |
+| `join` of a `string[]` (`collections/strings.sushi`, through `__sushi_string_from_valid_bytes`) | the AND of the bits of the separator and of every element (`__sushi_ascii_bit()`); kept from the element for one element (a clone) |
 | `string.from_bytes(nom b)` and `ptr.to_string(off)` (`emit_checked_text`, `backend/types/arrays/methods/utf8_validate.py`) | set by the UTF-8 check: set when every byte is below 0x80 |
 | `__sushi_string_from_valid_bytes(nom b, is_ascii)` (`_string_from_valid_bytes`, `backend/slir/intrinsics.py`; a bundled stdlib unit only) | the `is_ascii` argument; the caller knows the bytes |
-| `StringBuilder.finish()` (`collections/string_builder.sushi`, through `__sushi_string_from_valid_bytes`) | the field `is_ascii` of the builder: set by `new()`, then the AND of `s.is_ascii()` for each `push(s)` and of `c.is_ascii()` for each `push_char(c)`. It is exact, because the builder takes only text |
+| `StringBuilder.finish()` (`collections/string_builder.sushi`, through `__sushi_string_from_valid_bytes`) | the field `is_ascii` of the builder: set by `new()`, then the AND of the bit of `s` (`s.__sushi_ascii_bit()`) for each `push(s)` and of `c.is_ascii()` for each `push_char(c)`. No `push` scans the text |
 | each cluster of `graphemes` (`Graphemes.next`, `cli/term.sushi`, through `__sushi_string_from_valid_bytes`) | set when the whole text is ASCII (`is_ascii()` one time, in `graphemes`); else clear. A cluster ends on a code point boundary of a valid text, so its bytes are valid UTF-8 |
 | `to_hex`, `to_bin` and their `_width` forms (`radix_digits`, `collections/strings.sushi`, through `__sushi_string_from_valid_bytes`) | set: each byte is an ASCII digit or letter. `to_fixed` (`fixed_digits`) does not use the intrinsic: `snprintf` follows the locale, so its bytes go through `string.from_bytes` |
 | the answer of `truncate` and `truncate_with` (`cut`, `cli/term.sushi`, through `__sushi_string_from_valid_bytes`) | set when the text (and the tail, when the tail is used) is ASCII; else clear. Each piece ends on a code point boundary of a valid text: a cluster, or an escape sequence, which ends after an ASCII byte, after a whole character or at the end of the text. The tail is a valid text. So the bytes are valid UTF-8 |
@@ -182,7 +182,7 @@ the array to an owned string with no copy and no scan, and sets the ASCII bit fr
 uses it. Only a bundled stdlib unit may call it (`Unit.may_use_stdlib_internals`); a call in
 other code is CE0165, in the typecheck pass where the call resolves.
 
-Two more built-ins are for a bundled stdlib unit only, with the same gate. They let a string
+Three more built-ins are for a bundled stdlib unit only, with the same gate. They let a string
 method be written in Sushi over bytes:
 
 - `s.__sushi_byte_view(i64 start, i64 size) string` is a view of `size` bytes of `s` at the
@@ -190,6 +190,10 @@ method be written in Sushi over bytes:
   It is a method with a row of `VIEW_ANSWERS`, so its answer has the borrow rules of `trim`.
 - `__sushi_find_last_bytes(u8[] hay, u8[] needle) i64` is the byte offset of the last match,
   or -1. The needle must not be empty, and nothing checks it.
+- `s.__sushi_ascii_bit() bool` is the cached ASCII bit of `s`, and it reads no byte. False can
+  mean "not known", so a producer uses it only to copy the bit. `is_ascii()` scans a text whose
+  bit is clear up to its first byte at or above 0x80, on each call. When the string value gets a
+  second flag for "known to be not ASCII", `is_ascii()` answers at once and this method goes.
 
 A search from the start needs no intrinsic. `contains`, `index_of` and `index_of_from` of a
 `u8` and an `i8` element call `memchr`, so `index_of_from` finds the first byte of the needle

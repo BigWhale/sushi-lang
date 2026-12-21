@@ -40,7 +40,7 @@ and cannot read, write or destructure a field
 | `push_char` | `extend StringBuilder push_char(poke self, char c) ~` | Appends the UTF-8 bytes of `c`: 1 to 4 bytes. |
 | `size` | `extend StringBuilder size() i64` | Gives the count of BYTES so far. |
 | `is_empty` | `extend StringBuilder is_empty() bool` | Gives true when the builder holds no byte. An empty piece appends no byte. |
-| `finish` | `extend StringBuilder finish(nom self) string` | Gives the string and spends the builder. The string takes the buffer, with no copy and no scan. The string carries the ASCII bit when every piece was ASCII. |
+| `finish` | `extend StringBuilder finish(nom self) string` | Gives the string and spends the builder. The string takes the buffer, with no copy and no scan. The string carries the ASCII bit when every piece carries it. |
 
 `size()` counts bytes, and the `len()` of the result counts characters: `"é"` is 2 bytes
 and 1 character. `finish` takes `nom self`, so a use of the builder after `finish` is
