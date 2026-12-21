@@ -1,0 +1,54 @@
+# The `Maybe@(i64)` of `index_of` and `index_of_from`, and the `Maybe` of a checked method
+# and of `hex_value`, are built from scalars: a select of the tag, and the value. So at
+# `O2` no aggregate stays in a caller that reads the answer. The answers do not change.
+# COMPILER_FLAGS: --opt O2
+# EXPECT_IR_LACKS: scan_from { i32, [1 x i64] }
+# EXPECT_IR_LACKS: scan_first { i32, [1 x i64] }
+# EXPECT_IR_LACKS: scan_words { i32, [1 x i64] }
+# EXPECT_IR_LACKS: total { i32, [1 x i64] }
+# EXPECT_IR_LACKS: digits { i32, [1 x i64] }
+# EXPECT_STDOUT_EXACT: "3 9\n0 -1 -1\n8\n-1 7\n26 -2\n"
+# EXPECT_NO_LEAKS: true
+public fn scan_from(u8[] bytes, u8 v) i64:
+    let i64 found = 0
+    let i64 at = bytes.index_of_from(v, 0).realise(-1)
+    while (at >= 0):
+        found := found + 1
+        at := bytes.index_of_from(v, at + 1).realise(-1)
+    return found
+
+public fn scan_first(u8[] bytes, u8 v) i64:
+    match bytes.index_of(v):
+        Maybe.Some(at) -> return at
+        Maybe.None() -> return -1
+
+public fn scan_words(i32[] words, i32 v) i64:
+    let i64 sum = 0
+    let i64 at = words.index_of_from(v, 0).realise(-1)
+    while (at >= 0):
+        sum := sum + at
+        at := words.index_of_from(v, at + 1).realise(-1)
+    return sum
+
+public fn total(i32[] words) i32:
+    let i32 sum = 0
+    foreach(i in 0..words.len()):
+        sum := sum.checked_add(words[i]).realise(-1)
+    return sum
+
+public fn digits(u8[] text) i32:
+    let i32 sum = 0
+    foreach(i in 0..text.len()):
+        sum := sum + (text[i].hex_value().realise(0) as i32)
+    return sum
+
+fn main() i32:
+    let u8[] b = from([7, 1, 7, 2, 7])
+    let u8[] z = from([])
+    println("{scan_from(b, 7)} {scan_from(b, 7) * scan_from(b, 7)}")
+    println("{scan_first(b, 7)} {scan_first(b, 9)} {scan_first(z, 0)}")
+    let i32[] w = from([5, 1, 1, 9, 2, 1])
+    println(scan_words(w, 1))
+    println("{total(from([2147483647, 1]))} {total(from([3, 4]))}")
+    println("{digits("a1f".as_bytes())} {total(from([-1, -1]))}")
+    return 0

@@ -83,20 +83,24 @@ def _search(codegen: 'LLVMCodegen', data_ptr: ir.Value, count: ir.Value,
 
 def _byte_search(codegen: 'LLVMCodegen', data_ptr: ir.Value, count: ir.Value,
                  needle: ir.Value) -> tuple[ir.Value, ir.Value]:
-    """The search of a one-byte element with `memchr`: `(found i1, index)`. A count of 0
-    makes no call, because the data pointer of an empty array is NULL."""
+    """The search of a one-byte element with `memchr`: `(found i1, index)`. The index has a
+    meaning only when `found` is true. A count of 0 makes no call, because the data pointer
+    of an empty array is NULL."""
     builder = codegen.builder
-    none = ir.Constant(count.type, -1)
     entry = builder.block
     with builder.if_then(builder.icmp_signed(">", count, ir.Constant(count.type, 0),
                                              name="has_bytes")):
         no_hit, hit = emit_memchr(builder, data_ptr, needle, count)
-        at = builder.select(no_hit, none, emit_byte_distance(builder, data_ptr, hit))
+        hit_found = builder.not_(no_hit, name="byte_hit")
+        distance = emit_byte_distance(builder, data_ptr, hit)
         scanned = builder.block
+    found = builder.phi(ir.IntType(1), name="byte_found")
+    found.add_incoming(ir.Constant(ir.IntType(1), 0), entry)
+    found.add_incoming(hit_found, scanned)
     index = builder.phi(count.type, name="byte_index")
-    index.add_incoming(none, entry)
-    index.add_incoming(at, scanned)
-    return builder.icmp_signed("!=", index, none, name="byte_found"), index
+    index.add_incoming(ir.Constant(count.type, -1), entry)
+    index.add_incoming(distance, scanned)
+    return found, index
 
 
 def emit_array_contains(codegen: 'LLVMCodegen', data_ptr: ir.Value, count: ir.Value,
@@ -141,27 +145,8 @@ def emit_array_index_of_from(codegen: 'LLVMCodegen', data_ptr: ir.Value, count: 
 
 def _maybe_index(codegen: 'LLVMCodegen', found: ir.Value, index: ir.Value) -> ir.Value:
     """`Some(index)` when `found`, else `None`, as one `Maybe@(i64)` value."""
-    from sushi_lang.backend.generics.maybe import emit_maybe_some, emit_maybe_none
+    from sushi_lang.backend.generics.maybe import emit_maybe_of
     from sushi_lang.backend.stored_width import as_stored_i64
 
-    builder = codegen.builder
-    some_bb = builder.append_basic_block(name="index_of_some")
-    none_bb = builder.append_basic_block(name="index_of_none")
-    merge_bb = builder.append_basic_block(name="index_of_merge")
-    builder.cbranch(found, some_bb, none_bb)
-
-    builder.position_at_end(some_bb)
-    some_result = emit_maybe_some(codegen, BuiltinType.I64, as_stored_i64(builder, index))
-    some_pred = builder.block
-    builder.branch(merge_bb)
-
-    builder.position_at_end(none_bb)
-    none_result = emit_maybe_none(codegen, BuiltinType.I64)
-    none_pred = builder.block
-    builder.branch(merge_bb)
-
-    builder.position_at_end(merge_bb)
-    result = builder.phi(some_result.type, name="index_of_result")
-    result.add_incoming(some_result, some_pred)
-    result.add_incoming(none_result, none_pred)
-    return result
+    return emit_maybe_of(codegen, BuiltinType.I64, found,
+                         as_stored_i64(codegen.builder, index))
