@@ -144,11 +144,9 @@ def _method(prim_type: BuiltinType, name: str) -> Callable[..., ir.Value]:
         answer = _EMITTERS[name](builder, receiver_value, args)
         returns = PRIMITIVE_METHOD_RETURNS[name][prim_type]
         if name in PRIMITIVE_METHOD_MAYBE:
-            from sushi_lang.backend.generics.maybe import emit_maybe_none, emit_maybe_some
+            from sushi_lang.backend.generics.maybe import emit_maybe_of
             value, present = answer
-            some = emit_maybe_some(codegen, returns, value)
-            none = emit_maybe_none(codegen, returns)
-            return builder.select(present, some, none, name=name)
+            return emit_maybe_of(codegen, returns, present, value)
         if returns == BuiltinType.BOOL:
             return builder.zext(answer, codegen.types.ll_type(BuiltinType.BOOL))
         return answer
@@ -171,13 +169,11 @@ def emit_char_to_string(codegen: Any, code_point: ir.Value) -> ir.Value:
 def emit_char_from_u32(codegen: Any, value: ir.Value) -> ir.Value:
     """`char.from_u32(v)`: `Maybe.Some` of the char when `v` is a Unicode scalar value,
     else `Maybe.None` (a surrogate, or a value above U+10FFFF)."""
-    from sushi_lang.backend.generics.maybe import emit_maybe_none, emit_maybe_some
+    from sushi_lang.backend.generics.maybe import emit_maybe_of
     builder = require_builder(codegen)
     below = _below(builder, value, SURROGATES.start)
     above = _within(builder, value, SURROGATES.stop, MAX_SCALAR)
-    some = emit_maybe_some(codegen, BuiltinType.CHAR, value)
-    none = emit_maybe_none(codegen, BuiltinType.CHAR)
-    return builder.select(builder.or_(below, above), some, none, name="char_from_u32")
+    return emit_maybe_of(codegen, BuiltinType.CHAR, builder.or_(below, above), value)
 
 
 for _name in _EMITTERS:

@@ -1,0 +1,23 @@
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "longer -1\nequal 0\nstart 0\nend 6\noverlap 1\none byte 3\nnot ascii 6\nnot ascii byte 5\nempty 5\nempty in empty 0\n"
+# EXPECT_NO_LEAKS: true
+# `find_last` gives the character index of the last match: a needle longer than the text, a
+# needle equal to the text, a match at the start and at the end, two matches that overlap, a
+# needle of one byte, a text that is not ASCII, and the empty needle.
+use <collections/strings>
+
+fn last(string text, string needle) i64:
+    return text.find_last(needle).realise(-1)
+
+fn main() i32:
+    println("longer {last("ab", "abc")}")
+    println("equal {last("towel", "towel")}")
+    println("start {last("towel day", "towel")}")
+    println("end {last("don't panic", "panic")}")
+    println("overlap {last("aaa", "aa")}")
+    println("one byte {last("abab", "b")}")
+    println("not ascii {last("žaba, žaba", "žab")}")
+    println("not ascii byte {last("日本語日本語", "語")}")
+    println("empty {last("žabaž", "")}")
+    println("empty in empty {last("", "")}")
+    return 0

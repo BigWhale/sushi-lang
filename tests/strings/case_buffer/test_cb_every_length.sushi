@@ -1,0 +1,51 @@
+# `upper`, `lower`, `cap` and `reverse` write each byte of the result, for each byte count
+# from 0 to 80. The receiver is a view that starts and stops inside a longer text, in ASCII
+# text and in text with characters of 1 to 4 bytes. The check reads the characters one by
+# one, so a byte that no loop wrote is a wrong character.
+# EXPECT_STDOUT_EXACT: "ascii 0 wrong of 3321\nother 0 wrong of 3321\n0 0 0 0 true true true true\n"
+# EXPECT_NO_LEAKS: true
+# EXPECT_NO_OVERREAD: true
+fn ascii_case(char c, bool to_upper) char:
+    let u32 v = c as u32
+    if (to_upper and v >= 97 and v <= 122):
+        return char.from_u32(v - 32).realise('?')
+    if (not to_upper and v >= 65 and v <= 90):
+        return char.from_u32(v + 32).realise('?')
+    return c
+
+fn is_right(string s) bool:
+    let string up = s.upper()
+    let string low = s.lower()
+    let string cap = s.cap()
+    let string back = s.reverse()
+    let i64 n = s.len()
+    if (up.size() != s.size() or low.size() != s.size() or cap.size() != s.size()):
+        return false
+    if (back.size() != s.size() or up.len() != n or low.len() != n or back.len() != n):
+        return false
+    foreach(i in 0..n):
+        if (up[i] != ascii_case(s[i], true) or low[i] != ascii_case(s[i], false)):
+            return false
+        if (cap[i] != ascii_case(s[i], i == 0) or back[n - 1 - i] != s[i]):
+            return false
+    return true
+
+fn sweep(string name, string text) ~:
+    let i64 n = text.len()
+    let i64 wrong = 0
+    let i64 count = 0
+    foreach(start in 0..n + 1):
+        foreach(end in start..n + 1):
+            count := count + 1
+            if (not is_right(text[start..end])):
+                wrong := wrong + 1
+    println("{name} {wrong} wrong of {count}")
+
+fn main() i32:
+    sweep("ascii", "aZ@[`|mN09 xYz-Q".repeat(5))
+    sweep("other", "aZé[€|mÉ😀 xYž-Qb".repeat(5))
+    let string text = "ab"
+    let string none = text[1..1]
+    print("{none.upper().size()} {none.lower().size()} {none.cap().size()} {none.reverse().size()} ")
+    println("{none.upper() == ""} {none.lower() == ""} {none.cap() == ""} {none.reverse() == ""}")
+    return 0

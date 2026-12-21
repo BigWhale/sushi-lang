@@ -28,9 +28,13 @@ ALLOWED = {
         "a stdlib-only intrinsic that a bundled stdlib unit calls by name, not a local",
     ("ffi_boundary.py", "__sushi_string_from_valid_bytes"):
         "a stdlib-only intrinsic that a bundled stdlib unit calls by name, not a local",
-    ("ffi_boundary.py", "__sushi_find_last_bytes"):
-        "a stdlib-only intrinsic that a bundled stdlib unit calls by name, not a local",
     ("ffi_boundary.py", "__sushi_byte_view"):
+        "a stdlib-only method that a bundled stdlib unit calls by name, not a local",
+    ("ffi_boundary.py", "__sushi_ascii_bit"):
+        "a stdlib-only method that a bundled stdlib unit calls by name, not a local",
+    ("ffi_boundary.py", "__sushi_index_of_from"):
+        "a stdlib-only method that a bundled stdlib unit calls by name, not a local",
+    ("ffi_boundary.py", "__sushi_last_index_before"):
         "a stdlib-only method that a bundled stdlib unit calls by name, not a local",
 }
 

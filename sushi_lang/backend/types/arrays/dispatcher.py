@@ -94,6 +94,19 @@ def emit_array_method(codegen: 'LLVMCodegen', name: str, receiver: ir.Value,
                                                        _clamped(codegen, args[1]), element)
             return search.emit_array_index_of(codegen, data, count, needle, element)
 
+        case "__sushi_index_of_from":
+            _descriptor(receiver, array_type, name)
+            data, count = state()
+            return search.emit_array_index_of_from(codegen, data, count, args[0][0],
+                                                   _index(codegen, args[1]), element,
+                                                   clamp=False)
+
+        case "__sushi_last_index_before":
+            _descriptor(receiver, array_type, name)
+            data, _count = state()
+            return search.emit_array_last_index_before(codegen, data, args[0][0],
+                                                       _index(codegen, args[1]), element)
+
         case "starts_with" | "eq_range":
             # `starts_with(prefix)` is `eq_range(0, prefix)`.
             start = zero if name == "starts_with" else _clamped(codegen, args[0])

@@ -26,7 +26,7 @@ from typing import TYPE_CHECKING, Callable, Mapping, Optional
 
 from sushi_lang.internals import errors as er
 from sushi_lang.semantics.ffi_boundary import (
-    ERRNO_FUNCTION, FIND_LAST_BYTES_FUNCTION, STRING_FROM_VALID_BYTES_FUNCTION,
+    ERRNO_FUNCTION, STRING_FROM_VALID_BYTES_FUNCTION,
     STRING_REPAIRED_FUNCTION, is_c_abi_scalar, unit_declares_external_block)
 from sushi_lang.semantics.foreign_memory import CHECKED_STRING, FOREIGN_PTR_METHODS, MAYBE_PTR
 from sushi_lang.semantics.generics.maybe import ensure_maybe_type_in_table
@@ -158,22 +158,12 @@ def check_string_from_valid_bytes_call(validator: TypeValidator, node: e.Call,
                            ("is_ascii", BuiltinType.BOOL, ParamMode.BORROW))
 
 
-def check_find_last_bytes_call(validator: TypeValidator, node: e.Call,
-                               ref: e.GlobalRef) -> Type:
-    """`__sushi_find_last_bytes(hay, needle)`: two `u8[]` that the call only reads, and the
-    byte offset of the last match, or -1, as an `i64`."""
-    return _intrinsic_call(validator, node, ref, FIND_LAST_BYTES_FUNCTION, BuiltinType.I64,
-                           ("hay", _BYTES, ParamMode.BORROW),
-                           ("needle", _BYTES, ParamMode.BORROW))
-
-
 #: One row for each stdlib-only intrinsic, by its name. Only a unit that may use the stdlib
 #: internals (`MarkerGate.stdlib`) resolves a call of one.
 STDLIB_INTRINSICS: Mapping[str, Callable[[TypeValidator, e.Call, e.GlobalRef], Type]] = \
     MappingProxyType({
         STRING_REPAIRED_FUNCTION: check_string_repaired_call,
         STRING_FROM_VALID_BYTES_FUNCTION: check_string_from_valid_bytes_call,
-        FIND_LAST_BYTES_FUNCTION: check_find_last_bytes_call,
     })
 
 

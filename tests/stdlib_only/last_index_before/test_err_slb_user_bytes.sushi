@@ -1,0 +1,12 @@
+# `bytes.__sushi_last_index_before(v, end)` does not compare the end with the length, so an end
+# out of range reads memory outside the buffer. Only a bundled stdlib unit may call it. The
+# view of a string and an `i8[]` have the same answer.
+# EXPECT_ERROR_CODES_EXACT: CE0165, CE0165, CE0165
+# EXPECT_STDERR_CONTAINS: __sushi_last_index_before
+fn main() i32:
+    let u8[] b = from([7, 1, 7])
+    let i8[] s = from([-1, 5])
+    println(b.__sushi_last_index_before(7, 2))
+    println(s.__sushi_last_index_before(-1, 2))
+    println("abc".as_bytes().__sushi_last_index_before(98, 3))
+    return 0

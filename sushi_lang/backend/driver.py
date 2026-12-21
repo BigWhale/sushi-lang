@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING, Iterator, Optional
 from llvmlite import ir, binding as llvm
 
 from sushi_lang.backend.link_plan import NO_LINK_INPUTS, LinkInputs, LinkPlan, run_link
-from sushi_lang.backend.lto import internalize
+from sushi_lang.backend.lto import drop_unreached, internalize
 from sushi_lang.internals.errors import raise_internal_error
 from sushi_lang.semantics.units import Unit
 
@@ -155,7 +155,8 @@ class LLVMDriver:
         `keep_linkage` is the automatic LTO build: no definition becomes internal, so the
         optimizer gets the module that the build of one unit gives it. An internal function
         with one caller is inlined early, and then LLVM does not move the pure call out of
-        a loop."""
+        a loop. What the program does not reach is removed first, so the optimizer does not
+        spend time on it."""
         if not bitcode_paths:
             raise_internal_error("CE0000", detail="an LTO link with no unit bitcode")
         cg = self.codegen
@@ -163,6 +164,8 @@ class LLVMDriver:
         for path in bitcode_paths[1:]:
             llmod.link_in(llvm.parse_bitcode(path.read_bytes()))
         tm = cg.optimizer.ensure_target(llmod, opt)
+        if keep_linkage:
+            drop_unreached(llmod, tm)
         self._verify_and_optimize(llmod, opt, verify, " (LTO)", lto=not keep_linkage)
         return self.link_executable(llmod, out, cc, debug, tm=tm, link=link)
 

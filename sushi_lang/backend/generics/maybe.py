@@ -119,32 +119,54 @@ def emit_maybe_some(codegen: 'LLVMCodegen', value_type: Type, value: ir.Value) -
     if maybe_enum is None:
         raise_internal_error("CE0047", type=str(value_type))
 
+    tag = ir.Constant(codegen.types.i32, maybe_enum.get_variant_index("Some"))
+    return _tagged_value(codegen, maybe_enum, tag, value)
+
+
+def emit_maybe_of(codegen: 'LLVMCodegen', value_type: Type, found: ir.Value,
+                  value: ir.Value) -> ir.Value:
+    """`Maybe.Some(value)` when the i1 `found` is true, else `Maybe.None`, with no branch.
+
+    The tag is a select and the value is stored in both cases, so LLVM folds each read of
+    the answer to a scalar. A `None` holds the bytes of `value`, which no reader looks at.
+    So `value` must own no memory, and it must be computed with no side effect.
+    """
+    maybe_enum = ensure_maybe_type_exists(codegen, value_type)
+    if maybe_enum is None:
+        raise_internal_error("CE0047", type=str(value_type))
+
+    i32 = codegen.types.i32
+    tag = codegen.builder.select(
+        found, ir.Constant(i32, maybe_enum.get_variant_index("Some")),
+        ir.Constant(i32, maybe_enum.get_variant_index("None")), name="maybe_tag")
+    return _tagged_value(codegen, maybe_enum, tag, value)
+
+
+def _tagged_value(codegen: 'LLVMCodegen', maybe_enum: EnumType, tag: ir.Value,
+                  value: ir.Value) -> ir.Value:
+    """One value of `maybe_enum` from the tag and the payload `value`."""
+    builder = codegen.builder
     llvm_enum_type = codegen.types.get_enum_type(maybe_enum)
+    enum_value = builder.insert_value(ir.Constant(llvm_enum_type, ir.Undefined), tag, 0,
+                                      name="maybe_some_tag")
+    packed_data = _packed_payload(codegen, llvm_enum_type.elements[1], value)
+    return builder.insert_value(enum_value, packed_data, 1, name="maybe_some_value")
 
-    some_index = maybe_enum.get_variant_index("Some")
 
-    enum_value = ir.Constant(llvm_enum_type, ir.Undefined)
+def _packed_payload(codegen: 'LLVMCodegen', data_array_type: ir.ArrayType,
+                    value: ir.Value) -> ir.Value:
+    """`value` at offset 0 of the payload words. A value that is one word needs no slot."""
+    builder = codegen.builder
+    if data_array_type.count == 1 and value.type == data_array_type.element:
+        return builder.insert_value(ir.Constant(data_array_type, ir.Undefined), value, 0,
+                                    name="packed_data")
 
-    tag = ir.Constant(codegen.types.i32, some_index)
-    enum_value = codegen.builder.insert_value(enum_value, tag, 0, name="maybe_some_tag")
-
-    data_array_type = llvm_enum_type.elements[1]  # [N x i8] array
-    # ENTRY block: a Maybe built inside a loop must not grow the frame (BUGS.md B1).
-    temp_alloca = entry_alloca(codegen.builder, data_array_type, "enum_data_temp")
-
-    data_ptr = codegen.builder.bitcast(temp_alloca, codegen.types.str_ptr, name="data_ptr")
-
-    # Store the value at payload offset 0. Natural alignment: the data member is a
-    # [K x i64] array (#300 phase 2), so the temp alloca is 8-aligned and the packed-
-    # layout `align=1` workaround (#145) is gone.
-    value_llvm_type = value.type
-    value_ptr_typed = codegen.builder.bitcast(data_ptr, ir.PointerType(value_llvm_type), name="value_ptr_typed")
-    codegen.builder.store(value, value_ptr_typed)
-
-    packed_data = codegen.builder.load(temp_alloca, name="packed_data")
-    enum_value = codegen.builder.insert_value(enum_value, packed_data, 1, name="maybe_some_value")
-
-    return enum_value
+    # ENTRY block: a Maybe built inside a loop must not grow the frame.
+    # The data member is a [K x i64] array (#300 phase 2), so the slot is 8-aligned.
+    temp_alloca = entry_alloca(builder, data_array_type, "enum_data_temp")
+    value_ptr = builder.bitcast(temp_alloca, ir.PointerType(value.type), name="value_ptr_typed")
+    builder.store(value, value_ptr)
+    return builder.load(temp_alloca, name="packed_data")
 
 
 def emit_maybe_into(codegen: 'LLVMCodegen', value_type: Type, dest: ir.Value,

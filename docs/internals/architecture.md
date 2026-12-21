@@ -36,8 +36,9 @@ A program of more than one unit uses **incremental compilation**: each unit beco
 own object file in `__sushi_cache__/`, and a unit whose fingerprint did not change is not
 compiled again. A program of one unit, a library build (`--lib`), `--no-incremental`,
 `--dump-ll` and `--write-ll` use the monolithic path: one LLVM module for the whole program.
-`--keep-object` uses it too when the program names one unit and the others are stdlib
-modules that the build loaded for their methods (`one_own_unit`, `compiler/pipeline.py`).
+`--keep-object` uses it too when the program has one unit of its own and the others are
+bundled stdlib modules, with a `use` line or without one (`one_own_unit`,
+`compiler/pipeline.py`).
 
 ## Directory map
 
@@ -385,9 +386,10 @@ allocation calls `nobuiltin`. An allocation that the program uses stays, with it
 In an incremental build, each unit is its own module, so the optimizer cannot inline a
 function of one unit into another unit. An LTO build can: it links the bitcode of the units
 into one module and then optimizes it. `--lto` asks for it. The pipeline takes it with no
-flag at `O2` and `O3` (`AUTO_LTO_OPT_LEVELS`, `compiler/options.py`) for a program that
-names one unit, when the build loaded the others only for their methods (`one_own_unit`,
-`compiler/pipeline.py`).
+flag at `O2` and `O3` (`AUTO_LTO_OPT_LEVELS`, `compiler/options.py`) for a program with one
+unit of its own, when the others are bundled stdlib modules, with a `use` line or without one
+(`one_own_unit`, `compiler/pipeline.py`). This automatic link removes what `main` does not
+reach before the optimizer runs (`drop_unreached`, `backend/lto.py`).
 
 The IR directives of a fixture (`EXPECT_IR_HOLDS`, `EXPECT_IR_LACKS`, `EXPECT_IR_FUNCTION`)
 describe the IR at the level of that fixture, which is `mem2reg` unless the fixture sets

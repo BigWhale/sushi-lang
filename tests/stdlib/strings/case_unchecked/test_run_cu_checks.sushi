@@ -1,0 +1,17 @@
+# The byte loops of `upper`, `lower`, `cap` and `reversed_bytes` have no index check (RE2020).
+# The one check that stays is the check of `set_len` (RE2035).
+# COMPILER_FLAGS: --opt none
+# EXPECT_IR_LACKS: string_upper @err_RE2020
+# EXPECT_IR_LACKS: string_lower @err_RE2020
+# EXPECT_IR_LACKS: string_cap @err_RE2020
+# EXPECT_IR_LACKS: reversed_bytes @err_RE2020
+# EXPECT_STDOUT_EXACT: "TOWEL é\ntowel é\nTowel é\né LEWOt\n"
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_NO_LEAKS: true
+fn main() i32:
+    let string text = "tOWEL é"
+    println(text.upper())
+    println(text.lower())
+    println(text.cap())
+    println(text.reverse())
+    return 0

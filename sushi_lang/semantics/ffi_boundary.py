@@ -105,14 +105,27 @@ STRING_REPAIRED_FUNCTION = "__sushi_string_repaired"
 #: unit the call is CE0165.
 STRING_FROM_VALID_BYTES_FUNCTION = "__sushi_string_from_valid_bytes"
 
-#: The stdlib-only built-in that gives the byte offset of the last match of a `u8[]` in
-#: another, or -1. The needle is not empty, and nothing checks it: CE0165 in any other unit.
-FIND_LAST_BYTES_FUNCTION = "__sushi_find_last_bytes"
-
 #: The stdlib-only method of `string` that gives a view at a byte offset, with no check of the
 #: bounds or of the character boundaries: CE0165 in any other unit. It is a method, so that its
 #: row of `VIEW_ANSWERS` gives it the borrow rule of `trim`.
 STRING_BYTE_VIEW_METHOD = "__sushi_byte_view"
+
+#: The stdlib-only method of `string` that answers the cached ASCII bit and reads no byte. A
+#: clear bit means "not known", so `is_ascii()` is the method for a program: CE0165 in any
+#: other unit.
+STRING_ASCII_BIT_METHOD = "__sushi_ascii_bit"
+
+#: The methods of `string` that only a bundled stdlib unit may call (CE0165).
+STDLIB_ONLY_STRING_METHODS = frozenset({STRING_BYTE_VIEW_METHOD, STRING_ASCII_BIT_METHOD})
+
+#: The stdlib-only method of a `u8[]` and an `i8[]` that is `index_of_from` with no clamp of
+#: the start. The caller promises a start from 0 to the length: CE0165 in any other unit.
+ARRAY_INDEX_OF_FROM_METHOD = "__sushi_index_of_from"
+
+#: The stdlib-only method of a `u8[]` and an `i8[]` that gives the last index of a byte below
+#: an end, or -1, as an `i64`. The caller promises an end that is not above the length: CE0165
+#: in any other unit.
+ARRAY_LAST_INDEX_BEFORE_METHOD = "__sushi_last_index_before"
 
 
 def unit_declares_external_block(external_table: Any, unit_name: Optional[str]) -> bool:

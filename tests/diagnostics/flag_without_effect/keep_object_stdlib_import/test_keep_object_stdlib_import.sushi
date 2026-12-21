@@ -1,0 +1,13 @@
+# A bundled stdlib module that the program imports is not a unit of the user. The program
+# is still one file: --keep-object writes the object file, and the compiler gives no CW0003.
+# COMPILER_FLAGS: --keep-object
+# OUTPUT_PATH: prog
+# EXPECT_PATH_EXISTS: prog.o
+# EXPECT_PATH_ABSENT: __sushi_cache__
+# EXPECT_STDERR_LACKS: "CW0003"
+# EXPECT_STDOUT_EXACT: "MOSTLY HARMLESS\n"
+use <collections/strings>
+
+fn main() i32:
+    println("Mostly Harmless".upper())
+    return 0

@@ -1,0 +1,40 @@
+use <collections/strings>
+
+# Four texts, so that the answer changes in each pass and the optimizer cannot move the
+# search out of the loop.
+fn build(string head, string unit, i64 count) string[]:
+    let string[] texts = new()
+    foreach(i in 0 as i64..4):
+        texts.push("ab".repeat(i).concat(head).concat(unit.repeat(count)))
+    return texts
+
+fn run(string[] texts, string needle, i64 calls) i64:
+    let i64 sum = 0
+    foreach(i in 0..calls):
+        sum := sum + texts[i % 4].find_last(needle).realise(-1)
+    return sum
+
+fn main(string[] args) i32:
+    let string[] ascii = build("a lazy Fox ", "lazy dog ", 7110)
+    let string[] other = build("ä lažy Föx ", "lažy dóg ", 5818)
+    let string[] short_ascii = build("a lazy Fox ", "lazy dog ", 3)
+    let string[] short_other = build("ä lažy Föx ", "lažy dóg ", 3)
+    let string[] names = from(["scan_ascii", "scan_other", "many_ascii", "many_other", "short_ascii", "short_other"])
+    foreach(name in names.iter()):
+        if (args.len() > 1 and args[1] != name):
+            continue
+        let i64 sum = 0
+        if (name == "scan_ascii"):
+            sum := run(ascii, "Fox", 50000)
+        elif (name == "scan_other"):
+            sum := run(other, "Föx", 50000)
+        elif (name == "many_ascii"):
+            sum := run(ascii, "lazy Fox", 5000)
+        elif (name == "many_other"):
+            sum := run(other, "lažy Föx", 5000)
+        elif (name == "short_ascii"):
+            sum := run(short_ascii, "Fox", 5000000)
+        else:
+            sum := run(short_other, "Föx", 5000000)
+        println("{name} {sum}")
+    return 0

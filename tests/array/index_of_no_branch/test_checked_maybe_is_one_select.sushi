@@ -1,0 +1,23 @@
+# The `Maybe` of a checked method, of `hex_value` and of `char.from_u32` is one select of the
+# tag beside the value, and not a select of two `Maybe` values. The rule is about the emitted
+# code: `O2` gives the same scalars for the two forms. The answers do not change.
+# COMPILER_FLAGS: --opt none
+# EXPECT_IR_HOLDS: total maybe_tag = select
+# EXPECT_IR_HOLDS: digit maybe_tag = select
+# EXPECT_IR_HOLDS: letter maybe_tag = select
+# EXPECT_STDOUT_EXACT: "3 -1 10 99 b ?\n"
+# EXPECT_NO_LEAKS: true
+public fn total(i32 a, i32 b) Maybe@(i32):
+    return a.checked_add(b)
+
+public fn digit(u8 b) Maybe@(u8):
+    return b.hex_value()
+
+public fn letter(u32 n) Maybe@(char):
+    return char.from_u32(n)
+
+fn main() i32:
+    print("{total(1, 2).realise(-1)} {total(2147483647, 1).realise(-1)} ")
+    print("{digit(97).realise(99)} {digit(33).realise(99)} ")
+    println("{letter(98).realise('?')} {letter(0xD800).realise('?')}")
+    return 0

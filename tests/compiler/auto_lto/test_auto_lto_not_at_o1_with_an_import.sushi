@@ -1,6 +1,6 @@
-# A program that imports a source module has more than one unit that it names, so the
-# automatic LTO build does not apply.
-# COMPILER_FLAGS: --opt O2
+# The import of a bundled stdlib module does not bring the automatic LTO build to O1: the
+# build links the object of each unit.
+# COMPILER_FLAGS: --opt O1
 # EXPECT_COMPILER_STDOUT_CONTAINS: "Linking: 3 units"
 # EXPECT_STDOUT_EXACT: "MOSTLY HARMLESS\n"
 use <collections/strings>

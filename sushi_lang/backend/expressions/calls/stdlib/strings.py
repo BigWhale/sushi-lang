@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING
 from llvmlite import ir
 from sushi_lang.backend.expressions.calls.stdlib.signatures import as_param_value, llvm_value_type
 from sushi_lang.internals.errors import raise_internal_error
-from sushi_lang.semantics.ffi_boundary import STRING_BYTE_VIEW_METHOD
+from sushi_lang.semantics.ffi_boundary import STRING_ASCII_BIT_METHOD, STRING_BYTE_VIEW_METHOD
 from sushi_lang.semantics.generics.type_display import display_type
 from sushi_lang.backend.utils import require_builder
 from sushi_lang.semantics.typesys import BuiltinType
@@ -54,15 +54,18 @@ def emit_stdlib_string_call(
 
     A value that arrives by pointer (a `peek` receiver) is loaded to the
     value that the emitted function takes. The i64 of an index position is passed as it is.
-    `is_empty`, `clone`, `as_bytes` and the stdlib-only byte view are inline, with no call.
-    `emit_string_method` emits each method of `METHOD_SPECS`.
+    `is_empty`, `clone`, `as_bytes` and the two stdlib-only methods (the byte view and the
+    ASCII bit) are inline, with no call. `emit_string_method` emits each method of `METHOD_SPECS`.
     """
-    from sushi_lang.backend.runtime.string_methods import emit_is_empty, emit_string_method
+    from sushi_lang.backend.runtime.string_methods import (
+        emit_ascii_bit, emit_is_empty, emit_string_method)
 
     require_builder(codegen)
     receiver = as_param_value(codegen, BuiltinType.STRING, receiver_value)
     if method == "is_empty":
         return emit_is_empty(codegen.builder, receiver)
+    if method == STRING_ASCII_BIT_METHOD:
+        return emit_ascii_bit(codegen.builder, receiver)
     if method == "clone":
         from sushi_lang.backend.ownership import copy_out
         return copy_out(codegen, receiver, BuiltinType.STRING)
