@@ -23,10 +23,9 @@ from sushi_lang.sushi_stdlib.src.common import BuiltinMethod, register_builtin_m
 
 def _maybe(codegen: Any, prim_type: BuiltinType, value: ir.Value, overflow: ir.Value,
            method: str) -> ir.Value:
-    from sushi_lang.backend.generics.maybe import emit_maybe_none, emit_maybe_some
-    some = emit_maybe_some(codegen, prim_type, value)
-    none = emit_maybe_none(codegen, prim_type)
-    return require_builder(codegen).select(overflow, none, some, name=method)
+    from sushi_lang.backend.generics.maybe import emit_maybe_of
+    fits = require_builder(codegen).not_(overflow, name=f"{method}_fits")
+    return emit_maybe_of(codegen, prim_type, fits, value)
 
 
 def _emitter(prim_type: BuiltinType, method: str) -> Callable[..., ir.Value]:
