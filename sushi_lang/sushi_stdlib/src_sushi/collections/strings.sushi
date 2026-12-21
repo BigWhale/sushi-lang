@@ -610,7 +610,7 @@ changed.
   println("Mostly Harmless".upper())
   ```
 :##
-public extend string upper() string:
+public extend string upper() string dont_panic because "i < bytes.len() holds the index of bytes and of out, which has the length of bytes":
     let bool ascii = self.is_ascii()
     let u8[] bytes = self.as_bytes()
     if (bytes.len() <= 0):
@@ -635,7 +635,7 @@ changed.
   println("Mostly Harmless".lower())
   ```
 :##
-public extend string lower() string:
+public extend string lower() string dont_panic because "i < bytes.len() holds the index of bytes and of out, which has the length of bytes":
     let bool ascii = self.is_ascii()
     let u8[] bytes = self.as_bytes()
     if (bytes.len() <= 0):
@@ -661,7 +661,7 @@ letter.
   println("mostly HARMLESS".cap())
   ```
 :##
-public extend string cap() string:
+public extend string cap() string dont_panic because "i < bytes.len() holds the index of bytes and of out, which has the length of bytes; out[0] has the guard out.len() > 0":
     let bool ascii = self.is_ascii()
     let u8[] bytes = self.as_bytes()
     if (bytes.len() <= 0):
@@ -677,6 +677,23 @@ public extend string cap() string:
     return __sushi_string_from_valid_bytes(nom out, ascii)
 
 ##:
+Copies the bytes of `bytes` into a new array, in the opposite order.
+
+- Parameter bytes: The bytes.
+- Returns: The new array, of the same length.
+:##
+fn reversed_bytes(u8[] bytes) u8[] dont_panic because "i < bytes.len() holds i and bytes.len() - 1 - i inside bytes and out, which has the length of bytes":
+    # A length is never negative; the clamp lets LLVM remove a check in the loop of `reverse`.
+    let i64 n = bytes.len().max(0)
+    let u8[] out = from([])
+    out.reserve(n)
+    # The loop writes each index 0..bytes.len() before a read. Delete when a safe exact-size form exists.
+    out.set_len(n)
+    foreach(i in 0..bytes.len()):
+        out[i] := bytes[bytes.len() - 1 - i]
+    return out
+
+##:
 Writes the characters of the text in the opposite order.
 
 A character of more than one byte stays whole.
@@ -689,15 +706,7 @@ A character of more than one byte stays whole.
 :##
 public extend string reverse() string:
     let bool ascii = self.is_ascii()
-    let u8[] bytes = self.as_bytes()
-    if (bytes.len() <= 0):
-        return ""
-    let u8[] out = from([])
-    out.reserve(bytes.len())
-    # The first loop writes each index 0..bytes.len() before a read. Delete when a safe exact-size form exists.
-    out.set_len(bytes.len())
-    foreach(i in 0..bytes.len()):
-        out[i] := bytes[bytes.len() - 1 - i]
+    let u8[] out = reversed_bytes(self.as_bytes())
     if (not ascii):
         # Each character of more than one byte is now its continuation bytes, then its lead byte.
         let i64 first = 0

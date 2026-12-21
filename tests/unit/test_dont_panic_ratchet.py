@@ -51,6 +51,30 @@ MARKED: tuple[tuple[str, str, str, str], ...] = (
         "n is even, so i < n / 2 holds 2 * i + 1 < n and i < out.len(); a u8 indexes HEXVAL of 256",
         "16 MiB, --opt=O2, best of 25: 7.95 ms to 5.83 ms",
     ),
+    (
+        "collections/strings.sushi",
+        "string upper",
+        "i < bytes.len() holds the index of bytes and of out, which has the length of bytes",
+        "2000000 calls on 165 bytes of ASCII, default level, best of 7: 142 ms to 126 ms",
+    ),
+    (
+        "collections/strings.sushi",
+        "string lower",
+        "i < bytes.len() holds the index of bytes and of out, which has the length of bytes",
+        "2000000 calls on 165 bytes of ASCII, default level, best of 7: 144 ms to 128 ms",
+    ),
+    (
+        "collections/strings.sushi",
+        "string cap",
+        "i < bytes.len() holds the index of bytes and of out, which has the length of bytes; out[0] has the guard out.len() > 0",
+        "2000000 calls on 165 bytes of ASCII, default level, best of 7: 145 ms to 128 ms",
+    ),
+    (
+        "collections/strings.sushi",
+        "reversed_bytes",
+        "i < bytes.len() holds i and bytes.len() - 1 - i inside bytes and out, which has the length of bytes",
+        "2000000 calls on 165 bytes of ASCII, default level, best of 9: 136 ms to 118 ms",
+    ),
 )
 
 _MARKER = re.compile(r'\s+dont_panic\s+because\s+"(?:[^"\\]|\\.)*"\s*:?\s*$')
@@ -58,7 +82,7 @@ _WORD = re.compile(r"\bdont_panic\b")
 _FREE = re.compile(r"^\s*(?:public\s+)?(?:static\s+)?fn\s+(?P<name>\w+)")
 _CONVERSION = re.compile(r"^\s*extend\s+(?P<name>.+?\s+as\s+.+?)\s*$")
 _EXTEND = re.compile(
-    r"^\s*extend(?:@\([^)]*\))?\s+(?P<target>.+?)\s+(?:static\s+)?(?P<name>\w+)(?:@\([^)]*\))?\("
+    r"^\s*(?:public\s+)?extend(?:@\([^)]*\))?\s+(?P<target>.+?)\s+(?:static\s+)?(?P<name>\w+)(?:@\([^)]*\))?\("
 )
 
 

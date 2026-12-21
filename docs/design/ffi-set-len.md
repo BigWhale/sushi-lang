@@ -72,6 +72,9 @@ out.set_len(bytes.len())
 ```
 
 - The test is `<= 0`, not `== 0`: then LLVM proves a count above 0 and removes the path of L5.
+- `reverse` clamps the count with `max(0)` and has no early return. LLVM removes the path of L5
+  here too, and it also removes a check in the second loop, which reads `out`. With the early
+  return, a text of 165 bytes that is not ASCII is 13 % slower at `--opt O2`.
 - `reserve` and `push` in a loop is not a replacement. `push` stops the vectorisation, and the
   loop is 5 times slower.
 - Each use has a comment with its proof and its delete condition: Sushi has no safe form that
