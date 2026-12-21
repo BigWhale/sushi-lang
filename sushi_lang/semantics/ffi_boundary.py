@@ -114,6 +114,14 @@ FIND_LAST_BYTES_FUNCTION = "__sushi_find_last_bytes"
 #: row of `VIEW_ANSWERS` gives it the borrow rule of `trim`.
 STRING_BYTE_VIEW_METHOD = "__sushi_byte_view"
 
+#: The stdlib-only method of `string` that answers the cached ASCII bit and reads no byte. A
+#: clear bit means "not known", so `is_ascii()` is the method for a program: CE0165 in any
+#: other unit.
+STRING_ASCII_BIT_METHOD = "__sushi_ascii_bit"
+
+#: The methods of `string` that only a bundled stdlib unit may call (CE0165).
+STDLIB_ONLY_STRING_METHODS = frozenset({STRING_BYTE_VIEW_METHOD, STRING_ASCII_BIT_METHOD})
+
 
 def unit_declares_external_block(external_table: Any, unit_name: Optional[str]) -> bool:
     """Does this unit declare an `unsafe external` block? The confinement of CE5009."""

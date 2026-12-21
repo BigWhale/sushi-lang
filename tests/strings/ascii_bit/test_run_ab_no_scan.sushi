@@ -1,0 +1,32 @@
+# `upper`, `lower`, `cap` and `reverse` copy the ASCII bit of the receiver and read no byte to
+# find it. `is_ascii()` and `len()` of the result stay exact, also for a view of the ASCII
+# part of a text that is not ASCII (its bit is clear) and for an ASCII text (its bit is set).
+# COMPILER_FLAGS: --opt none
+# EXPECT_IR_LACKS: string_upper is_ascii_word
+# EXPECT_IR_LACKS: string_lower is_ascii_word
+# EXPECT_IR_LACKS: string_cap is_ascii_word
+# EXPECT_IR_LACKS: string_reverse is_ascii_word
+# EXPECT_STDOUT_EXACT: "ABC abc Abc cBa | true 3 true 3 true 3 true 3 | B b b B\nABCé abcé Abcé écBa | false 4 false 4 false 4 false 4 | B b b c\nABC abc Abc cBa | true 3 true 3 true 3 true 3 | B b b B\n    | true 0 true 0 true 0 true 0\n"
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_NO_LEAKS: true
+fn show(string s) ~:
+    let string[] all = from([s.upper(), s.lower(), s.cap(), s.reverse()])
+    print("{all[0]} {all[1]} {all[2]} {all[3]} |")
+    foreach(t in all.iter()):
+        print(" {t.is_ascii()} {t.len()}")
+    if (s.is_empty()):
+        println("")
+        return ~
+    print(" |")
+    foreach(t in all.iter()):
+        print(" {t[1]}")
+    println("")
+    return ~
+
+fn main() i32:
+    let string other = "aBcé"
+    show("aBc")
+    show(other)
+    show(other[0..3])
+    show(other[1..1])
+    return 0

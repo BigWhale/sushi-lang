@@ -537,7 +537,7 @@ public extend string replace(string old, string other) string:
         at := find_bytes(hay, wanted, done, near)
         near := at - done < NEAR_BYTES
     out.extend_str(self.__sushi_byte_view(done, hay.len() - done))
-    return __sushi_string_from_valid_bytes(nom out, self.is_ascii() and other.is_ascii())
+    return __sushi_string_from_valid_bytes(nom out, self.__sushi_ascii_bit() and other.__sushi_ascii_bit())
 
 ##:
 Finds the first match of `needle` at or after the character index `start`.
@@ -610,10 +610,15 @@ changed.
   println("Mostly Harmless".upper())
   ```
 :##
-public extend string upper() string:
-    let bool ascii = self.is_ascii()
+public extend string upper() string dont_panic because "i < bytes.len() holds the index of bytes and of out, which has the length of bytes":
+    let bool ascii = self.__sushi_ascii_bit()
     let u8[] bytes = self.as_bytes()
-    let u8[] out = from([0; bytes.len()])
+    if (bytes.len() <= 0):
+        return ""
+    let u8[] out = from([])
+    out.reserve(bytes.len())
+    # The loop writes each index 0..bytes.len() before a read. Delete when a safe exact-size form exists.
+    out.set_len(bytes.len())
     foreach(i in 0..bytes.len()):
         out[i] := bytes[i].to_ascii_upper()
     return __sushi_string_from_valid_bytes(nom out, ascii)
@@ -630,10 +635,15 @@ changed.
   println("Mostly Harmless".lower())
   ```
 :##
-public extend string lower() string:
-    let bool ascii = self.is_ascii()
+public extend string lower() string dont_panic because "i < bytes.len() holds the index of bytes and of out, which has the length of bytes":
+    let bool ascii = self.__sushi_ascii_bit()
     let u8[] bytes = self.as_bytes()
-    let u8[] out = from([0; bytes.len()])
+    if (bytes.len() <= 0):
+        return ""
+    let u8[] out = from([])
+    out.reserve(bytes.len())
+    # The loop writes each index 0..bytes.len() before a read. Delete when a safe exact-size form exists.
+    out.set_len(bytes.len())
     foreach(i in 0..bytes.len()):
         out[i] := bytes[i].to_ascii_lower()
     return __sushi_string_from_valid_bytes(nom out, ascii)
@@ -651,15 +661,37 @@ letter.
   println("mostly HARMLESS".cap())
   ```
 :##
-public extend string cap() string:
-    let bool ascii = self.is_ascii()
+public extend string cap() string dont_panic because "i < bytes.len() holds the index of bytes and of out, which has the length of bytes; out[0] has the guard out.len() > 0":
+    let bool ascii = self.__sushi_ascii_bit()
     let u8[] bytes = self.as_bytes()
-    let u8[] out = from([0; bytes.len()])
+    if (bytes.len() <= 0):
+        return ""
+    let u8[] out = from([])
+    out.reserve(bytes.len())
+    # The loop writes each index 0..bytes.len() before a read. Delete when a safe exact-size form exists.
+    out.set_len(bytes.len())
     foreach(i in 0..bytes.len()):
         out[i] := bytes[i].to_ascii_lower()
     if (out.len() > 0):
         out[0] := out[0].to_ascii_upper()
     return __sushi_string_from_valid_bytes(nom out, ascii)
+
+##:
+Copies the bytes of `bytes` into a new array, in the opposite order.
+
+- Parameter bytes: The bytes.
+- Returns: The new array, of the same length.
+:##
+fn reversed_bytes(u8[] bytes) u8[] dont_panic because "i < bytes.len() holds i and bytes.len() - 1 - i inside bytes and out, which has the length of bytes":
+    # A length is never negative; the clamp lets LLVM remove a check in the loop of `reverse`.
+    let i64 n = bytes.len().max(0)
+    let u8[] out = from([])
+    out.reserve(n)
+    # The loop writes each index 0..bytes.len() before a read. Delete when a safe exact-size form exists.
+    out.set_len(n)
+    foreach(i in 0..bytes.len()):
+        out[i] := bytes[bytes.len() - 1 - i]
+    return out
 
 ##:
 Writes the characters of the text in the opposite order.
@@ -673,11 +705,8 @@ A character of more than one byte stays whole.
   ```
 :##
 public extend string reverse() string:
-    let bool ascii = self.is_ascii()
-    let u8[] bytes = self.as_bytes()
-    let u8[] out = from([0; bytes.len()])
-    foreach(i in 0..bytes.len()):
-        out[i] := bytes[bytes.len() - 1 - i]
+    let bool ascii = self.__sushi_ascii_bit()
+    let u8[] out = reversed_bytes(self.as_bytes())
     if (not ascii):
         # Each character of more than one byte is now its continuation bytes, then its lead byte.
         let i64 first = 0
@@ -836,7 +865,7 @@ public extend string repeat(i64 n) string:
     let u8[] out = from([])
     out.reserve(room)
     push_copies(poke out, self, room)
-    return __sushi_string_from_valid_bytes(nom out, self.is_ascii())
+    return __sushi_string_from_valid_bytes(nom out, self.__sushi_ascii_bit())
 
 ##:
 Writes a text with copies of `pad` before or after it.
@@ -869,7 +898,7 @@ fn padded(string text, i64 width, string pad, bool before) string:
     else:
         out.extend_str(text)
         push_copies(poke out, pad, pads)
-    return __sushi_string_from_valid_bytes(nom out, text.is_ascii() and pad.is_ascii())
+    return __sushi_string_from_valid_bytes(nom out, text.__sushi_ascii_bit() and pad.__sushi_ascii_bit())
 
 ##:
 Writes copies of `pad` before the text, up to a width in characters.
@@ -941,10 +970,10 @@ public extend string[] join(string sep) string:
     # `as_bytes().len()` is `size()` with no call into the generated half.
     let i64 gap = sep.as_bytes().len()
     let i64 room = byte_room(gap, count - 1)
-    let bool ascii = sep.is_ascii()
+    let bool ascii = sep.__sushi_ascii_bit()
     foreach(part in self.iter()):
         room := byte_sum(room, part.as_bytes().len())
-        ascii := ascii and part.is_ascii()
+        ascii := ascii and part.__sushi_ascii_bit()
     let u8[] out = from([])
     out.reserve(room)
     out.extend_str(self[0])

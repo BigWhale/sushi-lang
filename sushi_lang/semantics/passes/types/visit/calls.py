@@ -58,7 +58,7 @@ from typing import TYPE_CHECKING, Any, Callable, Mapping, Optional, Sequence, ca
 from sushi_lang.internals import errors as er
 from sushi_lang.internals.errors import raise_internal_error
 from sushi_lang.internals.report import Span
-from sushi_lang.semantics.ffi_boundary import ERRNO_FUNCTION, STRING_BYTE_VIEW_METHOD
+from sushi_lang.semantics.ffi_boundary import ERRNO_FUNCTION, STDLIB_ONLY_STRING_METHODS
 from sushi_lang.semantics.generics.contracts import DISPLAY
 from sushi_lang.semantics.generics.builtin_methods import reject_builtin_miscount
 from sushi_lang.semantics.generics.opaque import explain_unpromised
@@ -618,10 +618,11 @@ def _check_string_method(validator: 'TypeValidator', node: e.Call, receiver: Typ
 
     A wrong count is CE2009 and skips the argument types; a wrong argument type is
     CE2006 at the argument. The call yields its type after either fault, when one row
-    answers the name. The byte view is for a bundled stdlib unit only (CE0165).
+    answers the name. A method of
+    `STDLIB_ONLY_STRING_METHODS` is for a bundled stdlib unit only (CE0165).
     """
     from sushi_lang.semantics.string_methods import string_method_spec
-    if name == STRING_BYTE_VIEW_METHOD and _reject_stdlib_only(validator, name, node.loc):
+    if name in STDLIB_ONLY_STRING_METHODS and _reject_stdlib_only(validator, name, node.loc):
         return None
     spec = string_method_spec(name, len(node.args))
     miscount = reject_builtin_miscount(validator.reporter, node.loc, name, len(node.args),
@@ -727,8 +728,7 @@ FAMILY_ARMS: Mapping[str, FamilyArm] = MappingProxyType({
 def _reject_stdlib_only(validator: TypeValidator, name: str, loc: Optional[Span]) -> bool:
     """CE0165 for a call of the stdlib-only built-in `name` in a unit that may not use the
     stdlib internals. True when it was reported."""
-    gate = validator.marker_gate
-    if gate is not None and gate.stdlib:
+    if validator.may_use_stdlib_internals:
         return False
     er.emit(validator.reporter, er.ERR.CE0165, loc, name=name)
     return True

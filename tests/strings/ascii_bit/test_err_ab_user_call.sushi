@@ -1,0 +1,7 @@
+# `s.__sushi_ascii_bit()` reads the cached ASCII bit, and a clear bit means "not known". Only
+# a bundled stdlib unit may call it; `is_ascii()` gives the exact answer to each program.
+# EXPECT_ERROR_CODES_EXACT: CE0165
+# EXPECT_STDERR_CONTAINS: __sushi_ascii_bit
+fn main() i32:
+    println("a".__sushi_ascii_bit())
+    return 0

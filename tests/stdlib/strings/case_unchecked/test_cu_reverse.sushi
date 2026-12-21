@@ -1,0 +1,23 @@
+# `reverse` of the empty text, one character, ASCII text, text with characters of 2, 3 and
+# 4 bytes, and a view inside a longer text. A second `reverse` gives the text back.
+# EXPECT_STDOUT_EXACT: "[] 0 0 true\n[x] 1 1 true\n[é] 1 2 true\n[🐟] 1 4 true\n[cinaP t'noD] 11 11 true\n[žéa] 3 5 true\n[a語東] 3 7 true\n[🍱🍣b] 3 9 true\n[🍣€éa] 4 10 true\n[éb] 2 3 true\n[] 0 0 true\n"
+# EXPECT_NO_LEAKS: true
+# EXPECT_NO_OVERREAD: true
+fn show(string s) ~:
+    let string back = s.reverse()
+    println("[{back}] {back.len()} {back.size()} {back.reverse() == s}")
+
+fn main() i32:
+    show("")
+    show("x")
+    show("é")
+    show("🐟")
+    show("Don't Panic")
+    show("aéž")
+    show("東語a")
+    show("b🍣🍱")
+    show("aé€🍣")
+    let string text = "🍣béa"
+    show(text[1..3])
+    show(text[2..2])
+    return 0

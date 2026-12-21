@@ -10,14 +10,14 @@ Collects text, and makes one string at the end.
 
 Each `push` copies its piece one time, into one buffer; `finish` takes the buffer with no
 copy and no scan. The builder takes only text (a `string` or a `char`), so its bytes are
-always valid UTF-8, and it knows if every byte is ASCII. The struct is opaque: outside this
-module it cannot be constructed with its fields, and its fields cannot be read or written.
-Use `new` and the methods.
+always valid UTF-8, and it keeps the ASCII bit of its pieces. The struct is opaque: outside
+this module it cannot be constructed with its fields, and its fields cannot be read or
+written. Use `new` and the methods.
 :##
 public opaque struct StringBuilder:
     ##: The bytes collected so far. :##
     u8[] bytes
-    ##: True when every byte collected so far is below 0x80. :##
+    ##: True when every piece so far is known to be ASCII. False can mean "not known". :##
     bool is_ascii
 
 ##:
@@ -66,7 +66,7 @@ Appends the bytes of a string.
 :##
 public extend StringBuilder push(poke self, string s) ~:
     self.bytes.extend_str(s)
-    self.is_ascii := self.is_ascii and s.is_ascii()
+    self.is_ascii := self.is_ascii and s.__sushi_ascii_bit()
 
 ##:
 Appends one character, as its 1 to 4 UTF-8 bytes.
@@ -131,7 +131,7 @@ public extend StringBuilder is_empty() bool:
 Makes the string, and spends the builder.
 
 The string takes the buffer: no byte is copied and no byte is scanned. The builder knows
-that its bytes are valid UTF-8, and if they are all ASCII.
+that its bytes are valid UTF-8, and it keeps the ASCII bit of its pieces.
 
 - Returns: The collected text.
 - Example:

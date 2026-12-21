@@ -10,7 +10,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
-from sushi_lang.semantics.ffi_boundary import STRING_BYTE_VIEW_METHOD
+from sushi_lang.semantics.ffi_boundary import STRING_ASCII_BIT_METHOD, STRING_BYTE_VIEW_METHOD
 from sushi_lang.semantics.generics.iterators import lent_iterator
 from sushi_lang.semantics.generics.tuples import tuple_ref
 from sushi_lang.semantics.generics.types import GenericTypeRef
@@ -72,13 +72,14 @@ METHOD_SPECS = {row[0]: _spec(*row) for row in (
 
 # The rows that SLIR lowers or that the call emitter writes in place: `get(i)` and the
 # four producers of an iterator over the text (`TEXT_ITERATORS`), `is_empty`, `clone`,
-# `as_bytes` and the byte view. `get` has a row in both tables: `get(i)` here, `get(a, b)`
+# `as_bytes`, the byte view and the ASCII bit. `get` has a row in both tables: `get(i)` here, `get(a, b)`
 # in `METHOD_SPECS`. A lookup takes the name and the argument count.
 INLINE_SPECS = {row[0]: _spec(*row) for row in (
     ("is_empty", (), _BOOL),
     ("clone", (), _S),
     ("as_bytes", (), DynamicArrayType(BuiltinType.U8)),
     (STRING_BYTE_VIEW_METHOD, (_I64, _I64), _S),
+    (STRING_ASCII_BIT_METHOD, (), _BOOL),
     ("get", (_IDX,), _maybe(BuiltinType.CHAR)),
     ("chars", (), IteratorType(element_type=BuiltinType.CHAR)),
     ("split", (_S,), lent_iterator(_S)),

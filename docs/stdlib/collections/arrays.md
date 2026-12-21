@@ -806,8 +806,10 @@ Set the length of a `u8[]` to `n`, after a C function filled the buffer. The met
 element, and the capacity and the buffer stay. `n` can be less or more than the old length.
 
 Only a unit that declares an `unsafe external` block can call it; in another unit it is
-**[CE5021](../../error-catalog.md#ce5021)**. For a generic function, the unit is the one that
-declares the function. The caller promises that each byte below the new length has a value.
+**[CE5021](../../error-catalog.md#ce5021)**. The units of the bundled standard library can
+call it with no block. For a generic function, the unit is the one that declares the function.
+The caller promises that each byte below the new length is written before a read: by C, or by
+the standard library function itself.
 To make an array shorter in any unit, use `.truncate(n)`. To make it longer, use
 `.resize(n, v)`.
 

@@ -109,6 +109,13 @@ def _emit_len(builder: ir.IRBuilder, text: ir.Value) -> ir.Value:
     return emit_char_count(builder, text)
 
 
+def emit_ascii_bit(builder: ir.IRBuilder, text: ir.Value) -> ir.Value:
+    """`text.__sushi_ascii_bit()` inline, an i8: the cached ASCII bit, with no scan (a bundled
+    stdlib unit only). Delete it when the string value has a second flag for "known to be not
+    ASCII": `is_ascii()` then answers at once for each string whose producer knew."""
+    return builder.zext(ascii_of(builder, text), _I8, name="ascii_bit")
+
+
 def _emit_is_ascii(builder: ir.IRBuilder, text: ir.Value) -> ir.Value:
     """`text.is_ascii()` inline, an i8: 1 at once when the ASCII bit is set. Else a scan
     reads 8 bytes at a time, then the tail, and stops at the first byte at or above 0x80.
