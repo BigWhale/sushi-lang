@@ -87,13 +87,17 @@ when you add or change a flag, change the driver, compare IR, or build a library
   (`compile_multi_unit`) already has one module. For a written `--lto`, both call
   `backend/lto.py:internalize` before the optimizer: every definition but `main` becomes
   internal. The link goes through `LinkPlan`, as each link does.
-- The LTO build is automatic at `O2` and `O3` (`AUTO_LTO_OPT_LEVELS`) when the program names
-  one unit and each other unit was loaded only for its methods: `compile_multi_file` sets
-  `lto` and `auto_lto` in the `BuildOptions` and makes the `CacheManager` again. The
-  predicate is `pipeline.py:one_own_unit`. The `--keep-object` rule reads it too, and wins:
-  such a build is monolithic and writes the `.o`. An automatic LTO link does not call `internalize`
+- The LTO build is automatic at `O2` and `O3` (`AUTO_LTO_OPT_LEVELS`) when the program has
+  one unit of its own and each other unit is a bundled stdlib module, with a `use` line or
+  without one (`Unit.is_bundled_stdlib`): `compile_multi_file` sets `lto` and `auto_lto` in
+  the `BuildOptions` and makes the `CacheManager` again. The predicate is
+  `pipeline.py:one_own_unit`. The `--keep-object` rule reads it too, and wins:
+  such a build is monolithic and writes the `.o`. An automatic LTO link keeps the linkage
   (`link_lto(keep_linkage=True)`): an internal function with one caller is inlined early, and
   then LLVM does not move a pure call out of a loop, as it does in a build of one module.
+  It calls `backend/lto.py:drop_unreached` before the optimizer: this removes each definition
+  that `main` does not reach and keeps the linkage of the others. Without it, the optimizer
+  works on each function of each imported stdlib module, on each build.
 - A fixture that reads the IR (`EXPECT_IR_*`) sees the module of the whole program after
   inlining: a function of the program is often gone.
 
