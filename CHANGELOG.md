@@ -39,7 +39,11 @@ All notable changes to Sushi Lang will be documented in this file.
   are written in Sushi.** The answers do not change, and they need no import, as before. A
   program that calls one of them now compiles `<collections/strings>` as a unit, and the object
   comes from the cache of the user after the first build. `reverse` of a text that is not ASCII
-  takes about 40 % less time.
+  takes about 40 % less time. `upper`, `lower` and `cap` take the time of the old generated code
+  at the two levels.
+- **`replace`, `repeat`, `pad_left`, `pad_right`, `join` and `StringBuilder.push` do not scan the
+  text for ASCII.** They copy the ASCII flag of their parts. For a long text whose first character
+  that is not ASCII comes late, they take about 40 to 60 % less time at `--opt O2`.
 - **`to_i32`, `to_i64` and `to_f64` of a `string` are written in Sushi.** The answers do not
   change, and they need no import, as before. `to_i32` and `to_i64` make no copy of the text
   now, so a call takes less than half the time at `--opt O2`.
@@ -78,9 +82,12 @@ All notable changes to Sushi Lang will be documented in this file.
   legal.
 - **`contains`, `find`, `find_last`, `count` and `replace` of a `string` are written in Sushi.**
   The answers do not change, and they need no import, as before. `replace` makes one pass, and a
-  search in a text with many first bytes of the needle calls `memchr` less often: at `--opt O2`
-  the two take less time. A call on a text of a few bytes takes 1 to 3 ns more at `--opt O2`, and
-  1.2 to 2.2 times the old time at the default level. A long text takes the same time or less.
+  search in a text with many first bytes of the needle calls `memchr` less often. At `--opt O2`,
+  `find`, `contains` and `count` of a longer text take about the same time as before or less, and
+  `replace` takes about 35 % less. At the default level, the first three take 1.04 to 1.3 times
+  the old time. On a text of a few bytes, a call of one of the three takes 1.5 to 3 ns more at
+  `--opt O2` and 3 to 4 ns more at the default level. `find_last` takes 15 to 50 % less time in
+  most cases.
   `replace` of a result that is over the memory limit stops with RE2021 now. The old
   function gave a saturated size.
 - **An own `strtod` or `snprintf` with a signature that is not the C one is CE5001 in more
@@ -90,9 +97,12 @@ All notable changes to Sushi Lang will be documented in this file.
   the correct one: `fn strtod(string s, ptr end) f64` and
   `fn snprintf(poke u8[] buf, i64 n, string fmt, ...) i32`.
 - **A one-file program is optimized together with the stdlib methods that it calls.** At
-  `--opt O2` and `O3`, a program that calls a stdlib method written in Sushi, and that imports
-  no module written in Sushi, gets a link-time optimization with no flag. The build report
-  then says `Linking (LTO):`.
+  `--opt O2` and `O3`, a program that uses a stdlib module written in Sushi, with an import or
+  without one, gets a link-time optimization with no flag. The link first removes the functions
+  that the program does not reach. The build report then says `Linking (LTO):`. A second file of
+  the program, or a source library, keeps the link of the objects.
+- **`--keep-object` writes the object file of a one-file program that imports stdlib modules
+  written in Sushi.** It had no effect there, and gave CW0003.
 
 ### Fixed
 
