@@ -27,7 +27,7 @@ def test_the_word_loop_has_two_callers():
         for fn in ast.walk(ast.parse(path.read_text(encoding="utf-8")))
         if isinstance(fn, ast.FunctionDef)
         for call in ast.walk(fn)
-        if isinstance(call, ast.Call) and isinstance(call.func, ast.Name)
-        and call.func.id == HELPER
+        if isinstance(call, ast.Call)
+        and HELPER in (getattr(call.func, "id", None), getattr(call.func, "attr", None))
     }
     assert callers == CALLERS

@@ -123,7 +123,7 @@ Sushi source in the repository has one.
 
 | What | Where |
 |---|---|
-| The row: one argument, `Receiver.BYTES`, `_an_index`, and the field `ffi_only`, which says "FFI unit only" | `_ARRAY_METHODS`, `semantics/passes/types/arrays.py` |
+| The row: one argument, `Receiver.BYTES`, `_an_index`, and the field `ffi_only`, which says "FFI unit or bundled standard library unit only" | `_ARRAY_METHODS`, `semantics/passes/types/arrays.py` |
 | The confinement check, after the receiver and the argument count | `check_array_method`, the same file. Its predicate `_may_set_a_length` accepts a bundled standard library unit, and calls `unit_declares_external_block` (`semantics/ffi_boundary.py`), the predicate of [CE5014](../error-catalog.md#ce5014) |
 | The effect `_MUTATES` | `METHOD_EFFECTS`, `semantics/method_effects.py` |
 | The emitter `emit_dynamic_array_set_len`: one unsigned compare of `n` with the capacity (`emit_bounds_check`, inclusive), which also finds a negative `n`, then `store_len` | `backend/types/arrays/methods/core.py`, with a case in `dispatcher.py` |

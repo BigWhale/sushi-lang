@@ -102,3 +102,14 @@ def test_the_lto_link_is_the_caller():
                if any(isinstance(name, ast.Name) and name.id == "drop_unreached"
                       for name in ast.walk(node))]
     assert callers == ["link_lto"]
+
+
+def test_the_removal_is_before_the_optimizer():
+    tree = ast.parse(Path(driver.__file__).read_text(encoding="utf-8"))
+    link_lto = next(node for node in ast.walk(tree)
+                    if isinstance(node, ast.FunctionDef) and node.name == "link_lto")
+    lines = {name: [call.lineno for call in ast.walk(link_lto) if isinstance(call, ast.Call)
+                    and name in (getattr(call.func, "id", None), getattr(call.func, "attr", None))]
+             for name in ("drop_unreached", "_verify_and_optimize")}
+    assert all(lines.values()), lines
+    assert max(lines["drop_unreached"]) < min(lines["_verify_and_optimize"])
