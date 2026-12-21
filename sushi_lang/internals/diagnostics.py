@@ -66,4 +66,4 @@ class AstBuilderICE(InternalCompilerError):
 
 
 class StdlibBuildError(InternalCompilerError):
-    """A generator under `sushi_stdlib/src/**` failed to build the standard library."""
+    """The build of the standard library failed (`sushi_stdlib/build.py`)."""

@@ -28,7 +28,7 @@ def _marker_path(platform_name: str) -> Path:
 
 
 def write_build_marker(platform_name: str) -> None:
-    """Record the generator-source fingerprint for a freshly built platform dir."""
+    """Record the stdlib-source fingerprint for a freshly built platform dir."""
     from sushi_lang.compiler.fingerprint import compute_stdlib_source_fingerprint
 
     marker = _marker_path(platform_name)
@@ -41,7 +41,7 @@ def _manifest_path(platform_name: str) -> Path:
 
 
 def write_symbol_manifest(platform_name: str, names: set[str]) -> None:
-    """Record what the generators DEFINE, for the platform just built."""
+    """Record the symbols the stdlib build defines (none now), for the platform just built."""
     manifest = _manifest_path(platform_name)
     manifest.parent.mkdir(parents=True, exist_ok=True)
     manifest.write_text(
@@ -104,7 +104,7 @@ def ensure_stdlib_built(platform_name: str | None = None) -> None:
         _checked.add(platform_name)
         return
 
-    print("Rebuilding stdlib (generator source changed or output missing)...")
+    print("Rebuilding stdlib (stdlib source changed or output missing)...")
     from sushi_lang.sushi_stdlib.build import build_all
 
     build_all(platform_name, quiet=True)

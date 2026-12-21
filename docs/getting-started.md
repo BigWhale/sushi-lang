@@ -152,8 +152,8 @@ uv sync --extra dev
 # Build platform-specific standard library modules
 uv run python sushi_lang/sushi_stdlib/build.py
 
-# This generates LLVM bitcode for:
-# - collections/strings, io/files, net/socket
+# This writes the build marker and the symbol manifest.
+# It makes no LLVM bitcode: the string methods are Sushi source.
 ```
 
 ### 6. Verify Installation

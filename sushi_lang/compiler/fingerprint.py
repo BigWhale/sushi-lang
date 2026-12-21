@@ -107,7 +107,7 @@ def _extension_copy_signature(ext) -> str:
 
 
 def compute_stdlib_source_fingerprint() -> str:
-    """Compute a content fingerprint of the stdlib bitcode *generators*."""
+    """Compute a content fingerprint of the stdlib build sources and shared helpers."""
     sushi_lang_dir = _sushi_lang_dir()
     hasher = hashlib.sha256()
     hasher.update(b"STDLIB_SRC:")
@@ -133,17 +133,15 @@ def _stdlib_generator_sources() -> list:
     sushi_lang_dir = _sushi_lang_dir()
     sources = list((sushi_lang_dir / "sushi_stdlib" / "src").rglob("*.py"))
     sources.append(sushi_lang_dir / "sushi_stdlib" / "build.py")
-    # The ABI files: the enum layout lives in mapping.py/sizing.py, and the stdlib .bc
-    # must byte-match it. Before these were hashed, a backend-only layout change linked
-    # a stale .bc SILENTLY (found while landing #300 phase 2).
+    # The ABI files: the enum layout lives in mapping.py/sizing.py, and the stdlib
+    # build output must match it. A change in them must change the fingerprint.
     sources.append(sushi_lang_dir / "backend" / "types" / "core" / "mapping.py")
     sources.append(sushi_lang_dir / "backend" / "types" / "core" / "sizing.py")
-    # The errno tables live here and are baked into the .bc as a chain of selects,
-    # so an edit to one has to invalidate the bitcode that carries it.
+    # The errno tables live here. An edit to one must change the fingerprint.
     sources.append(sushi_lang_dir / "backend" / "runtime" / "constants.py")
-    # The string generators call the shared text scan emitters.
+    # The back end emits the string methods with the shared text scan emitters.
     sources.append(sushi_lang_dir / "backend" / "runtime" / "text_scan.py")
-    # The section of each definition is written into the .bc on Linux.
+    # The section of each emitted definition is set here on Linux.
     sources.append(sushi_lang_dir / "backend" / "object_sections.py")
     return sorted(sources, key=str)
 
