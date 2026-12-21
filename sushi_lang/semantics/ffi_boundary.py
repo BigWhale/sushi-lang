@@ -122,6 +122,10 @@ STRING_ASCII_BIT_METHOD = "__sushi_ascii_bit"
 #: The methods of `string` that only a bundled stdlib unit may call (CE0165).
 STDLIB_ONLY_STRING_METHODS = frozenset({STRING_BYTE_VIEW_METHOD, STRING_ASCII_BIT_METHOD})
 
+#: The stdlib-only method of a `u8[]` and an `i8[]` that is `index_of_from` with no clamp of
+#: the start. The caller promises a start from 0 to the length: CE0165 in any other unit.
+ARRAY_INDEX_OF_FROM_METHOD = "__sushi_index_of_from"
+
 
 def unit_declares_external_block(external_table: Any, unit_name: Optional[str]) -> bool:
     """Does this unit declare an `unsafe external` block? The confinement of CE5009."""

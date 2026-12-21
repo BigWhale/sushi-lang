@@ -13,8 +13,9 @@ One spelling is kept as it stood, because #750 promised no change of behaviour:
 one there.
 
 `check_array_method` is the arm of the family in the typecheck pass over SHIR
-(`visit/calls.py:FAMILY_ARMS`). Its five questions come in a fixed order, because each
-answer is what makes the next one readable: an in-place method may not write a constant
+(`visit/calls.py:FAMILY_ARMS`). Its six questions come in a fixed order, because each
+answer is what makes the next one readable: a `stdlib_only` method must stand in a bundled
+stdlib unit (CE0165), an in-place method may not write a constant
 (CE2096), the receiver must be a kind the method takes (CE2023), the count must match
 (CE2009), an `ffi_only` method must stand in a unit with an `unsafe external` block or
 in a bundled stdlib unit (CE5021), and only then are the arguments read. The call answers the type of its row
@@ -30,7 +31,8 @@ from typing import TYPE_CHECKING, AbstractSet, Callable, Mapping, Optional, Sequ
 from sushi_lang.internals import errors as er
 from sushi_lang.internals.errors import Span
 from sushi_lang.internals.report import Reporter
-from sushi_lang.semantics.ffi_boundary import unit_declares_external_block
+from sushi_lang.semantics.ffi_boundary import (ARRAY_INDEX_OF_FROM_METHOD,
+                                               unit_declares_external_block)
 from sushi_lang.semantics.generics.builtin_methods import reject_builtin_miscount
 from sushi_lang.semantics.generics.type_display import display_type
 from sushi_lang.semantics.method_effects import effect_of
@@ -68,6 +70,7 @@ class Receiver(Enum):
     ANY = "any array"
     DYNAMIC = "dynamic array"
     BYTES = "u8[]"
+    ONE_BYTE = "u8[] or i8[]"
 
 
 # ------------------------------------------------------------- an index position
@@ -530,7 +533,8 @@ class ArraySpec:
     """What one built-in array method accepts, and what it answers. `slot` is the position
     of the argument that a slot of the array takes by position (`push`, `insert`). Only a
     unit with an `unsafe external` block and a bundled stdlib unit can call an `ffi_only`
-    method (CE5021, `_may_set_a_length`)."""
+    method (CE5021, `_may_set_a_length`). Only a bundled stdlib unit can call a `stdlib_only`
+    method (CE0165)."""
 
     arity: int
     receiver: Receiver
@@ -538,6 +542,7 @@ class ArraySpec:
     arguments: ArgumentRule = _accepts_anything
     slot: Optional[int] = None
     ffi_only: bool = False
+    stdlib_only: bool = False
 
 
 _ARRAY_METHODS: dict[str, ArraySpec] = {
@@ -550,6 +555,10 @@ _ARRAY_METHODS: dict[str, ArraySpec] = {
     "index_of": ArraySpec(1, Receiver.ANY, _a_maybe_index, arguments=_a_comparable_element),
     "index_of_from": ArraySpec(2, Receiver.ANY, _a_maybe_index,
                                arguments=_a_comparable_element_and_a_start),
+    # `index_of_from` with no clamp of the start, which the caller promises to be in range.
+    ARRAY_INDEX_OF_FROM_METHOD: ArraySpec(2, Receiver.ONE_BYTE, _a_maybe_index,
+                                          arguments=_a_comparable_element_and_a_start,
+                                          stdlib_only=True),
     # Range equality: a borrowed array of the element type, fixed or dynamic, as the
     # source of `extend`.
     "starts_with": ArraySpec(1, Receiver.ANY, _answers(BuiltinType.BOOL),
@@ -640,11 +649,14 @@ def reject_write_into_constant(validator: 'TypeValidator', place: 'ShirExpr', wh
 
 
 def _receiver_is_accepted(kind: Receiver, array_type: ArrayReceiver) -> bool:
-    """Whether this receiver is one the row takes: any array, a `T[]`, or a `u8[]`."""
+    """Whether this receiver is one the row takes: any array, a `T[]`, a `u8[]`, or an
+    array of a one-byte integer."""
     if kind is Receiver.ANY:
         return True
     if not isinstance(array_type, DynamicArrayType):
         return False
+    if kind is Receiver.ONE_BYTE:
+        return array_type.base_type in (BuiltinType.U8, BuiltinType.I8)
     return kind is Receiver.DYNAMIC or array_type.base_type == BuiltinType.U8
 
 
@@ -668,6 +680,10 @@ def check_array_method(validator: 'TypeValidator', node: e.Call, receiver: Type,
                                 detail="the array family answered a receiver that is no array")
     spec = _ARRAY_METHODS[name]
     answer = array_method_return_type(validator, array_type, name)
+    if spec.stdlib_only:
+        from .visit.calls import reject_stdlib_only
+        if reject_stdlib_only(validator, name, node.loc):
+            return answer
     recv = node.target.recv if isinstance(node.target, e.Dotted) else None
     if (effect_of(name).mutates and recv is not None
             and reject_write_into_constant(validator, recv, f"call '{name}()' on", node.loc)):

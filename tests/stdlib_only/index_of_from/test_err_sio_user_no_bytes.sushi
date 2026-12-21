@@ -1,0 +1,10 @@
+# The gate of `__sushi_index_of_from` comes before the receiver and the argument count, so a
+# user program gets CE0165 one time for each call and no other error.
+# EXPECT_ERROR_CODES_EXACT: CE0165, CE0165, CE0165
+fn main() i32:
+    let i32[] words = from([7, 1, 7])
+    let u8[3] fixed = [1, 2, 3]
+    println(words.__sushi_index_of_from(7, 1).realise(-1))
+    println(fixed.__sushi_index_of_from(2, 0).realise(-1))
+    println("abc".as_bytes().__sushi_index_of_from(98).realise(-1))
+    return 0

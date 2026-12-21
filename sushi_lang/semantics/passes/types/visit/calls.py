@@ -622,7 +622,7 @@ def _check_string_method(validator: 'TypeValidator', node: e.Call, receiver: Typ
     `STDLIB_ONLY_STRING_METHODS` is for a bundled stdlib unit only (CE0165).
     """
     from sushi_lang.semantics.string_methods import string_method_spec
-    if name in STDLIB_ONLY_STRING_METHODS and _reject_stdlib_only(validator, name, node.loc):
+    if name in STDLIB_ONLY_STRING_METHODS and reject_stdlib_only(validator, name, node.loc):
         return None
     spec = string_method_spec(name, len(node.args))
     miscount = reject_builtin_miscount(validator.reporter, node.loc, name, len(node.args),
@@ -725,7 +725,7 @@ FAMILY_ARMS: Mapping[str, FamilyArm] = MappingProxyType({
 })
 
 
-def _reject_stdlib_only(validator: TypeValidator, name: str, loc: Optional[Span]) -> bool:
+def reject_stdlib_only(validator: TypeValidator, name: str, loc: Optional[Span]) -> bool:
     """CE0165 for a call of the stdlib-only built-in `name` in a unit that may not use the
     stdlib internals. True when it was reported."""
     if validator.may_use_stdlib_internals:
@@ -756,7 +756,7 @@ def _function_of_scope(validator: TypeValidator, node: e.Call, ref: e.GlobalRef,
         if name == ERRNO_FUNCTION:
             return ERRNO
         if name in STDLIB_INTRINSICS:
-            return None if _reject_stdlib_only(validator, name, ref.loc) else StdlibIntrinsic(name)
+            return None if reject_stdlib_only(validator, name, ref.loc) else StdlibIntrinsic(name)
         reject_undefined_function(validator, name, ref.loc)
         return None
     if reject_ambiguous_name(validator, "function", name, ref.loc):

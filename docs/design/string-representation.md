@@ -183,7 +183,7 @@ the array to an owned string with no copy and no scan, and sets the ASCII bit fr
 uses it. Only a bundled stdlib unit may call it (`Unit.may_use_stdlib_internals`); a call in
 other code is CE0165, in the typecheck pass where the call resolves.
 
-Three more built-ins are for a bundled stdlib unit only, with the same gate. They let a string
+Four more built-ins are for a bundled stdlib unit only, with the same gate. They let a string
 method be written in Sushi over bytes:
 
 - `s.__sushi_byte_view(i64 start, i64 size) string` is a view of `size` bytes of `s` at the
@@ -195,14 +195,20 @@ method be written in Sushi over bytes:
   mean "not known", so a producer uses it only to copy the bit. `is_ascii()` scans a text whose
   bit is clear up to its first byte at or above 0x80, on each call. When the string value gets a
   second flag for "known to be not ASCII", `is_ascii()` answers at once and this method goes.
+- `bytes.__sushi_index_of_from(u8 v, i64 start) Maybe@(i64)` is `index_of_from` of a `u8[]` or
+  an `i8[]` with no clamp of `start`. The caller promises `0 <= start <= bytes.len()`, and
+  nothing checks it. It exists because the compiler cannot prove that range. When the compiler
+  proves it and removes the clamp of `index_of_from`, this method goes.
 
-A search from the start needs no intrinsic. `contains`, `index_of` and `index_of_from` of a
-`u8` and an `i8` element call `memchr`, so `index_of_from` finds the first byte of the needle
+A search from the start needs no intrinsic that holds the search. `contains`, `index_of` and
+`index_of_from` of a `u8` and an `i8` element call `memchr`, so `index_of_from` finds the first byte of the needle
 and `eq_range`, which calls `memcmp` for 8 or more elements of these two types, compares the
 rest. `find_from` is written in this way, and so is `find_bytes`, the search of `contains`,
-`find`, `count` and `replace`. When the last first byte was near (less than 16 bytes),
-`find_bytes` reads the next 16 bytes one at a time before it calls `memchr`: a text with many
-such bytes then needs few calls. `find_last` calls `__sushi_find_last_bytes`.
+`find`, `count` and `replace`, which knows that its start is in range and calls
+`__sushi_index_of_from`. When the last two first bytes were near (each less than 16 bytes
+after the search started), `find_bytes` reads the next 16 bytes one at a time before it calls
+`memchr`: a text with many such bytes then needs few calls. `find_last` calls
+`__sushi_find_last_bytes`.
 
 The C `main` keeps argc and argv in two globals (`SAVED_ARGC_SYMBOL`, `SAVED_ARGV_SYMBOL`,
 `semantics/externs_manifest.py`), and `<sys/env>` reads them as C variables, so

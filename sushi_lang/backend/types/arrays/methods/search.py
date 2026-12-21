@@ -122,24 +122,30 @@ def emit_array_index_of(codegen: 'LLVMCodegen', data_ptr: ir.Value, count: ir.Va
 
 def emit_array_index_of_from(codegen: 'LLVMCodegen', data_ptr: ir.Value, count: ir.Value,
                              needle: ir.Value, start: ir.Value,
-                             element_semantic_type: 'Type') -> ir.Value:
+                             element_semantic_type: 'Type', clamp: bool = True) -> ir.Value:
     """`index_of_from(v, start)` as `Maybe@(i64)`: the first match at an index >= start.
 
     `start` is clamped into `0..count` (D3, the rule of `.s()` and the bulk copy), so
     nothing traps: a negative start reads from 0, and a start at or past the end leaves
     an empty range and answers `None`. The search is the one walk over the shorter range
     `data[start..count)`, and its index is moved back by `start`.
+
+    With `clamp` false this is `__sushi_index_of_from(v, start)`, the stdlib-only twin for a
+    byte scan in a loop: the caller promises `0 <= start <= count`, and nothing checks it.
+    Delete the twin when the compiler proves index ranges and removes the clamp of
+    `index_of_from` itself (#1244).
     """
     builder = codegen.builder
-    zero = ir.Constant(count.type, 0)
-    low = builder.select(builder.icmp_signed("<", start, zero, name="from_negative"),
-                         zero, start, name="from_low")
-    clamped = builder.select(builder.icmp_signed(">", low, count, name="from_past_end"),
-                             count, low, name="from_start")
-    rest = builder.sub(count, clamped, name="from_rest")
-    rest_data = gep_utils.gep_array_element(codegen, data_ptr, clamped, "from_data")
+    if clamp:
+        zero = ir.Constant(count.type, 0)
+        low = builder.select(builder.icmp_signed("<", start, zero, name="from_negative"),
+                             zero, start, name="from_low")
+        start = builder.select(builder.icmp_signed(">", low, count, name="from_past_end"),
+                               count, low, name="from_start")
+    rest = builder.sub(count, start, name="from_rest")
+    rest_data = gep_utils.gep_array_element(codegen, data_ptr, start, "from_data")
     found, offset = _search(codegen, rest_data, rest, needle, element_semantic_type)
-    index = builder.add(offset, clamped, name="from_index")
+    index = builder.add(offset, start, name="from_index")
     return _maybe_index(codegen, found, index)
 
 
