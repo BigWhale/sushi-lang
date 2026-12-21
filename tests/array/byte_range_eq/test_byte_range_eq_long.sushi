@@ -1,0 +1,29 @@
+# A range of 8 bytes or more goes through `memcmp`, and a shorter one through the walk. The
+# two sides of the limit give the same answers: equal, a difference at the first element and
+# at the last element, and a range that is one element too long.
+# EXPECT_STDOUT_EXACT: "7 true false false false\n8 true false false false\n9 true false false false\n40 true false false false\ntrue false true\n"
+# EXPECT_NO_LEAKS: true
+# EXPECT_NO_OVERREAD: true
+fn check(i64 size) ~:
+    let u8[] text = from([200; size + 1])
+    text[0] := 1
+    let u8[] same = from([200; size])
+    let u8[] first = from([200; size])
+    first[0] := 201
+    let u8[] last = from([200; size])
+    last[size - 1] := 72
+    println("{size} {text.eq_range(1, same)} {text.eq_range(1, first)} {text.eq_range(1, last)} {text.eq_range(2, same)}")
+
+fn main() i32:
+    check(7)
+    check(8)
+    check(9)
+    check(40)
+    let i8[] signed = from([-1; 12])
+    let List@(i8) list = List.new()
+    foreach(_ in 0..12):
+        list.push(-1)
+    let i8[] other = from([-1; 11])
+    other[10] := 127
+    println("{signed.eq_range(0, signed)} {signed.starts_with(other)} {list.eq_range(0, signed)}")
+    return 0

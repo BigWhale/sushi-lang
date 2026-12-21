@@ -6,7 +6,7 @@ use <collections/strings>
 
 fn main() i32:
     let string[] parts = from(["p", "q", "r"])
-    let string j = ",".join(parts)
+    let string j = parts.join(",")
 
     let string s = "hello world"
     let string u = s.upper()

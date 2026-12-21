@@ -28,7 +28,6 @@ from sushi_lang.backend.llvm_optimization import LLVMOptimizer
 from sushi_lang.backend.object_sections import assign_elf_sections
 from sushi_lang.backend.string_constants import StringConstantManager, text_global
 from sushi_lang.backend.string_layout import string_constant
-from sushi_lang.backend.stdlib_linker import StdlibLinker
 from sushi_lang.backend.slir import emit as slir_emit
 from sushi_lang.backend.slir.closures import declare_lifted
 from sushi_lang.semantics.externs_manifest import USER_MAIN_SYMBOL
@@ -74,7 +73,6 @@ class LLVMCodegen:
         self.optimizer = LLVMOptimizer(self)
 
         self.string_manager = StringConstantManager(self)
-        self.stdlib = StdlibLinker(self)
 
         self.i32 = self.types.i32
         self.i8 = self.types.i8
@@ -468,8 +466,8 @@ def _set_weak_odr_on_inline_runtime(module: ir.Module) -> None:
     """Set weak_odr linkage on inline-defined runtime functions.
 
     Each unit optimizes its module before link time in an incremental build. At O1 and
-    higher, GlobalDCE removes an unreferenced linkonce_odr body, which breaks a
-    precompiled stdlib bitcode unit that calls the symbol without defining it (#1358).
+    higher, GlobalDCE removes an unreferenced linkonce_odr body, which breaks another unit
+    that calls the symbol without defining it (#1358).
     weak_odr keeps the body across GlobalDCE and lets the linker merge duplicate copies.
     The set is `semantics/externs_manifest.py`'s: one list, read here for linkage and
     by CE5013 to refuse an `unsafe external` that names one (#472).

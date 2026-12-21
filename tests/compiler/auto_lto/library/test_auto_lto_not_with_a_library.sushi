@@ -1,0 +1,11 @@
+# A unit of a source library is a unit that the program names, so a consumer of a `.slib`
+# keeps the link of the objects.
+# BUILD_LIB: shoutlib.sushi
+# COMPILER_FLAGS: --opt O2
+# EXPECT_COMPILER_STDOUT_CONTAINS: "Linking: 3 units"
+# EXPECT_STDOUT_EXACT: "MOSTLY HARMLESS\n"
+use <lib/shoutlib>
+
+fn main() i32:
+    println(shout("Mostly Harmless"))
+    return 0

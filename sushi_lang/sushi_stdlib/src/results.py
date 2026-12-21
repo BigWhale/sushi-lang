@@ -1,4 +1,4 @@
-"""Maybe construction for every stdlib generator."""
+"""Maybe construction for the emitters that have no `LLVMCodegen`."""
 from llvmlite import ir
 from sushi_lang.sushi_stdlib.src.type_definitions import get_basic_types
 from sushi_lang.backend.memory.allocas import entry_alloca

@@ -1,10 +1,10 @@
-# string.join takes a string[]; a bool[] argument is refused at the argument.
-# EXPECT_ERROR_CODE: CE2006
-# EXPECT_STDERR_CONTAINS: expected string[], got bool[]
+# `join` is a method of a string[]; a bool[] has no `join`.
+# EXPECT_ERROR_CODE: CE2008
+# EXPECT_STDERR_CONTAINS: undefined function 'bool[].join'
 use <collections/strings>
 
 fn main() i32:
     let string sep = ", "
     let bool[] flags = from([true, false])
-    println(sep.join(flags))
+    println(flags.join(sep))
     return 0

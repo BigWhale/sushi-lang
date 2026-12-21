@@ -1,0 +1,12 @@
+# The automatic LTO build caches the bitcode of each unit. `beside.sushi` is not a unit of
+# the program, so its edit changes nothing, and the second build takes both units from the
+# cache.
+# COMPILER_FLAGS: --opt O2
+# FIXTURE_SUSHI_HOME: home
+# EXPECT_STDOUT_EXACT_BEFORE_REBUILD: "MOSTLY HARMLESS\n"
+# EXPECT_STDOUT_EXACT: "MOSTLY HARMLESS\n"
+# EXPECT_CACHED: collections/strings, test_auto_lto_cache_reuse
+# EXPECT_COMPILER_STDOUT_CONTAINS: "Linking (LTO): 2 units"
+fn main() i32:
+    println("Mostly Harmless".upper())
+    return 0

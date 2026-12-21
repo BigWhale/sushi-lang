@@ -1,0 +1,38 @@
+# The search methods with operands that are owned temporaries, views and the receiver itself,
+# and with NUL bytes. `replace` gives an owned text also when nothing matches, so the answer
+# stays when the receiver goes away.
+# EXPECT_NO_OVERREAD: true
+# EXPECT_NO_LEAKS: true
+# EXPECT_STDOUT_EXACT: "true 0 4 2\nfalse -1 -1 0\nfalse -1 -1 0\ntrue 0 0 1\ntrue 2 7 2\ntrue 1 4 2\ntrue 3 3 1\n[a-b--c] [a b]\n[ab ab] [ab ab] [x x] [x]\n[lažy kept]\n5 1 4 2 7\n"
+fn own(string s) string:
+    return s.repeat(1)
+
+fn search(string s, string needle) ~:
+    let i64 first = own(s).find(own(needle)).realise(-1)
+    let i64 last = own(s).find_last(own(needle)).realise(-1)
+    println("{own(s).contains(own(needle))} {first} {last} {own(s).count(own(needle))}")
+
+fn kept(string old) string:
+    let string text = own("lažy kept")
+    return text.replace(old, own("x"))
+
+fn main() i32:
+    search("ab, ab", "ab")
+    search("ab", "abc")
+    search("", "ab")
+    search("ab", "ab")
+    search("xxabxxxab", "ab")
+    search("a\x00ba\x00b", "\x00b")
+    search("a\x00\x00éa\x00\x00a", "é")
+    println("[{own("a, b, , c").replace(own(", "), own("-"))}] [{own("a\x00b").replace("\x00", " ")}]")
+
+    let string s = own("ab ab")
+    println("[{s.replace("", "x")}] [{s.replace("c", "x")}] [{s.replace(s[0..2], "x")}] [{s.replace(s, "x")}]")
+    if (kept("") != kept("none")):
+        return 1
+    println("[{kept("none")}]")
+
+    let string text = "one two one"
+    let string view = text[4..11]
+    println("{view.find("n").realise(-1)} {view.count("one")} {view.find_last("one").realise(-1)} {view.count("o")} {view.replace("o", "o").len()}")
+    return 0

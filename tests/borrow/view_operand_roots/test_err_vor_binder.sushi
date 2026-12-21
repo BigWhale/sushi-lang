@@ -1,0 +1,47 @@
+# A `peek`, a `poke` or a bare binder of a pattern is a root too, and so is a view that a
+# pattern binds out of a container.
+# EXPECT_ERROR_CODES_EXACT: CE2412 CE2412 CE2412 CE2412
+struct Two:
+    string a
+    string b
+
+enum Box:
+    One(string)
+    Empty
+
+fn text(string s) string:
+    return "{s}{s}{s}{s}{s}{s}{s}{s}"
+
+fn show(string s, i64 n) ~:
+    println("{s} {n}")
+
+fn same(string s) peek string:
+    return s
+
+extend string whole() peek string:
+    return self
+
+fn renew(poke Box b) i64:
+    b := Box.One(text("new"))
+    return 1
+
+fn grow(poke string[] xs, string s) ~:
+    xs := from([text("new")])
+    println(s)
+
+fn main() i32:
+    let Box box = Box.One(text(" old "))
+    match box:
+        Box.One(peek x) -> show(x.sleft(9), renew(poke box))
+        Box.Empty -> println("empty")
+    match box:
+        Box.One(x) -> println("{x.whole()} {renew(poke box)}")
+        Box.Empty -> println("empty")
+    let string[] xs = from([text("one")])
+    match xs.get(0):
+        Maybe.Some(poke x) -> grow(poke xs, same(x))
+        Maybe.None -> println("none")
+    match xs.get(0):
+        Maybe.Some(x) -> grow(poke xs, x.trim_chars(" "))
+        Maybe.None -> println("none")
+    return 0

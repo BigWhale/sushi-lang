@@ -53,7 +53,7 @@ Complete reference for the Sushi compiler: CLI options, optimization levels, and
 | `--no-verify`       | Do not verify the LLVM IR before and after optimization |
 | `-L DIR`            | Add `DIR` to the directories where the linker looks for the library of a `link` clause; repeatable ([FFI](ffi.md#linking-an-external-library)) |
 | `--keep-object`     | Keep the `.o` file after the link (add `--no-incremental` for a program of more than one unit) |
-| `--build-stdlib`    | Build the standard library bitcode again, from its generators |
+| `--build-stdlib`    | Write the stdlib build marker and symbol list again |
 | `--lib`             | Compile to a library (`.slib`) instead of an executable |
 | `--lib-version X.Y.Z` | Version of the library being built                |
 | `--lib-info FILE`   | Print the metadata report of a `.slib` file        |
@@ -380,11 +380,16 @@ Success! Wrote native binary: main
 ```
 
 **Notes:**
-- Single-file programs skip incremental compilation entirely
+- A program of one unit skips incremental compilation. A one-file program can still have
+  more units: a method of the standard library that is written in Sushi (`s.upper()`,
+  `xs.map(f)`) adds its module as a unit, with no `use`. Such a program uses incremental
+  compilation
 - `--dump-ll` and `--write-ll` force the monolithic (non-incremental) path
-- `--keep-object` has no effect in incremental mode: the compiler gives the warning
-  [CW0003](error-catalog.md#cw0003) and the build goes on. Add `--no-incremental` to get
-  the object file
+- `--keep-object` with a one-file program that imports no module that is written in Sushi
+  forces the monolithic path, so the object file is written. In any other program of more
+  than one unit the flag has no effect: the compiler gives the warning
+  [CW0003](error-catalog.md#cw0003) and the build goes on. Add `--no-incremental` to get the
+  object file
 - The cache directory (`__sushi_cache__/`) is already in `.gitignore`
 
 ### Where the Caches Are
@@ -425,8 +430,7 @@ object and its record stay in the project cache, in
 `__sushi_cache__/reuse/<global_key>/`. Its key holds the digest of the `.slib`, so a new
 version of the library is checked again.
 
-The objects of the stdlib modules that the compiler generates in Python (`.bc`) are in the
-same directory.
+The objects of the reused stdlib modules are in the same directory.
 
 `--clean-cache` removes the project cache only. To clear the per-user cache, delete the
 directory:
@@ -641,10 +645,10 @@ What the LTO build does:
 - Each unit of the program is compiled to LLVM bitcode, before optimization. The build
   links the bitcode of all the units, and the bitcode of the standard library modules that
   the program uses, into one module.
-- Only `main` stays an external symbol. Each other function and global of the program
-  becomes internal, so the optimizer can inline it into its callers and remove it when no
-  code uses it. Sushi has no reverse FFI, so no C library names a Sushi symbol. A function
-  of C (an `unsafe external` block, a `link` library) is not changed.
+- With a written `--lto`, only `main` stays an external symbol. Each other function and
+  global of the program becomes internal, so the optimizer can inline it into its callers and
+  remove it when no code uses it. Sushi has no reverse FFI, so no C library names a Sushi
+  symbol. A function of C (an `unsafe external` block, a `link` library) is not changed.
 - The optimizer runs the pipeline of the `--opt` level one time over the whole module. The
   build emits one object, and links it as usual: dead stripping stays on, and the `link`
   clauses and `-L` apply.
@@ -653,6 +657,19 @@ What the LTO build does:
   optimization of the whole program run on each build. The cache keys of an LTO build are
   not the keys of a build without `--lto`, so the two builds do not share entries.
 - The build report says `Linking (LTO):`.
+
+**The automatic LTO build.** At `--opt O2` and `O3`, a one-file program that imports no
+module that is written in Sushi gets the LTO build with no flag, when it calls a method of
+the standard library that is written in Sushi (`s.upper()`, `xs.map(f)`). The module of the
+method is then a second unit of the program, and the LTO build lets the optimizer inline the
+methods of the standard library, as in a program of one unit. This build keeps the linkage of
+each symbol, so the optimizer gets the same module as in a program of one unit. An import of
+another module, for example `use <collections/hashmap>`, does not change this.
+
+The rule does not apply to a program with a second unit of its own, with an import of a
+module that is written in Sushi, or with a source library: ask for `--lto` there. It does not
+apply at `O1`, where the LTO build gains almost nothing. `--keep-object`, `--no-incremental`,
+`--dump-ll` and `--write-ll` take the monolithic path instead.
 
 ### Recommendations
 

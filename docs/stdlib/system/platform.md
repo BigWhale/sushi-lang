@@ -242,12 +242,13 @@ and the compare script are their only check.
 
 ### Distribution Structure
 
-Standard library bytecode is organized by platform:
+The stdlib build output is organized by platform. The stdlib has no `.bc` unit.
+Each platform directory holds the build marker and the symbol manifest:
 
 ```
 sushi_stdlib/dist/
 ├── darwin/                    # macOS builds
-│   └── collections/strings.bc
+│   └── symbols.json
 └── linux/                     # Linux builds — same unit layout as darwin/, built
     └── ...                    #   separately on a Linux host (see Cross-Compilation below)
 ```
@@ -264,35 +265,10 @@ At compile time, the compiler:
 
 1. Detects the host platform via `get_current_platform()`
 2. Selects the matching `sushi_stdlib/dist/{platform}/` directory
-3. Links the platform-specific `.bc` files for every `use <...>` unit the program imports
+3. Reads the symbol manifest of that directory
 
-**Real implementation:** `backend/stdlib_linker.py`, class `StdlibLinker`
-
-```python
-def _detect_platform(self) -> str:
-    """Detect current platform for stdlib selection.
-
-    Returns:
-        Platform name: "darwin", "linux", or "unknown".
-    """
-    from sushi_lang.backend.platform_detect import get_current_platform
-
-    platform = get_current_platform()
-    if platform.is_darwin:
-        return "darwin"
-    elif platform.is_linux:
-        return "linux"
-    else:
-        return "unknown"
-```
-
-`self.platform` is combined with `self.stdlib_dir` (`sushi_stdlib/dist/`) to resolve both
-individual units (`"collections/strings"` -> `sushi_stdlib/dist/darwin/collections/strings.bc`)
-and directory imports (`"collections"` -> every `.bc` file under
-`sushi_stdlib/dist/darwin/collections/`). There is no
-`windows` case here either — a Windows host resolves to `"unknown"`, and `_resolve_stdlib_unit`
-then fails to find the (nonexistent) `sushi_stdlib/dist/unknown/` directory with a clear
-error rather than silently picking a wrong platform's bitcode.
+**Real implementation:** `backend/stdlib_builder.py`, function `detect_platform`. A Windows
+host gives an error, and the compiler never picks the directory of another platform.
 
 ## Supported Platforms
 
@@ -408,29 +384,16 @@ def generate_myfeature_ir(module, builder):
     # ...
 ```
 
-### Step 4: Build the Bytecode — On Each Actual Host
+### Step 4: Nothing to Build, Nothing Else to Update
 
-`sushi_stdlib/build.py`'s `--platform` flag only picks the **output directory name**; the
-IR it generates always reflects the *current host* platform (see `build_all()`'s
-docstring). Running it on macOS cannot produce a working `dist/linux/` build — you must
-actually run the build on a Linux machine (or in Linux CI) to produce Linux bitcode:
+The stdlib has no `.bc` unit, so a platform module makes no file to build. The code that
+you wrote in Step 2 runs in the compiler, and the back end emits its IR in the module that
+calls it. A stdlib module written in Sushi is source: `StdlibLinker` and
+`stdlib_registry.py` inject it as a compilation unit.
 
-```bash
-# On macOS — produces dist/darwin/myfeature.bc
-python sushi_lang/sushi_stdlib/build.py
-
-# On Linux — produces dist/linux/myfeature.bc
-python sushi_lang/sushi_stdlib/build.py
-```
-
-`./sushic --build-stdlib` triggers the same `build_all()` path for the host platform; it
-is not a way to target a different platform either.
-
-### Step 5: Nothing Else to Update
-
-Once the `.bc` file lands under `sushi_stdlib/dist/{platform}/`, `StdlibLinker` picks it
-up automatically the next time a `use <myfeature>` unit is imported — there is no
-separate compiler-linkage step to hand-edit. See
+`sushi_stdlib/build.py` writes only the build marker and an empty `symbols.json` in
+`dist/{platform}/`. Its `--platform` flag only picks the output directory name, and
+`./sushic --build-stdlib` runs the same `build_all()` for the host platform. See
 [Compiler Module Selection](#compiler-module-selection) above for how resolution works.
 
 ## Cross-Compilation Considerations
@@ -441,9 +404,9 @@ equivalent) on `./sushic` — checked against the actual argument list in
 targets the host it runs on, discovered via `llvmlite.binding.get_default_triple()`
 (see [get_current_platform](#get_current_platform) above).
 
-One thing would need to change before cross-compilation could work:
-`sushi_stdlib/build.py` generates IR that reflects the *host* platform regardless of
-the `--platform` flag (see Step 4 above) — it is not a cross-compiler today.
+One thing would need to change before cross-compilation could work: the compiler emits
+IR for the *host* platform, and the `--platform` flag of `sushi_stdlib/build.py` only picks
+the output directory name (see Step 4 above). It is not a cross-compiler today.
 
 A `.slib` does not stop cross-compilation. It holds source text, and it records the host
 key (`<os>_<arch>`) of the host that built it, but the consumer does not check the key, so

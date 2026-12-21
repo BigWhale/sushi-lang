@@ -37,16 +37,17 @@ a character index), so a producer sets the bit only when it knows that every byt
 |---|---|
 | a literal (`literal_fat_pointer`, `backend/runtime/strings.py`) | set when every byte of its text is below 0x80; the compiler knows the text |
 | `clone` (`_clone_string_value`, `backend/expressions/memory.py`) | kept from the source; the owned bit is set |
-| `concat` and the append of `s := s.concat(x)` (`basic.py` of the string generators) | the AND of the two bits |
+| `concat` and the append of `s := s.concat(x)` (`emit_string_concat`, `emit_string_append`, `backend/runtime/string_methods.py`) | the AND of the two bits |
 | `to_str` of an integer or a float (`backend/runtime/formatting.py`) | set: `sprintf` writes ASCII |
 | `to_str` of a `char` (`emit_char_to_string`, `backend/types/primitives/chars.py`) | set only for a char below 0x80, the one char of one byte; clear for every other char |
 | a string view `s[a..b]` (`slice_value`, `backend/types/arrays/indexing.py`) | kept from the source; the owned bit is clear |
-| a view from a string method: each part of `split_once` and `rsplit_once`, the answer of `trim`, `tleft`, `tright`, `strip_prefix`, `strip_suffix`, `sleft`, `sright`, the payload of `get(a, b)`, and each item of `split`, `lines` and `split_whitespace` (`string_view`, `common.py` of the string generators), and the answer of `__sushi_byte_view(start, size)` (a bundled stdlib unit only) | kept from the source; the owned bit is clear |
-| a copy of one string: `reverse` and `repeat` (`modify/reverse.py`, `modify/pad.py`) | kept from the source |
-| `upper`, `lower`, `cap` (`case.py`) | kept from the source; they change ASCII bytes only |
-| `replace` (`modify/replace.py`) | the AND of the receiver and the new part when a match occurs, else kept from the receiver |
-| `pad_left`, `pad_right` (`modify/pad.py`) | the AND of the receiver and the pad when a pad is added, else kept from the receiver |
-| `join` (`convert.py`) | the AND of the separator and every element; kept from the element for one element |
+| a view from a string method: each part of `split_once` and `rsplit_once`, the answer of `trim`, `tleft`, `tright`, `strip_prefix`, `strip_suffix`, the payload of `get(a, b)`, and each item of `split`, `lines` and `split_whitespace` (`string_view`, `backend/string_layout.py`), and the answer of `__sushi_byte_view(start, size)` (a bundled stdlib unit only) | kept from the source; the owned bit is clear |
+| `sleft` and `sright` (`collections/strings.sushi`) | kept from the source: `sleft(n)` answers `get(0, n)`, and `sright(n)` a slice `self[first..]`, or `self` |
+| `repeat` (`collections/strings.sushi`, through `__sushi_string_from_valid_bytes`) | the answer of `is_ascii()` on the receiver |
+| `upper`, `lower`, `cap`, `reverse` (`collections/strings.sushi`, through `__sushi_string_from_valid_bytes`) | the answer of `is_ascii()` on the receiver, so it is exact. The case maps change ASCII bytes only, and `reverse` keeps each character whole, so the bytes are valid UTF-8 |
+| `replace` (`collections/strings.sushi`, through `__sushi_string_from_valid_bytes`) | the AND of `is_ascii()` of the receiver and of the new part when a match occurs, else kept from the receiver (a clone) |
+| `pad_left`, `pad_right` (`collections/strings.sushi`, through `__sushi_string_from_valid_bytes`) | the AND of `is_ascii()` of the receiver and of the pad when a pad is added, else kept from the receiver (a clone) |
+| `join` of a `string[]` (`collections/strings.sushi`, through `__sushi_string_from_valid_bytes`) | the AND of `is_ascii()` of the separator and of every element; kept from the element for one element (a clone) |
 | `string.from_bytes(nom b)` and `ptr.to_string(off)` (`emit_checked_text`, `backend/types/arrays/methods/utf8_validate.py`) | set by the UTF-8 check: set when every byte is below 0x80 |
 | `__sushi_string_from_valid_bytes(nom b, is_ascii)` (`_string_from_valid_bytes`, `backend/slir/intrinsics.py`; a bundled stdlib unit only) | the `is_ascii` argument; the caller knows the bytes |
 | `StringBuilder.finish()` (`collections/string_builder.sushi`, through `__sushi_string_from_valid_bytes`) | the field `is_ascii` of the builder: set by `new()`, then the AND of `s.is_ascii()` for each `push(s)` and of `c.is_ascii()` for each `push_char(c)`. It is exact, because the builder takes only text |
@@ -57,7 +58,7 @@ a character index), so a producer sets the bit only when it knows that every byt
 | an empty answer (`repeat` with `n <= 0` or an empty receiver, `join` of no element) | set |
 | every other producer | clear |
 
-`string.is_ascii()` (`emit_string_is_ascii`, `basic.py` of the string generators) gives
+`string.is_ascii()` (inline, in `backend/runtime/string_methods.py`) gives
 the exact answer to the user. It reads the bit through `ascii_of`: a set bit answers true
 at once. A clear bit means "not known", so the method then reads the bytes, 8 at a time
 (`load_word`, `backend/runtime/text_scan.py`), then the tail, and stops at the first byte at or
@@ -78,8 +79,8 @@ above 0x80. A view of the ASCII part of a text that is not ASCII thus answers tr
   `0 <= a <= count`, and only `emit_byte_offset` finds the offset of `a`.
 
 Every string method that counts characters or finds the byte of a character calls them.
-They live in the backend, so the backend and the stdlib generators can both call them (the
-generators import the backend, never the reverse of the layering rule).
+They live in the backend, so every emitter of the backend and the Sushi half of the string module can use them
+(`semantics` never imports `backend`).
 
 `llvm_utf8_count` counts the bytes that are not continuation bytes (`10xxxxxx`), eight at a
 time, as Rust `core::str::count` does. It loads eight bytes as one `i64` with alignment 1
@@ -97,21 +98,21 @@ the edge of a word: the count reads each byte alone, so the edge has no effect.
 `llvm_utf8_byte_offset` uses the same `lead`. While eight bytes remain and
 `count + ctpop(lead) <= target`, the start of the target character is not in the word, so it
 adds the word and steps eight bytes. Then a byte loop finds the lead byte of the target in
-at most eight bytes. `reverse` reads the receiver once
-from the end: an ASCII text reverses its bytes; another text steps back over the
-continuation bytes of each character and copies the character forward.
+at most eight bytes. `reverse` is Sushi and counts nothing: it writes the bytes in the
+opposite order, and for a text that is not ASCII it then turns the bytes of each character
+of more than one byte back.
 
 The `size` field is an `i64` (ADR 0001, the index type is `i64`). The surface `size()`
 answers the field as it is, and `len()`, `find`, `find_last` and `count` answer an `i64`.
 Every string function reads the size as the `i64` and counts in `i64` (#1376): a loop
 counter, an offset, a compare, a `malloc` or `mem*` count and a `write` count. No code cuts
-the size to `i32`. A byte size that is a product or a sum (`repeat`, `pad_left`,
-`pad_right`, `replace`, `join`) saturates at the `u64` maximum, so the allocation answers
-NULL (RE2021) and never gives a buffer that is too small. A print writes the bytes in parts
+the size to `i32`. `replace` is Sushi: it writes to a `u8[]` that grows, and a size that the
+memory cannot hold stops the program with RE2021. `repeat`, `pad_left`, `pad_right` and `join` are Sushi: `byte_room` saturates their product
+below the `i64` maximum, `byte_sum` does the same for the sum of `join`, and `u8[].reserve` stops the program with RE2021. A print writes the bytes in parts
 of at most 1 GiB, because one `write(2)` takes fewer than 2^31 bytes. The index argument of
 `sleft`, `sright` and `get` is an `i64`, with no narrowing. So are the count of
-`repeat` and the width of `pad_left` and `pad_right` (`count_as_length`): only the `i64`
-maximum stops the program with RE2033, and a byte size that no `u64` holds is RE2021. One
+`repeat` and the width of `pad_left` and `pad_right`: only the `i64`
+maximum stops the program with RE2033. One
 narrowing to `i32` stays, in `backend/llvm_utils.py`: the `%.*s` precision of a trap text
 saturates (`precision_as_i32`).
 
@@ -121,7 +122,7 @@ of `size` (the 2-field alternative).
 ### The one seam
 
 `sushi_lang/backend/string_layout.py` is the one definition of the type and of its size
-field, and of its flags. The backend type mapper and the stdlib generators both get the
+field, and of its flags. The backend type mapper and the string emitters both get the
 type from it.
 
 | Entry | What it does |
@@ -192,7 +193,11 @@ method be written in Sushi over bytes:
 
 A search from the start needs no intrinsic. `contains`, `index_of` and `index_of_from` of a
 `u8` and an `i8` element call `memchr`, so `index_of_from` finds the first byte of the needle
-and `eq_range` compares the rest. `find_from` is written in this way.
+and `eq_range`, which calls `memcmp` for 8 or more elements of these two types, compares the
+rest. `find_from` is written in this way, and so is `find_bytes`, the search of `contains`,
+`find`, `count` and `replace`. When the last first byte was near (less than 16 bytes),
+`find_bytes` reads the next 16 bytes one at a time before it calls `memchr`: a text with many
+such bytes then needs few calls. `find_last` calls `__sushi_find_last_bytes`.
 
 The C `main` keeps argc and argv in two globals (`SAVED_ARGC_SYMBOL`, `SAVED_ARGV_SYMBOL`,
 `semantics/externs_manifest.py`), and `<sys/env>` reads them as C variables, so
@@ -305,7 +310,7 @@ The 24-byte, 3-field shape has two ABI hazards, and both are **guardable**:
 - **Manual payload byte-copies.** The enum layout `{i32 tag, [K x i64] data}` puts the
   payload base at an 8-aligned offset, and every payload offset is naturally aligned
   (`TypeSizing.payload_field_offsets` is the one authority), so the `owned` byte and the
-  size survive every payload store and load. A generator that copies a string into a
+  size survive every payload store and load. An emitter that copies a string into a
   payload by hand copies `STRING_BYTES`, never a number it spells itself.
 - **Manual `mem*` lengths.** The backend uses the `i64`-length `llvm.memcpy`/`memmove`
   intrinsics. A size read as the surface `i32` is zero-extended; `string_size_i64` gives
@@ -505,7 +510,7 @@ S6), and its bounds check compares `i` with the count of characters (RE2020). Th
 
 `s.as_bytes()` returns a borrowed, read-only `u8[]` descriptor `{size, size, data}` over
 the string's own buffer with no copy (#1359). It is an inline primitive of `STRING_FAMILY`
-(no import needed, no `.bc` function, no allocation).
+(no import needed, no emitted function, no allocation).
 
 The view follows the borrow rules of an array slice (`docs/design/slices.md` rules S4, S5,
 S8):
@@ -524,21 +529,22 @@ S8):
 
 `trim`, `tleft`, `tright`, `strip_prefix`, `strip_suffix`, `sleft` and `sright` answer a
 view of the receiver: `{data + off, size, flags}` with the owned bit clear and the ASCII
-bit of the receiver (`string_view`, `common.py` of the string generators). They make no
+bit of the receiver. The first five make it with `string_view` (`backend/string_layout.py`).
+`sleft` answers the view of `get(0, n)`, and `sright` a slice. They make no
 copy and call no `malloc`. A miss of `strip_prefix` / `strip_suffix` answers a view of all
 of the receiver (ruling R4). `sleft(n)` / `sright(n)` clamp `n` to `0..len()` (ruling R3).
-The seven methods are rows of `VIEW_ANSWERS` (`semantics/method_effects.py`), so the rules
-of the views of `split_once` below apply to them.
+The first five are rows of `VIEW_ANSWERS` (`semantics/method_effects.py`), so the rules
+of the views of `split_once` below apply to them. `sleft` and `sright` are Sushi methods with
+a `peek string` return, as the six trims below are.
 
 The six trims of `<collections/strings>` (`trim_matches`, `trim_start_matches`,
 `trim_end_matches`, `trim_chars`, `trim_start_chars`, `trim_end_chars`) are Sushi methods
-that answer `peek string`: each returns `self` or the slice `self[a..b]` (a borrowed
+that answer `peek string`: each returns a byte view of `self` (a borrowed
 return, [borrow-model.md](borrow-model.md) section 10h). The source set of each holds
-`self` and the text argument, so a call freezes both while the answer lives. A trim that
-removes nothing returns `self` at once, so the slice does not scan a text that is not
-ASCII. When `set` or the receiver is ASCII, `trim_*_chars` compares the bytes of the
-receiver with the bytes of `set`: a byte of 0x80 or more is never equal to an ASCII byte,
-so the removed characters are ASCII and their count is the byte count. Else
+`self` and the text argument, so a call freezes both while the answer lives. A trim counts
+bytes and ends at a character boundary, so the view needs no scan of the characters. When
+`set` or the receiver is ASCII, `trim_*_chars` compares the bytes of the receiver with the
+bytes of `set`: a byte of 0x80 or more is never equal to an ASCII byte. Else
 `trim_start_chars` reads the receiver with `chars()` and compares each `char` with each
 `char` of `set`. `trim_end_chars` reads from the end: it finds the first byte of each
 character and searches `set` for the bytes of that character. That search cannot match

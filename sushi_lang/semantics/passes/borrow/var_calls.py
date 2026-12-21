@@ -230,7 +230,7 @@ def _change(checker: 'BorrowChecker', node: e.ShirExpr, what: str, changes: tupl
             written: Sequence[e.ShirExpr] = (), *,
             reader: Callable[[], str] = lambda: "") -> None:
     """Make `changes` while `operands` are read. One call is one fault: an operand that is a
-    binding reports itself, and the other operands share one diagnostic. `what` names the
+    binding, or that views one, reports itself, and the other operands share one diagnostic. `what` names the
     change, with `{}` for the text of `node`."""
     if not changes:
         return
@@ -239,16 +239,20 @@ def _change(checker: 'BorrowChecker', node: e.ShirExpr, what: str, changes: tupl
         unchanged = calls.unchanged_borrowed_roots(checker, (*operands, *written))
         mark = len(log)
         _apply(checker, changes, node.loc, what)
-        calls.reject_borrow_read_by_the_change(checker, (*operands, *written), unchanged)
+        reported = calls.reject_borrow_read_by_the_change(checker, (*operands, *written),
+                                                          unchanged)
         made = log[mark:]
-        calls.report_changes_before_the_end(
+        reported |= calls.report_changes_before_the_end(
             checker,
             [(calls.ReadOperand(value, 0, not calls.copied_at_its_position(checker, value),
-                                by_the_body=True), made) for value in operands]
+                                by_the_body=True), made) for value in operands
+             if value.shir_id not in reported]
             + [(calls.ReadOperand(value, 0, written=True, by_the_body=True), made)
                for value in written],
             reader=reader)
         for value, owners in lent:
+            if value.shir_id in reported:
+                break
             change = next((each for each in made if each.owner in owners), None)
             if change is not None:
                 emit_change_of_read_place(checker, [(value, reader())], change, during=True)

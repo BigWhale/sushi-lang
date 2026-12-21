@@ -125,6 +125,21 @@ def adapter_inputs(node: e.Call, callee: Builtin) -> tuple[e.ShirExpr, ...]:
     return (callee.recv,)
 
 
+def iterator_inputs(checker: 'BorrowChecker', value: object) -> tuple[e.ShirExpr, ...]:
+    """The values that a built-in iterator call reads for as long as its answer lives: the
+    container or the text of a producer, and the delimiter of `split`, the receiver of a clone,
+    and the inputs of a lazy adapter. None for any other value."""
+    callee = _builtin_of(checker, value)
+    if callee is None:
+        return ()
+    if is_producer(checker, value):
+        delimiter = _split_delimiter(checker, value)
+        return (callee.recv,) if delimiter is None else (callee.recv, delimiter)
+    if _is_clone(checker, value):
+        return (callee.recv,)
+    return adapter_inputs(value, callee) if _is_lazy_adapter(checker, value) else ()
+
+
 def lent_owners(checker: 'BorrowChecker', value: object) -> Optional[tuple['Owner', ...]]:
     """The owners that a lent iterator borrows, or None when `value` is no lent iterator."""
     call = borrowed_call(checker, value)

@@ -1,0 +1,57 @@
+# A view local that comes out of a binder or a reference can take the answer of a call with a
+# `peek` return. It then reads the places of each source, so a change behind the binder of an old
+# place or of a new one ends it: a `match` binder, a part of `split_once`, a `foreach` item, a
+# `peek` and a `poke` reference.
+# EXPECT_ERROR_CODES_EXACT: CE2412 CE2412 CE2412 CE2412 CE2412 CE2412
+struct Guide:
+    string name
+    string motto
+
+fn make() Guide:
+    return Guide(name: "Ford {"Prefect"}", motto: "Mostly {"Harmless"}")
+
+fn longer(string a, string b) peek string:
+    if (a.len() >= b.len()):
+        return a
+    return b
+
+fn main() i32:
+    let Maybe@(Guide) found = Maybe.Some(make())
+    match found:
+        Maybe.Some(q) ->
+            let string v = q.name.trim()
+            v := longer(v, q.motto)
+            found := Maybe.None
+            println(v)
+        Maybe.None -> println("none")
+    let string text = "key{":"}value"
+    match text.split_once(":"):
+        Maybe.Some((key, _)) ->
+            let string v = key.sleft(2)
+            v := longer(v, key.trim_chars("k")).sleft(1)
+            text := "new {1}"
+            println(v)
+        Maybe.None -> println("none")
+    let Guide[] guides = from([make(), make()])
+    foreach(q in guides.iter()):
+        let string v = q.name.trim()
+        v := longer(v, q.motto)
+        guides[0].motto := "new {1}"
+        println(v)
+    let Guide g = make()
+    let peek Guide q = g
+    let string v = q.name.trim()
+    v := longer(v, q.motto)
+    g.name := "new {1}"
+    println(v)
+    let peek Guide r = g
+    let string w = r.name.trim()
+    w := longer(w, r.motto)
+    g.motto := "new {1}"
+    println(w)
+    let poke Guide s = g
+    let string x = s.name.trim()
+    x := longer(x, s.motto)
+    s.motto := "new {1}"
+    println(x)
+    return 0

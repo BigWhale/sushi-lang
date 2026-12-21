@@ -16,6 +16,9 @@ OPT_LEVELS = ("none", "mem2reg", "O1", "O2", "O3")
 DEFAULT_OPT_LEVEL = "mem2reg"
 # The levels that run the optimizer, the only ones that `--lto` accepts (U8).
 LTO_OPT_LEVELS = ("O1", "O2", "O3")
+# The levels where a program of one own unit takes the LTO build with no `--lto`
+# (`pipeline.one_own_unit`). `O1` gains no inlined call from it.
+AUTO_LTO_OPT_LEVELS = ("O2", "O3")
 
 
 def prints_only(args: argparse.Namespace) -> bool:
@@ -49,6 +52,9 @@ class BuildOptions:
     cache_report: bool
     dont_panic: bool
     lto: bool
+    # True when the pipeline chose the LTO build, with no `--lto`: the link keeps the
+    # linkage of each symbol, as the build of one module does.
+    auto_lto: bool = False
     # False for a run of `prints_only`: the program is checked and compiled, not linked.
     links: bool = True
     # `-L`: the search directories of the link, each resolved against the user's

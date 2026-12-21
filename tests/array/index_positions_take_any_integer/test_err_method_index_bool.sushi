@@ -3,5 +3,5 @@
 # EXPECT_STDERR_CONTAINS: expected an integer, got bool
 fn main() i32:
     let string s = "Run"
-    println(s.sleft(true))
+    println(s.get(true).is_some())
     return 0

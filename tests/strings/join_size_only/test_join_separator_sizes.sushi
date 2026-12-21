@@ -11,22 +11,22 @@ fn show(string s) ~:
 
 fn main() i32:
     let string[] parts = from(["a", "b", "c"])
-    show("".join(parts))
-    show(",".join(parts))
-    show(" | ".join(parts))
-    show("•".join(parts))
+    show(parts.join(""))
+    show(parts.join(","))
+    show(parts.join(" | "))
+    show(parts.join("•"))
 
     let string[] none = from([])
-    show("".join(none))
-    show(",".join(none))
+    show(none.join(""))
+    show(none.join(","))
 
     let string[] one = from(["Mostly Harmless"])
-    show("".join(one))
-    show(", ".join(one))
+    show(one.join(""))
+    show(one.join(", "))
 
     let string[] gaps = from(["a", "", "c"])
-    show("".join(gaps))
+    show(gaps.join(""))
 
     let string[] blanks = from(["", "x", ""])
-    show(",".join(blanks))
+    show(blanks.join(","))
     return 0

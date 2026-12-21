@@ -1,0 +1,36 @@
+# A plain argument, a marked argument and a `poke self` receiver keep their borrow for the
+# statement.
+# EXPECT_ERROR_CODES_EXACT: CE2401 CE2407 CE2407 CE2403
+struct Page:
+    i64 size
+    string text
+
+struct Item:
+    string name
+    string other
+    i64 n
+
+extend Item bump(poke self) i64:
+    self.name := "{self.name}+"
+    self.n := self.n + 1
+    return self.n
+
+fn change(poke string s) i64:
+    s := "new-{s}"
+    return 1
+
+fn count(string s) i64:
+    return s.len()
+
+fn make() Item:
+    return Item(name: "Ford {"Prefect"}", other: "Arthur {"Dent"}", n: 5)
+
+fn main() i32:
+    let string s = "Mostly {7}"
+    let Page page = Page(size: count(s), text: s)
+    println(page.size)
+    println(count(s) + change(poke s))
+    println(change(poke s) + count(s))
+    let Item item = make()
+    println(item.bump() + item.bump())
+    return 0

@@ -1,0 +1,44 @@
+# A `let` view and a bare binder of a `match` freeze their whole owner, and a `let peek` reference does too,
+# so a change of a sibling field is refused for a view that reads through one of them.
+# EXPECT_ERROR_CODES_EXACT: CE2412 CE2412 CE2412 CE2412
+struct Two:
+    string a
+    string b
+    string[] left
+    string[] right
+
+fn change(poke string s) i64:
+    s := "new".clone()
+    return 1
+
+fn clear(poke string[] xs) i64:
+    xs := from(["new".clone(), "new".clone()])
+    return 1
+
+fn both(string s, poke string t) ~:
+    t := "new".clone()
+    println("{s} {t}")
+
+fn show(string s, i64 n) ~:
+    println("{s} {n}")
+
+fn longer(string a, string b) peek string:
+    if (a.len() > b.len()):
+        return a
+    return b
+
+fn make() Two:
+    return Two(a: "-Arthur-".clone(), b: "-Ford-".clone(), left: from(["-x-".clone(), "-y-".clone()]), right: from(["-Trillian-".clone(), "-Zaphod-".clone()]))
+
+fn main() i32:
+    let Two p = make()
+    let string v = p.a[1..]
+    both(v.trim_chars("-"), poke p.b)
+    let string w = p.a[1..]
+    println("{w.sleft(3)} {change(poke p.b)}")
+    let peek string x = p.a
+    show(longer(x, "a"), change(poke p.b))
+    match p.left.get(0):
+        Maybe.Some(y) -> show(y.sleft(2), clear(poke p.right))
+        Maybe.None -> println("none")
+    return 0

@@ -7,7 +7,7 @@
 # THEN_CLEAN_CACHE: source
 # EXPECT_RUNTIME_EXIT: 0
 # EXPECT_REBUILT: test_run_date_loads_no_ascii
-# EXPECT_CACHED: sys/platform, time, time/date, math, default, collections/string_builder
+# EXPECT_CACHED: sys/platform, time, time/date, math, default, collections/string_builder, collections/strings
 
 use <time/date>
 

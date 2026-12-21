@@ -964,7 +964,7 @@ fn sgr_params(Style s) string:
         parts.push(s.fg.clone())
     if (s.bg.len() > 0):
         parts.push(s.bg.clone())
-    return ";".join(parts)
+    return parts.join(";")
 
 ##:
 One output stream of the terminal: the colour decision, made one time, and the stream for

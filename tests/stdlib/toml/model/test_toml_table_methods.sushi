@@ -19,7 +19,7 @@ fn main() i32:
     t.set("c", nom TomlValue.Float(2.5))
     t.set("d", nom TomlValue.Bool(true))
     println("{t.len()} {t.is_empty()}")
-    println(",".join(t.keys()))
+    println(t.keys().join(","))
     println("{show_maybe_i64(t.index_of("b"))} {show_maybe_i64(t.index_of("zz"))}")
     println("str={t.get_str("a").realise("?")} int={t.get_int("b").realise(0)} float={t.get_float("c").realise(0.0)} bool={t.get_bool("d").realise(false)}")
     println("{show_maybe_i64(t.get_int("a"))} {t.get_str("b").realise("none")} {t.get_bool("zz").is_some()} {t.get_float("b").is_some()}".replace("false", "none"))
@@ -57,5 +57,5 @@ fn main() i32:
         Maybe.Some(TomlValue.Int(n)) -> removed := "{n}"
         _ -> removed := "wrong"
     println("removed={removed} {t.len() - 1} {show_maybe_i64(t.index_of("a"))}")
-    println("keys={",".join(t.keys())}")
+    println("keys={t.keys().join(",")}")
     return 0

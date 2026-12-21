@@ -28,7 +28,7 @@ fn main() -> i32 {
     StorageLive(_3)
     _3 = call @word()
     StorageLive(_4)
-    _4 = call builtin string.upper(copy _3 @guaranteed)
+    _4 = call @string.upper(copy _3 @guaranteed)
     StorageLive(_5)
     _5 = call builtin string.len(copy _4 @guaranteed)
     StorageLive(_6)
@@ -41,7 +41,7 @@ fn main() -> i32 {
     StorageLive(_7)
     _7 = call @word()
     StorageLive(_8)
-    _8 = call builtin string.contains(copy _7 @guaranteed, const "H" @guaranteed)
+    _8 = call @string.contains(copy _7 @guaranteed, const "H" @guaranteed)
     Drop(_7)
     StorageDead(_7)
     switchInt(copy _8) -> [0: bb2, otherwise: bb1]

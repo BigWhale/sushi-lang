@@ -1,0 +1,9 @@
+# --keep-object wins over the automatic LTO build of O2: the object file is written.
+# COMPILER_FLAGS: --keep-object --opt O2
+# OUTPUT_PATH: prog2
+# EXPECT_PATH_EXISTS: prog2.o
+# EXPECT_STDERR_LACKS: "CW0003"
+# EXPECT_STDOUT_EXACT: "MOSTLY HARMLESS\n"
+fn main() i32:
+    println("Mostly Harmless".upper())
+    return 0

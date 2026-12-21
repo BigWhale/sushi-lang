@@ -229,8 +229,47 @@ deriving it in several.
   (`slir/lower_aggregate.settled`), so `add(x, bump(poke x))` stays legal and reads the old
   `x`: Rust gives the same answers (E0502, and a `Copy` argument is copied). The array of
   an index or a slice, and an owning value of a repeat `[v; n]`, are read after the index,
-  the bounds or the count, and follow the same rule. The one check of each case is
-  `report_changes_before_the_end` (`passes/borrow/calls.py`).
+  the bounds or the count, and follow the same rule. So do the left operand of an
+  operator and each part of a tuple literal that a `match` reads, when it owns or views what
+  owns (`h.s == change(poke h)`): one function reads them all (`read_in_order`). Two readers
+  read a plain value in place too, when a call with a `peek` return gives it: the index or the
+  slice of a plain base, and a built-in method of a plain receiver (`ReadOperand.late`). So
+  `xs.same()[0].q[change(poke xs)]` is CE2412. A `match` copies a plain part at its position
+  (#1617), so `match (xs.same()[0].q, change(poke xs))` is legal. The one check
+  of each case is `report_changes_before_the_end` (`passes/borrow/calls.py`).
+- **The borrow of a read-only receiver ends when the call returns.** A call of a method with a
+  plain `self` or a `peek self` borrows its receiver while the method runs, as a built-in method
+  does. So only a `poke` or a `nom` argument of the SAME call conflicts with it:
+  `s.add(poke s)` is CE2407 and `s.add(nom s)` is CE2401. Another part of the statement is
+  free: `W(n: s.upper().len(), s: s)`, `p.set(p.a.to_i64().realise(0))` with `poke self`, and
+  `"{s.upper()} {change(poke s)}"` are legal. When the answer is a view of the receiver (a
+  `peek` return, section 10h), the view is a temporary view, and the position that consumes it
+  decides. A method that reads it ends it (`s.sleft(2).len()`). An argument, plain or `peek`,
+  borrows the receiver for the statement, as any other argument does: `both(s.sleft(2), poke s)`
+  and `both(peek s.sleft(9)[1..], poke s)` are CE2407, and a `nom s` there is CE2401. A lent
+  iterator in a plain argument borrows each place that it walks for the statement too, and in
+  a receiver until the call returns: `walk(xs.iter().take(2), nom xs)` and
+  `xs.iter().spend_beside(nom xs)` are CE2401. `_viewed_places` (`passes/borrow/borrows.py`)
+  gives the places of both, each at its field, so `walk(p.left.iter(), poke p.right)` is legal.
+  A `let` that holds a lent iterator is a binding, and a change of its owner ends it.
+
+  A hole, a base, an operand or a receiver that a later part changes is CE2412
+  (`"{s.sleft(2)} {change(poke s)}"`). The order of evaluation decides:
+  `"{change(poke s)} {s.sleft(2)}"` is legal and reads the new text. The rule is the same for a
+  method of a program, of a perk and of the stdlib. A written `peek` or `poke`, a plain
+  argument and a `poke self` receiver keep their borrow for the statement, so
+  `W(n: count(s), s: s)` is CE2401. Rust gives the same answer for the receiver: a borrow
+  ends at its last use.
+- **A view reads each binding and each reference that its sources name.** The answer of a call
+  with a `peek` return reads the storage of its sources (section 10h), so with
+  `let peek string v = s`, the operand `v.sleft(9)` is a use of `v`, as the operand `v` is.
+  `both(v.sleft(9), poke s)` is CE2412, as `both(v, poke s)` is. The pass finds the root of
+  each source, and of each source of a source (`_places_read`, `passes/borrow/calls.py`): for a
+  `let` view, a `peek` or a `poke` reference and a binder, in an argument, a hole, a base, a
+  repeat value, an operand and a part of a tuple literal. A lent iterator (section 10g) reads
+  what its producer, its clone or its adapters read (`iterator_inputs`), also as the receiver
+  that a lazy adapter takes: `xs.iter().take(change(poke xs))` is CE2412. So does the call of a
+  function value that is read out of such an answer (`v.same().run(change(poke p))`).
 - **One change of a read place is one error (#1443).** A change that reaches more than one
   earlier operand of a call, or more than one earlier hole of an interpolation, gives one
   CE2412 at the change, with a note at each operand that it reaches. A move that a later
@@ -730,12 +769,18 @@ consuming use, a store, a return and a `nom` of the answer are the consuming use
 borrowed wrapper (§10d). `longer(a, b)` freezes `a` and `b` even when the function returns
 only from `a`: to avoid that, the caller gives `b` with `nom`, or the function takes a plain
 value. A plain answer (an `i32` from a template at `T = i32`) is a copy, and it still freezes
-the owners, because the source set is the same at every type argument. The typecheck pass
+the owners, because the source set is the same at every type argument. A plain field or
+element that is read out of the answer (`s.trim()[0]`) is a copy too, and a `let` of it freezes
+nothing. A change of a field in the same statement is refused only when a source reads that
+field: `p.left.grow(p.right[0].trim())` and `"{p.a.trim()} {change(poke p.b)}"` are legal, when
+the call itself makes the change and when a later part of the statement makes it. A source
+that reads through a `let` view, a binder of a `match` or a reference freezes the whole owner. The
+typecheck pass
 writes where the sources stand in the call (the source row of `TypeckResults`,
 `docs/design/ir.md` 7.3), and the borrow pass reads the owners there.
 
-**A temporary source.** When an argument in the source set is a temporary (a call result, a
-`from([...])`), the answer is legal inside that one statement: an argument, the iterable of a
+**A temporary source.** When the receiver or an argument in the source set is a temporary (a
+call result, a `from([...])`), the answer is legal inside that one statement: an argument, the iterable of a
 `foreach`. A `let` of it is [CE2444](../error-catalog.md#ce2444), because the temporary is
 freed at the end of the statement. A string literal is not a temporary: it is storage the
 program keeps.
@@ -768,7 +813,7 @@ so a member that no return reaches still freezes its owner at the call.
 A built-in method in `VIEW_ANSWERS` (`semantics/method_effects.py`) answers a view of what its
 receiver holds. A container get-out (`xs.get(0)`, `own.get()`) is one, and so are the string
 methods `split_once`, `rsplit_once`, `trim`, `tleft`, `tright`, `strip_prefix`,
-`strip_suffix`, `sleft`, `sright` and `get(a, b)`. The answer can be a view (`s.trim()`
+`strip_suffix` and `get(a, b)`. The answer can be a view (`s.trim()`
 answers a `string` view of `s`), or `Maybe@(T)`, where `T` is a view or a tuple of views:
 `s.get(0, 3)` answers `Maybe@(string)`, and `s.split_once(":")` answers
 `Maybe@((string, string))`. Each payload or part is a view of `s`. A row of the table is a

@@ -630,7 +630,7 @@ Writes a list of numbers as an array literal of the fixture: `from([a, b])`.
 - Returns: The literal of the array.
 :##
 fn array_literal(List@(string) values) string:
-    return "from([{", ".join(values)}])"
+    return "from([{values.join(", ")}])"
 
 ##:
 Writes the conformance fixture of `graphemes` from `GraphemeBreakTest.txt`.
@@ -705,8 +705,8 @@ public fn render_conformance(string test_text) string | UcdError:
     out.push("        let List@(string) cps = List.new()\n")
     out.push("        foreach(ch in c.chars()):\n")
     out.push("            cps.push((ch as u32).to_hex_width(4).upper())\n")
-    out.push("        parts.push(\"[\{\" \".join(cps)\}]\")\n")
-    out.push("    return \" \".join(parts)\n\n")
+    out.push("        parts.push(\"[\{cps.join(\" \")\}]\")\n")
+    out.push("    return parts.join(\" \")\n\n")
     out.push("fn check(i64 line, u32[] cps, i64[] sizes) i64:\n")
     out.push("    let List@(string) expected = List.new()\n")
     out.push("    let i64 at = 0\n")

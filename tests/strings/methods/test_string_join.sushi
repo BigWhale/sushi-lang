@@ -12,7 +12,7 @@ use <collections/strings>
 
 fn test_join_basic() ~ | StdError:
     let string[] parts = from(["a", "b", "c"])
-    let string result = ",".join(parts)
+    let string result = parts.join(",")
 
     if (result == "a,b,c"):
         println("PASS: join basic test")
@@ -23,7 +23,7 @@ fn test_join_basic() ~ | StdError:
 
 fn test_join_empty_array() ~ | StdError:
     let string[] empty = from([])
-    let string result = ",".join(empty)
+    let string result = empty.join(",")
 
     if (result.is_empty()):
         println("PASS: join empty array returns empty string")
@@ -34,7 +34,7 @@ fn test_join_empty_array() ~ | StdError:
 
 fn test_join_single_element() ~ | StdError:
     let string[] single = from(["hello"])
-    let string result = ",".join(single)
+    let string result = single.join(",")
 
     if (result == "hello"):
         println("PASS: join single element")
@@ -45,7 +45,7 @@ fn test_join_single_element() ~ | StdError:
 
 fn test_join_empty_separator() ~ | StdError:
     let string[] parts = from(["a", "b", "c"])
-    let string result = "".join(parts)
+    let string result = parts.join("")
 
     if (result == "abc"):
         println("PASS: join with empty separator")
@@ -56,7 +56,7 @@ fn test_join_empty_separator() ~ | StdError:
 
 fn test_join_multi_char_separator() ~ | StdError:
     let string[] parts = from(["foo", "bar", "baz"])
-    let string result = " | ".join(parts)
+    let string result = parts.join(" | ")
 
     if (result == "foo | bar | baz"):
         println("PASS: join with multi-char separator")
@@ -67,7 +67,7 @@ fn test_join_multi_char_separator() ~ | StdError:
 
 fn test_join_with_empty_parts() ~ | StdError:
     let string[] parts = from(["a", "", "c"])
-    let string result = ",".join(parts)
+    let string result = parts.join(",")
 
     if (result == "a,,c"):
         println("PASS: join with empty parts")
@@ -78,7 +78,7 @@ fn test_join_with_empty_parts() ~ | StdError:
 
 fn test_join_utf8() ~ | StdError:
     let string[] parts = from(["café", "naïve", "résumé"])
-    let string result = " • ".join(parts)
+    let string result = parts.join(" • ")
 
     if (result == "café • naïve • résumé"):
         println("PASS: join with UTF-8 strings")
@@ -89,7 +89,7 @@ fn test_join_utf8() ~ | StdError:
 
 fn test_join_emoji() ~ | StdError:
     let string[] parts = from(["🎉", "test", "🎊"])
-    let string result = "-".join(parts)
+    let string result = parts.join("-")
 
     if (result == "🎉-test-🎊"):
         println("PASS: join with emoji")
@@ -100,7 +100,7 @@ fn test_join_emoji() ~ | StdError:
 
 fn test_join_two_elements() ~ | StdError:
     let string[] parts = from(["first", "second"])
-    let string result = " and ".join(parts)
+    let string result = parts.join(" and ")
 
     if (result == "first and second"):
         println("PASS: join two elements")
@@ -111,7 +111,7 @@ fn test_join_two_elements() ~ | StdError:
 
 fn test_join_long_strings() ~ | StdError:
     let string[] parts = from(["The", "quick", "brown", "fox"])
-    let string result = " ".join(parts)
+    let string result = parts.join(" ")
 
     if (result == "The quick brown fox"):
         println("PASS: join long strings with space")

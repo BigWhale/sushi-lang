@@ -1,0 +1,58 @@
+# The base of an index or of a slice is read after the index, whatever its type, and so is the
+# receiver of a built-in method. When a `peek` call gives a plain one, a later part that changes
+# the owner is refused: for a function, a method, a `let peek`, a view, a binder and a bound.
+# EXPECT_ERROR_CODES_EXACT: CE2412 CE2412 CE2412 CE2412 CE2412 CE2412 CE2412 CE2412 CE2412
+struct Row:
+    string name
+    i64[3] cells
+
+struct Table:
+    Maybe@(Row[]) rows
+
+extend Row[] same() peek Row[]:
+    return self
+
+fn same_rows(Row[] rows) peek Row[]:
+    return rows
+
+fn same_cells(i64[3][] cells) peek i64[3][]:
+    return cells
+
+fn make() Row[]:
+    return from([Row(name: "a{1}", cells: [11, 12, 13]), Row(name: "b{2}", cells: [21, 22, 23])])
+
+fn clear(poke Row[] rows) i64:
+    rows := from([])
+    return 1
+
+fn clear_cells(poke i64[3][] cells) i64:
+    cells := from([])
+    return 1
+
+fn clear_table(poke Table table) i64:
+    table.rows := Maybe.None
+    return 1
+
+fn main() i32:
+    let Row[] rows = make()
+    println(rows.same()[0].cells[clear(poke rows)])
+    rows := make()
+    let peek Row[] a = rows
+    println(same_rows(a)[0].cells[clear(poke rows)])
+    let peek Row[] b = rows
+    println(b.same()[0].cells[clear(poke rows)])
+    let Row[] c = rows[0..]
+    println(same_rows(c)[0].cells[clear(poke rows)])
+    let peek Row[] d = rows
+    println(same_rows(d)[0].cells[0..clear(poke rows)].len())
+    println(rows.same()[0].cells.get(clear(poke rows)).realise(0))
+    let peek Row[] f = rows
+    println(f.same()[0].cells.get(clear(poke rows)).realise(0))
+    let i64[3][] cells = from([[1, 2, 3], [4, 5, 6]])
+    let peek i64[3][] g = cells
+    println(same_cells(g)[0][clear_cells(poke cells)])
+    let Table table = Table(rows: Maybe.Some(make()))
+    match table.rows:
+        Maybe.Some(peek h) -> println(h.same()[0].cells[clear_table(poke table)])
+        Maybe.None -> println("none")
+    return 0

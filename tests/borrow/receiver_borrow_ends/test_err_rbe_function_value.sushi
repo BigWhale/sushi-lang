@@ -1,0 +1,43 @@
+# A call of a function value that a view of a method gives reads the function after the arguments
+# ran: a later change or a move of the owner is CE2412, and an argument of the same call that
+# writes or takes the owner is CE2407 or CE2401. A reference is a root too.
+# EXPECT_ERROR_CODES_EXACT: CE2412 CE2412 CE2407 CE2401 CE2412
+struct Job:
+    fn(i64) -> i64 run
+    fn(poke Job) -> ~ write
+    fn(nom Job) -> ~ spend
+    string name
+
+extend Job same() peek Job:
+    return self
+
+fn one(i64 n) i64:
+    return n
+
+fn write(poke Job job) ~:
+    job.name := "new"
+
+fn spend(nom Job job) ~:
+    println(job.name)
+
+fn make(string text) Job:
+    let string held = text.clone()
+    return Job(run: |i64 n| n + held.len(), write: write, spend: spend, name: "a{1}")
+
+fn renew(poke Job job) i64:
+    job := make("new")
+    return 1
+
+fn finish(nom Job job) i64:
+    return job.name.len()
+
+fn main() i32:
+    let Job job = make("old")
+    println(job.same().run(renew(poke job)))
+    println(job.same().run(finish(nom job)))
+    job := make("old")
+    job.same().write(poke job)
+    job.same().spend(nom job)
+    let peek Job view = job
+    println(view.same().run(renew(poke job)))
+    return one(0) as i32

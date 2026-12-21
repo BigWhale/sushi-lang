@@ -1,4 +1,4 @@
-"""On-the-fly stdlib bitcode builder."""
+"""On-the-fly stdlib builder: the symbol manifest and the build marker."""
 from __future__ import annotations
 
 import json
@@ -28,7 +28,7 @@ def _marker_path(platform_name: str) -> Path:
 
 
 def write_build_marker(platform_name: str) -> None:
-    """Record the generator-source fingerprint for a freshly built platform dir."""
+    """Record the stdlib-source fingerprint for a freshly built platform dir."""
     from sushi_lang.compiler.fingerprint import compute_stdlib_source_fingerprint
 
     marker = _marker_path(platform_name)
@@ -41,7 +41,7 @@ def _manifest_path(platform_name: str) -> Path:
 
 
 def write_symbol_manifest(platform_name: str, names: set[str]) -> None:
-    """Record what the generators DEFINE, for the platform just built."""
+    """Record the symbols the stdlib build defines (none now), for the platform just built."""
     manifest = _manifest_path(platform_name)
     manifest.parent.mkdir(parents=True, exist_ok=True)
     manifest.write_text(
@@ -49,11 +49,11 @@ def write_symbol_manifest(platform_name: str, names: set[str]) -> None:
 
 
 def read_generated_symbols(platform_name: str | None = None) -> frozenset[str]:
-    """What the generators define for this platform, as CE5013 reads it (#472).
+    """The generated symbols for this platform (the manifest), as CE5013 reads them (#472).
 
     Empty where the stdlib was never built: the rule then answers for the symbols a
     semantic table holds, exactly as it did before. It cannot go stale, because the
-    build fingerprint covers the generator sources and a rebuild rewrites both files.
+    build fingerprint covers the sources of `sushi_stdlib/src` and a rebuild rewrites both files.
     """
     if platform_name is None:
         try:
@@ -93,7 +93,7 @@ def _is_fresh(platform_name: str) -> bool:
 
 
 def ensure_stdlib_built(platform_name: str | None = None) -> None:
-    """Auto-build the current platform's stdlib `.bc` if missing or stale."""
+    """Auto-build the current platform's stdlib output if missing or stale."""
     if platform_name is None:
         platform_name = detect_platform()
 
@@ -104,7 +104,7 @@ def ensure_stdlib_built(platform_name: str | None = None) -> None:
         _checked.add(platform_name)
         return
 
-    print("Rebuilding stdlib (generator source changed or bitcode missing)...")
+    print("Rebuilding stdlib (stdlib source changed or output missing)...")
     from sushi_lang.sushi_stdlib.build import build_all
 
     build_all(platform_name, quiet=True)

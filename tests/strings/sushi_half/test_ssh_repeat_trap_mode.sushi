@@ -1,0 +1,10 @@
+# The byte size 2^64 of the answer fits no `i64`. The program stops with the memory error, and
+# not with an overflow trap of a multiplication.
+# COMPILER_FLAGS: --overflow=trap
+# EXPECT_RUNTIME_EXIT: 1
+# EXPECT_STDOUT_EXACT: ""
+# EXPECT_STDERR_CONTAINS: "RE2021: memory allocation failed"
+fn main() i32:
+    let string s = "abcd".repeat(4611686018427387904)
+    println(s.size())
+    return 0

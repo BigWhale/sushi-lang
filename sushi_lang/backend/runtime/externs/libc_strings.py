@@ -30,8 +30,8 @@ class LibCStrings:
 
     def _declare_strlen(self) -> None:
         """Declare strlen: i64 llvm_strlen(i8* s)"""
-        from sushi_lang.sushi_stdlib.src.collections.strings_inline import emit_strlen_intrinsic_inline
-        self.strlen = emit_strlen_intrinsic_inline(self.codegen.module)
+        from sushi_lang.backend.runtime.string_methods import emit_strlen
+        self.strlen = emit_strlen(self.codegen.module)
 
     def _declare_sprintf(self) -> None:
         """Declare sprintf: int sprintf(char* str, const char* format, ...)"""

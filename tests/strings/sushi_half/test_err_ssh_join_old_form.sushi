@@ -1,0 +1,6 @@
+# `join` is a method of the parts: a string has no `join`.
+# EXPECT_ERROR_CODES_EXACT: CE2008
+fn main() i32:
+    let string[] parts = from(["a", "b"])
+    println("-".join(parts))
+    return 0

@@ -1,0 +1,38 @@
+# A `poke` that a borrow of the statement refuses is one error: it adds no CE2412 for the operands
+# and the bindings that it would change.
+# EXPECT_ERROR_CODES_EXACT: CE2407 CE2407 CE2407 CE2403
+extend string mix(string other) peek string:
+    if (other.len() > self.len()):
+        return other
+    return self
+
+struct Item:
+    string name
+
+extend Item label() peek string:
+    return self.name
+
+extend Item bump(poke self) peek string:
+    self.name := "new {1}"
+    return self.name
+
+fn same(string s) peek string:
+    return s
+
+fn both(string s, poke string t) ~:
+    t := "new {1}"
+    println(s)
+
+fn two(string a, string b) ~:
+    println("{a} {b}")
+
+fn main() i32:
+    let string s = "a{1}"
+    let string t = "b{2}"
+    both(s.mix(t), poke t)
+    both(same(s), poke s)
+    let string v = s[0..]
+    both(s.mix(same(v)).mix(same(s)), poke s)
+    let Item item = Item(name: "c{3}")
+    two(item.bump(), item.bump())
+    return 0

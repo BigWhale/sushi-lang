@@ -7,7 +7,7 @@ from typing import Any, Callable, Optional, TYPE_CHECKING
 from sushi_lang.internals import errors as er
 from sushi_lang.internals.report import (
     Reporter, diagnostic_identity, in_source_order)
-from sushi_lang.semantics.stdlib_registry import flat_stdlib_reach, needs_char_scans
+from sushi_lang.semantics.stdlib_registry import flat_stdlib_reach
 from sushi_lang.semantics.ast import ExtendDef, ExtendWithDef, FuncDef
 from sushi_lang.semantics.passes.collect import CollectorPass
 from sushi_lang.semantics.passes.collect.dont_panic import MarkerGate
@@ -172,7 +172,8 @@ class SemanticAnalyzer:
         self._refused_pack_bodies: list[str] = []
         self._refused_receivers = 0
         self._refused_type_params = 0
-        # What the stdlib generators define, read from the manifest their build writes.
+        # The generated symbols, read from the manifest that the stdlib build writes (the
+        # back end emits them: `STRING_METHOD_SYMBOLS`).
         # A NAME list and nothing else: no semantic table holds these symbols, which is
         # why CE5013 could not see them (#472).
         self.generated_symbols = generated_symbols
@@ -452,15 +453,6 @@ class SemanticAnalyzer:
         self._check_array_extensions(compilation_order, monomorphizer)
         self._reject_opaque_in_program_tables()
         reject_receiver_in_tables(self.tables)
-
-    def char_scan_units(self) -> frozenset[str]:
-        """The units whose object calls a UTF-8 scan outside a string method: from the SLIR
-        of each unit (`needs_char_scans`), and from the record of each reused unit."""
-        found = {function.unit for function in self.slir.functions()
-                 if needs_char_scans(function)}
-        if self.reuse is not None:
-            found |= self.reuse.char_scan_units()
-        return frozenset(found)
 
     def unit_references(self, units: list[Unit]) -> dict[str, frozenset[str]]:
         """Each unit of `units`, and the other units of `units` that its object refers to:
@@ -1889,10 +1881,12 @@ class SemanticAnalyzer:
         else:
             diagnostic.note(
                 f"'{display_type(target_type)}.{method_name}()' is defined by the compiler")
-        # An iterator is no target of a perk implementation, and a built-in that answers
-        # before a perk refuses a perk method of its name too (#1504).
-        if isinstance(target_type, IteratorType) or builtin_method_beats_perk(
-                target_type, method_name, self.tables.derived_methods):
+        # An iterator is no target of a perk implementation, a built-in that answers
+        # before a perk refuses a perk method of its name too (#1504), and a perk method
+        # beside a stdlib extension is CE4007.
+        if (stdlib is not None or isinstance(target_type, IteratorType)
+                or builtin_method_beats_perk(
+                    target_type, method_name, self.tables.derived_methods)):
             diagnostic.help(
                 "a built-in method is always chosen before an extension method, so "
                 "this one could never be called -- rename it").emit()

@@ -118,8 +118,8 @@ row type is CE0145); a BARE tuple answered by a generator is not supported -- a
   clash is an error). A verb's OBJECT stays (`parse_ip`, `parse_url`), and so do the `fd_*`/`sock_*`
   LAYER and `zlib_*` FORMAT prefixes.
 - Editing `src/**`: `./sushic --build-stdlib` rebuilds at once; it is not needed for
-  correctness (the compiler-source digest covers the generators and `ensure_stdlib_built`
-  rebuilds a stale stdlib). A `src_sushi` module is in the cache key through the dependency graph.
+  correctness (the compiler-source digest covers `src/`, and `ensure_stdlib_built`
+  rebuilds a stale marker; the build writes only the marker and an empty symbol list). A `src_sushi` module is in the cache key through the dependency graph.
 - A `string` argument of a C function crosses as a C string: the CALL SITE of the extern
   marshals it through `emit_cstr_arg` (the one seam — see the table above). Do not marshal
   inside a generated body.
@@ -201,13 +201,25 @@ row type is CE0145); a BARE tuple answered by a generator is not supported -- a
   from `<sys/platform>`, and gives errors through `NetError.from_errno`. No Python
   generator and no `.bc` unit is left for it, and the compiler has no registry of free
   functions: every free function of the stdlib is Sushi source.
-- **`<collections/strings>` has TWO halves**: the built-in methods are the `.bc` unit, and
-  `src_sushi/collections/strings.sushi` (a `SOURCE_STDLIB_MODULES` row, NOT in `_virtual_units`)
-  holds the methods written in Sushi (`parse_*`, `to_hex`/`to_bin`/`to_fixed`, the
-  `trim_*_matches` and `trim_*_chars` methods, `find_from`, `ieq`). A new string method
-  goes in the Sushi half; `TWO_HALF_MODULES` in `tests/unit/test_stdlib_build_is_one_table.py`
-  names it. `to_fixed` calls libc `snprintf` through a private `unsafe external` block.
-  It re-exports `<collections/string_builder>` with `public use`.
+- **`<collections/strings>` is Sushi source, and the back end emits twelve methods**: the
+  rows of `METHOD_SPECS` (`semantics/string_methods.py`) are `len`, `size`, `is_ascii`,
+  `trim`, `tleft`, `tright`, `concat`, `strip_prefix`, `strip_suffix`, `get(a, b)`,
+  `split_once` and `rsplit_once`. `backend/runtime/string_methods.py` emits `len`, `size`
+  and `is_ascii` inline, and each other one as a function with internal linkage in the
+  module that calls it. The stdlib has no `.bc` unit.
+  `src_sushi/collections/strings.sushi` (a `SOURCE_STDLIB_MODULES` row, in
+  `_virtual_units`) holds the methods written in Sushi (`parse_*`,
+  `to_hex`/`to_bin`/`to_fixed`, the `trim_*_matches` and `trim_*_chars` methods,
+  `find_from`, `ieq`, `upper`, `lower`, `cap`, `reverse`, `to_bytes`, `starts_with`,
+  `ends_with`, `to_i32`, `to_i64`, `to_f64`, `sleft`, `sright`, `repeat`, `pad_left`,
+  `pad_right`, `contains`, `find`, `find_last`, `count`, `replace`, and `join` of a
+  `string[]`). A new string method goes in the Sushi file, and a name is in one place only
+  (CE2097). A program that calls a
+  method of the Sushi half loads the module as a unit with no `use`. A private `unsafe
+  external` block declares the libc functions that the module calls: `snprintf` for
+  `to_fixed` and `to_str_exact`, and `strtod`, `malloc` and `free` for `to_f64`. It
+  re-exports `<collections/string_builder>` with `public use`, so the builder must not call
+  a method of the Sushi half: that is an import cycle.
 - **`<collections/string_builder>` is Sushi source**: `src_sushi/collections/string_builder.sushi`
   (a `SOURCE_STDLIB_MODULES` row and a `_virtual_units` row) holds `public opaque struct
   StringBuilder` and its six methods. It imports no I/O module and no other stdlib module.

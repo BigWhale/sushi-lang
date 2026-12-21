@@ -1,0 +1,51 @@
+# A lent iterator borrows the field that it walks, so a sibling field is free in the same call,
+# and an iterator over a clone borrows nothing.
+# EXPECT_STDOUT_EXACT: "one 1\ntwo 2\n1\n1\none 1\n1\none 1\n2\none 1\ntwo 2\n2\none 1\ntwo 2\n"
+# EXPECT_NO_LEAKS
+use <collections/iter>
+
+struct Two:
+    string[] left
+    string[] right
+
+extend string[] walk() peek Iterator@(peek string):
+    return self.iter()
+
+fn spend(nom string[] xs) ~:
+    let string[] held = xs.clone()
+    println(held.len())
+
+fn take_after(Iterator@(peek string) it, nom string[] xs) ~:
+    spend(nom xs)
+    foreach(x in it.clone()):
+        println(x)
+
+fn take_before(nom string[] xs, Iterator@(peek string) it) ~:
+    spend(nom xs)
+    foreach(x in it.clone()):
+        println(x)
+
+fn renew(Iterator@(peek string) it, poke string[] xs) ~:
+    xs := from(["new".clone()])
+    foreach(x in it.clone()):
+        println(x)
+
+extend Iterator@(peek string) spend_beside(nom string[] xs) ~:
+    spend(nom xs)
+    foreach(x in self.clone()):
+        println(x)
+
+fn make() string[]:
+    return from(["one {1}", "two {2}"])
+
+fn main() i32:
+    let Two p = Two(left: make(), right: make())
+    renew(p.left.iter().take(2), poke p.right)
+    println(p.right.len())
+    take_after(p.left.walk().take(1), nom p.right.clone())
+    take_before(nom p.right.clone(), p.left.walk().take(1))
+    let string[] xs = make()
+    xs.clone().iter().spend_beside(nom xs)
+    let string[] ys = make()
+    take_after(ys.clone().iter().chain(nom p.left.iter().take(0)), nom ys)
+    return 0

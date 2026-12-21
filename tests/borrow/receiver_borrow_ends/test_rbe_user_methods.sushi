@@ -1,0 +1,71 @@
+# The rule is one rule: a method of the program with a plain `self` or a `peek self`, a perk method
+# and a generic function borrow the receiver until the call returns. The order of evaluation
+# decides what a later call reads.
+# EXPECT_STDOUT_EXACT: "11\n12\n12 7\n11 8\n9\nARTHUR DENT 1\nFORD PREFECT++++ 13\n26\n2\n1 NEW-A\n"
+# EXPECT_NO_LEAKS
+struct Page:
+    i64 size
+    string text
+
+struct Item:
+    string name
+    string other
+    i64 n
+
+extend Item total() i64:
+    return self.n
+
+extend Item peeked(peek self) i64:
+    return self.n
+
+extend Item label() peek string:
+    return self.name
+
+extend Item peeked_label(peek self) peek string:
+    return self.name
+
+extend Item bump(poke self) i64:
+    self.name := "{self.name}+"
+    self.n := self.n + 1
+    return self.n
+
+extend Item finish(nom self) i64:
+    return self.n
+
+fn change(poke string s) i64:
+    s := "new-{s}"
+    return 1
+
+fn make() Item:
+    return Item(name: "Ford {"Prefect"}", other: "Arthur {"Dent"}", n: 5)
+
+perk Loud:
+    fn loud() string
+
+extend string with Loud:
+    fn loud() string:
+        return self.upper()
+
+fn spend@(T: Loud)(nom T value) i64:
+    return value.loud().len()
+
+fn shout@(T: Loud)(nom T value) ~:
+    let i64 n = value.loud().len() + spend(nom value)
+    println(n)
+
+fn main() i32:
+    let Item item = make()
+    println(item.total() + item.bump())
+    println(item.peeked() + item.bump() - 1)
+    println("{item.label().len() - 2} {item.total()}")
+    println("{item.label().sleft(11).len()} {item.bump()}")
+    println(item.peeked_label().len() * 0 + item.bump())
+    println("{item.other.loud()} {change(poke item.other)}")
+    item := Item(name: item.label().loud(), other: item.other.clone(), n: item.total() + 4)
+    println("{item.name} {item.n}")
+    println(item.total() + item.finish())
+    let string t = "a{""}"
+    shout(nom t)
+    t := "a{""}"
+    println("{change(poke t)} {t.loud()}")
+    return 0

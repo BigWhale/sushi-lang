@@ -11,9 +11,9 @@ an `if` with no `else` ends it on its zero edge. An arm that leaves the scope of
 its own ends, from the `leaving` field of the row (ir.md 7.9), and so does a path that leaves
 a loop for good. An arm of a `match` ends the region of a temporary view of its scrutinee at
 its top, after its binders: the region of each binder is over the owners of that view (`owners_of`), so it stays open in the arm. An
-exit ends each region that it crosses (`drops.py`). A view that goes into a temporary (the answer of a get-out, the payload of a
-`??` over a borrowed wrapper) has a region over the root of the place that it reads, which
-ends with the storage of the temporary, or before a change of an owner that does not read
+exit ends each region that it crosses (`drops.py`). A view that goes into a temporary (the answer
+of a get-out or of a call with a `peek` return, the payload of a `??` over a borrowed wrapper)
+has a region over the field place of each place that it reads (`owners_of`), which ends with the storage of the temporary, or before a change of an owner that does not read
 it (`DropPlacement.end_before_change`). Each arm is a free function that takes the
 `Lowering` of `lower.py` first. This module reads `lower.py` for its types only.
 """
@@ -391,22 +391,24 @@ def view_of_item(low: Lowering, call: e.Call, value: CallValue, receiver: e.Shir
     region = (low.answers.ownership.region_of(receiver.local)
               if isinstance(receiver, e.LocalRef) else None)
     if region is None:
-        return view_of_sources(value, (RECEIVER_POSITION,), True)
+        return view_of_sources(low, value, (RECEIVER_POSITION,), True)
     owners = tuple(_owner(low, owner, span) for owner in region.owners)
     if low.answers.ownership.item_views_iterator(call.shir_id):
-        owners += view_of_sources(value, (RECEIVER_POSITION,), True).owners
+        owners += view_of_sources(low, value, (RECEIVER_POSITION,), True).owners
     return ViewValue(value, tuple(dict.fromkeys(owners)))
 
 
-def view_of_sources(value: CallValue, sources: tuple[int, ...], method: bool) -> ViewValue:
-    """The answer of a call with a `peek` return (ir.md 8.9): a view over the root of the
-    operand of each argument at a position of the source row, the receiver of a method
-    first. A constant has no owner."""
+def view_of_sources(low: Lowering, value: CallValue, sources: tuple[int, ...],
+                    method: bool) -> ViewValue:
+    """The answer of a call with a `peek` return (ir.md 8.9): a view over the field place of
+    the operand of each argument at a position of the source row, the receiver of a method
+    first, or over the owners of a view local (`owners_of`). A constant has no owner."""
     offset = 1 if method else 0
     operands = [value.args[0 if position == RECEIVER_POSITION else position + offset][0]
                 for position in sources]
-    owners = [p.root_of(operand.place) for operand in operands
-              if isinstance(operand, (p.Copy, p.Move))]
+    owners = [owner for operand in operands
+              if isinstance(operand, (p.Copy, p.Move))
+              for owner in owners_of(low, operand.place)]
     return ViewValue(value, tuple(dict.fromkeys(owners)))
 
 

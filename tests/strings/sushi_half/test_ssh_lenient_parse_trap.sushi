@@ -1,0 +1,19 @@
+# The lenient parsers give the same answers with overflow checks on: `to_i64` saturates at
+# the limits with no step out of its type. Each white-space byte is skipped, one sign only
+# is legal, and a view reads its own bytes only.
+# COMPILER_FLAGS: --overflow=trap
+# EXPECT_STDOUT_EXACT: "9223372036854775807 9223372036854775807\n-9223372036854775808 -9223372036854775808\n9223372036854775807 -9223372036854775808\n2147483647 -7 -2147483648 -7\n5 5 5.5\n-7 -7 -7 -7 -7\n0 0 0 7\n23 23 23\n"
+# EXPECT_NO_LEAKS: true
+# EXPECT_NO_OVERREAD: true
+fn main() i32:
+    println("{"9223372036854775807".to_i64().realise(-7)} {"9223372036854775808".to_i64().realise(-7)}")
+    println("{"-9223372036854775808".to_i64().realise(-7)} {"-9223372036854775809".to_i64().realise(-7)}")
+    println("{"9".repeat(40).to_i64().realise(-7)} {"-".concat("9".repeat(40)).to_i64().realise(-7)}")
+    println("{"2147483647".to_i32().realise(-7)} {"2147483648".to_i32().realise(-7)} {"-2147483648".to_i32().realise(-7)} {"-2147483649".to_i32().realise(-7)}")
+    let string space = "\t\n\x0b\x0c\r +5"
+    println("{space.to_i32().realise(-7)} {space.to_i64().realise(-7)} {space.concat(".5").to_f64().realise(-7.0)}")
+    println("{"+-5".to_i64().realise(-7)} {"- 5".to_i64().realise(-7)} {" ".to_i64().realise(-7)} {"-\x00".to_i64().realise(-7)} {"é5".to_i64().realise(-7)}")
+    println("{"-0".to_i32().realise(-7)} {"000".to_i64().realise(-7)} {"0\x00".to_i32().realise(-7)} {"0007".to_i32().realise(-7)}")
+    let string view = "1234"[1..3]
+    println("{view.to_i32().realise(-7)} {view.to_i64().realise(-7)} {view.to_f64().realise(-7.0)}")
+    return 0

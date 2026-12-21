@@ -297,7 +297,7 @@ fn main() i32:
     match doc.at(from(["package", "name"])):
         Maybe.Some(v) -> println(v)                      # "guide"
         Maybe.None() -> println("no name")
-    println(",".join(pkg.keys()))                        # name,edition,authors
+    println(pkg.keys().join(","))                        # name,edition,authors
     return 0
 ```
 

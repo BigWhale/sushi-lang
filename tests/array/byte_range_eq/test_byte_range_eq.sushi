@@ -1,0 +1,42 @@
+# `starts_with` and `eq_range` of a `u8` and an `i8` element use `memcmp`. The answers are
+# those of the element walk, for each container: `T[]`, `T[N]`, a slice and `List@(T)`. An
+# empty range makes no call, a range outside the receiver gives false, and the length (not
+# the capacity) is the bound.
+# EXPECT_STDOUT_EXACT: "true true true false\ntrue true false false false\ntrue false false false false\ntrue false false\ntrue false false false\ntrue false true false\ntrue true false true\ntrue true false\ntrue false true\ntrue true false false\ntrue false true\ntrue true false true\ntrue false true\n"
+# EXPECT_NO_LEAKS: true
+# EXPECT_NO_OVERREAD: true
+fn main() i32:
+    let u8[] b = from([7, 200, 0, 255, 9, 7])
+    b.truncate(5)
+    let u8[] middle = from([200, 0, 255])
+    let u8[] first_differs = from([201, 0, 255])
+    let u8[] last_differs = from([200, 0, 254])
+    let u8[] none = from([])
+    println("{b.eq_range(1, middle)} {b.eq_range(0, b)} {b.eq_range(4, from([9]))} {b.eq_range(4, from([9, 7]))}")
+    println("{b.eq_range(0, none)} {b.eq_range(5, none)} {b.eq_range(6, none)} {b.eq_range(-1, none)} {b.eq_range(99, none)}")
+    println("{none.eq_range(0, none)} {none.eq_range(1, none)} {none.eq_range(-1, none)} {none.eq_range(0, middle)} {none.starts_with(middle)}")
+    println("{b.eq_range(1, middle)} {b.eq_range(1, first_differs)} {b.eq_range(1, last_differs)}")
+    println("{b.eq_range(3, b[3..5])} {b.eq_range(-1, middle)} {b.eq_range(5, middle)} {b.eq_range(9223372036854775807, middle)}")
+    println("{b.starts_with(from([7, 200]))} {b.starts_with(middle)} {b.starts_with(none)} {middle.starts_with(b)}")
+
+    let i8[] s = from([-1, 5, 127, -128])
+    let i8[] none_signed = new()
+    println("{s.eq_range(0, from([-1, 5]))} {s.eq_range(3, from([-128]))} {s.eq_range(3, from([127]))} {s.eq_range(4, none_signed)}")
+    println("{none_signed.starts_with(none_signed)} {s.starts_with(none_signed)} {none_signed.starts_with(s)}")
+
+    let u8[3] fixed = [200, 0, 255]
+    println("{fixed.eq_range(0, middle)} {fixed.eq_range(1, middle)} {b.eq_range(1, fixed)}")
+    println("{fixed.starts_with(from([200]))} {b[1..4].eq_range(0, middle)} {b[1..3].eq_range(0, middle)} {b[1..4].eq_range(1, middle)}")
+
+    let List@(u8) l = List.new()
+    println("{l.starts_with(none)} {l.starts_with(middle)} {l.eq_range(0, none)}")
+    l.push(7)
+    l.push(200)
+    l.push(0)
+    l.push(255)
+    println("{l.eq_range(1, middle)} {l.starts_with(from([7, 200]))} {l.starts_with(middle)} {l.eq_range(4, none)}")
+    let List@(i8) signed = List.new()
+    signed.push(-1)
+    signed.push(5)
+    println("{signed.eq_range(1, from([5]))} {signed.eq_range(1, from([-5]))} {s.starts_with(from([-1, 5]))}")
+    return 0

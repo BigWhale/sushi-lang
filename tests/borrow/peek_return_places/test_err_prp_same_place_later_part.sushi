@@ -1,0 +1,36 @@
+# A later part of the statement changes the place that a view reads, or a place that holds it.
+# EXPECT_ERROR_CODES_EXACT: CE2412 CE2412 CE2412 CE2412 CE2412
+struct Two:
+    string a
+    string b
+    string[] left
+    string[] right
+
+fn change(poke string s) i64:
+    s := "new".clone()
+    return 1
+
+fn clear(poke string[] xs) i64:
+    xs := from(["new".clone(), "new".clone()])
+    return 1
+
+fn show(string s, i64 n) ~:
+    println("{s} {n}")
+
+fn make() Two:
+    return Two(a: "-Arthur-".clone(), b: "-Ford-".clone(), left: from(["-x-".clone(), "-y-".clone()]), right: from(["-Trillian-".clone(), "-Zaphod-".clone()]))
+
+fn renew(poke Two p) i64:
+    p := make()
+    return 1
+
+fn main() i32:
+    let Two p = make()
+    println("{p.right[0].trim()[0..3]} {clear(poke p.right)}")
+    show(p.a.trim().strip_prefix("-"), change(poke p.a))
+    show(p.a.trim().strip_prefix("-"), renew(poke p))
+    let string t = p.left[0].trim().tleft()[clear(poke p.left)..].clone()
+    println(t)
+    foreach(x in p.right.iter()):
+        show(x.trim().tleft(), clear(poke p.right))
+    return 0

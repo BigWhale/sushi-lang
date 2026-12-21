@@ -89,7 +89,7 @@ def call(low: Lowering, node: e.Call) -> Value:
         return views.view_of_item(low, node, value, resolved.callee.recv, node.loc)
     if (sources is not None and low.owns(low.type_of(node))
             and not answers_an_iterator(low.type_of(node))):
-        return views.view_of_sources(value, sources, isinstance(resolved.callee, Method))
+        return views.view_of_sources(low, value, sources, isinstance(resolved.callee, Method))
     return value
 
 

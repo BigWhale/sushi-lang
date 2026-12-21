@@ -1,0 +1,42 @@
+# One change is one error, also when two arguments, or two sources of one argument, read the
+# same binding.
+# EXPECT_ERROR_CODES_EXACT: CE2412 CE2412 CE2412
+struct Two:
+    string a
+    string b
+
+fn text(string s) string:
+    return "{s}{s}{s}{s}{s}{s}{s}{s}"
+
+fn change(poke string s) i64:
+    s := text("new")
+    return 1
+
+fn both(string s, poke string t) ~:
+    t := text("new")
+    println("{s} {t}")
+
+fn same(string s) peek string:
+    return s
+
+extend string whole() peek string:
+    return self
+
+fn longer(string a, string b) peek string:
+    if (a.len() > b.len()):
+        return a
+    return b
+
+fn three(string a, string b, poke string t) ~:
+    t := text("new")
+    println("{a} {b}")
+
+fn main() i32:
+    let string s = text(" old ")
+    let string v = s[1..]
+    three(v.sleft(3), v.whole(), poke s)
+    let string w = s[1..]
+    both(longer(w.sleft(3), same(w)), poke s)
+    let string x = s[1..]
+    println("{x.sleft(3)} {x.whole()} {change(poke s)}")
+    return 0

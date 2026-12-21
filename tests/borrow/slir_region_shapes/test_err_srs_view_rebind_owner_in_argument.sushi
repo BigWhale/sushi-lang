@@ -1,0 +1,14 @@
+# An argument of the call that changes the owner of the view is one fault: the freeze of the
+# owner refuses it, and the rebind gets no second error.
+# EXPECT_ERROR_CODES_EXACT: CE2412
+
+fn cut(poke string text) i64:
+    text := "Do not panic".clone()
+    return 2
+
+fn main() i32:
+    let string s = "  Mostly Harmless  ".clone()
+    let string v = s.trim()
+    v := v.sleft(cut(poke s))
+    println(v)
+    return 0

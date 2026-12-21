@@ -85,8 +85,6 @@ class LLVMDriver:
 
         llmod = llvm.parse_assembly(str(mod_ir))
 
-        cg.stdlib.link_stdlib_modules(llmod, cg.declaration_table())
-
         tm = cg.optimizer.ensure_target(llmod, opt)
         self._verify_and_optimize(llmod, opt, verify, lto=lto)
 
@@ -150,44 +148,23 @@ class LLVMDriver:
 
     def link_lto(self, bitcode_paths: list[Path], out: Path, opt: str, cc: str = "cc",
                  debug: bool = False, verify: bool = True,
-                 link: LinkInputs = NO_LINK_INPUTS) -> Path:
+                 link: LinkInputs = NO_LINK_INPUTS, keep_linkage: bool = False) -> Path:
         """Link the bitcode of each unit and of the stdlib into one module, optimize the
-        whole program, and link its one object to the native executable `out`."""
+        whole program, and link its one object to the native executable `out`.
+
+        `keep_linkage` is the automatic LTO build: no definition becomes internal, so the
+        optimizer gets the module that the build of one unit gives it. An internal function
+        with one caller is inlined early, and then LLVM does not move the pure call out of
+        a loop."""
         if not bitcode_paths:
             raise_internal_error("CE0000", detail="an LTO link with no unit bitcode")
         cg = self.codegen
         llmod = llvm.parse_bitcode(bitcode_paths[0].read_bytes())
         for path in bitcode_paths[1:]:
             llmod.link_in(llvm.parse_bitcode(path.read_bytes()))
-        cg.stdlib.link_stdlib_modules(llmod, cg.declaration_table())
-
         tm = cg.optimizer.ensure_target(llmod, opt)
-        self._verify_and_optimize(llmod, opt, verify, " (LTO)", lto=True)
+        self._verify_and_optimize(llmod, opt, verify, " (LTO)", lto=not keep_linkage)
         return self.link_executable(llmod, out, cc, debug, tm=tm, link=link)
-
-    def compile_stdlib_to_object(self, stdlib_unit: str, opt: str = "mem2reg") -> bytes:
-        """Compile stdlib bitcode files to a single object file."""
-        bc_paths = self.codegen.stdlib._resolve_stdlib_unit(stdlib_unit)
-        llmod = None
-        for bc_path in bc_paths:
-            with open(bc_path, 'rb') as f:
-                mod = llvm.parse_bitcode(f.read())
-                if llmod is None:
-                    llmod = mod
-                else:
-                    llmod.link_in(mod)
-
-        if llmod is None:
-            raise RuntimeError(f"No bitcode files found for stdlib unit: {stdlib_unit}")
-
-        return self._emit_object(llmod, opt)
-
-    def _emit_object(self, llmod: llvm.ModuleRef, opt: str) -> bytes:
-        """Optimize a module that needs no verification, and emit its object."""
-        tm = self.codegen.optimizer.ensure_target(llmod, opt)
-        if opt != "none":
-            self.codegen.optimizer.optimize(llmod, opt)
-        return tm.emit_object(llmod)
 
     def link_object_files(self, obj_paths: list[Path], out: Path, cc: str = "cc",
                           debug: bool = False, link: LinkInputs = NO_LINK_INPUTS) -> Path:

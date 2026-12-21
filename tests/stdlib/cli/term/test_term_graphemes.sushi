@@ -11,8 +11,8 @@ fn show(string text) string:
         let List@(string) cps = List.new()
         foreach(ch in g.chars()):
             cps.push((ch as u32).to_hex_width(4).upper())
-        parts.push("[{" ".join(cps)}]")
-    return "{parts.len()} {"".join(parts)}"
+        parts.push("[{cps.join(" ")}]")
+    return "{parts.len()} {parts.join("")}"
 
 fn main() i32:
     println(show("e\u0301x"))

@@ -28,7 +28,7 @@ fn main() i32:
     sorted.push("mode")
     sorted.push("path")
     sorted.push("port")
-    println(";".join(sorted))
+    println(sorted.join(";"))
     let u8[] raw = from([])
     raw.extend_str("mode")
     println(hex.encode(raw))

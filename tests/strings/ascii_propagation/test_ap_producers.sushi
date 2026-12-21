@@ -37,7 +37,7 @@ fn producers(string t) ~:
     show(t.strip_suffix("zzz"))
     foreach(part in t.split("in")):
         show(part)
-    show("+".join(t.split("in").clone_each().collect()))
+    show(t.split("in").clone_each().collect().join("+"))
     let (h, r) = t.split_once("in").realise(("", ""))
     show(h)
     show(r)

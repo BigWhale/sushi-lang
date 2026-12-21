@@ -1,14 +1,15 @@
 """Shared emitters for the scan of text: the byte search and the UTF-8 character count.
 
-The generated string methods and the iterators `split` and `lines` call these functions, so
-each scan has one emitter. The stdlib generators import them from here.
+The string methods (`backend/runtime/string_methods.py`) and the iterators `split` and
+`lines` call these functions, so each scan has one emitter. Each UTF-8 scan is a function
+with internal linkage, emitted in each module that calls it.
 Design: docs/design/string-representation.md, "The character count".
 """
 
 import llvmlite.ir as ir
 
 from sushi_lang.backend.functions.signature import call_signature
-from sushi_lang.backend.string_chars import UTF8_BYTE_OFFSET, UTF8_CHAR_RANGE, UTF8_COUNT
+from sushi_lang.semantics.string_methods import UTF8_BYTE_OFFSET, UTF8_CHAR_RANGE, UTF8_COUNT
 from sushi_lang.sushi_stdlib.src.libc_declarations import declare_extern, declare_libc
 
 _WORD_BYTES = 8
@@ -42,6 +43,7 @@ def emit_utf8_count_intrinsic(module: ir.Module) -> ir.Function:
 
     func = ir.Function(module, call_signature(i64, [i8.as_pointer(), i64]).function_type,
                        name=UTF8_COUNT)
+    func.linkage = "internal"
     data, size = func.args
     data.name = "data"
     size.name = "size"
@@ -108,6 +110,7 @@ def emit_utf8_byte_offset_intrinsic(module: ir.Module) -> ir.Function:
 
     func = ir.Function(module, call_signature(i64, [i8.as_pointer(), i64, i64]).function_type,
                        name=UTF8_BYTE_OFFSET)
+    func.linkage = "internal"
     data, size, target = func.args
     data.name = "data"
     size.name = "size"
@@ -190,8 +193,10 @@ def emit_utf8_char_range_intrinsic(module: ir.Module) -> ir.Function:
     i64 = ir.IntType(64)
     offset = emit_utf8_byte_offset_intrinsic(module)
     pair = ir.LiteralStructType([i64, i64])
-    func = ir.Function(module, call_signature(pair, [ir.IntType(8).as_pointer(), i64, i64, i64]).function_type,
+    params = [ir.IntType(8).as_pointer(), i64, i64, i64]
+    func = ir.Function(module, call_signature(pair, params).function_type,
                        name=UTF8_CHAR_RANGE)
+    func.linkage = "internal"
     data, size, start, end = func.args
     builder = ir.IRBuilder(func.append_basic_block("entry"))
     first = builder.call(offset, [data, size, start], name="first")

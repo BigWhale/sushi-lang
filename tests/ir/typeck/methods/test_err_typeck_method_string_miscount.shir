@@ -5,7 +5,7 @@ ShirBody main
   locals : [_0 "s": string, _1 "a": bool, _2 "b": bool, _3 "n": i32]
   block  :
     Assign(LocalRef(_0), Lit("Mostly Harmless"), is_init: true)
-    Assign(LocalRef(_1), Call(Builtin(LocalRef(_0), "contains"), []), is_init: true)
+    Assign(LocalRef(_1), Call(Method(LocalRef(_0), @string.contains, Guaranteed), []), is_init: true)
     Assign(LocalRef(_2), Call(Builtin(LocalRef(_0), "is_empty"), [Lit(1)]), is_init: true)
     Assign(LocalRef(_3), Cast(Call(Builtin(LocalRef(_0), "len"), []), i32), is_init: true)
     If(Binary(and, LocalRef(_1), LocalRef(_2)), then: [Return(Lit(1))])

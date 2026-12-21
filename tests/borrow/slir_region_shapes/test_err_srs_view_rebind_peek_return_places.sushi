@@ -1,0 +1,66 @@
+# After `v := longer(v, g.motto)` the view `v` can read the old place and the new one, so a
+# write through a reference into each of the two ends it: also when the source is in a chain,
+# and when the rebind is in a block. A direct change of another field ends a `let` view, as it
+# does with no rebind.
+# EXPECT_ERROR_CODES_EXACT: CE2412, CE2412, CE2412, CE2412, CE2412
+
+struct Guide:
+    string title
+    string motto
+    string author
+
+fn longer(string a, string b) peek string:
+    if (a.size() > b.size()):
+        return a
+    return b
+
+fn guide() Guide:
+    return Guide(title: "Mostly Harmless".clone(), motto: "Do not be afraid of it".clone(), author: "Ford".clone())
+
+fn new_place() ~:
+    let Guide g = guide()
+    let poke string motto = g.motto
+    let string v = g.title.trim()
+    v := longer(v, g.motto)
+    motto := "Buy towels".clone()
+    println(v)
+
+fn old_place() ~:
+    let Guide g = guide()
+    let poke string title = g.title
+    let string v = g.title.trim()
+    v := longer(v, g.motto)
+    title := "So Long".clone()
+    println(v)
+
+fn place_in_a_chain() ~:
+    let Guide g = guide()
+    let poke string motto = g.motto
+    let string v = g.title.trim()
+    v := longer(v, longer(g.motto.trim()[1..], v)).sleft(5)
+    motto := "Buy towels".clone()
+    println(v)
+
+fn rebind_in_a_block() ~:
+    let Guide g = guide()
+    let poke string motto = g.motto
+    let string v = g.title.trim()
+    if (v.size() > 3):
+        v := longer(v, g.motto)
+    motto := "Buy towels".clone()
+    println(v)
+
+fn direct_change() ~:
+    let Guide g = guide()
+    let string v = g.title.trim()
+    v := longer(v, g.motto)
+    g.author := "Zaphod".clone()
+    println(v)
+
+fn main() i32:
+    new_place()
+    old_place()
+    place_in_a_chain()
+    rebind_in_a_block()
+    direct_change()
+    return 0

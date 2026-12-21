@@ -29,7 +29,7 @@ fn row(JsonObject o, string key) ~:
     match o.get_obj(key):
         Maybe.Some(sub) -> out.push("{sub.len()}")
         Maybe.None() -> out.push("-")
-    println("{key}: {" ".join(out)}")
+    println("{key}: {out.join(" ")}")
 
 fn main() i32:
     let JsonObject o = JsonObject.new()

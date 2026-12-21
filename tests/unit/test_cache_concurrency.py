@@ -3,8 +3,6 @@ from __future__ import annotations
 
 import threading
 
-import pytest
-
 from sushi_lang.compiler.cache import CacheManager
 
 
@@ -112,12 +110,9 @@ def test_object_path_is_keyed_by_global_params(tmp_path):
             != o2.unit_object_path("main", "fp-1"))
 
 
-@pytest.mark.parametrize("store,path,has", [
-    ("store_unit_object", "unit_object_path", "has_cached_unit"),
-    ("store_stdlib_object", "stdlib_object_path", "has_cached_stdlib"),
-])
-def test_store_round_trips_and_leaves_no_temp_files(tmp_path, store, path, has):
-    """Every cache section stores atomically and cleans up after itself."""
+def test_store_round_trips_and_leaves_no_temp_files(tmp_path):
+    """The unit section stores atomically and cleans up after itself."""
+    store, path, has = "store_unit_object", "unit_object_path", "has_cached_unit"
     cache = CacheManager(tmp_path, opt_level="mem2reg")
     cache.prepare()
 

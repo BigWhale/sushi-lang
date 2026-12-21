@@ -28,7 +28,7 @@ def test_a_tuple_with_an_unmappable_element_has_no_llvm_type():
 
 def test_an_unmappable_string_row_type_is_ce0145():
     from sushi_lang.backend.expressions.calls.stdlib.strings import string_method_function_type
-    from sushi_lang.sushi_stdlib.src.collections.strings import MethodSpec
+    from sushi_lang.semantics.string_methods import MethodSpec
 
     spec = MethodSpec("string.harmless", (UnknownType("Mostly"),), BuiltinType.I32)
     with pytest.raises(InternalCompilerError) as raised:

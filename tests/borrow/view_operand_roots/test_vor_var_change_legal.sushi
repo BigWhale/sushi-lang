@@ -1,0 +1,30 @@
+# What stays legal beside a call that changes a unit `var`: a plain answer of a method on the
+# `var`, a view after the change, and a view of a sibling field.
+# EXPECT_STDOUT_EXACT: "15 1\n1 new\nArthur 1\ntrue\n"
+# EXPECT_NO_LEAKS
+struct Two:
+    string a
+    string b
+
+var string NOTE = ""
+var Two PAIR = Two(a: "", b: "")
+
+fn count() i64:
+    NOTE := "new {1}"
+    return 1
+
+fn count_b() i64:
+    PAIR.b := "new {1}"
+    return 1
+
+fn main() i32:
+    NOTE := "Mostly {"Harmless"}"
+    println("{NOTE.trim_chars("x").len()} {count()}")
+    println("{count()} {NOTE.sleft(3)}")
+    PAIR.a := "Arthur {"Dent"}"
+    println("{PAIR.a.sleft(6)} {count_b()}")
+    let peek string view = NOTE
+    println(view.upper().len() > 0 and count() == 1)
+    NOTE := ""
+    PAIR := Two(a: "", b: "")
+    return 0

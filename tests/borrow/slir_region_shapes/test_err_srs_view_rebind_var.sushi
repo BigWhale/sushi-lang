@@ -1,0 +1,39 @@
+# The rebind of a view of a unit `var` to the answer of a call whose body changes the `var`: the
+# call reads the view while it changes the owner. The same for a method, for a bound and a count
+# that change the `var`, and for a view of a binder over the `var`.
+# EXPECT_ERROR_CODES_EXACT: CE2412 CE2412 CE2412 CE2412 CE2412
+var string NOTE = ""
+
+fn renew(string a) peek string:
+    NOTE := "new {1}"
+    return a
+
+extend string renewed() peek string:
+    NOTE := "new {1}"
+    return self
+
+fn count() i64:
+    NOTE := "new {1}"
+    return 2
+
+fn main() i32:
+    NOTE := "Mostly {"Harmless"}"
+    let string v = NOTE.trim()
+    v := renew(v)
+    println(v)
+    let string w = NOTE.trim()
+    w := w.sleft(9).renewed()
+    println(w)
+    let string x = NOTE.trim()
+    x := x[0..count()]
+    println(x)
+    let string y = NOTE.trim()
+    y := y.sleft(count())
+    println(y)
+    match NOTE.split_once(" "):
+        Maybe.Some((first, _)) ->
+            let string z = first.trim()
+            z := renew(z)
+            println(z)
+        Maybe.None -> println("none")
+    return 0

@@ -30,8 +30,7 @@ object of LLVM can be split at each symbol (`SUBSECTIONS_VIA_SYMBOLS`), so `ld64
 nothing more. The ELF linker removes a whole section, so on Linux the backend gives each
 defined function the section `.text.<name>` and each defined constant the section
 `.rodata.<name>` (`.data.rel.ro.<name>` when it holds an address), as `-ffunction-sections`
-and `-fdata-sections` of a C compiler do (`backend/object_sections.py`). The stdlib bitcode
-gets its sections when it is built. A string literal stays in the merged string section,
+and `-fdata-sections` of a C compiler do (`backend/object_sections.py`). A string literal stays in the merged string section,
 and a `var` stays in `.data`. The entry point and each symbol that an object refers to stay,
 so an `extern` function, a public `var` of another unit and a function of a `link` library
 link as before.

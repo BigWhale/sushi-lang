@@ -4,11 +4,14 @@ fn main() -> i32 {
     let _0: i32
     let _1: string                         // s
     let _2: string                         // needle
-    let _3: bool                           // found
-    let _4: u8                             // byte
-    let _5: i32                            // zeros
-    let _6: i64
-    let _7: i32
+    let _3: string                         // joined
+    let _4: i64
+    let _5: i64
+    let _6: bool                           // found
+    let _7: u8                             // byte
+    let _8: i32                            // zeros
+    let _9: i64
+    let _10: i32
 
   bb0:
     StorageLive(_1)
@@ -16,23 +19,33 @@ fn main() -> i32 {
     StorageLive(_2)
     _2 = const "H"
     StorageLive(_3)
-    _3 = call builtin string.contains(copy _1 @guaranteed, copy _2 @guaranteed)
+    _3 = call builtin string.concat(copy _1 @guaranteed, copy _2 @guaranteed)
     StorageLive(_4)
-    _4 = const 5_u8 as u8
+    _4 = call builtin string.len(copy _3 @guaranteed)
     StorageLive(_5)
-    _5 = call builtin primitive.leading_zeros(copy _4 @guaranteed)
-    switchInt(copy _3) -> [0: bb2, otherwise: bb1]
-
-  bb1:
+    _5 = call builtin string.len(copy _1 @guaranteed)
     StorageLive(_6)
-    _6 = call builtin string.len(copy _1 @guaranteed)
-    StorageLive(_7)
-    _7 = move _6 as i32
-    _0 = user copy _7 + copy _5
-    StorageDead(_7)
-    StorageDead(_6)
+    _6 = user copy _4 > copy _5
     StorageDead(_5)
     StorageDead(_4)
+    StorageLive(_7)
+    _7 = const 5_u8 as u8
+    StorageLive(_8)
+    _8 = call builtin primitive.leading_zeros(copy _7 @guaranteed)
+    switchInt(copy _6) -> [0: bb2, otherwise: bb1]
+
+  bb1:
+    StorageLive(_9)
+    _9 = call builtin string.len(copy _1 @guaranteed)
+    StorageLive(_10)
+    _10 = move _9 as i32
+    _0 = user copy _10 + copy _8
+    StorageDead(_10)
+    StorageDead(_9)
+    StorageDead(_8)
+    StorageDead(_7)
+    StorageDead(_6)
+    Drop(_3)
     StorageDead(_3)
     Drop(_2)
     StorageDead(_2)
@@ -42,8 +55,10 @@ fn main() -> i32 {
 
   bb2:
     _0 = const 0_i32
-    StorageDead(_5)
-    StorageDead(_4)
+    StorageDead(_8)
+    StorageDead(_7)
+    StorageDead(_6)
+    Drop(_3)
     StorageDead(_3)
     Drop(_2)
     StorageDead(_2)

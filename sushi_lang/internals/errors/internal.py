@@ -45,8 +45,8 @@ _add(ErrorMessage("CE0003", Severity.ERROR,
 
 _add(ErrorMessage("CE0007", Severity.ERROR,
     "standard library build failed: {detail}",
-    Category.INTERNAL, "A generator under sushi_stdlib/src failed to produce the "
-                       "standard library bitcode."))
+    Category.INTERNAL, "The stdlib build failed to write its marker or the "
+                       "list of generated symbols."))
 
 _add(ErrorMessage("CE0008", Severity.ERROR,
     "internal error: the grammar itself is malformed: {detail}",

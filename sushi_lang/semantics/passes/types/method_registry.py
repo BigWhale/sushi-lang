@@ -161,7 +161,7 @@ class LazyStringArity(Mapping[str, int | tuple[int, ...]]):
     (`get`) holds the two counts."""
 
     def _row(self) -> Mapping[str, int | tuple[int, ...]]:
-        from sushi_lang.sushi_stdlib.src.collections.strings import STRING_METHOD_ARITY
+        from sushi_lang.semantics.string_methods import STRING_METHOD_ARITY
         return STRING_METHOD_ARITY
 
     def __getitem__(self, name: str) -> int | tuple[int, ...]:
@@ -188,7 +188,7 @@ def string_method_return_type(validator: 'TypeValidator', method_name: str,
     The row spells a `Maybe` and a tuple as a written type (it has no enum table), so
     this layer interns it.
     """
-    from sushi_lang.sushi_stdlib.src.collections.strings import string_method_spec
+    from sushi_lang.semantics.string_methods import string_method_spec
     from sushi_lang.semantics.passes.types.utils import intern_declared_wrapper
     spec = string_method_spec(method_name, arg_count)
     if spec is None:
@@ -341,7 +341,7 @@ def _answers_array_hash(receiver_type, method_name, _derived_methods):
 
 
 def _answers_string(receiver_type, method_name, derived_methods):
-    from sushi_lang.sushi_stdlib.src.collections.strings import is_builtin_string_method
+    from sushi_lang.semantics.string_methods import is_builtin_string_method
     return receiver_type == BuiltinType.STRING and is_builtin_string_method(method_name)
 
 

@@ -5,7 +5,6 @@ from typing import TYPE_CHECKING
 from llvmlite import ir
 from sushi_lang.semantics.typesys import Type as Ty
 
-from .helpers import declare_stdlib_function
 from .declarations import FunctionDeclarations
 from .main_wrapper import MainFunctionWrapper
 
@@ -40,4 +39,4 @@ class LLVMFunctionManager:
         )
 
 
-__all__ = ['LLVMFunctionManager', 'declare_stdlib_function']
+__all__ = ['LLVMFunctionManager']

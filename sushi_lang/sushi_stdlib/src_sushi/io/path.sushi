@@ -136,7 +136,7 @@ public fn normalize(string path) string:
         else:
             kept.push(part.clone())
 
-    let string body = "/".join(kept)
+    let string body = kept.join("/")
     if (rooted):
         return root.concat(body)
     if (body.is_empty()):

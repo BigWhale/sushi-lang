@@ -1,0 +1,35 @@
+# A `match` of a tuple literal copies a plain part at its position, also when the part reads
+# through a call with a `peek` return. So a later part that changes the owner is legal, and the
+# part keeps the value from before the change.
+# EXPECT_STDOUT_EXACT: "11 1\n5 1\n11 1\n"
+# EXPECT_NO_LEAKS
+struct Row:
+    string name
+    i64[3] cells
+    i64 n
+
+extend Row[] same() peek Row[]:
+    return self
+
+fn same_rows(Row[] rows) peek Row[]:
+    return rows
+
+fn clear(poke Row[] rows) i64:
+    rows := from([])
+    return 1
+
+fn make() Row[]:
+    return from([Row(name: "a{1}", cells: [11, 12, 13], n: 5)])
+
+fn main() i32:
+    let Row[] rows = make()
+    match (rows.same()[0].cells, clear(poke rows)):
+        (a, b) -> println("{a[0]} {b}")
+    rows := make()
+    match (rows.same()[0].n, clear(poke rows)):
+        (a, b) -> println("{a} {b}")
+    rows := make()
+    let peek Row[] view = rows
+    match (same_rows(view)[0].cells, clear(poke rows)):
+        (a, b) -> println("{a[0]} {b}")
+    return 0

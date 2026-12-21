@@ -1,0 +1,49 @@
+# A rebind of a view local to the answer of a call with a `peek` return is legal when another
+# argument of the call changes a local that the answer does not view (docs/design/slices.md, S9).
+# EXPECT_STDOUT_EXACT: "Most\nHarm\nMostly\nDo\nMost 7\nMostly Harml 1\nHarmless|armless|rmless|mless|less|ess|ss|s||\n"
+# EXPECT_NO_LEAKS
+
+fn step(poke i64 pos) i64:
+    pos := pos + 1
+    return pos
+
+fn back(poke i64 left) i64:
+    left := left - 1
+    return left
+
+fn grow(poke string text) i64:
+    text := "Do not panic".clone()
+    return 2
+
+fn main() i32:
+    let string s = "  Mostly Harmless  ".clone()
+    let i64 pos = 3
+    let string v = s.trim()
+    v := v.sleft(step(poke pos))
+    println(v)
+    let string w = s.trim()
+    pos := 7
+    w := w.sright(step(poke pos)).trim().sleft(4)
+    println(w)
+    pos := 7
+    w := s.sleft(step(poke pos)).trim()
+    println(w)
+    let string other = "Ford".clone()
+    let string u = other.trim()
+    let string x = s.trim()
+    println(u.sleft(0).concat("Do"))
+    x := x.sleft(grow(poke other) + 2)
+    println("{x} {pos - 1}")
+    let List@(i64) counts = List.new()
+    counts.push(1)
+    counts.push(12)
+    let string y = s.trim()
+    y := y.sleft(counts.pop().realise(0))
+    println("{y} {counts.len()}")
+    let string rest = s.trim().sright(8)
+    let i64 left = 9
+    while (left > 0):
+        rest := rest.sright(back(poke left))
+        print("{rest}|")
+    println("")
+    return 0

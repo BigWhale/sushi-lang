@@ -31,5 +31,5 @@ fn main() i32:
     let string[] parts = from([])
     foreach(byte in data.iter()):
         parts.push(byte.to_hex_width(2))
-    println(" ".join(parts))
+    println(parts.join(" "))
     return 0

@@ -21,7 +21,7 @@ if TYPE_CHECKING:
     from sushi_lang.semantics.tables import SymbolTables
     from sushi_lang.semantics.units import Unit
 
-RECORD_FORMAT = 6
+RECORD_FORMAT = 7
 
 # The key of a unit: (unit, template copies of the program, the `Drop` set) -> digest.
 KeyOf = Callable[["Unit", list, frozenset], str]
@@ -200,7 +200,6 @@ class _Decision:
     replay: list = field(default_factory=list)
     defaults: list = field(default_factory=list)
     record: Optional[BodyRecord] = None
-    char_scans: bool = False
     method_units: tuple[str, ...] = ()
     # What the borrow pass of the unit read of the `var`s that a call can change (#1608).
     var_changes: str = ""
@@ -244,10 +243,9 @@ class UnitReuse:
             digest = var_changes(unit.name)
             replay = self._read_record(unit, key, digest)
             if replay is not None and self.object_path(unit, key).is_file():
-                instances, defaults, char_scans, method_units = replay
+                instances, defaults, method_units = replay
                 self._decisions[unit.name] = _Decision(key, True, unit.from_library, instances,
-                                                       defaults, char_scans=char_scans,
-                                                       method_units=method_units,
+                                                       defaults, method_units=method_units,
                                                        var_changes=digest)
             else:
                 self._decisions[unit.name] = _Decision(key, False, unit.from_library,
@@ -255,9 +253,9 @@ class UnitReuse:
                                                        var_changes=digest)
 
     def _read_record(self, unit: "Unit", key: str,
-                     var_changes: str) -> Optional[tuple[list, list, bool, tuple[str, ...]]]:
-        """The instances and the default questions of the record, whether the object
-        calls a UTF-8 scan, and the other units that the object refers to."""
+                     var_changes: str) -> Optional[tuple[list, list, tuple[str, ...]]]:
+        """The instances and the default questions of the record, and the other units
+        that the object refers to."""
         try:
             data = json.loads(self.record_path(unit, key).read_text(encoding="utf-8"))
         except (OSError, ValueError):
@@ -266,13 +264,13 @@ class UnitReuse:
             return None
         if data.get("var_changes") != var_changes:
             return None
-        instances, char_scans = data.get("instances"), data.get("char_scans")
-        defaults, method_units = data.get("defaults"), data.get("method_units")
+        instances, defaults = data.get("instances"), data.get("defaults")
+        method_units = data.get("method_units")
         if (not isinstance(instances, list) or not isinstance(defaults, list)
-                or not isinstance(char_scans, bool) or not isinstance(method_units, list)
+                or not isinstance(method_units, list)
                 or not all(isinstance(name, str) for name in method_units)):
             return None
-        return instances, defaults, char_scans, tuple(method_units)
+        return instances, defaults, tuple(method_units)
 
     def is_reused(self, unit: "Unit") -> bool:
         """THE predicate: the unit skips its body passes, and its object comes from the
@@ -335,27 +333,20 @@ class UnitReuse:
             return None
         return decision.base_key
 
-    def record_text(self, unit: "Unit", char_scans: bool,
-                    method_units: Iterable[str]) -> Optional[str]:
+    def record_text(self, unit: "Unit", method_units: Iterable[str]) -> Optional[str]:
         """The record of a unit whose body passes ran, as the text of its file, or None
-        when the body asked a question that no record holds. `char_scans` says that the
-        object calls a UTF-8 scan (`stdlib_registry.needs_char_scans`). `method_units`
-        names each other unit that the object refers to: a reused unit keeps each
-        method unit that its body calls (`pipeline.drop_unreached_method_units`)."""
+        when the body asked a question that no record holds. `method_units` names each other
+        unit that the object refers to: a reused unit keeps each method unit that its body
+        calls (`pipeline.drop_unreached_method_units`)."""
         decision = self._decisions.get(unit.name)
         if decision is None or decision.record is None or decision.record.refusal is not None:
             return None
         record = decision.record
         return json.dumps({"format": RECORD_FORMAT, "unit": unit.name,
                            "instances": record.instances, "defaults": record.defaults,
-                           "char_scans": char_scans, "var_changes": decision.var_changes,
+                           "var_changes": decision.var_changes,
                            "method_units": sorted(method_units)},
                           indent=1) + "\n"
-
-    def char_scan_units(self) -> frozenset[str]:
-        """Each reused unit whose cached object calls a UTF-8 scan, from its record."""
-        return frozenset(name for name, decision in self._decisions.items()
-                         if decision.reused and decision.char_scans)
 
     def referenced_units(self) -> dict[str, frozenset[str]]:
         """Each reused unit, and the other units that its cached object refers to, from its

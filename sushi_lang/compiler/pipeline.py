@@ -1,8 +1,8 @@
 """Multi-file compilation orchestration."""
 from __future__ import annotations
 
-from dataclasses import dataclass
-from typing import TYPE_CHECKING, Optional
+from dataclasses import dataclass, replace
+from typing import TYPE_CHECKING, Iterable, Optional
 import errno
 import os
 import time
@@ -12,6 +12,7 @@ from sushi_lang.compiler.loader import (
     load_unit_recursively,
 )
 from sushi_lang.compiler.cache import CacheManager, publish_atomically
+from sushi_lang.compiler.options import AUTO_LTO_OPT_LEVELS
 from sushi_lang.internals.diagnostics import StdlibBuildError, SushiError
 from sushi_lang.internals.host import host_key
 from sushi_lang.internals.report import Reporter, Span
@@ -217,6 +218,14 @@ def drop_unreached_method_units(units: list[Unit],
                 kept.add(name)
                 todo.append(name)
     return [unit for unit in units if unit.name in kept]
+
+
+def one_own_unit(units: Iterable[Unit]) -> bool:
+    """Whether the build has one unit that the program names, and beside it only units that
+    it loaded for their methods (`Unit.for_methods`). To the user this is a program of one
+    unit, also when the build compiles more than one."""
+    own = [unit.for_methods for unit in units]
+    return len(own) > 1 and own.count(False) == 1
 
 
 _Origin = tuple[str, Optional[Span], Optional[str]]
@@ -485,9 +494,9 @@ def _inject_library_source(unit_manager: UnitManager, slib_path: Path, metadata:
 
 
 def build_stdlib(rebuild: bool = False) -> None:
-    """Build the platform's stdlib bitcode: always with `rebuild`, else only when it is
-    missing or a generator source changed, so a build never links stale or absent .bc.
-    A generator failure is CE0007."""
+    """Build the platform's stdlib marker and symbol list: always with `rebuild`, else only
+    when they are missing or a source of `sushi_stdlib/src` changed.
+    A failure of the build is CE0007."""
     try:
         if rebuild:
             from sushi_lang.backend.stdlib_builder import detect_platform
@@ -549,34 +558,23 @@ def _load_units(main_ast: Program, src_path: Path, reporter: Reporter) -> UnitMa
     return unit_manager
 
 
-def _stdlib_units(compilation_order: list[Unit], reporter: Reporter,
-                  char_scans: bool) -> set[str] | None:
-    """Every stdlib module the program links, built and resolved (CE3006 when unknown).
-    `char_scans` adds the module of the UTF-8 scans: the analysis found a unit that calls
-    one (`SemanticAnalyzer.char_scan_units`), so the first call, before the analysis,
-    gives False."""
+def _stdlib_units(compilation_order: list[Unit], reporter: Reporter) -> set[str] | None:
+    """Every stdlib module the program links, built and resolved (CE3006 when unknown)."""
     from sushi_lang.backend.stdlib_linker import linked_stdlib_paths
-    from sushi_lang.semantics.stdlib_registry import named_methods, stdlib_imports
+    from sushi_lang.semantics.stdlib_registry import stdlib_imports
     programs = [unit.ast for unit in compilation_order if unit.ast]
     stdlib_units = set(linked_stdlib_paths(
-        [path for program in programs for path in stdlib_imports(program)],
-        frozenset().union(*(named_methods(program) for program in programs)), char_scans))
+        [path for program in programs for path in stdlib_imports(program)]))
 
     if stdlib_units:
         build_stdlib()
 
-        from sushi_lang.backend.codegen_llvm import LLVMCodegen
-        from sushi_lang.semantics.passes.collect import PerkImplementationTable
-        # This codegen resolves stdlib paths and emits nothing, so no drops question
-        # reaches its empty perk table.
-        temp_cg = LLVMCodegen(perk_impl_table=PerkImplementationTable())
-        try:
-            for unit_path in stdlib_units:
-                temp_cg.stdlib._resolve_stdlib_unit(unit_path)
-        except FileNotFoundError:
-            from sushi_lang.internals import errors as er
-            er.emit(reporter, er.ERR.CE3006, None, module=unit_path)
-            return None
+        from sushi_lang.backend.stdlib_linker import StdlibLinker
+        for unit_path in stdlib_units:
+            if not StdlibLinker.is_known_unit(unit_path):
+                from sushi_lang.internals import errors as er
+                er.emit(reporter, er.ERR.CE3006, None, module=unit_path)
+                return None
     return stdlib_units
 
 
@@ -722,13 +720,18 @@ def compile_multi_file(main_ast: Program, src_path: Path, reporter: Reporter,
     if compilation_order is None:
         return 2
 
-    if _stdlib_units(compilation_order, reporter, char_scans=False) is None:
+    if _stdlib_units(compilation_order, reporter) is None:
         return 2
 
+    own_unit = one_own_unit(unit_manager.units.values())
     use_incremental = (len(compilation_order) > 1 and not options.lib
                        and not options.no_incremental and not options.dump_ll
                        and options.links
-                       and not options.write_ll)
+                       and not options.write_ll
+                       and not (options.keep_object and own_unit))
+    if use_incremental and own_unit and options.opt in AUTO_LTO_OPT_LEVELS:
+        options = replace(options, lto=True, auto_lto=True)
+        cache = CacheManager.for_run(options, src_path.parent)
     reuse = _unit_reuse(options, cache, use_incremental, unit_manager)
     analyzer = _analyse(unit_manager, compilation_order, reporter, src_path.stem, options,
                         reuse)
@@ -741,8 +744,7 @@ def compile_multi_file(main_ast: Program, src_path: Path, reporter: Reporter,
     analyzer.check_error_holes()
     references = analyzer.unit_references(compilation_order)
     compilation_order = drop_unreached_method_units(compilation_order, references)
-    char_scans = analyzer.char_scan_units()
-    stdlib_units = _stdlib_units(compilation_order, reporter, char_scans=bool(char_scans))
+    stdlib_units = _stdlib_units(compilation_order, reporter)
     if stdlib_units is None:
         return 2
     _print_units(compilation_order, stdlib_units)
@@ -750,14 +752,12 @@ def compile_multi_file(main_ast: Program, src_path: Path, reporter: Reporter,
     if use_incremental:
         return _compile_incremental(
             compilation_order, analyzer, out_path, reporter, options,
-            stdlib_units, unit_manager, cache, char_scans, references,
+            stdlib_units, unit_manager, cache, references,
         )
-    return _compile_monolithic(compilation_order, analyzer, out_path, reporter, options,
-                               char_scans)
+    return _compile_monolithic(compilation_order, analyzer, out_path, reporter, options)
 
 
-def codegen_for(analyzer: SemanticAnalyzer, units: list[Unit],
-                char_scans: frozenset[str]) -> 'LLVMCodegen':
+def codegen_for(analyzer: SemanticAnalyzer, units: list[Unit]) -> 'LLVMCodegen':
     """One `LLVMCodegen` over the analyzer's program tables.
 
     The ONE hand-off from the front end to the back end. Both build paths need the same
@@ -780,7 +780,7 @@ def codegen_for(analyzer: SemanticAnalyzer, units: list[Unit],
     cg.external_table = tables.externals
     cg.overflow = analyzer.overflow
     cg.decls = declarations(units, tables, analyzer.shir,
-                            copies=analyzer.monomorphized_extensions, char_scans=char_scans)
+                            copies=analyzer.monomorphized_extensions)
     cg.slir_bodies = SlirBodies(analyzer.slir)
     return cg
 
@@ -829,12 +829,11 @@ def _emit_library(analyzer, compilation_order, out_path: Path,
 
 
 def _compile_monolithic(compilation_order, analyzer, out_path: Path,
-                        reporter: Reporter, options: BuildOptions,
-                        char_scans: frozenset[str]) -> int:
+                        reporter: Reporter, options: BuildOptions) -> int:
     """One module for the whole program: a native binary, or a `.slib`. A run that only
     prints (`BuildOptions.links` is False) writes no binary."""
     from sushi_lang.backend.driver import LLVMDriver
-    cg = codegen_for(analyzer, compilation_order, char_scans)
+    cg = codegen_for(analyzer, compilation_order)
     driver = LLVMDriver(cg)
 
     written: Optional[str] = None
@@ -864,7 +863,7 @@ def _compile_monolithic(compilation_order, analyzer, out_path: Path,
 
 def _compile_incremental(compilation_order, analyzer, out_path: Path, reporter: Reporter,
                          options: BuildOptions, stdlib_units, unit_manager,
-                         cache: CacheManager, char_scans: frozenset[str],
+                         cache: CacheManager,
                          references: dict[str, frozenset[str]]) -> int:
     """Incremental compilation path: per-unit .o caching. An LTO build caches the bitcode
     of each unit before optimization (`.bc`) and links it all in one module (U8).
@@ -878,15 +877,12 @@ def _compile_incremental(compilation_order, analyzer, out_path: Path, reporter: 
     the project cache; `analyzer.reuse` says which. Every other object is in the project
     cache.
     """
-    from sushi_lang.compiler.fingerprint import (
-        compute_unit_fingerprint,
-        compute_stdlib_fingerprint,
-    )
+    from sushi_lang.compiler.fingerprint import compute_unit_fingerprint
 
     monomorphized_extensions = analyzer.monomorphized_extensions
 
     from sushi_lang.backend.driver import LLVMDriver
-    cg = codegen_for(analyzer, compilation_order, char_scans)
+    cg = codegen_for(analyzer, compilation_order)
     driver = LLVMDriver(cg)
     cg.main_expects_args = analyzer.main_expects_args
 
@@ -956,26 +952,10 @@ def _compile_incremental(compilation_order, analyzer, out_path: Path, reporter: 
             print(f"  {unit.name:<30s} [rebuilt]")
         obj_paths.append(obj_path)
         key = stored.get(unit.name)
-        record = (reuse.record_text(unit, unit.name in char_scans, references[unit.name])
+        record = (reuse.record_text(unit, references[unit.name])
                   if key is not None else None)
         if record is not None:
             publish_atomically(reuse.record_path(unit, key), record.encode("utf-8"))
-
-    # An LTO link takes the stdlib bitcode itself (`LLVMDriver.link_lto`).
-    for stdlib_unit in [] if options.lto else sorted(stdlib_units):
-        bc_paths = cg.stdlib._resolve_stdlib_unit(stdlib_unit)
-        if not bc_paths:
-            # Virtual/source stdlib unit (e.g. collections/hashmap, collections/iter):
-            # no .bc to compile -- generic types are emitted inline and source
-            # modules ship as compilation units. Nothing to cache or link here.
-            continue
-        fp = compute_stdlib_fingerprint(bc_paths)
-        if cache.has_cached_stdlib(stdlib_unit, fp):
-            obj_paths.append(cache.stdlib_object_path(stdlib_unit, fp))
-        else:
-            obj_bytes = driver.compile_stdlib_to_object(stdlib_unit, opt=options.opt)
-            obj_path = cache.store_stdlib_object(stdlib_unit, obj_bytes, fp)
-            obj_paths.append(obj_path)
 
     codegen_time = time.monotonic() - t0
 
@@ -983,7 +963,8 @@ def _compile_incremental(compilation_order, analyzer, out_path: Path, reporter: 
     link = _link_inputs(analyzer, options, compilation_order)
     if options.lto:
         driver.link_lto(obj_paths, out_path, opt=options.opt, cc="cc", debug=options.dump_ll,
-                        verify=not options.no_verify, link=link)
+                        verify=not options.no_verify, link=link,
+                        keep_linkage=options.auto_lto)
     else:
         driver.link_object_files(obj_paths, out_path, cc="cc", debug=options.dump_ll,
                                  link=link)

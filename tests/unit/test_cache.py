@@ -72,15 +72,6 @@ def test_nested_unit_name_mirrors_the_source_tree(cache):
     assert cache.unit_object_path("helpers/math", "fp-1").parent.name == "helpers"
 
 
-# Path mangling
-
-def test_stdlib_object_path_mangles_separators(cache):
-    path = cache.stdlib_object_path("io/files", "fp-1")
-    assert path.name.startswith("io_files.")
-    assert path.suffix == ".o"
-    assert path.parent == cache.stdlib_path
-
-
 # Directory lifecycle
 
 def test_prepare_is_idempotent(tmp_path):

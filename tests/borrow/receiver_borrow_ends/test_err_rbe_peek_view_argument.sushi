@@ -1,0 +1,49 @@
+# A `peek` argument that is a slice or the bytes of a view of a method borrows the receiver of the
+# method for the statement: beside a `poke` in both orders, a `nom`, and a later change.
+# EXPECT_ERROR_CODES_EXACT: CE2407 CE2407 CE2407 CE2407 CE2407 CE2401 CE2401
+extend string tail() peek string:
+    return self[1..]
+
+extend string[] all() peek string[]:
+    return self
+
+fn change(poke string s) i64:
+    s := "new {1}"
+    return 1
+
+fn bytes(peek u8[] b, poke string s) ~:
+    s := "new {1}"
+    println(b.len())
+
+fn text(peek string b, poke string s) ~:
+    s := "new {1}"
+    println(b)
+
+fn parts(peek string[] b, poke string[] xs) ~:
+    xs := from([])
+    println(b[0])
+
+fn parts_last(poke string[] xs, peek string[] b) ~:
+    xs := from([])
+    println(b[0])
+
+fn bytes_take(peek u8[] b, nom string s) ~:
+    println("{b.len()} {s}")
+
+fn text_take(peek string b, nom string s) ~:
+    println("{b} {s}")
+
+fn bytes_count(peek u8[] b, i64 n) ~:
+    println(b.len() + n)
+
+fn main() i32:
+    let string s = "Mostly {7}"
+    bytes(peek s.sleft(9).as_bytes(), poke s)
+    text(peek s.sleft(9)[1..], poke s)
+    bytes_count(peek s.tail().as_bytes(), change(poke s))
+    let string[] xs = from(["a{1}", "b{2}"])
+    parts(peek xs.all()[0..1], poke xs)
+    parts_last(poke xs, peek xs.all()[0..1])
+    bytes_take(peek s.tail().as_bytes(), nom s)
+    text_take(peek s.sleft(9)[1..], nom s)
+    return 0

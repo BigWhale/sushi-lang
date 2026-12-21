@@ -22,9 +22,77 @@ All notable changes to Sushi Lang will be documented in this file.
 
 ### Changed
 
+- **The compiler emits the generated string methods in the module that calls them.** The
+  stdlib has no `.bc` unit now. A module that calls none of these methods gets none of them.
+  The stdlib build writes no `.bc` file and prints no `.bc` line. The format of the reuse
+  record is 7: an old cache rebuilds one time. The answers do not change.
 - **`contains`, `index_of` and `index_of_from` of a `u8` or an `i8` element are faster.** They
   use `memchr`, for an array, a slice and a `List@(T)`. A search for a byte at the end of 165
   bytes took 48 ns and takes 5 ns now. The answers do not change.
+- **`starts_with` and `eq_range` of a `u8` or an `i8` element are faster for a long range.** They
+  use `memcmp` for 8 elements or more, for an array, a slice and a `List@(T)`. A comparison of
+  160 equal bytes took 49 ns and takes 4 ns now. The answers do not change.
+- **`clone()` of an array of plain elements is faster at the low optimization levels.** It copies
+  the elements with one `memcpy`. At the default level, a clone of 165 bytes took 60 ns and
+  takes 15 ns now.
+- **`upper`, `lower`, `cap`, `reverse`, `to_bytes`, `starts_with` and `ends_with` of a `string`
+  are written in Sushi.** The answers do not change, and they need no import, as before. A
+  program that calls one of them now compiles `<collections/strings>` as a unit, and the object
+  comes from the cache of the user after the first build. `reverse` of a text that is not ASCII
+  takes about 40 % less time.
+- **`to_i32`, `to_i64` and `to_f64` of a `string` are written in Sushi.** The answers do not
+  change, and they need no import, as before. `to_i32` and `to_i64` make no copy of the text
+  now, so a call takes less than half the time at `--opt O2`.
+- **A view local can be rebound to the answer of a call with a `peek` return.** `v := v.trim_chars("x")`
+  was CE2426, and `v := v.trim()` was legal. Now the two are legal when each source of the call is
+  a view of the owners that `v` already has.
+- **The answer of a call with a `peek` return borrows only what the call reads.** A change of a
+  sibling field in the same statement is legal: `p.left.grow(p.right[0].trim_chars("x"))` was
+  the internal error CE0158, and `p.left.fill(p.right[0].trim_chars("x"))` was CE2412. The
+  change can be in a later part of the statement too: `"{p.a.trim()} {change(poke p.b)}"` was
+  CE0158. A `let` of a plain element or field of the answer
+  (`let char c = s.trim_chars("x")[0]`) is a copy and borrows nothing: it was CE2412 after a
+  change of `s`, and CE2444 on a temporary. So a function with a `peek` return cannot give back
+  such a `let` (CE2443), as it cannot give back a `let` of a plain field of a parameter.
+- **A method borrows a receiver that it only reads until the call returns, and not for the
+  statement.** `Page(size: text.upper().len(), text: text)` was CE2401, and
+  `page.set(page.title.upper().len())` with `poke self` and
+  `println("{text.upper()} {change(poke text)}")` were CE2407. They are legal now, for a method
+  of a program, of a perk and of the stdlib, as they are for a built-in method. A view of the
+  receiver that the statement still reads keeps the error: `"{s.sleft(2)} {change(poke s)}"` is
+  CE2412, and `both(s.sleft(2), poke s)` is CE2407. A plain argument of a function keeps its
+  borrow for the statement.
+- **The text of CE2444 is true for the receiver of a method.** It says "a temporary value", and
+  not "a temporary argument".
+- **BREAKING: the count of `sleft`, `sright`, `repeat`, `pad_left` and `pad_right` of a `string`
+  is an `i64`.** A variable of another integer type was legal and is CE2006 now: write
+  `s.sleft(n as i64)`. A literal needs no change. The five methods are written in Sushi, and
+  they need no import, as before. A `let` of `sleft` or `sright` of a temporary string is
+  CE2444 and not CE2437, and a `fill` of an array from such a view of its own element is CE2412
+  and not CE2430.
+- **BREAKING: `join` is a method of the parts, and not of the separator.** Write
+  `parts.join(", ")` in place of `", ".join(parts)`. The old form is CE2008, `undefined function
+  'string.join'`. The receiver is a `string[]`, a slice, or a `List@(string)`, and the answers do
+  not change. The parts run before the separator now. `join` is written in Sushi, and it needs no
+  import, as before. An own extension `join` on `string[]` is CE2097 now, and one on `string` is
+  legal.
+- **`contains`, `find`, `find_last`, `count` and `replace` of a `string` are written in Sushi.**
+  The answers do not change, and they need no import, as before. `replace` makes one pass, and a
+  search in a text with many first bytes of the needle calls `memchr` less often: at `--opt O2`
+  the two take less time. A call on a text of a few bytes takes 1 to 3 ns more at `--opt O2`, and
+  1.2 to 2.2 times the old time at the default level. A long text takes the same time or less.
+  `replace` of a result that is over the memory limit stops with RE2021 now. The old
+  function gave a saturated size.
+- **An own `strtod` or `snprintf` with a signature that is not the C one is CE5001 in more
+  programs.** `<collections/strings>` declares the two C functions, and a program that calls a
+  string method written in Sushi, such as `upper` or `to_i32`, now compiles that module. When
+  the `unsafe external` block of the program declares one of them with another signature, write
+  the correct one: `fn strtod(string s, ptr end) f64` and
+  `fn snprintf(poke u8[] buf, i64 n, string fmt, ...) i32`.
+- **A one-file program is optimized together with the stdlib methods that it calls.** At
+  `--opt O2` and `O3`, a program that calls a stdlib method written in Sushi, and that imports
+  no module written in Sushi, gets a link-time optimization with no flag. The build report
+  then says `Linking (LTO):`.
 
 ### Fixed
 
@@ -74,6 +142,37 @@ All notable changes to Sushi Lang will be documented in this file.
   change of the owner of `v` in the body was the internal error CE0158.
 - **A statement after an `if` or a `match` whose arms all jump is CE0140 (#1605).** The arms can
   mix `break`, `continue`, `return` and a call that never returns. It was the internal error CE0000.
+- **A view in an argument is a use of the reference that it reads.** With `let peek string v = s`,
+  `both(v.trim_chars(" "), poke s)` compiled and read freed memory. It is CE2412 now, as
+  `both(v, poke s)` is. The same is true for each call with a `peek` return, for a `let poke`, a
+  `let` view and a binder of a `match`, and for a hole, an index, a bound, the count of a
+  repeat, an operand of an operator and a part of a tuple literal that a `match` reads. A plain
+  base is no exception: `v.same()[0].cells[clear(poke rows)]` reads the array `cells` after the
+  index, so it is CE2412.
+- **BREAKING: some safe programs with a view of a view are CE2412 now.** A `let` view, a
+  reference and a binder of a `match` freeze their whole owner, so a view that reads through
+  one cannot stand beside a change of a sibling field. With `let peek In v = p.inn`, with
+  `let string n = p.a.trim_chars("x")`, or with a binder `x` of `p.left.get(0)`, the calls
+  `p.right.grow(v.a.trim_chars("x"))`, `p.right.grow(n.trim_chars("y"))` and
+  `p.right.grow(x.trim_chars("y"))` were legal. The bare `p.right.grow(n)` was CE2412 before.
+  Give the call a value of its own, `p.right.grow(n.trim_chars("y").clone())`, or name the
+  place and not the view: `p.right.grow(p.inn.a.trim_chars("x"))`. Some other safe programs
+  stay refused for the same reason (CE2412): `match (xs.iter(), change(poke xs))`,
+  `.n.max(chb(poke xs))` and `v[0].g()[chx(poke b)]`. The repair is the same: `.clone()` on the
+  view, or a `let` of the value before the call.
+- **A lent iterator in a plain argument or a plain receiver borrows the places that it walks.**
+  `walk(xs.iter(), nom xs)` and `xs.iter().spend_beside(nom xs)` compiled and read freed memory
+  when the callee took `xs` before the walk. They are CE2401 now, also under `take`, `skip`,
+  `chain` and `clone`, and for `split`, `lines` and `chars` of a text. A `poke` of the owner
+  there is CE2407. A sibling field stays free: `walk(p.left.iter(), nom p.right.clone())` and
+  `renew(p.left.iter().take(2), poke p.right)` are legal.
+- **A call of a function value that a view gives reads the function after the arguments.** With
+  `let peek Job v = job`, `v.same().run(renew(poke job))` compiled, and the call used a closure
+  that the argument freed. It is CE2412 now.
+- **A change of the owner of a lent iterator in an argument beside it is CE2412.**
+  `xs.iter().take(change(poke xs))` and `xs.iter().zip(nom f(poke xs).iter())` compiled and
+  read freed memory, and so did `walk(xs.iter(), change(poke xs))` for a parameter
+  `Iterator@(T)` and `drain(nom v.iter(), poke xs)` with `let peek i64[] v = xs`.
 - **A write through a `poke` reference after a change of its owner is CE2412.** With
   `let poke i32 x = xs[0]`, the value of `x := xs.pop().realise(0)` changes `xs` before the
   store. It was the internal error CE0158. The same is true for a field write, an index write,

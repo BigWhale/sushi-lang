@@ -1,0 +1,69 @@
+# A lent iterator in a plain argument or a plain receiver borrows each place that it walks for the
+# statement or for the call, so a `nom` of the owner in the same call is refused: under an
+# adapter, a clone, a chain and a producer over a view, in both orders. A `poke` there is CE2407.
+# EXPECT_ERROR_CODES_EXACT: CE2407 CE2401 CE2401 CE2401 CE2401 CE2401 CE2401 CE2401 CE2401 CE2401 CE2401 CE2401
+use <collections/iter>
+
+extend string[] walk() peek Iterator@(peek string):
+    return self.iter()
+
+extend string tail() peek string:
+    return self[1..]
+
+fn spend(nom string[] xs) ~:
+    let string[] held = xs.clone()
+    println(held.len())
+
+fn take_after(Iterator@(peek string) it, nom string[] xs) ~:
+    spend(nom xs)
+    foreach(x in it.clone()):
+        println(x)
+
+fn take_before(nom string[] xs, Iterator@(peek string) it) ~:
+    spend(nom xs)
+    foreach(x in it.clone()):
+        println(x)
+
+fn texts(Iterator@(peek string) it, nom string s) ~:
+    foreach(x in it.clone()):
+        println("{x} {s}")
+
+fn chars(Iterator@(char) it, nom string s) ~:
+    foreach(x in it.clone()):
+        println("{x} {s}")
+
+fn renew(Iterator@(peek string) it, poke string[] xs) ~:
+    xs := from(["new".clone()])
+    foreach(x in it.clone()):
+        println(x)
+
+extend Iterator@(peek string) spend_beside(nom string[] xs) ~:
+    spend(nom xs)
+    foreach(x in self.clone()):
+        println(x)
+
+extend Iterator@(peek string) spend_beside_peek(peek self, nom string[] xs) ~:
+    spend(nom xs)
+    foreach(x in self.clone()):
+        println(x)
+
+fn make() string[]:
+    return from(["one {1}", "two {2}"])
+
+fn main() i32:
+    let string[] xs = make()
+    let string[] ys = make()
+    take_after(xs.walk().take(2), nom xs)
+    take_after(xs.walk().skip(1).clone(), nom xs)
+    take_before(nom xs, xs.walk().take(2))
+    take_after(ys.iter().chain(nom xs.walk().take(1)), nom xs)
+    take_after(xs.iter(), nom xs)
+    renew(xs.walk().take(2), poke xs)
+    xs.walk().take(2).spend_beside(nom xs)
+    xs.iter().spend_beside(nom xs)
+    xs.walk().take(2).spend_beside_peek(nom xs)
+    let string s = "a-b-{1}"
+    texts(s.tail().split("-"), nom s)
+    texts(s.trim_chars("x").lines(), nom s)
+    chars(s.tail().chars(), nom s)
+    return 0

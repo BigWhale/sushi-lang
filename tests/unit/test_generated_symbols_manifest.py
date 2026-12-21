@@ -29,19 +29,17 @@ def _bitcode_definitions(platform_dir: Path) -> set[str]:
 
 
 def test_manifest_matches_the_bitcode() -> None:
-    """The list and the artifact agree. A renamed generator moves both or fails here."""
+    """The list and the artifact agree. The stdlib has no bitcode unit, so both are empty."""
     platform = detect_platform()
     ensure_stdlib_built(platform)
 
-    manifest = read_generated_symbols(platform)
-    assert manifest, "the manifest is empty: nothing would be refused"
-    assert manifest == _bitcode_definitions(_DIST_DIR / platform)
+    assert read_generated_symbols(platform) == _bitcode_definitions(_DIST_DIR / platform)
 
 
-def test_manifest_holds_the_symbol_that_crashed() -> None:
-    """`string_len` is the measured case: a clean build and a bus error (#472)."""
-    ensure_stdlib_built()
-    assert "string_len" in read_generated_symbols()
+def test_the_symbol_that_crashed_stays_reserved() -> None:
+    """`string_len` is the measured case: a clean build and a bus error (#472). The back
+    end emits `len` inline now, but the name stays reserved."""
+    assert "string_len" in GENERATED_INLINE_SYMBOLS
 
 
 def test_the_two_halves_are_disjoint() -> None:

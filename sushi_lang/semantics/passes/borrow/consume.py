@@ -21,7 +21,8 @@ from sushi_lang.semantics.shir import stmts as s
 from sushi_lang.semantics.shir.body import Initializer
 from sushi_lang.semantics.typesys import BuiltinType, FunctionType, ReferenceType
 
-from .borrowed_returns import borrowed_call, call_owners, reject_view_of_temporary
+from .borrowed_returns import (
+    binds_the_answer, borrowed_call, call_owners, reject_view_of_temporary)
 from .iterators import lent_owners
 from .diagnostics import (
     CopyUse,
@@ -442,7 +443,7 @@ def bind(checker: 'BorrowChecker', node: s.Assign, dest: BorrowState) -> None:
         _move_out(checker, src_state, value.loc)
     elif decision is Ownership.REJECT:
         record_borrowed_binding(checker, node, dest)
-    elif borrowed_call(checker, value) is not None:
+    elif binds_the_answer(checker, value) is not None:
         # A plain answer is a copy, and it still freezes the owners of its sources: the
         # source set of a template is the same at every type argument (#1229).
         record_owners(checker.borrow_state, dest, value_owners(checker, value), node.loc,

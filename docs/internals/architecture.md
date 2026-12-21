@@ -34,8 +34,10 @@ that record, never the argparse namespace.
 
 A program of more than one unit uses **incremental compilation**: each unit becomes its
 own object file in `__sushi_cache__/`, and a unit whose fingerprint did not change is not
-compiled again. A single-file program, a library build (`--lib`), `--no-incremental` and
-`--dump-ll` use the monolithic path: one LLVM module for the whole program.
+compiled again. A program of one unit, a library build (`--lib`), `--no-incremental`,
+`--dump-ll` and `--write-ll` use the monolithic path: one LLVM module for the whole program.
+`--keep-object` uses it too when the program names one unit and the others are stdlib
+modules that the build loaded for their methods (`one_own_unit`, `compiler/pipeline.py`).
 
 ## Directory map
 
@@ -58,12 +60,12 @@ compiled again. A single-file program, a library build (`--lib`), `--no-incremen
 | `backend/memory/` | Stack slots and heap calls |
 | `backend/functions/` | Function declarations and the C `main` wrapper |
 | `backend/runtime/` | Runtime support: strings, formatting, runtime errors, closures, libc and user externs |
-| `sushi_stdlib/src/` | Python generators that emit the IR of the bitcode stdlib modules |
+| `sushi_stdlib/src/` | Helpers that the back end shares with the stdlib build (no module of the stdlib is emitted from here) |
 | `sushi_stdlib/src_sushi/` | Stdlib modules written in Sushi, compiled as ordinary units |
 | `packager/` | `nori`, the package manager |
 
-The prebuilt bitcode goes to `sushi_stdlib/dist/<platform>/`. The build of that directory
-is in [Stdlib Build](stdlib-build.md).
+The build writes only a marker and the list of generated symbols to
+`sushi_stdlib/dist/<platform>/`. The build is in [Stdlib Build](stdlib-build.md).
 
 ## Parser
 
@@ -261,16 +263,15 @@ compiler crash is [CE0000](../error-catalog.md#ce0000) and exits with status 2. 
 
 ## Stdlib and libraries
 
-A stdlib module is one of two kinds:
+A stdlib module is Sushi source. The stdlib has no bitcode module and no generator of a
+module. `sushi_stdlib/src/` keeps only the helpers that the back end shares with the
+stdlib build, and `./sushic --build-stdlib` writes the marker and the list of generated
+symbols. The compiler rebuilds a stale marker itself.
 
-- **Bitcode.** A Python generator under `sushi_stdlib/src/` emits the IR, and the build
-  writes `sushi_stdlib/dist/<platform>/<module>.bc`. `./sushic --build-stdlib` rebuilds
-  it at once. The compiler also rebuilds a stale stdlib itself, and the cache key covers
-  the generators.
-- **Sushi source.** A module under `sushi_stdlib/src_sushi/` (for example `<io/fs>`,
-  `<io/buf>`, `<net/tcp>`, `<collections/iter>`) is injected as an ordinary unit. Its
-  name is in `SOURCE_STDLIB_MODULES` (`semantics/stdlib_registry.py`) and in
-  `_virtual_units` (`backend/stdlib_linker.py`).
+A module under `sushi_stdlib/src_sushi/` (for example `<io/fs>`,
+`<io/buf>`, `<net/tcp>`, `<collections/iter>`) is injected as an ordinary unit. Its
+name is in `SOURCE_STDLIB_MODULES` (`semantics/stdlib_registry.py`) and in
+`_virtual_units` (`backend/stdlib_linker.py`).
 
 A `.slib` library holds the source of its units and a manifest. The pipeline injects
 the units of a library as ordinary units, and the consumer compiles them. See
@@ -303,8 +304,6 @@ __sushi_cache__/
     main.<global key>.<fp>.o            a unit of the program
     helpers/math.<global key>.<fp>.o
     lib/mylib/mylib.<global key>.<fp>.o a unit of a SOURCE library
-  stdlib/
-    io_files.<global key>.<fp>.o        a bitcode stdlib module
   libsrc/
     mylib/                              the written-out units of a source library
 ```
@@ -351,7 +350,7 @@ Thus `--clean-cache` is never necessary for a correct build.
 
 - `compiler/pipeline.py`: chooses the monolithic or the incremental path.
 - `compiler/cache.py`: `CacheManager`, the cache directories and the object names.
-- `compiler/fingerprint.py`: `compute_unit_fingerprint`, `compute_stdlib_fingerprint`,
+- `compiler/fingerprint.py`: `compute_unit_fingerprint`,
   `compute_lib_fingerprint`.
 - `backend/codegen_llvm.py`: `LLVMCodegen.build_module_single_unit`.
 - `backend/driver.py`: `LLVMDriver.compile_multi_unit`,
@@ -384,7 +383,11 @@ occur. This is the accepted rule, as in C and Rust. The backend does not mark th
 allocation calls `nobuiltin`. An allocation that the program uses stays, with its check.
 
 In an incremental build, each unit is its own module, so the optimizer cannot inline a
-function of one unit into another unit.
+function of one unit into another unit. An LTO build can: it links the bitcode of the units
+into one module and then optimizes it. `--lto` asks for it. The pipeline takes it with no
+flag at `O2` and `O3` (`AUTO_LTO_OPT_LEVELS`, `compiler/options.py`) for a program that
+names one unit, when the build loaded the others only for their methods (`one_own_unit`,
+`compiler/pipeline.py`).
 
 The IR directives of a fixture (`EXPECT_IR_HOLDS`, `EXPECT_IR_LACKS`, `EXPECT_IR_FUNCTION`)
 describe the IR at the level of that fixture, which is `mem2reg` unless the fixture sets
@@ -432,4 +435,4 @@ two dumps.
 **See also:**
 - [Semantic Passes](semantic-passes.md) - each pass in detail
 - [Backend](backend.md) - LLVM code generation
-- [Stdlib Build](stdlib-build.md) - how the bitcode stdlib is built
+- [Stdlib Build](stdlib-build.md) - how the stdlib build works

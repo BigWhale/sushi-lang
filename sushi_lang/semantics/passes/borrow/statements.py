@@ -36,7 +36,6 @@ from sushi_lang.internals import errors as er
 from sushi_lang.internals.report import Span
 
 from sushi_lang.semantics.ownership import Provenance, TypeClass
-from sushi_lang.semantics.places import Step, walk_place
 from sushi_lang.semantics.shir import exprs as e
 from sushi_lang.semantics.shir import patterns as p
 from sushi_lang.semantics.shir import stmts as s
@@ -47,7 +46,7 @@ from sushi_lang.semantics.shir.paths import reached_statements, terminates
 from sushi_lang.semantics.shir.tuple_scrutinee import (
     Part, in_place_parts, leaf_items, leaves, whole_binders, written_leaves)
 from sushi_lang.semantics.shir.walk import walk
-from sushi_lang.semantics.typesys import ArrayType, ReferenceType, deref_type
+from sushi_lang.semantics.typesys import ReferenceType
 
 from . import arms
 from .bindings import (
@@ -55,15 +54,14 @@ from .bindings import (
 from .pattern_takes import (
     declare_taken_binders, owns_scrutinee, reject_partial_take, reject_take_from_a_borrow,
     taken_binders)
-from .borrowed_returns import check_borrowed_return, reject_view_of_temporary
+from .borrowed_returns import (
+    borrowed_call, call_owners, check_borrowed_return, reject_view_of_temporary)
 from .borrows import clear_borrows
-from .calls import (
-    LaterParts, ReadOperand, copied_at_its_position, logged_changes,
-    reject_binding_read_after_the_change, unchanged_borrowed_roots)
+from .calls import read_in_order
 from .consume import (
     bind, binds_a_bare_literal_string, consume, decide, held_places,
     reject_part_of_temporary, settle_function_value, settle_rebound_function_value,
-    source_provenance, value_owners, view_owners)
+    source_provenance, value_owners)
 from .diagnostics import emit_consume_of_borrow, spelled
 from .expressions import reject_a_use_after_the_change
 from .flow import (
@@ -75,7 +73,7 @@ from .flow import (
     restore_flow,
     snapshot_flow,
 )
-from .reads import borrow_owner, changes_what_it_reads, read_type, view_receiver
+from .reads import borrow_owner, changes_what_it_reads, owner_walk, read_type, view_receiver
 from .references import check_let_reference, declare_reference_binders
 from .regions import note_part_view, note_view
 from .state import BorrowState, ChangeCause, HeldPlace, Place, is_poke_reference, record_owners
@@ -227,22 +225,33 @@ def takes_a_smaller_view(checker: 'BorrowChecker', local: LocalId,
                          value: e.ShirExpr) -> bool:
     """Whether the rebind of the view local `local` takes a view of a part of its owners
     (docs/design/slices.md, rule S9): the local is a `let`-borrow that is no lent iterator
-    and no reference, the value is a slice or a view of a receiver (`answers_view`), and
-    the owners of the value, without the local itself, are owners of the local. Its owner
-    set does not change. A call that changes its receiver first (`m.get_or_insert(k, v)`)
-    answers no part of what the local views."""
+    and no reference, the value is a slice, a view of a receiver (`answers_view`) or the
+    answer of a call with a `peek` return that views no temporary, and the owners of the
+    value, without the local itself, are owners of the local. Its owner set does not
+    change. A call that the view reads through and that writes an operand first
+    (`m.get_or_insert(k, v)`, `f(poke s)`) answers no part of what the local views."""
     state = checker.borrow_state.get(local)
     if (state is None or not state.is_let_borrow or state.is_lent_iterator
             or isinstance(state.var_type, ReferenceType)):
         return False
-    if not isinstance(value, e.Slice) and view_receiver(checker, value) is None:
+    call = borrowed_call(checker, value)
+    if call is None and not isinstance(value, e.Slice) and view_receiver(checker, value) is None:
         return False
     if changes_what_it_reads(checker, value):
         return False
-    owner = borrow_owner(checker, value)
-    if owner is None:
+    if call is not None and not _answers_a_part(checker, value, call):
         return False
-    return set(view_owners(checker, owner)) - {local} <= set(state.borrows_from)
+    owners = set(value_owners(checker, value))
+    return bool(owners) and owners - {local} <= set(state.borrows_from)
+
+
+def _answers_a_part(checker: 'BorrowChecker', value: e.ShirExpr, call: e.Call) -> bool:
+    """Whether `value`, which ends at the borrowed call `call`, is a view that a rebind can
+    take: only slices and view calls stand over the call, and no source of it is a
+    temporary."""
+    return (all(isinstance(step, e.Slice) or view_receiver(checker, step) is not None
+                for step in owner_walk(checker, value).path)
+            and call_owners(checker, call)[1] is None)
 
 
 def _reject_readonly_rebind(checker: 'BorrowChecker', target: e.LocalRef,
@@ -587,36 +596,15 @@ def check_match(checker: 'BorrowChecker', node: s.Match) -> None:
 def _read_the_roots(checker: 'BorrowChecker', node: s.Match,
                     roots: Sequence[e.ShirExpr]) -> None:
     """Read each root of a scrutinee in the written order. `match nom r:` takes each one at
-    its position. Any other match reads a leaf that owns, or that views what owns, where it
-    is, after the last leaf ran: a change of its owner in a later leaf is CE2412, and a move
-    of a whole local is CE2401. A plain leaf is a copy taken at its position, so it has no
-    check, but a leaf that a `poke` binder writes stays where it is (`written_leaves`)."""
-    read: list[tuple[e.ShirExpr, frozenset]] = []
-    written = written_leaves(node)
-    with logged_changes(checker) as changes, LaterParts(
-            checker, changes, reader=lambda: "match (...)") as parts:
-        for root in roots:
-            arms.check(checker, root)
-            parts.report_moves()
-            if node.consumes:
-                consume(checker, root)
-            plain = copied_at_its_position(checker, root)
-            if root.shir_id in written if plain else not node.consumes:
-                read.append((root, unchanged_borrowed_roots(checker, (root,))))
-                parts.add(ReadOperand(root, len(changes), written=plain))
-        for root, unchanged in read:
-            reject_binding_read_after_the_change(checker, root, unchanged)
-        parts.report(lambda operand: [
-            change for change in changes[operand.mark:]
-            if change.is_move or not operand.written or _moves_with_its_array(checker, operand.value)])
-
-
-def _moves_with_its_array(checker: 'BorrowChecker', place: e.ShirExpr) -> bool:
-    """Whether a change of the owner of `place` can free its storage: an element of a dynamic
-    array. A field and an element of a fixed array stay in the storage of the owner."""
-    return any(isinstance(step, e.Index)
-               and not isinstance(deref_type(read_type(checker, step.base)), ArrayType)
-               for step in walk_place(place, Step.MEMBER | Step.INDEX).path)
+    its position. Any other match reads each leaf after the last one ran (`read_in_order`),
+    a plain part of the answer of a call with a `peek` return too. A plain leaf that a `poke`
+    binder writes stays where it is (`written_leaves`)."""
+    if not node.consumes:
+        read_in_order(checker, roots, lambda: "match (...)", written=written_leaves(node))
+        return
+    for root in roots:
+        arms.check(checker, root)
+        consume(checker, root)
 
 
 def _positions(node: s.Match, pattern: p.ShirPattern, roots: tuple[Part, ...]

@@ -16,7 +16,7 @@ fn join(TomlValue[] items) string:
     let string[] parts = from([])
     foreach(i in 0..items.len()):
         parts.push(text_of(items[i]))
-    return ", ".join(parts)
+    return parts.join(", ")
 
 fn run() ~ | TomlError:
     let i32 fd = fd_open("nori.toml", 0, 0).realise(-1)
@@ -38,7 +38,7 @@ fn run() ~ | TomlError:
         match bins[i]:
             TomlValue.Table(b) -> println("bin {b.get_str("name").realise("?")} {b.get_str("path").realise("?")}")
             _ -> println("bin ?")
-    println("keys {",".join(doc.keys())}")
+    println("keys {doc.keys().join(",")}")
     return Result.Ok(~)
 
 extend TomlValue table_or_empty() TomlTable:

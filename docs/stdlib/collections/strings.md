@@ -6,13 +6,15 @@ Comprehensive string manipulation methods. Sushi strings are UTF-8 encoded fat p
 with three fields: `{i8* data, i64 size, i8 flags}`. The flags are the owned bit and the
 ASCII bit ([`string-representation.md`](../../design/string-representation.md)).
 
-An index or a count argument is an index position: it takes a value of any integer type, and a
-bare literal there takes `i64` (see [ADR 0001](../../adr/0001-index-width-i64.md)). This holds for
-`sleft`, `sright`, `get`, `repeat`, `pad_left` and `pad_right`. The argument is an `i64`, with no
-narrowing, so an index or a bound above the `i32` range acts as any value above the size does:
-`sleft` and `sright` clamp it, and `get` answers `Maybe.None`. The count of `repeat` and the width of `pad_left` and `pad_right` set the length
-of the result: only a `u64` value above the `i64` maximum stops the program with RE2033, and a
-byte size that no `u64` holds is RE2021.
+The index arguments of `get` are index positions: each takes a value of any integer type, and a
+bare literal there takes `i64` (see [ADR 0001](../../adr/0001-index-width-i64.md)). An index above
+the size gives `Maybe.None`.
+
+The count of `sleft`, `sright` and `repeat` and the width of `pad_left` and `pad_right` are `i64`
+parameters. A bare literal fits, and a value of another integer type needs `as i64`
+([CE2006](../../error-catalog.md#ce2006)). `sleft` and `sright` clamp the count. The count of
+`repeat` and the width of a pad set the length of the result: the `i64` maximum stops the
+program with RE2033, and another count that the memory cannot hold stops it with RE2021.
 
 ## String Literals
 
@@ -54,8 +56,9 @@ extension of that name in your program becomes this error.
 ## Overview
 
 String methods do not change their receiver; each one returns a new value or a view of the
-receiver. These methods are built in:
-- **Inspection**: len, size, is_empty, is_ascii, contains, starts_with, ends_with, find, find_last, count, eq
+receiver. These methods need no import:
+- **Inspection**: len, size, is_empty, is_ascii, contains, starts_with, ends_with, find,
+  find_last, find_from, count, eq, ieq
 - **Slicing**: sleft, sright, get
 - **Transformation**: upper, lower, cap, reverse, repeat, replace, trim, tleft, tright
 - **Padding**: pad_left, pad_right
@@ -65,15 +68,14 @@ receiver. These methods are built in:
   [Lazy iterators over the text](#lazy-iterators-over-the-text))
 - **Conversion**: to_bytes, to_i32, to_i64, to_f64
 - **Concatenation**: concat
-
-These are written in Sushi (see [Methods written in Sushi](#methods-written-in-sushi)):
 - **Strict parses**: parse_u8, parse_u16, parse_u32, parse_u64, parse_i32, parse_i64
-- **Searches and compares**: find_from, ieq
 - **Trims of a given text**: trim_start_matches, trim_end_matches, trim_matches,
   trim_start_chars, trim_end_chars, trim_chars
 - **Number formatting** (on the integer and float types): to_hex, to_hex_width, to_bin,
   to_bin_width, to_fixed, to_str_exact
-- **Building**: the `StringBuilder` type of [`<collections/string_builder>`](string_builder.md), which the import re-exports
+
+The import gives one name: the `StringBuilder` type of
+[`<collections/string_builder>`](string_builder.md), which this module re-exports.
 
 ## Inspection Methods
 
@@ -148,7 +150,7 @@ if (filename.ends_with(".txt")):
 
 ### `.find(string needle) -> Maybe@(i64)`
 
-Find first occurrence position (UTF-8 character index).
+Find first occurrence position (UTF-8 character index). An empty `needle` gives 0.
 
 ```sushi
 match text.find("world"):
@@ -160,7 +162,8 @@ match text.find("world"):
 
 ### `.find_last(string needle) -> Maybe@(i64)`
 
-Find last occurrence position (UTF-8 character index).
+Find last occurrence position (UTF-8 character index). An empty `needle` gives the character
+count.
 
 ```sushi
 let string text = "hello world hello"
@@ -224,7 +227,7 @@ fn main() i32:
 
 ### `.count(string needle) -> i64`
 
-Count non-overlapping occurrences.
+Count non-overlapping occurrences. An empty `needle` gives 0.
 
 ```sushi
 let string text = "hello world"
@@ -365,7 +368,7 @@ method.
 
 ### `.repeat(i64 n) -> string`
 
-Repeat string n times.
+Repeat string n times. An `n` of 0 or below gives `""`.
 
 ```sushi
 let string s = "abc"
@@ -374,9 +377,10 @@ println(s.repeat(3))  # "abcabcabc"
 println("*".repeat(10))  # "**********"
 ```
 
-### `.replace(string old, string new) -> string`
+### `.replace(string old, string other) -> string`
 
-Replace all occurrences.
+Replace all occurrences of `old` with `other`. Two matches do not overlap. An empty `old` has
+no match. The answer is a new string, also when there is no match.
 
 ```sushi
 let string text = "hello world"
@@ -426,7 +430,7 @@ fn main() i32:
     let string[] parts = from([])
     foreach(i in 0..5):
         parts.push("{i}")
-    println(",".join(parts))  # "0,1,2,3,4"
+    println(parts.join(","))  # "0,1,2,3,4"
     return 0
 ```
 
@@ -493,9 +497,11 @@ fn main() i32:
 
 ## Padding Methods
 
-### `.pad_left(i64 width, string char) -> string`
+### `.pad_left(i64 width, string pad) -> string`
 
-Pad to width by prepending character.
+Write copies of `pad` before the text, one for each character that is missing to `width`. A
+`pad` of more than one character gives a wider text: `"ab".pad_left(5, "xy")` is `xyxyxyab`. An
+empty `pad`, or a text that is wide enough, gives a copy of the text.
 
 ```sushi
 let string s = "42"
@@ -508,9 +514,9 @@ println(name.pad_left(10, " "))  # "     Alice"
 println("{s.pad_left(5, "0")}")
 ```
 
-### `.pad_right(i64 width, string char) -> string`
+### `.pad_right(i64 width, string pad) -> string`
 
-Pad to width by appending character.
+Write copies of `pad` after the text, with the rules of `pad_left`.
 
 ```sushi
 let string s = "42"
@@ -571,27 +577,29 @@ fn main() i32:
     return 0
 ```
 
-### `.join(string[] parts) -> string`
+### `string[].join(string sep) -> string`
 
-### `.join(List@(string) parts) -> string`
+Join the parts with the separator between two parts. `join` is a method of the parts, not of
+the separator: the receiver is a `string[]`, a slice of one, or a `List@(string)`, which
+lends itself as a `string[]`. The two give the same result for the same elements. No part
+gives an empty string, and one part gives a copy of that part. The call borrows the parts,
+so you can use them again after the call.
 
-Join the parts with the separator between two parts. An empty `parts` gives an empty
-string. The argument is a `string[]` or a `List@(string)`, and the two give the same
-result for the same elements. The call borrows `parts`, so you can use it again after
-the call.
+A fixed array is not a receiver ([CE2008](../../error-catalog.md#ce2008)): take a slice of
+it, `fixed[0..].join(",")`.
 
 ```sushi
 let string[] words = from(["a", "b", "c"])
-println(",".join(words))  # "a,b,c"
+println(words.join(","))  # "a,b,c"
 
-println("".join(words))  # "abc"
+println(words.join(""))  # "abc"
 
-println("{",".join(words)}")
+println("{words.join(",")}")
 
 let List@(string) crew = List.new()
 crew.push("Arthur")
 crew.push("Ford")
-println(" & ".join(crew))  # "Arthur & Ford"
+println(crew.join(" & "))  # "Arthur & Ford"
 println(crew.len())        # 2
 ```
 
@@ -762,12 +770,14 @@ fn main() i32:
 `a'a'` and `a'z'` are byte literals: the bytes 97 and 122, typed `u8` here (see
 [Numeric Literals](../../language-reference.md#numeric-literals)).
 
-`upper_ascii` allocates once and copies once, as the built-in `upper()` does; written
+`upper_ascii` allocates once and copies once, as `upper()` does; written
 over `to_bytes()` and a conversion back to a string it would copy twice.
 
 ### `.to_i32() -> Maybe@(i32)`
 
-Parse to i32.
+Parse a decimal `i32`. White space at the start and one `+` or `-` are legal. The end of the
+text or a NUL byte must follow the digits, so `"42 "` is `Maybe.None()`. A value out of the
+`i32` range is `Maybe.None()` too.
 
 ```sushi
 match "42".to_i32():
@@ -779,7 +789,8 @@ match "42".to_i32():
 
 ### `.to_i64() -> Maybe@(i64)`
 
-Parse to i64.
+Parse a decimal `i64`, by the rules of `to_i32()` but for the range: a value out of the `i64`
+range gives the nearest limit, not `Maybe.None()`.
 
 ```sushi
 let Maybe@(i64) result = "9223372036854775807".to_i64()
@@ -787,7 +798,8 @@ let Maybe@(i64) result = "9223372036854775807".to_i64()
 
 ### `.to_f64() -> Maybe@(f64)`
 
-Parse to f64.
+Parse an `f64`, as C `strtod` reads it. White space at the start, one `+` or `-`, `inf`, `nan`
+and a hexadecimal number are legal. The end of the text or a NUL byte must follow the number.
 
 ```sushi
 match "3.14".to_f64():
@@ -799,10 +811,13 @@ match "3.14".to_f64():
 
 ## Methods written in Sushi
 
-The module has two halves. The methods above are built into the stdlib bitcode. The
-methods below are written in Sushi (`src_sushi/collections/strings.sushi`). They need no
-import either: the program loads the module when a unit calls one of them. Each one is
-bare and total: a call gives the value itself, with no `??`.
+The module has two halves. Most of the methods above are emitted by the back end. The
+methods below, and `upper`, `lower`, `cap`, `reverse`, `to_bytes`, `to_i32`, `to_i64`,
+`to_f64`, `starts_with`, `ends_with`, `find_from`, `ieq`, `sleft`, `sright`, `repeat`,
+`pad_left`, `pad_right` and `join`, are written in Sushi
+(`src_sushi/collections/strings.sushi`). They need no import either: the program loads the
+module when a unit calls one of them. Each one is bare and total: a call gives the value
+itself, with no `??`.
 
 ### Strict parses: `.parse_u8(i32 base)` to `.parse_i64(i32 base)`
 

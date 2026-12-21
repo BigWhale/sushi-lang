@@ -10,6 +10,7 @@ from typing import Optional, TYPE_CHECKING
 
 from sushi_lang.internals import errors as er
 from sushi_lang.internals.report import Span
+from sushi_lang.semantics.borrowed_return import call_sources
 from sushi_lang.semantics.places import Step, Walked, is_place_call, walk_place
 from sushi_lang.semantics.method_effects import (
     STRING_FAMILY, answers_view, gets_a_slot, is_string_byte_view, receiver_convention)
@@ -17,7 +18,7 @@ from sushi_lang.semantics.generics.builtin_signatures import builtin_signature_o
 from sushi_lang.semantics.ownership import TypeClass
 from sushi_lang.semantics.param_modes import Convention
 from sushi_lang.semantics.shir import exprs as e
-from sushi_lang.semantics.shir.callee import Builtin
+from sushi_lang.semantics.shir.callee import Builtin, Method
 from sushi_lang.semantics.shir.nodes import ShirNode
 from sushi_lang.semantics.shir.typeck_check import misses_an_answer
 from sushi_lang.semantics.typesys import Type, deref_type
@@ -110,13 +111,29 @@ def owner_walk(checker: 'BorrowChecker', node: object) -> Walked:
 
 
 def changes_what_it_reads(checker: 'BorrowChecker', node: object) -> bool:
-    """Whether the view `node` goes through a call of a built-in method that writes its
-    receiver before it answers the view (`m.get_or_insert(k, v)`)."""
-    callees = (checker.answers().callee_of(step.shir_id)
-               for step in owner_walk(checker, node).path if isinstance(step, e.Call))
-    return any(resolved is not None and isinstance(resolved.callee, Builtin)
-               and receiver_convention(resolved.callee.method) is Convention.INOUT
-               for resolved in callees)
+    """Whether a call that the view `node` reads through writes an operand before it answers
+    the view: a call of a built-in method on the path (`m.get_or_insert(k, v)`), the call
+    with a `peek` return that ends the path, and the same for each source of that call.
+    Another argument, as a bound of a slice, is not read here: it can change a local that the
+    view does not read, and the freeze of the owner refuses a change of it (CE2412)."""
+    walked = owner_walk(checker, node)
+    if any(_writes_an_operand(checker, step) for step in (*walked.path, walked.node)
+           if isinstance(step, e.Call)):
+        return True
+    return isinstance(walked.node, e.Call) and any(
+        changes_what_it_reads(checker, source)
+        for _, source in call_sources(checker.answers(), walked.node))
+
+
+def _writes_an_operand(checker: 'BorrowChecker', call: e.Call) -> bool:
+    """Whether a call takes its receiver or an argument by `poke`."""
+    resolved = checker.answers().callee_of(call.shir_id)
+    callee = resolved.callee if resolved is not None else None
+    if isinstance(callee, Method) and callee.receiver is Convention.INOUT:
+        return True
+    if isinstance(callee, Builtin) and receiver_convention(callee.method) is Convention.INOUT:
+        return True
+    return any(arg.marker is Convention.INOUT for arg in call.args)
 
 
 def reads_a_refused_write(checker: 'BorrowChecker', node: object) -> bool:

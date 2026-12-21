@@ -20,11 +20,11 @@ def test_quiet_build_emits_nothing():
 
 
 def test_loud_build_still_reports_progress():
-    """quiet=False (the explicit --build-stdlib path) keeps its banners."""
+    """quiet=False (the explicit --build-stdlib path) keeps its banner. The table has no
+    bitcode unit, so no line names a `.bc` file."""
     platform = detect_platform()
 
     buf = io.StringIO()
     with contextlib.redirect_stdout(buf):
         build_all(platform, quiet=False)
-    out = buf.getvalue()
-    assert "Building" in out and "→" in out
+    assert "Building stdlib for" in buf.getvalue()

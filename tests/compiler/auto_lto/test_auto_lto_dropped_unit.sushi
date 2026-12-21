@@ -1,0 +1,14 @@
+# The program calls its own `upper`, so the build loads the stdlib module for the name and
+# drops it after the analysis. The LTO link has the one unit of the program.
+# COMPILER_FLAGS: --opt O2
+# EXPECT_COMPILER_STDOUT_CONTAINS: "Linking (LTO): 1 units"
+# EXPECT_STDOUT_EXACT: "42\n"
+struct Towel:
+    i32 size
+
+extend Towel upper() i32:
+    return self.size
+
+fn main() i32:
+    println(Towel(42).upper())
+    return 0

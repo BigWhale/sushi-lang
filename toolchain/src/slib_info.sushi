@@ -133,7 +133,7 @@ fn join_strs(MsgValue list, string sep) string:
             let string[] parts = from([])
             foreach(item in items.iter()):
                 parts.push(str(item))
-            return sep.join(parts)
+            return parts.join(sep)
         _ ->
             return ""
 
@@ -339,7 +339,7 @@ fn render_inline(string line, Opts o) string:
             Maybe.None() ->
                 pieces.push(mark)
         i := next
-    return "".join(pieces)
+    return pieces.join("")
 
 ##:
 Prints each line of a text with its indent, and an opener before the first line.
@@ -354,7 +354,7 @@ The lines after the first have a hanging indent past the opener.
 :##
 fn print_lines(string indent, string text, string opener, i32 opener_width,
                Opts o) ~:
-    let string pad = " ".repeat(opener_width)
+    let string pad = " ".repeat(opener_width as i64)
     let string hang = "{indent}{pad}"
     foreach((i, raw) in text.split("\n").enumerate()):
         if (raw == ""):
@@ -618,7 +618,7 @@ fn render_param_list(MsgValue ps, nom string out) string:
                 if (get_bool(p, "is_pack") or get_bool(p, "variadic")):
                     mode := "{mode}..."
                 parts.push("{mode}{t} {pn}")
-            return ", ".join(parts)
+            return parts.join(", ")
         _ ->
             return out
 
@@ -731,7 +731,7 @@ fn render_type_param_list(MsgValue tps) string:
                 else:
                     one := "{tname}: {cs}"
                 parts.push(one)
-            let string body = ", ".join(parts)
+            let string body = parts.join(", ")
             return "@({body})"
         _ ->
             return ""
@@ -941,7 +941,7 @@ fn render_data_types(MsgValue v) string:
                             let string[] parts = from([])
                             foreach(t in types.iter()):
                                 parts.push(to_surface(str(t)))
-                            return ", ".join(parts)
+                            return parts.join(", ")
                         _ ->
                             return ""
                 Maybe.None() -> return ""
@@ -1190,7 +1190,7 @@ fn render_bound_list(MsgValue bounds) string:
                     parts.push(pname)
                 else:
                     parts.push("{pname}: {perks}")
-            return ", ".join(parts)
+            return parts.join(", ")
         _ ->
             return ""
 

@@ -130,8 +130,8 @@ Highlights:
 - `.split(delimiter)` gives the parts one at a time, as an iterator: walk it with a
   `foreach`. `.clone_each().collect()` keeps a copy of each part in a `List@(string)`.
   Arrays and lists get their own chapter soon.
-- `.join(parts)` is the inverse: it's called on the **separator**, so `" | ".join(planets)`
-  reads almost like English.
+- `.join(separator)` is the inverse: it's called on the **parts**, a `string[]` or a
+  `List@(string)`, so `planets.join(" | ")` puts the separator between two planets.
 
 !!! note "What's in `<collections/strings>`?"
     The bare essentials — interpolation, escapes, the literal syntax — are built into the

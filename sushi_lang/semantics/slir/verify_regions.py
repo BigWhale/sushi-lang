@@ -277,10 +277,11 @@ def _rewrites_a_part(stmt: st.SlirStatement, view: LocalId,
                      writes: dict[LocalId, list[st.SlirStatement]]) -> bool:
     """Whether `stmt` writes the view local `view` again with a view of a part of its owners
     (ir.md 8.13): through copies of locals that one statement writes, the value comes from
-    a `Slice`, or from a call that answers a view, of `view` itself, of an owner of a
-    region of `view`, or of a view local whose regions are over those owners only (a chain
-    of views, `v := v.trim().sleft(2)`)."""
-    allowed = owners.get(view, frozenset()) | {p.Local(view)}
+    a `Slice`, or from a call that answers a view, of `view` itself, of an owner of it
+    (`_all_owners`), or of a view local whose regions are over those owners only (a chain
+    of views, `v := v.trim().sleft(2)`). A `Direct` call has no source row here, so one
+    operand that reads such a place is sufficient: the borrow pass checked each source."""
+    allowed = _all_owners(view, owners) | {p.Local(view)}
     seen: set[LocalId] = set()
     while isinstance(stmt, st.Assign) and isinstance(stmt.rvalue, r.Use):
         operand = stmt.rvalue.operand
@@ -291,15 +292,39 @@ def _rewrites_a_part(stmt: st.SlirStatement, view: LocalId,
             return False
         seen.add(local)
         stmt = writes[local][0]
-    read: Optional[p.Operand | p.Place] = None
+    reads: list[p.Operand | p.Place] = []
     if isinstance(stmt, st.Assign) and isinstance(stmt.rvalue, r.Slice):
-        read = stmt.rvalue.place
+        reads = [stmt.rvalue.place]
+    elif isinstance(stmt, st.Call) and isinstance(stmt.callee, st.Direct):
+        reads = [operand for operand, _ in stmt.args]
     elif (isinstance(stmt, st.Call) and stmt.args and isinstance(stmt.callee, st.Builtin)
             and isinstance(stmt.callee.method, BuiltinMethod)
             and answers_view(stmt.callee.method)):
-        read = stmt.args[0][0]
+        reads = [stmt.args[0][0]]
+    return any(_reads_a_part(read, view, allowed, owners) for read in reads)
+
+
+def _all_owners(view: LocalId,
+                owners: dict[LocalId, frozenset[p.Place]]) -> frozenset[p.Place]:
+    """The owners of the regions of `view`, and the owners of each view local among them: a
+    view of a binder is over the binder, which is over the owner of the value it matched."""
+    found: set[p.Place] = set()
+    work = list(owners.get(view, ()))
+    while work:
+        owner = work.pop()
+        if owner in found:
+            continue
+        found.add(owner)
+        if isinstance(owner, p.Local):
+            work.extend(owners.get(owner.id, ()))
+    return frozenset(found)
+
+
+def _reads_a_part(read: p.Operand | p.Place, view: LocalId, allowed: frozenset[p.Place],
+                  owners: dict[LocalId, frozenset[p.Place]]) -> bool:
+    """Whether `read` is a place under `allowed`, or a view local whose owners are."""
     place = read.place if isinstance(read, (p.Copy, p.Move)) else read
-    if place is None or isinstance(place, p.Const):
+    if isinstance(place, p.Const):
         return False
     root = p.root_of(place)
     return root in allowed or (isinstance(root, p.Local) and root.id != view

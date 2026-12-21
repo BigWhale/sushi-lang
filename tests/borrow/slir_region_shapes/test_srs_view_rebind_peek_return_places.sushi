@@ -1,0 +1,37 @@
+# After a rebind to the answer of a call with a `peek` return, a view local reads the places of
+# the sources of the call too. A write through a reference into another field does not end the
+# view, and neither does a write into a source before the rebind.
+# EXPECT_STDOUT_EXACT: "Do not be|Zaphod\nDo not\nBuy towels\n"
+# EXPECT_NO_LEAKS
+
+struct Guide:
+    string title
+    string motto
+    string author
+
+fn longer(string a, string b) peek string:
+    if (a.size() > b.size()):
+        return a
+    return b
+
+fn guide() Guide:
+    return Guide(title: "Mostly Harmless".clone(), motto: "Do not be afraid of it".clone(), author: "Ford".clone())
+
+fn main() i32:
+    let Guide g = guide()
+    let poke string author = g.author
+    let string v = g.title.trim()
+    v := longer(v, g.motto).sleft(9)
+    author := "Zaphod".clone()
+    println("{v}|{author}")
+    v := longer(longer(v, g.title), v[0..6]).sleft(6)
+    author := "Arthur".clone()
+    v := longer(g.motto, g.title)[0..6]
+    println(v)
+    let Guide h = guide()
+    let poke string motto = h.motto
+    let string w = h.title.trim()
+    motto := "Buy towels and a guide".clone()
+    w := longer(w, h.motto).sleft(10)
+    println(w)
+    return 0

@@ -1,0 +1,54 @@
+# A marked argument of the same call, and a view that is an argument, still conflict with the
+# receiver.
+# EXPECT_ERROR_CODES_EXACT: CE2401 CE2401 CE2401 CE2401 CE2407 CE2407 CE2407 CE2407 CE2407
+struct Page:
+    i64 size
+    string text
+
+struct Item:
+    string name
+    string other
+    i64 n
+
+extend Item label() peek string:
+    return self.name
+
+fn take(nom string s, i64 n) ~:
+    println("{s} {n}")
+
+fn count(string s) i64:
+    return s.len()
+
+fn make() Item:
+    return Item(name: "Ford {"Prefect"}", other: "Arthur {"Dent"}", n: 5)
+
+extend string swap(poke string other) ~:
+    other := "new"
+    println(self)
+
+extend string eat(nom string other) ~:
+    println("{self} {other}")
+
+extend string peek_eat(peek self, nom string other) ~:
+    println("{self} {other}")
+
+extend Item mix(peek self, poke Item other) ~:
+    other.n := self.n
+
+fn both(string s, poke string other) ~:
+    other := "new"
+    println(s)
+
+fn main() i32:
+    let string s = "Mostly {7}"
+    s.swap(poke s)
+    s.sleft(3).swap(poke s)
+    both(s.sleft(3).sright(1), poke s)
+    let Item item = make()
+    item.mix(poke item)
+    item.label().swap(poke item.name)
+    s.eat(nom s)
+    s.sleft(3).eat(nom s)
+    s.sleft(3).peek_eat(nom s)
+    take(nom s, count(s.sleft(3)))
+    return 0

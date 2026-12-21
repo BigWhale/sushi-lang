@@ -21,7 +21,6 @@ compiler emitted the body, and a user could not see that or predict it:
 | Tier | Example | Rule before this ruling |
 |---|---|---|
 | The backend emits the body (an intrinsic) | `s.is_empty()`, `s.clone()`, every `T[]`, `List` and `HashMap` method | no import |
-| A generator method in a stdlib `.bc` | `s.len()`, `s.split()`, `s.trim()` | an import in the unit of the call |
 | A Sushi-source stdlib extension | `s.lines()`, `xs.map(f)`, `b.is_ascii_digit()` | an import in ANY unit of the program |
 
 One module, `<collections/strings>`, had methods in all three tiers. Without an import, a
@@ -55,8 +54,7 @@ The built-in types are the types whose name needs no import: `i8`, `i16`, `i32`,
 `Own@(T)`, `Maybe@(T)` and `Result@(T, E)`.
 
 The stdlib is the home of these types. Every stdlib method on a built-in type is available
-in every unit with no import. This includes the methods that the backend emits, the
-generator methods, and the `public` extensions that a Sushi-source stdlib module declares
+in every unit with no import. This includes the methods that the backend emits, and the `public` extensions that a Sushi-source stdlib module declares
 on a built-in type (`<collections/strings>`, `<collections/iter>`, `<math>`,
 `<collections/sort>`). It does not include a method of a perk implementation (R8):
 `i32.default()` needs `use <default>`.
@@ -189,7 +187,9 @@ accept it on `extend T with P:` or on `extend A as B:`.
 
 **C2 and the stdlib.** A built-in method always wins. When the stdlib adds a method to a
 built-in type, a user extension of that name becomes an error. Additions of this kind are
-rare, and the release notes announce them early.
+rare, and the release notes announce them early. The repair is another name for the
+extension. A perk implementation is no repair: its method and the stdlib extension have one
+name on one type, and that is [CE4007](../error-catalog.md#ce4007).
 
 **C2 and a perk implementation.** A perk implementation is unique in the program (R8), so
 its methods are in the same tier as the stdlib methods for this rule, also in a unit that
@@ -256,8 +256,7 @@ own. This case is rare, and the rule stays until a real program needs more.
 These are implementation questions, not language rules:
 
 - **Loading.** A stdlib method is available with no import (R1), so the compiler must link
-  the body even when no unit imports the module: the `.bc` of `<collections/strings>` and
-  the Sushi-source modules that declare methods on built-in types. The compiler loads a
+  the body even when no unit imports the module: the Sushi-source modules (`<collections/strings>` among them) that declare methods on built-in types. The compiler loads a
   module when a scan of the program finds a method name that the module declares. The
   scan reads names only, so a user method of the same name on a user type also loads the
   module. After the semantic check, the build drops each module that it loaded only for

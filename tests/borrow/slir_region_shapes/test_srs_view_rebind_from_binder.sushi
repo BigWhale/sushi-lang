@@ -1,0 +1,45 @@
+# A view local that starts at a binder of a `match` or of a `foreach` can be rebound to a chain
+# of views of the binder (docs/design/slices.md, S9): a view of the binder is over the owners of
+# the binder, so these owners are owners of the local too.
+# EXPECT_STDOUT_EXACT: "Mostl\nMostly\nHarml\nHarmless\nMo|stly\nHa|less\nTowe|Towel\n"
+# EXPECT_NO_LEAKS
+
+fn longer(string a, string b) peek string:
+    if (a.size() > b.size()):
+        return a
+    return b
+
+fn main() i32:
+    let string[] xs = from(["Mostly".clone(), "Harmless".clone()])
+    foreach(p in xs.iter()):
+        let string w = p.trim()
+        w := longer(w, p).sleft(5)
+        println(w)
+        let string v = p.trim()
+        v := p.trim().trim()
+        println(v)
+    let string s = " Mostly : Harmless ".clone()
+    match s.split_once(":"):
+        Maybe.Some((k, v)) ->
+            let string a = k.trim()
+            let string b = k.trim()
+            a := longer(a, k.trim()).sleft(2)
+            b := k.trim().trim()[2..]
+            println("{a}|{b}")
+            let string c = v.trim()
+            let string d = v.trim()
+            c := longer(v.trim(), c.trim()).sleft(2)
+            d := longer(d.trim(), d).sright(4)
+            println("{c}|{d}")
+        Maybe.None -> println("no colon")
+    let List@(string) names = List.new()
+    names.push("Towel".clone())
+    match names.get(0):
+        Maybe.Some(name) ->
+            let string e = name.trim()
+            let string f = name.trim()
+            e := longer(e, name).sleft(4)
+            f := name.trim().trim()
+            println("{e}|{f}")
+        Maybe.None -> println("no name")
+    return 0

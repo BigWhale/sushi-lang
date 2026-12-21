@@ -52,7 +52,7 @@ _DESCRIPTOR_LEN, _DESCRIPTOR_CAP, _DESCRIPTOR_DATA = 0, 1, 2
 
 
 def _builder_of(codegen: 'LLVMCodegen | None', builder: 'ir.IRBuilder | None') -> 'ir.IRBuilder':
-    """The builder of an emit. A stdlib generator has a builder and no `LLVMCodegen`: it
+    """The builder of an emit. A shared helper may have a builder and no `LLVMCodegen`: it
     passes `codegen=None` and its `builder`."""
     if builder is not None:
         return builder

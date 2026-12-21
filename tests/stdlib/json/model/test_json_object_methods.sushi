@@ -26,7 +26,7 @@ fn main() i32:
     o.set("c", nom JsonValue.Arr(from([JsonValue.Int(1), JsonValue.Int(2)])))
     o.set("d", nom JsonValue.Obj(sub))
     println("{o.len()} {o.is_empty()}")
-    println(",".join(o.keys()))
+    println(o.keys().join(","))
     println("{show_index(o.index_of("b"))} {show_index(o.index_of("zz"))}")
     o.set("b", nom JsonValue.Int(9))
     println(o)

@@ -1,0 +1,71 @@
+# A plain answer of a `peek` return is a copy, so it is no read at the end: a base, an argument and
+# a matched part. A plain part of an answer is a copy at its position in an operator, an argument,
+# a hole and a receiver, and a part of a sibling field stays good.
+# EXPECT_STDOUT_EXACT: "12\n11\n11 1\n6\n5 1\n5 1\n6\n12\n11 1\n"
+# EXPECT_NO_LEAKS
+struct Box@(T):
+    T value
+
+extend@(T) Box@(T) read() peek T:
+    return self.value
+
+struct Row:
+    string name
+    i64[3] cells
+    i64 n
+
+struct Pair:
+    Row[] left
+    Row[] right
+
+extend Row[] same() peek Row[]:
+    return self
+
+extend i64 plus(i64 n) i64:
+    return self + n
+
+fn clear(poke Row[] rows) i64:
+    rows := from([])
+    return 1
+
+fn clear_boxes(poke Box@(i64[3])[] boxes) i64:
+    boxes := from([])
+    return 1
+
+fn show(i64 a, i64 b) ~:
+    println("{a} {b}")
+
+fn first(i64[3] a, poke Box@(i64[3])[] boxes) ~:
+    boxes := from([])
+    println(a[0])
+
+fn rows() Row[]:
+    return from([Row(name: "a{1}", cells: [11, 12, 13], n: 5)])
+
+fn boxes() Box@(i64[3])[]:
+    return from([Box(value: [11, 12, 13])])
+
+fn main() i32:
+    let Box@(i64[3])[] b = boxes()
+    let peek Box@(i64[3])[] v = b
+    println(v[0].read()[clear_boxes(poke b)])
+    b := boxes()
+    let peek Box@(i64[3])[] w = b
+    first(w[0].read(), poke b)
+    b := boxes()
+    match (b[0].read(), clear_boxes(poke b)):
+        (a, n) -> println("{a[0]} {n}")
+    let Row[] r = rows()
+    println(r.same()[0].n + clear(poke r))
+    r := rows()
+    show(r.same()[0].n, clear(poke r))
+    r := rows()
+    println("{r.same()[0].n} {clear(poke r)}")
+    r := rows()
+    println(r.same()[0].n.plus(clear(poke r)))
+    let Pair p = Pair(left: rows(), right: rows())
+    println(p.left.same()[0].cells[clear(poke p.right)])
+    p.right := rows()
+    match (p.left.same()[0].cells, clear(poke p.right)):
+        (a, n) -> println("{a[0]} {n}")
+    return 0

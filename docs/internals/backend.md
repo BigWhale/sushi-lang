@@ -24,7 +24,6 @@ and links:
 |---|---|
 | `compile_multi_unit` | the monolithic path: one module for the whole program, then the link |
 | `compile_single_unit_to_object` | the incremental path: the module of one unit (`build_module_single_unit`) to one object |
-| `compile_stdlib_to_object` | a bitcode stdlib module to an object, for the cache |
 | `link_object_files` | the link of the objects with `cc` |
 
 The emit order in a module is: the declarations of the runtime and the libc externs, the
@@ -223,7 +222,7 @@ and a fat pointer with owned = 0.
 status 1. `.get(i)` answers a `Maybe@(T)` through the same check (`emit_checked_maybe`). An
 index position arrives as an `i64`, which SLIR widened (docs/adr/0001-index-width-i64.md):
 `require_index` (`backend/llvm_utils.py`) refuses any other width as an internal error, and
-a string function takes the index, and the count of `repeat` and the width of `pad_left` and `pad_right`, as an `i64` with no narrowing (a count is `count_as_length`). `emit_bounds_check` sign-extends the index and the size to `i64` and compares them
+a string function takes the index as an `i64` with no narrowing. `emit_bounds_check` sign-extends the index and the size to `i64` and compares them
 unsigned.
 
 ### The method families
@@ -388,10 +387,9 @@ PYTHONHASHSEED=0 ./sushic --dump-ll --opt O2 program.sushi > optimized.ll
 
 **File:** `backend/driver.py`
 
-- **Monolithic path.** `compile_multi_unit` builds one module. The stdlib bitcode is
-  parsed with `llvm.parse_bitcode` and linked in with `link_in`. The target machine emits
+- **Monolithic path.** `compile_multi_unit` builds one module. The target machine emits
   one object (`emit_object`), and `link_object_files` links it.
-- **Incremental path.** Each unit and each bitcode stdlib module is
+- **Incremental path.** Each unit is
   compiled to its own cached object (`compiler/cache.py`), and `link_object_files` links
   all of them.
 

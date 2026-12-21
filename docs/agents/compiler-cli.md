@@ -71,7 +71,7 @@ when you add or change a flag, change the driver, compare IR, or build a library
   a marked signed `/` or `%` gives the wrapped answer for a divisor of -1.
 - The compiler's own arithmetic has no mark and is never checked.
 - The mode is in `CacheManager.global_key`. A stdlib Sushi module compiles with the mode
-  of the program. The stdlib generators are prebuilt and do not follow it.
+  of the program.
 - With `--lib-info` the flag warns CW0003.
 
 ## Link-time optimization
@@ -82,11 +82,18 @@ when you add or change a flag, change the driver, compare IR, or build a library
   fixture with `--lto` spells `--opt` too.
 - The incremental path (`pipeline.py:_compile_incremental`) stores the bitcode of each
   unit before optimization (`LLVMDriver.unit_bitcode`; `.bc`, `CacheManager.artifact_suffix`,
-  `lto` is in `CacheManager.global_key`), and `LLVMDriver.link_lto` links the bitcode and
-  the stdlib bitcode (`link_stdlib_modules`) into one module. The monolithic path
-  (`compile_multi_unit`) already has one module. Both call `backend/lto.py:internalize`
-  before the optimizer: every definition but `main` becomes internal. The link goes
-  through `LinkPlan`, as each link does.
+  `lto` is in `CacheManager.global_key`), and `LLVMDriver.link_lto` links the bitcode
+  into one module. The monolithic path
+  (`compile_multi_unit`) already has one module. For a written `--lto`, both call
+  `backend/lto.py:internalize` before the optimizer: every definition but `main` becomes
+  internal. The link goes through `LinkPlan`, as each link does.
+- The LTO build is automatic at `O2` and `O3` (`AUTO_LTO_OPT_LEVELS`) when the program names
+  one unit and each other unit was loaded only for its methods: `compile_multi_file` sets
+  `lto` and `auto_lto` in the `BuildOptions` and makes the `CacheManager` again. The
+  predicate is `pipeline.py:one_own_unit`. The `--keep-object` rule reads it too, and wins:
+  such a build is monolithic and writes the `.o`. An automatic LTO link does not call `internalize`
+  (`link_lto(keep_linkage=True)`): an internal function with one caller is inlined early, and
+  then LLVM does not move a pure call out of a loop, as it does in a build of one module.
 - A fixture that reads the IR (`EXPECT_IR_*`) sees the module of the whole program after
   inlining: a function of the program is often gone.
 
@@ -106,8 +113,8 @@ unnecessary for correctness (see the Backend line in `CLAUDE.md`, Architecture).
   else.
 - The grammar tables are in `grammar/` (`internals/parser.py:grammar_cache_dir`).
 - The stdlib objects are in `stdlib/<global_key>/` (`CacheManager.user_stdlib_path`):
-  the object and the record of each reused bundled stdlib unit (`semantics/unit_reuse.py`),
-  and the objects of the stdlib generators. The user units stay in `__sushi_cache__/`.
+  the object and the record of each reused bundled stdlib unit (`semantics/unit_reuse.py`).
+  The user units stay in `__sushi_cache__/`.
   `SUSHI_GRAMMAR_CACHE_DIR` still overrides that one directory, and `off` turns it off.
 - `SUSHI_HOME` moves the tree for a test or CI. The fork server compares it, with `HOME`,
   before it reuses a warm child (`tests/fork_server.py:IMPORT_TIME_ENV`).

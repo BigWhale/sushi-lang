@@ -828,8 +828,9 @@ fn main() i32:
 - **The caller.** The answer borrows the owners of every source argument: they are frozen
   while it lives ([`CE2412`](error-catalog.md#ce2412)), and the answer cannot be stored,
   returned or given with `nom` ([`CE2411`](error-catalog.md#ce2411)); `.clone()` takes an
-  independent value. A temporary source argument is legal inside one statement, and a
-  `let` of its answer is [`CE2444`](error-catalog.md#ce2444).
+  independent value. A temporary receiver or source argument is legal inside one statement,
+  and a `let` of its answer is [`CE2444`](error-catalog.md#ce2444). A plain field or element
+  of the answer (`s.trim()[0]`) is a copy, and a `let` of it borrows nothing.
 - **Where it is legal.** On a free function, an extension method and a static. A lambda and
   a perk method are [`CE2439`](error-catalog.md#ce2439), a `nom self` method is
   [`CE2440`](error-catalog.md#ce2440), and a function value of such a function is
@@ -1733,8 +1734,9 @@ See [Standard Library](standard-library.md) for complete array API.
 a repeat count, and the position or count argument of a built-in method: `get`, `insert`,
 `remove`, `truncate`, `swap`, `resize`, `reserve`, `s`, `ss`, `extend_back` on `T[]`; `set_len` on
 `u8[]` (in a unit with an `unsafe external` block); `insert`, `get`,
-`remove`, `reserve`, `index_of_from` on `List@(T)`; `List.with_capacity`; and `sleft`,
-`sright`, `get`, `repeat`, `pad_left`, `pad_right` on a string. A value of any
+`remove`, `reserve`, `index_of_from` on `List@(T)`; `List.with_capacity`; and `get` on a
+string. The count of `sleft`, `sright`, `repeat`, `pad_left` and `pad_right` of a string is an
+`i64` parameter, so another integer type needs `as i64`. A value of any
 integer type, of any width and any sign, fits there, and a bare literal takes `i64`. A value
 of another type is [`CE2121`](error-catalog.md#ce2121), which names the position (`an array index is an integer, got f64`;
 [`CE2006`](error-catalog.md#ce2006) as a method argument).
@@ -1742,7 +1744,7 @@ of another type is [`CE2121`](error-catalog.md#ce2121), which names the position
 The value is widened to `i64`: a signed type sign-extends and an unsigned type zero-extends.
 The bounds check widens the length to `i64` too and compares the two as unsigned 64-bit
 values, so a negative index and an index of 2^32 are both out of bounds ([`RE2020`](error-catalog.md#re2020), which
-prints the 64-bit index). A method that clamps its count (`s`, `sleft`, `truncate`) clamps a
+prints the 64-bit index). A method that clamps its count (`s`, `truncate`) clamps a
 value above the `i32` range as it clamps any count above the length.
 
 A range bound (`a..b`) is no index position: the range has the type of its bounds (see
@@ -4462,7 +4464,7 @@ string in a hole does not end the outer literal:
 let string text = "hello"
 let string[] parts = from(["a", "b"])
 println("{text.pad_left(10, "*")} {text.find("world").realise(-1)}")
-println("{text.replace("l", "L")} {", ".join(parts)}")
+println("{text.replace("l", "L")} {parts.join(", ")}")
 ```
 
 A string in a hole is a string literal with its own rules. A `{` in it opens a hole of its
