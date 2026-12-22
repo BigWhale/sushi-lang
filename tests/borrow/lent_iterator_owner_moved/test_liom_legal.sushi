@@ -1,0 +1,59 @@
+# The programs beside the refused ones stay legal: a move of another owner, a plain value read
+# before the call, a `poke` of a sibling field, an owned iterator and a forwarded parameter.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "302\n302\n302\n302\n2\n305\n11\n32\n303\n5\n10\n"
+# EXPECT_NO_LEAKS
+use <collections/iter>
+
+struct Pair:
+    i32[] xs
+    i32[] ys
+
+fn grow(poke i32[] a) i32:
+    a := from([7, 8, 9])
+    return 5
+
+fn forward(nom Iterator@(i32) it, nom i32[] b) i32:
+    return total(nom it, eat(nom b))
+
+fn forward_clone(nom Iterator@(i32) it) i32:
+    return total(nom it.clone(), total(nom it, 0))
+
+fn total(nom Iterator@(i32) it, i32 k) i32:
+    let i32 n = k
+    foreach(x in it):
+        n := n + x
+    return n
+
+fn eat(nom i32[] a) i32:
+    return a.len() as i32
+
+extend Iterator@(i32) sum_from(nom self, i32 k) i32:
+    return total(nom self, k)
+
+fn main() i32:
+    let i32[] a = from([100, 200])
+    let i32[] b = from([1, 2])
+    println(total(nom a.iter(), b.len() as i32))
+    println(total(nom a.iter(), eat(nom b)))
+    println(total(nom a.iter(), a.len() as i32))
+    let Iterator@(i32) it = a.iter()
+    let i32 n = a.len() as i32
+    println(it.sum_from(n))
+    println(eat(nom a))
+    let Pair p = Pair(from([100, 200]), from([3]))
+    println(total(nom p.xs.iter(), grow(poke p.ys)))
+    let i32[] c = from([1, 2])
+    let Iterator@(i32) owned = from([4, 5]).iter()
+    println(total(nom owned, eat(nom c)))
+    let i32[] d = from([10])
+    let i32[] f = from([20])
+    let i32[] g = from([1, 2])
+    println(total(nom d.iter().chain(nom f.iter()), eat(nom g)))
+    let i32[] h = from([100, 200])
+    println(forward(nom h.iter(), nom from([1, 2, 3])))
+    let i32[] k = from([1, 2])
+    println(total(nom from([2]).iter(), forward(nom from([1]).iter(), nom k)))
+    let i32[] m = from([2, 3])
+    println(forward_clone(nom m.iter()))
+    return 0

@@ -32,7 +32,7 @@ a string subtype. Re-derived on every rebind, never inherited.
 """
 
 from __future__ import annotations
-from typing import TYPE_CHECKING, Iterable, NamedTuple, Optional
+from typing import TYPE_CHECKING, Callable, Iterable, NamedTuple, Optional
 from dataclasses import dataclass, field
 
 from sushi_lang.semantics.typesys import ReferenceType, Type
@@ -44,6 +44,8 @@ if TYPE_CHECKING:
 
     from sushi_lang.semantics.shir.exprs import ShirExpr
     from sushi_lang.semantics.shir.ids import LocalId, ShirId
+
+    from .calls import ChangedRead
 
     #: The key of a state: a local, or the symbol of the global of a `var`.
     Owner: TypeAlias = LocalId | str
@@ -137,6 +139,16 @@ class OwnerChange(NamedTuple):
         return self.owner == owner and places_overlap(path, self.path)
 
 
+@dataclass
+class ChangeReport:
+    """What the log of an expression holds for one change (`calls.logged_changes`): each read
+    that the change reaches (`calls.ChangedRead`), and each later use of an owner that the
+    change moved, as the function that reports it. One change is one fault, so a use after
+    the move has an error only when the change reaches no read."""
+    reads: list[ChangedRead] = field(default_factory=list)
+    uses_after_move: list[Callable[[], None]] = field(default_factory=list)
+
+
 class ChangeCause(NamedTuple):
     """What ended a binding: the owner that changed and what the change was. `rebound_at` is
     the rebind whose value made the change (`statements._keep_the_change_of_the_value`)."""
@@ -171,7 +183,7 @@ class BorrowState:
     declared_at_span: Optional[Span] = None   # where the variable was introduced
     moved_at_span: Optional[Span] = None      # where ownership was transferred away
     consumed_by_method: Optional[str] = None  # the `nom self` method that took it (R27)
-    move_reported_by: Optional[Owner] = None  # the walk or later part that reports it
+    move_reported_by: Optional[Owner] = None  # the walk that reports it
     borrows_from: tuple[Owner, ...] = ()      # the root owners a `let`-borrow reads out of
     places: tuple[HeldPlace, ...] = ()        # the places under them that it reads out of
     # Of a `poke` reference: the bindings that a write through it does not reach.
@@ -179,6 +191,8 @@ class BorrowState:
     extra_owners: tuple[Owner, ...] = ()      # of a reference: the owners of the owner of its place
     is_lent_iterator: bool = False            # a `let`-borrow that owns its iterator value
     lent_value: Optional[ShirExpr] = None        # the value a lent iterator `let` was bound to
+    views_lent: bool = False    # a binder into a lent iterator that the match holds
+    dies_with_the_loop: bool = False    # an item in storage that the iterator of a walk owns
     views_storage_of: Optional[ShirExpr] = None  # a direct walk: the container it walks
     # A bare foreach item: the owner of its container and the field place under it.
     held_place: Optional[tuple[Owner, tuple[str, ...]]] = None

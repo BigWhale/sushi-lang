@@ -1,0 +1,60 @@
+# A clone of a view of an iterator that owns its storage is owned, and it can leave: a view of
+# an owned local, of a field, of an item of a `List` and of a binder.
+# EXPECT_STDOUT_EXACT: a\nb\nc\nd\ne\nf\ng\n2\n3\n
+# EXPECT_NO_LEAKS
+use <collections/iter>
+
+struct Holder:
+    Iterator@(peek string) inner
+
+fn words(string text) Iterator@(peek string):
+    return text.concat("").split_whitespace()
+
+fn of_local() Iterator@(peek string):
+    let Iterator@(peek string) own = words("a b")
+    let peek Iterator@(peek string) p = own
+    return p.clone()
+
+fn of_field(Holder h) Iterator@(peek string):
+    let Iterator@(peek string) j = h.inner
+    return j.clone()
+
+fn of_item(peek List@(Iterator@(peek string)) all) Iterator@(peek string):
+    match all.get(0):
+        Maybe.Some(x) ->
+            let Iterator@(peek string) j = x
+            return j.clone()
+        Maybe.None -> return words("none")
+
+fn of_next(poke Iterator@(peek Iterator@(peek string)) all) Iterator@(peek string):
+    match all.next():
+        Maybe.Some(x) -> return x.clone()
+        Maybe.None -> return words("none")
+
+fn of_map() Iterator@(i32):
+    let List@(i32) xs = List.new()
+    xs.push(1)
+    xs.push(2)
+    let Iterator@(i32) own = xs.clone().iter().map(nom |i32 x| x + 1)
+    let peek Iterator@(i32) p = own
+    return p.clone()
+
+fn show(nom Iterator@(peek string) it) i32:
+    foreach(w in it):
+        println(w)
+    return 0
+
+fn main() i32:
+    show(nom of_local())
+    let Holder h = Holder(words("c d"))
+    show(nom of_field(h))
+    let List@(Iterator@(peek string)) all = List.new()
+    all.push(words("e"))
+    show(nom of_item(peek all))
+    let List@(Iterator@(peek string)) more = List.new()
+    more.push(words("f g"))
+    let Iterator@(peek Iterator@(peek string)) walk = more.iter()
+    show(nom of_next(poke walk))
+    foreach(n in of_map()):
+        println(n)
+    return 0

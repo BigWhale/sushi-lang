@@ -1,0 +1,45 @@
+# The answer is a clone of an owned iterator, so an item of it borrows the answer. A view of a
+# local that owns storage, or of an adapter over an owned iterator, cannot leave.
+# EXPECT_ERROR_CODES_EXACT: CE2443, CE2443, CE2412
+use <collections/iter>
+
+fn owned() Iterator@(peek string):
+    return "alphaalphaalphaalpha beta gamma delta".concat("").split_whitespace()
+
+fn drain(nom Iterator@(peek string) it) i32:
+    let i32 n = 0
+    foreach(_ in it):
+        n := n + 1
+    return n
+
+fn copy(peek Iterator@(peek string) it) peek Iterator@(peek string):
+    return it.clone()
+
+fn forwarded(peek Iterator@(peek string) it) peek Iterator@(peek string):
+    let Iterator@(peek string) j = it
+    return copy(peek j)
+
+fn of_a_local(peek Iterator@(peek string) it) peek Iterator@(peek string):
+    let Iterator@(peek string) c = it.clone().chain(nom owned())
+    let peek Iterator@(peek string) j = c
+    return copy(peek j)
+
+fn of_an_owned(peek Iterator@(peek string) it) peek Iterator@(peek string):
+    let Iterator@(peek string) c = owned()
+    let peek Iterator@(peek string) j = c
+    println(drain(nom it.clone()))
+    return copy(peek j)
+
+fn main() i32:
+    let Iterator@(peek string) b = owned()
+    let Iterator@(peek string) f = forwarded(peek b)
+    match f.next():
+        Maybe.Some(s) ->
+            println(drain(nom f))
+            println(s)
+        Maybe.None -> println("none")
+    foreach(w in of_a_local(peek b)):
+        println(w)
+    foreach(w in of_an_owned(peek b)):
+        println(w)
+    return 0

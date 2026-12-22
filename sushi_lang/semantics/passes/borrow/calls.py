@@ -10,7 +10,8 @@ function field: the groups that check those calls port them to SHIR (Phase 3 to 
 
 from __future__ import annotations
 from contextlib import contextmanager
-from typing import Callable, Collection, Iterator, NamedTuple, Optional, Sequence, TYPE_CHECKING
+from dataclasses import replace
+from typing import Callable, Collection, Iterator, Mapping, NamedTuple, Optional, Sequence, TYPE_CHECKING
 
 from sushi_lang.internals import errors as er
 from sushi_lang.internals.diagnostics import AfterAnError
@@ -22,7 +23,7 @@ from sushi_lang.semantics.method_effects import (
     CONTRACT_FAMILIES, effect_of, receiver_convention)
 from sushi_lang.semantics.ownership import Provenance, TypeClass
 from sushi_lang.semantics.places import NAMED_PLACES, Step, walk_place
-from sushi_lang.semantics.typesys import ArrayType, BorrowMode, ReferenceType, deref_type
+from sushi_lang.semantics.typesys import ArrayType, BorrowMode, deref_type
 from sushi_lang.semantics.param_modes import Convention
 from sushi_lang.semantics.shir import exprs as e
 from sushi_lang.semantics.source_text import source_text
@@ -30,22 +31,24 @@ from sushi_lang.semantics.shir.callee import (
     Builtin, BuiltinStatic, Callee, Extern, Free, Indirect, Intrinsic, Method, Static)
 
 from . import arms, var_calls
-from .borrowed_returns import borrowed_call
+from .borrowed_returns import borrowed_call, settle_taken_iterators
 from .borrows import (
     BY_ADDRESS, borrow_of_constant, borrow_receiver_place, check_borrow, end_receiver_borrow,
     register_implicit_borrow)
 from .iterators import (
-    is_lent_name, iterator_inputs, lent_owners, settle_borrowed_iterator, settle_iterator_call,
-    take_lent_iterator)
+    hold_owners_for_the_call, is_lent_name, iterator_inputs, lent_owners,
+    settle_borrowed_iterator, settle_iterator_call, take_lent_iterator)
 from .consume import (
     StatementTakes, consume, consume_once, decide, held_places, read_through_receiver,
     source_class, source_provenance, value_owners)
-from .diagnostics import (CopyUse, emit_change_of_read_place,
-                          emit_use_of_invalidated_borrow, spelled)
+from .diagnostics import (
+    CopyUse, ReadFault, change_during_the_call_fault, changed_place_fault, emit_change,
+    ended_borrow_fault, report_of, settle_ended_binding, spelled)
 from .reads import (borrow_owner, field_path, owner_walk, read_type,
                     string_view_receiver, unknown, view_receiver)
 from .writes import check_owner_not_borrowed, reject_readonly_write
-from .state import ANY_SLOT, BorrowState, ChangeCause, OwnerChange, is_poke_reference
+from .state import (
+    ANY_SLOT, BorrowState, ChangeCause, ChangeReport, OwnerChange, is_poke_reference)
 
 if TYPE_CHECKING:
     from sushi_lang.semantics.shir.ids import LocalId, ShirId
@@ -108,17 +111,16 @@ def check_call(checker: 'BorrowChecker', node: e.Call) -> None:
             "CE0000", span=node.loc,
             detail=f"the typecheck pass gave the borrow pass a call with the callee "
                    f"{type(callee).__name__}, and it stops at that call first")
-    with logged_changes(checker) as changes, LaterParts(
-            checker, changes, reader=lambda: call_spelling(checker, node)) as parts:
-        _check_call(checker, node, callee, parts)
+    with logged_changes(checker) as changes:
+        _check_call(checker, node, callee, LaterParts(
+            checker, changes, reader=lambda: call_spelling(checker, node)))
 
 
 def _check_call(checker: 'BorrowChecker', node: e.Call, callee: Callee,
                 parts: LaterParts) -> None:
     """The body of `check_call`. `parts.changes` logs each change of an owner while the
     call reads its operands: an operand that a later operand changes is
-    `report_changes_before_the_end`, and one that a later operand moves is reported when
-    that operand is read (`LaterParts.report_moves`). The write of a built-in `Inout`
+    `report_changes_before_the_end`. The write of a built-in `Inout`
     receiver comes after every operand, so it is a later change for each temporary view
     among them (`_held_in_a_region`). An operand that CE2430 refuses gets no second error.
 
@@ -127,10 +129,15 @@ def _check_call(checker: 'BorrowChecker', node: e.Call, callee: Callee,
     call runs, so the fault is the read after the change (CE2412), not two borrows at one
     time (CE2407) (#1443).
 
+    A lent iterator that the call takes walks its owners after the arguments ran: the call
+    holds each owner before it takes any operand, so a take of the owner by the same call is
+    CE2401 in both orders, and a change that an argument made is CE2412 (#1637).
+
     The call writes through a `poke` reference while it runs, so a view of the owner of the
     reference in any other operand is read while its storage changes, whatever the order of
     the operands (#1597). The borrows of the statement do not count the two on one owner."""
     changes = parts.changes
+    offered = _errors_offered(checker)
     writes_receiver = False
     if isinstance(callee, Builtin):
         writes_receiver = _check_builtin_receiver(checker, callee)
@@ -138,7 +145,8 @@ def _check_call(checker: 'BorrowChecker', node: e.Call, callee: Callee,
         arms.check(checker, callee.value)
     conventions = [_convention_of(checker, node, position)
                    for position in range(len(node.args))]
-    borrowed = _borrowed_args(checker, node, callee, conventions)
+    lent_taken = _taken_lent_iterators(checker, node, callee, conventions)
+    borrowed = _borrowed_args(checker, node, callee, conventions, lent_taken)
     kept = _kept_receiver(checker, node, callee) or _viewed_function(checker, callee)
     receiver = _read_receiver(callee) or kept
     in_place = receiver is not None and not _receiver_copied(checker, callee, receiver)
@@ -157,28 +165,23 @@ def _check_call(checker: 'BorrowChecker', node: e.Call, callee: Callee,
         parts.add(ReadOperand(function, len(changes), moves_only=True))
     owned = _receiver_of(callee, Convention.OWNED)
     if owned is not None and owned is not kept:
-        parts.add(ReadOperand(owned, len(changes),
-                              not copied_at_its_position(checker, owned), taken=True))
+        parts.add(_taken_operand(checker, owned, len(changes), lent_taken))
     modes = [_written_borrow(arg, convention)
              for arg, convention in zip(node.args, conventions, strict=True)]
     own: set[int] = set()
     for arg, convention, mode in zip(node.args, conventions, modes, strict=True):
         if mode is None:
             arms.check(checker, arg.value)
-            parts.report_moves()
             if convention is not None and convention.read_only:
                 parts.add(ReadOperand(arg.value, len(changes),
                                       not copied_at_its_position(checker, arg.value)))
             elif convention is Convention.OWNED:
-                parts.add(ReadOperand(arg.value, len(changes),
-                                      not copied_at_its_position(checker, arg.value),
-                                      taken=True))
+                parts.add(_taken_operand(checker, arg.value, len(changes), lent_taken))
         else:
             first = len(changes)
             check_borrow(checker, arg.value, mode, arg.marker_loc or arg.value.loc,
                          node.shir_id)
             own.update(id(change) for change in changes[first:])
-            parts.report_moves()
     end = len(changes)
     for arg, mode in zip(node.args, modes, strict=True):
         if mode is BorrowMode.PEEK and not copied_at_its_position(checker, arg.value):
@@ -196,21 +199,22 @@ def _check_call(checker: 'BorrowChecker', node: e.Call, callee: Callee,
         settle_iterator_call(checker, node, callee)
     lent = var_calls.lent_operands(checker, node, callee)
     taken: StatementTakes = {}
-    lent_positions = checker.answers().lent_positions_of(node.shir_id)
     for arg, convention, mode in zip(node.args, conventions, modes, strict=True):
         if (mode is None and convention is not Convention.OWNED
                 and arg.value.shir_id not in later_parts
                 and apply_convention(checker, arg.value, convention)):
             conflicts.add(arg.value.shir_id)
-    for position, (arg, convention, mode) in enumerate(
-            zip(node.args, conventions, modes, strict=True)):
+    refused = {value.shir_id for value in lent_taken.values()
+            if not hold_owners_for_the_call(checker, value)}
+    conflicts |= refused
+    for arg, convention, mode in zip(node.args, conventions, modes, strict=True):
         if (mode is None and convention is Convention.OWNED
                 and not take_lent_iterator(checker, callee, arg.value,
-                                           lent_position=position in lent_positions)):
+                                           lent_position=arg.value.shir_id in lent_taken)):
             consume_once(checker, arg.value, arg.marker is Convention.OWNED, taken)
     if isinstance(callee, Method) and callee.receiver is Convention.OWNED:
         if not take_lent_iterator(checker, callee, callee.recv,
-                                  lent_position=_lent_receiver(checker, callee)):
+                                  lent_position=callee.recv.shir_id in lent_taken):
             take_receiver(checker, node, callee.recv, _method_name(checker, callee), taken)
     elif isinstance(callee, Builtin) and receiver_convention(callee.method) is Convention.OWNED:
         _take_builtin_receiver(checker, node, callee, taken)
@@ -221,7 +225,9 @@ def _check_call(checker: 'BorrowChecker', node: e.Call, callee: Callee,
         written_from = len(changes)
         conflicts |= _write_builtin_receiver(checker, node, callee)
         receiver_write = changes[written_from:]
-    conflicts |= reject_borrow_read_by_the_change(checker, borrowed, unchanged, late=late)
+    conflicts |= reject_borrow_read_by_the_change(
+        checker, [value for value in borrowed if value.shir_id not in refused], unchanged,
+        late=late)
     by_the_call = [change for at, change in enumerate(changes)
                    if change.through is not None and (at >= end or id(change) in own)]
     references = {id(change) for change in by_the_call}
@@ -244,6 +250,35 @@ def _check_call(checker: 'BorrowChecker', node: e.Call, callee: Callee,
     if isinstance(callee, Free):
         apply_destroy_effects(checker, node, callee)
     settle_borrowed_iterator(checker, node)
+    settle_taken_iterators(checker, node, _errors_offered(checker) != offered)
+
+
+def _errors_offered(checker: 'BorrowChecker') -> int:
+    return sum(checker.reporter.errors_offered.values())
+
+
+def _taken_operand(checker: 'BorrowChecker', value: e.ShirExpr, mark: int,
+                   lent_taken: Mapping[ShirId, e.ShirExpr]) -> ReadOperand:
+    """An operand that the call takes. A lent iterator that no `let` names is a view of its
+    owners, which the callee walks, so a change of an owner reaches it (#1637)."""
+    return ReadOperand(value, mark, not copied_at_its_position(checker, value),
+                       taken=value.shir_id not in lent_taken or isinstance(value, e.LocalRef))
+
+
+def _taken_lent_iterators(checker: 'BorrowChecker', node: e.Call, callee: Callee,
+                          conventions: Sequence[Optional[Convention]]
+                          ) -> dict[ShirId, e.ShirExpr]:
+    """The lent iterators that the call takes at a `nom Iterator@(T)` parameter or receiver.
+    The callee walks the storage of their owners after the arguments ran."""
+    positions = checker.answers().lent_positions_of(node.shir_id)
+    taken = [arg.value for position, (arg, convention) in enumerate(
+                 zip(node.args, conventions, strict=True))
+             if convention is Convention.OWNED and position in positions]
+    if (isinstance(callee, Method) and callee.receiver is Convention.OWNED
+            and _lent_receiver(checker, callee)):
+        taken.append(callee.recv)
+    return {value.shir_id: value for value in taken
+            if lent_owners(checker, value) is not None}
 
 
 def _written_operands(node: e.Call, callee: Callee,
@@ -554,11 +589,10 @@ def check_interp(checker: 'BorrowChecker', node: e.Interp) -> None:
     holes = [part for part in node.parts if not isinstance(part, str)]
     known = [hole for hole in holes if not unknown(checker, hole)]
     unchanged = unchanged_borrowed_roots(checker, known)
-    with logged_changes(checker) as changes, LaterParts(checker, changes,
-                                                        at_the_join=True) as parts:
+    with logged_changes(checker) as changes:
+        parts = LaterParts(checker, changes, at_the_join=True)
         for hole in holes:
             arms.check(checker, hole)
-            parts.report_moves()
             if not unknown(checker, hole):
                 parts.add(ReadOperand(hole, len(changes)))
         reported = reject_borrow_read_by_the_change(checker, known, unchanged,
@@ -578,7 +612,7 @@ def logged_changes(checker: 'BorrowChecker') -> Iterator[list[OwnerChange]]:
         yield checker.owner_changes
         return
     changes: list[OwnerChange] = []
-    reports: _Reports = {}
+    reports: dict[int, ChangeReport] = {}
     checker.owner_changes, checker.change_reports = changes, reports
     try:
         yield changes
@@ -607,11 +641,10 @@ def read_in_order(checker: 'BorrowChecker', values: Sequence[e.ShirExpr],
     move of its owner or a change that frees its storage reaches it (`_moves_with_its_array`).
     `reader` gives the short spelling of the expression. `read` is `arms.check` when None."""
     in_place: list[tuple[e.ShirExpr, frozenset, frozenset[ShirId]]] = []
-    with logged_changes(checker) as changes, LaterParts(checker, changes,
-                                                        reader=reader) as parts:
+    with logged_changes(checker) as changes:
+        parts = LaterParts(checker, changes, reader=reader)
         for value in values:
             (read or arms.check)(checker, value)
-            parts.report_moves()
             at_the_end = late(value)
             plain = copied_at_its_position(checker, value)
             if at_the_end or not plain or value.shir_id in written:
@@ -677,16 +710,17 @@ class _Finding(NamedTuple):
     view: Optional[BorrowState] = None
 
 
-class _Read(NamedTuple):
-    """An operand that a change reaches, the finding, and its reader: None for a hole of
-    an interpolation, else the short spelling of the call, index, slice or repeat."""
-    operand: ReadOperand
-    found: _Finding
+class ChangedRead(NamedTuple):
+    """A read that a change reaches. `view` is the state of the borrow that the change ended,
+    or None for a place. The reader is None for a hole of an interpolation, else the short
+    spelling of the call, index, slice or repeat. `during` is a read of the call that makes
+    the change. `operand` is None for a binding."""
+    span: Optional[Span]
+    change: OwnerChange
+    view: Optional[BorrowState]
     reader: Optional[str]
-
-
-# The reads that one change reaches, keyed by the change and the kind of the fault.
-_Reports = dict[tuple, list[_Read]]
+    during: bool = False
+    operand: Optional[ReadOperand] = None
 
 
 def report_changes_before_the_end(checker: 'BorrowChecker',
@@ -694,52 +728,69 @@ def report_changes_before_the_end(checker: 'BorrowChecker',
                                   *, at_the_join: bool = False,
                                   reader: Callable[[], str] = lambda: "") -> set[ShirId]:
     """Report each operand of `reads` that the first change of its `later` changes before
-    the end of its call, join, index, slice or repeat (`_first_change`). The one report of
-    the change log. One change is one fault: it gives one diagnostic, with a note at each
-    operand that it reaches (#1443), in each frame that shares the log (#1458): while a log
-    is open the report waits for its end (`logged_changes`). `at_the_join` is a hole of an
-    interpolation; `reader` gives the short spelling of any other reader. Answers the
-    operands that it reported."""
-    pending = checker.change_reports
-    groups: _Reports = {} if pending is None else pending
+    the end of its call, join, index, slice or repeat (`_first_change`). A binding has its own
+    check, and its report goes to the same log (`report_ended_binding`). One change is one
+    fault: it gives one diagnostic, with a note at each operand that it reaches, of each kind
+    (#1443, #1640), in each frame that shares the log (#1458). The report waits for the end of
+    the log (`logged_changes`). `at_the_join` is a hole of an interpolation; `reader` gives the
+    short spelling of any other reader. Answers the operands that it reported."""
     reported: set[ShirId] = set()
     for operand, later in reads:
         found = _first_change(checker, operand, later)
         if found is not None:
-            key = (found.change.fault, found.view is None,
-                   operand.written and not operand.by_the_body, operand.taken)
-            groups.setdefault(key, []).append(
-                _Read(operand, found, None if at_the_join else reader()))
+            add_changed_read(checker, ChangedRead(
+                operand.value.loc, found.change, found.view, None if at_the_join else reader(),
+                operand.by_the_body, operand))
             reported.add(operand.value.shir_id)
-    if pending is None:
-        _emit_reports(checker, groups)
     return reported
 
 
-def _emit_reports(checker: 'BorrowChecker', groups: _Reports) -> None:
-    """One diagnostic for each group, with its notes in the source order. The changes
-    that a write through a `poke` reference makes behind it are one fault, with one
-    diagnostic, and with none when the write itself has one."""
-    told = {read.found.change.fault for group in groups.values() for read in group
-            if read.found.change.through is None}
-    for group in groups.values():
-        group = sorted(group, key=lambda read: _position(read.operand.value.loc))
-        first = group[0]
-        if all(read.found.change.through is not None for read in group):
-            if first.found.change.fault in told:
-                continue
-            told.add(first.found.change.fault)
-        if first.found.view is None:
-            emit_change_of_read_place(
-                checker, [(read.operand.value, read.reader) for read in group],
-                first.found.change, written=first.operand.written,
-                taken=first.operand.taken, during=first.operand.by_the_body)
-        else:
-            emit_use_of_invalidated_borrow(
-                checker, first.found.view.name, first.operand.value.loc, first.found.view,
-                at_the_join=first.reader is None, by_the_change=first.operand.by_the_body,
-                more_uses=[(view.name, read.operand.value.loc, read.reader is None)
-                           for read in group[1:] if (view := read.found.view) is not None])
+def report_ended_binding(checker: 'BorrowChecker', span: Optional[Span], state: BorrowState, *,
+                         by_the_change: bool = False, at_the_join: bool = False) -> None:
+    """CE2412 for a use at `span` of the binding `state`, whose owner changed: one more read
+    of the change when the open expression made it, else a diagnostic of its own."""
+    logged = report_of(checker, state.invalidated_by.owner, state.invalidated_at)
+    if logged is None:
+        emit_change(checker, state.invalidated_at, [ended_borrow_fault(
+            checker, span, state, by_the_change=by_the_change, at_the_join=at_the_join)])
+    else:
+        add_changed_read(checker, ChangedRead(span, logged[0], replace(state),
+                                              None if at_the_join else "", by_the_change))
+    settle_ended_binding(checker, state)
+
+
+def add_changed_read(checker: 'BorrowChecker', read: ChangedRead) -> None:
+    """Keep `read` in the open log, with the other reads of its change."""
+    checker.change_reports.setdefault(read.change.fault, ChangeReport()).reads.append(read)
+
+
+def _emit_reports(checker: 'BorrowChecker', reports: Mapping[int, ChangeReport]) -> None:
+    """One diagnostic for each change that reaches a read, with the notes in the source order.
+    The first read gives the code, the message and the help. The changes that a write through
+    a `poke` reference makes behind it are one fault with the write. A use after a move is a
+    diagnostic of its own only when the move reaches no read."""
+    for report in reports.values():
+        if not report.reads:
+            for emit in report.uses_after_move:
+                emit()
+            continue
+        reads = sorted(report.reads, key=lambda read: _position(read.span))
+        after = ("the interpolation" if all(read.reader is None for read in reads)
+                 else "the statement")
+        emit_change(checker, reads[0].change.span,
+                    [_fault_of(checker, read, after) for read in reads])
+
+
+def _fault_of(checker: 'BorrowChecker', read: ChangedRead, after: str) -> ReadFault:
+    if read.view is not None:
+        return ended_borrow_fault(checker, read.span, read.view, by_the_change=read.during,
+                                  at_the_join=read.reader is None)
+    operand = read.operand
+    if read.during:
+        return change_during_the_call_fault(checker, operand.value, read.reader, read.change,
+                                            written=operand.written)
+    return changed_place_fault(checker, operand.value, read.reader, read.change, after=after,
+                               written=operand.written, taken=operand.taken)
 
 
 def _position(span: Optional[Span]) -> tuple[int, int]:
@@ -806,9 +857,7 @@ def _first_change(checker: 'BorrowChecker', operand: ReadOperand,
 
 class LaterParts:
     """The operands that one call or one join reads where it is, at its end, and the
-    changes that its later operands log (#1408). A move is reported when the operand that
-    makes it is read (`report_moves`), and a later read of the moved owner in the same
-    call or join gives no second error (CE2405) while the frame is open (#1443)."""
+    changes that its later operands log (#1408)."""
 
     def __init__(self, checker: 'BorrowChecker', changes: list[OwnerChange], *,
                  at_the_join: bool = False, reader: Callable[[], str] = lambda: ""):
@@ -818,45 +867,18 @@ class LaterParts:
         self.reader = reader
         self.operands: list[ReadOperand] = []
         self.reported: set[ShirId] = set()
-        self._silenced: list[BorrowState] = []
-
-    def __enter__(self) -> 'LaterParts':
-        return self
-
-    def __exit__(self, *_exc) -> None:
-        for state in self._silenced:
-            state.move_reported_by = None
 
     def add(self, operand: ReadOperand) -> None:
         self.operands.append(operand)
 
-    def report_moves(self) -> None:
-        """Report each operand whose first later change up to now is a move."""
-        moved: list[tuple[ReadOperand, Sequence[OwnerChange]]] = []
-        for operand in self.operands:
-            if operand.value.shir_id in self.reported:
-                continue
-            later = self.changes[operand.mark:]
-            found = _first_change(self.checker, operand, later)
-            if found is None or not found.change.is_move:
-                continue
-            moved.append((operand, later))
-            state = self.checker.borrow_state.get(found.change.owner)
-            if state is not None and state.move_reported_by is None:
-                state.move_reported_by = found.change.owner
-                self._silenced.append(state)
-        if moved:
-            self.reported |= report_changes_before_the_end(
-                self.checker, moved, at_the_join=self.at_the_join, reader=self.reader)
-
     def report(self, later_of: Callable[[ReadOperand], Sequence[OwnerChange]],
                skipped: set[ShirId] = frozenset()) -> None:
-        """Report each operand that is not reported yet and not `skipped`, against the
-        changes that `later_of` gives for it."""
+        """Report each operand that is not `skipped`, against the changes that `later_of`
+        gives for it."""
         self.reported |= report_changes_before_the_end(
             self.checker,
             [(operand, later_of(operand)) for operand in self.operands
-             if operand.value.shir_id not in self.reported | skipped],
+             if operand.value.shir_id not in skipped],
             at_the_join=self.at_the_join, reader=self.reader)
 
 
@@ -937,9 +959,8 @@ def reject_borrow_read_by_the_change(checker: 'BorrowChecker', values: Sequence[
             # and a read after the change in the walk was already reported and cleared.
             if state is None or local not in unchanged or state.invalidated_at is None:
                 continue
-            emit_use_of_invalidated_borrow(
-                checker, state.name, place.loc, state, at_the_join=at_the_join,
-                by_the_change=not (at_the_join or after_the_change))
+            report_ended_binding(checker, place.loc, state, at_the_join=at_the_join,
+                                 by_the_change=not (at_the_join or after_the_change))
             reported.add(value.shir_id)
     return reported
 
@@ -980,17 +1001,19 @@ def _arg_root(checker: 'BorrowChecker',
 
 
 def _borrowed_args(checker: 'BorrowChecker', node: e.Call, callee: Callee,
-                   conventions: Sequence[Optional[Convention]]) -> list[e.ShirExpr]:
+                   conventions: Sequence[Optional[Convention]],
+                   lent_taken: Mapping[ShirId, e.ShirExpr]) -> list[e.ShirExpr]:
     """The values that a call uses without taking them: the receiver that it reads
     (`_read_receiver`), each argument with no written `poke`, each `poke` of a lent
     iterator, which reads the storage of its owners, and each receiver and argument that it
     writes through a `poke` reference, which points into the storage of its owner. A lent
-    iterator that it takes is one too: the receiver of an adapter, and an argument that
-    walks the storage behind a reference (any other one holds its owners, CE2407). So is the
-    function value that it calls."""
+    iterator that it takes is one too: the receiver of an adapter, and each of `lent_taken`.
+    So is the function value that it calls."""
     receiver = _read_receiver(callee) or _kept_receiver(checker, node, callee)
     if receiver is None:
         receiver = _function_value(callee)
+    if receiver is None and isinstance(callee, Method) and callee.recv.shir_id in lent_taken:
+        receiver = callee.recv
     if receiver is None:
         written = _receiver_of(callee, Convention.INOUT)
         receiver = written if _through_a_reference(checker, written) else None
@@ -998,7 +1021,7 @@ def _borrowed_args(checker: 'BorrowChecker', node: e.Call, callee: Callee,
         arg.value for arg, convention in zip(node.args, conventions, strict=True)
         if convention is not None and (
             convention.read_only and arg.marker is not Convention.INOUT
-            or convention is Convention.OWNED and _walks_a_reference(checker, arg.value)
+            or arg.value.shir_id in lent_taken
             or arg.marker is Convention.INOUT and (
                 _lent_iterator(checker, arg.value)
                 or _through_a_reference(checker, arg.value)))]
@@ -1029,13 +1052,6 @@ def _viewed_function(checker: 'BorrowChecker', callee: Callee) -> Optional[e.Shi
     if function is not None and borrowed_call(checker, function) is not None:
         return function
     return None
-
-
-def _walks_a_reference(checker: 'BorrowChecker', value: e.ShirExpr) -> bool:
-    """Is `value` a lent iterator over the storage behind a `peek` or a `poke` reference?"""
-    return lent_owners(checker, value) is not None and any(
-        state is not None and isinstance(state.var_type, ReferenceType)
-        for _, state in (_arg_root(checker, place) for place in _places_read(checker, value)))
 
 
 def _through_a_reference(checker: 'BorrowChecker', value: Optional[e.ShirExpr]) -> bool:

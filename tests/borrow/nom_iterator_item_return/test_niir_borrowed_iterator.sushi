@@ -1,0 +1,61 @@
+# A function takes an iterator with `nom` and returns an item of it. The item is in the storage of
+# the owners of the iterator, so the answer borrows them (#1644).
+# EXPECT_STDOUT_EXACT: alphaalphaalphaalpha\nalphaalphaalphaalpha\nalphaalphaalphaalpha 35\ngamma\nalphaalphaalphaalpha beta\nb.c\nal 5\nbeta 4\nal al\n0\n
+# EXPECT_NO_LEAKS
+# EXPECT_NO_OVERREAD
+use <collections/iter>
+
+fn text() string:
+    return "alphaalphaalphaalpha beta gamma".concat("")
+
+fn junk() string:
+    return "XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX".concat("")
+
+fn first(nom Iterator@(peek string) it) peek string | StdError:
+    foreach(w in it):
+        return Result.Ok(w)
+    return Result.Err(StdError.Error)
+
+fn taken(nom Iterator@(peek string) it, string other) peek string:
+    match it.next():
+        Maybe.Some(w) -> return w
+        Maybe.None -> return other
+
+fn third(nom Iterator@(peek string) it) peek string | StdError:
+    foreach(w in it.skip(2)):
+        return Result.Ok(w)
+    return Result.Err(StdError.Error)
+
+fn pair(nom Iterator@((peek string, peek string)) it) peek (string, string) | StdError:
+    foreach(p in it):
+        return Result.Ok(p)
+    return Result.Err(StdError.Error)
+
+extend string pick(nom Iterator@(peek string) it) peek string:
+    foreach(w in it):
+        return w
+    return self
+
+fn work(string t) i64 | StdError:
+    println(first(nom t.split_whitespace())??)
+    println(taken(nom t.split_whitespace(), "-"))
+    let string s = first(nom t.split_whitespace())??
+    let string other = junk()
+    println("{s} {other.len()}")
+    println(third(nom t.split_whitespace())??)
+    let (a, b) = pair(nom t.split_whitespace().zip(nom t.split(" ").skip(1)))??
+    println("{a} {b}")
+    let string[] parts = from(["b.c".concat("")])
+    println(other.pick(nom parts.iter()))
+    let string part = first(nom s.split("p"))??
+    println("{part} {taken(nom t.split_whitespace(), "-").trim().sleft(5).len()}")
+    match third(nom t.split_whitespace().chain(nom t.split(" ")).skip(2)):
+        Result.Ok(w) -> println("{w} {w.len()}")
+        Result.Err(_) -> println("none")
+    println("{taken(nom s.split("p"), "-")} {first(nom taken(nom t.split_whitespace(), "-").split("p"))??}")
+    return Result.Ok(0)
+
+fn main() i32:
+    let string t = text()
+    println(work(t).realise(1))
+    return 0

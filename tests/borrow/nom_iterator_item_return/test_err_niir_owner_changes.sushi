@@ -1,0 +1,49 @@
+# The answer borrows the owners of the iterator: a change or a move of one ends it.
+# EXPECT_ERROR_CODES_EXACT: CE2412, CE2412, CE2412, CE2407, CE2411
+use <collections/iter>
+
+fn text() string:
+    return "alphaalphaalphaalpha beta gamma".concat("")
+
+fn junk() string:
+    return "XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX".concat("")
+
+fn first(nom Iterator@(peek string) it) peek string | StdError:
+    foreach(w in it):
+        return Result.Ok(w)
+    return Result.Err(StdError.Error)
+
+fn taken(nom Iterator@(peek string) it, string other) peek string:
+    match it.next():
+        Maybe.Some(w) -> return w
+        Maybe.None -> return other
+
+fn eat(nom string s) i64:
+    return s.len()
+
+fn change(poke string s) i64:
+    s := junk()
+    return 1
+
+fn changed(poke string t) i64 | StdError:
+    let string s = first(nom t.split_whitespace())??
+    t := junk()
+    println(s)
+    return Result.Ok(0)
+
+fn main() i32:
+    let string t = text()
+    println(changed(poke t).realise(0))
+    let Iterator@(peek string) it = t.split_whitespace()
+    let string s = taken(nom it, "-")
+    println(eat(nom t))
+    println(s)
+    let string u = text()
+    let string d = " ".concat("")
+    let string v = taken(nom u.split(d), "-")
+    d := junk()
+    println(v)
+    println("{taken(nom u.split_whitespace(), "-")} {change(poke u)}")
+    let string[] kept = from([taken(nom u.split_whitespace(), "-")])
+    println(kept[0])
+    return 0

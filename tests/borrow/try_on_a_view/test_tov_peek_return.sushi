@@ -1,0 +1,56 @@
+# A `peek` return gives the payload of a view back, as it does for a parameter: through a
+# `let peek`, a binder and a field. A conversion of a plain error copies the error.
+# EXPECT_STDOUT_EXACT: x y\ntrue\nfalse\nx y\ntrue\nfalse\nx y\ntrue\nfalse\n3\ntrue\nfalse\n
+# EXPECT_NO_LEAKS
+# EXPECT_NO_OVERREAD
+error AppError:
+    Io
+
+extend StdError as AppError:
+    return AppError.Io
+
+struct Holder:
+    Result@(string, StdError) r
+
+fn make(bool good) string | StdError:
+    if (good):
+        return Result.Ok("x y".concat(""))
+    return Result.Err(StdError.Error)
+
+fn by_let(peek Result@(string, StdError) r) peek string | StdError:
+    let peek Result@(string, StdError) p = r
+    return Result.Ok(p??)
+
+fn by_binder(peek Result@(string, StdError) r) peek string | StdError:
+    match (r, 1):
+        (p, _) -> return Result.Ok(p??)
+
+fn by_field(peek Holder h) peek string | StdError:
+    return Result.Ok(h.r??)
+
+fn converted(Result@(string, StdError) r) i64 | AppError:
+    let peek Result@(string, StdError) p = r
+    return Result.Ok(p??.len())
+
+fn show(bool good, i32 form) ~ | StdError:
+    let Holder h = Holder(make(good))
+    if (form == 0):
+        println(by_let(peek h.r)??)
+    elif (form == 1):
+        println(by_binder(peek h.r)??)
+    else:
+        println(by_field(peek h)??)
+    return Result.Ok(~)
+
+fn main() i32:
+    foreach(form in 0..3):
+        println(show(true, form).is_ok())
+        println(show(false, form).is_ok())
+    let Result@(string, StdError) good = make(true)
+    let Result@(string, StdError) bad = make(false)
+    match converted(good):
+        Result.Ok(n) -> println(n)
+        Result.Err(_) -> println("err")
+    println(good.is_ok())
+    println(converted(bad).is_ok())
+    return 0

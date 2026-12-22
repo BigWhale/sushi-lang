@@ -1,0 +1,37 @@
+# An argument that changes the owner behind the call is refused as a move is: the body of a
+# function that gives a unit `var` a new array, and a write through a reference (#1637).
+# EXPECT_ERROR_CODES_EXACT: CE2412 CE2412 CE2412 CE2412
+use <collections/iter>
+
+var i32[] table = from([])
+
+fn renew() i32:
+    table := from([7, 8, 9])
+    return 1
+
+fn grow(poke i32[] a) i32:
+    a := from([7, 8, 9])
+    return 1
+
+fn total(nom Iterator@(i32) it, i32 k) i32:
+    let i32 n = k
+    foreach(x in it):
+        n := n + x
+    return n
+
+fn eat(nom i32[] a) i32:
+    return a.len() as i32
+
+fn main() i32:
+    table := from([1, 2])
+    println(total(nom table.iter(), renew()))
+    let Iterator@(i32) it = table.iter()
+    println(total(nom it, renew()))
+    let i32[] a = from([1, 2])
+    let poke i32[] r = a
+    println(total(nom a.iter(), grow(poke r)))
+    let i32[] b = from([1, 2])
+    let poke i32[] s = b
+    let Iterator@(i32) other = b.iter()
+    println(total(nom other, grow(poke s)))
+    return 0

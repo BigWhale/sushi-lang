@@ -1,0 +1,67 @@
+# `r??` and `match nom r:` give the iterator away, and the owners stay with it: an owned return
+# is refused, and a change of the owner before the last use is refused.
+# EXPECT_ERROR_CODES_EXACT: CE2411, CE2411, CE2411, CE2411, CE2412, CE2412, CE2412
+use <collections/iter>
+
+fn view(peek string s) peek Iterator@(peek string) | StdError:
+    return Result.Ok(s.split_whitespace())
+
+fn show(nom Iterator@(peek string) it) ~:
+    foreach(w in it):
+        println(w)
+
+fn unwrapped() Iterator@(peek string) | StdError:
+    let string text = "alpha beta".concat("")
+    let Result@(Iterator@(peek string), StdError) r = view(peek text)
+    return Result.Ok(r??.clone())
+
+fn bound() Iterator@(peek string) | StdError:
+    let string text = "alpha beta".concat("")
+    let Result@(Iterator@(peek string), StdError) r = view(peek text).clone()
+    let Iterator@(peek string) j = r??
+    return Result.Ok(j.take(1))
+
+fn taken() Iterator@(peek string) | StdError:
+    let string text = "alpha beta".concat("")
+    let Result@(Iterator@(peek string), StdError) r = view(peek text)
+    match nom r:
+        Result.Ok(nom j) -> return Result.Ok(j)
+        Result.Err(_) -> return Result.Err(StdError.Error)
+
+fn read() Iterator@(peek string) | StdError:
+    let string text = "alpha beta".concat("")
+    let Result@(Iterator@(peek string), StdError) r = view(peek text)
+    match nom r:
+        Result.Ok(j) -> return Result.Ok(j.clone())
+        Result.Err(_) -> return Result.Err(StdError.Error)
+
+fn changed_let() ~ | StdError:
+    let string text = "alpha beta".concat("")
+    let Result@(Iterator@(peek string), StdError) r = view(peek text)
+    let Iterator@(peek string) j = r??
+    text := "gamma".concat("")
+    show(nom j)
+    return Result.Ok(~)
+
+fn changed_arm() ~:
+    let string text = "alpha beta".concat("")
+    let Result@(Iterator@(peek string), StdError) r = view(peek text)
+    match nom r:
+        Result.Ok(nom j) ->
+            text := "gamma".concat("")
+            show(nom j)
+        Result.Err(_) -> println("no words")
+
+fn changed_walk() ~ | StdError:
+    let string text = "alpha beta".concat("")
+    let Result@(Iterator@(peek string), StdError) r = view(peek text)
+    foreach(w in r??):
+        text := "gamma".concat("")
+        println(w)
+    return Result.Ok(~)
+
+fn main() i32:
+    println(unwrapped().is_ok() and bound().is_ok() and taken().is_ok() and read().is_ok())
+    println(changed_let().is_ok() and changed_walk().is_ok())
+    changed_arm()
+    return 0

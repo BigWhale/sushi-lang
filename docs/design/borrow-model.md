@@ -270,13 +270,20 @@ deriving it in several.
   what its producer, its clone or its adapters read (`iterator_inputs`), also as the receiver
   that a lazy adapter takes: `xs.iter().take(change(poke xs))` is CE2412. So does the call of a
   function value that is read out of such an answer (`v.same().run(change(poke p))`).
-- **One change of a read place is one error (#1443).** A change that reaches more than one
-  earlier operand of a call, or more than one earlier hole of an interpolation, gives one
-  CE2412 at the change, with a note at each operand that it reaches. A move that a later
-  part makes is reported when that part is read, so a read of the moved owner in a still
-  later part of the same call or interpolation gives no second error (no CE2405 after the
-  CE2401). Rust gives two errors there (E0505 and E0382); Sushi gives one, because the
-  second follows from the first. When a later part changes the place of an operand that
+- **One change of an owner is one error in a statement (#1443, #1640).** A change that
+  reaches more than one operand gives one diagnostic at the change, with a note at each
+  operand that it reaches. The operands can be of different kinds: a place, a view, a binding,
+  an operand that the call takes, and a hole of an interpolation. Each note has the text of its
+  own kind. The first operand in the source order gives the code, the message and the help, as
+  it does when it is the only one: for a move, a place is CE2401, and a view (a temporary
+  view, section 10h, or a binding) is CE2412. A use of the moved owner in a later part of the
+  same expression, in the call or outside it, gives no second error (no CE2405 after the
+  CE2401 or the CE2412). Rust gives two errors there (E0505 and E0382); Sushi gives one,
+  because the second follows from the first. The reports of the expression wait for its end
+  (`logged_changes`), so the order of the parts does not matter. Each other change, each other
+  owner and each use in a later statement keeps its own error. A call whose body changes two
+  `var`s makes two changes, so it gives an error for each `var` that an operand reads; an
+  operand that borrows the two has one error. When a later part changes the place of an operand that
   the call reads in place, the `poke` of that part ended before the call runs, so the
   error is CE2412 by the rule above, not CE2407: this includes a `peek self` receiver
   (`x.plus(bump(poke x))`) and a plain receiver or a `Guaranteed` argument that owns. A
@@ -552,7 +559,12 @@ was unwrapped from.
 |---|---|---|---|
 | a temporary (`make()??`) | fresh | the position that takes it | -- |
 | a local this function OWNS | fresh, and the `??` SPENDS `r` | the position that takes it | [CE2405](../error-catalog.md#ce2405) |
-| a borrow (a parameter, a `match` or `foreach` binding, a `let`-borrow) | a read through `r`'s owner | `r`'s owner | usable |
+| a borrow (a parameter, a `let peek` or `let poke`, a `match` or `foreach` binding, a `let`-borrow, a field, an element, a container get-out) | a read through `r`'s owner | `r`'s owner | usable |
+| a constant or a `var` that owns | refused | the program keeps it | [CE2436](../error-catalog.md#ce2436) |
+
+A `let` that holds a lent iterator in a `Result` (`let r = view(peek text)`) is in the second
+row: it borrows the owners of the iterator, but it OWNS the state of the iterator, so the `??`
+spends it. The payload is a lent iterator with the same owners (`iteration.md` ruling 10).
 
 **The class is the wrapper's, not the payload's.** A `Result@(i32, Fail)` whose `Fail`
 carries a string owns heap in its Err arm, and that arm travels: on the propagation path
@@ -791,7 +803,10 @@ program keeps.
 **A lent iterator parameter as a source.** A `peek` return can give back a lent iterator
 parameter, or a lazy adapter over it (`return w.filter(...)`). At the call, the answer
 borrows the owners of the argument at that position; an owned argument (`nom 0..6`) gives no
-owner and no temporary. The set is by parameter, not by flow: a lent iterator parameter is a
+owner and no temporary. A `peek` return can also give back an ITEM of the parameter
+(`iteration.md`, ruling 12). The function frees the iterator at its return, so an argument that
+can own storage is [CE2444](../error-catalog.md#ce2444) at the call, for a use in the same
+statement too. The set is by parameter, not by flow: a lent iterator parameter is a
 member also when the body returns an iterator over another source, so its owner is frozen
 while the answer lives. This is a conservative over-refusal.
 

@@ -1,0 +1,27 @@
+# A walk of a clone of a view of an iterator parameter, in the function that holds the view.
+# EXPECT_STDOUT_EXACT: a\nb\nc\na\nb\nb\nc\na\nc\n
+# EXPECT_NO_LEAKS
+use <collections/iter>
+
+fn show(Iterator@(peek string) it) i32:
+    let Iterator@(peek string) j = it
+    foreach(w in j.clone()):
+        println(w)
+    let Iterator@(peek string) k = j
+    foreach(w in k.clone().take(2)):
+        println(w)
+    let peek Iterator@(peek string) p = it
+    let Iterator@(peek string) c = p.clone()
+    foreach(w in c.skip(1)):
+        println(w)
+    match (it, 1):
+        (x, _) ->
+            foreach(w in x.clone().step_by(2)):
+                println(w)
+    return 0
+
+fn main() i32:
+    let string text = "a b c".concat("")
+    let Iterator@(peek string) words = text.split_whitespace()
+    show(words)
+    return 0

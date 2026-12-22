@@ -1,0 +1,89 @@
+# The answer of a `peek` function can hold the storage of an iterator that the call read or took:
+# a clone of a source, or the iterator of a `nom` argument. Its item borrows the answer.
+# EXPECT_ERROR_CODES_EXACT: CE2412, CE2412, CE2412, CE2412, CE2412, CE2412
+use <collections/iter>
+
+fn drain(nom Iterator@(peek string) it) i32:
+    let i32 n = 0
+    foreach(_ in it):
+        n := n + 1
+    return n
+
+fn owned() Iterator@(peek string):
+    return "alphaalphaalphaalpha beta gamma delta".concat("").split_whitespace()
+
+fn copy(peek Iterator@(peek string) it) peek Iterator@(peek string):
+    return it.clone()
+
+fn copy_or(peek Iterator@(peek string) it) peek Iterator@(peek string) | StdError:
+    let Iterator@(peek string) c = it.clone()
+    return Result.Ok(c.take(2))
+
+fn rest(nom Iterator@(peek string) it) peek Iterator@(peek string):
+    return it.skip(1)
+
+extend Iterator@(peek string) again(peek self) peek Iterator@(peek string):
+    return self.clone()
+
+fn of_copy() ~:
+    let Iterator@(peek string) a = owned()
+    let Iterator@(peek string) c = copy(peek a)
+    match c.next():
+        Maybe.Some(s) ->
+            println(drain(nom c))
+            println(s)
+        Maybe.None -> println("none")
+
+fn of_result() ~:
+    let Iterator@(peek string) a = owned()
+    let Iterator@(peek string) c = copy_or(peek a).realise("a b".split_whitespace())
+    match c.next():
+        Maybe.Some(s) ->
+            println(drain(nom c))
+            println(s)
+        Maybe.None -> println("none")
+
+fn of_nom() ~:
+    let Iterator@(peek string) a = owned()
+    let Iterator@(peek string) c = rest(nom a)
+    match c.next():
+        Maybe.Some(s) ->
+            println(drain(nom c))
+            println(s)
+        Maybe.None -> println("none")
+
+fn of_adapter() ~:
+    let Iterator@(peek string) a = owned()
+    let Iterator@(peek string) c = rest(nom a).take(1)
+    match c.next():
+        Maybe.Some(s) ->
+            println(drain(nom c))
+            println(s)
+        Maybe.None -> println("none")
+
+fn of_both() ~:
+    let Iterator@(peek string) a = owned()
+    let Iterator@(peek string) c = rest(nom copy(peek a))
+    match c.next():
+        Maybe.Some(s) ->
+            println(drain(nom c))
+            println(s)
+        Maybe.None -> println("none")
+
+fn of_method() ~:
+    let Iterator@(peek string) a = owned()
+    let Iterator@(peek string) c = a.again()
+    match c.next():
+        Maybe.Some(s) ->
+            println(drain(nom c))
+            println(s)
+        Maybe.None -> println("none")
+
+fn main() i32:
+    of_copy()
+    of_result()
+    of_nom()
+    of_adapter()
+    of_both()
+    of_method()
+    return 0

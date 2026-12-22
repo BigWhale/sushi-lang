@@ -188,10 +188,11 @@ def _change_is_reported(checker: 'BorrowChecker', state: BorrowState, poke: Held
     if read is None or poke.call is None or not checker.change_reports:
         return False
     told = {place.shir_id
-            for group in checker.change_reports.values() for operand, found, _ in group
-            if (found.change.owner, found.change.call, found.change.path)
+            for report in checker.change_reports.values() for each in report.reads
+            if each.operand is not None
+            and (each.change.owner, each.change.call, each.change.path)
             == (state.local, poke.call, poke.path)
-            for place in _places_read(checker, operand.value)}
+            for place in _places_read(checker, each.operand.value)}
     places = [place for place in _places_read(checker, read)
               if borrow_owner(checker, place) == state.local]
     return bool(places) and all(place.shir_id in told for place in places)

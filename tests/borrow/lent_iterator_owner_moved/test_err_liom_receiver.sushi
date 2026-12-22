@@ -1,0 +1,18 @@
+# The `nom self` receiver of a method is a lent iterator too, so an argument that moves its
+# owner is refused (#1637).
+# EXPECT_ERROR_CODES_EXACT: CE2412
+use <collections/iter>
+
+fn eat(nom i32[] a) i32:
+    return a.len() as i32
+
+extend Iterator@(i32) total(nom self, i32 k) i32:
+    let i32 n = k
+    foreach(x in self):
+        n := n + x
+    return n
+
+fn main() i32:
+    let i32[] a = from([100, 200])
+    println(a.iter().total(eat(nom a)))
+    return 0

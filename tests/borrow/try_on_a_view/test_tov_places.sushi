@@ -1,0 +1,76 @@
+# `h.r??` over a field, an element, a get-out of an `Own`, a nested `??` over `or_err`, a field
+# of a `var` and a field of a temporary is a read through the owner.
+# EXPECT_STDOUT_EXACT: 3\nx y\ntrue\nfalse\nx y\nx y\ntrue\nfalse\n3\nx y\ntrue\nfalse\nx y\nx y\ntrue\nfalse\n3\ntrue\ntrue\nfalse\n3\nx y\nx y\ntrue\nfalse\n
+# EXPECT_NO_LEAKS
+# EXPECT_NO_OVERREAD
+struct Holder:
+    Result@(string, StdError) r
+    i32 n
+
+var Holder STORED = Holder(Result.Err(StdError.Error), 0)
+
+fn make(bool good) string | StdError:
+    if (good):
+        return Result.Ok("x y".concat(""))
+    return Result.Err(StdError.Error)
+
+fn all(bool good) Result@(string, StdError)[]:
+    return from([make(good)])
+
+fn of_a_parameter(Holder h) ~ | StdError:
+    println(h.r??.len())
+    let string s = h.r??
+    println(s)
+    return Result.Ok(~)
+
+fn of_an_element(bool good) ~ | StdError:
+    let Result@(string, StdError)[] rs = all(good)
+    println(rs[0]??.clone())
+    let string s = rs[0]??
+    println(s)
+    return Result.Ok(~)
+
+fn of_an_own(bool good) ~ | StdError:
+    let Own@(Result@(string, StdError)) o = Own.alloc(make(good))
+    println(o.get()??.len())
+    let string s = o.get()??
+    println(s)
+    return Result.Ok(~)
+
+fn of_a_maybe(bool good) ~ | StdError:
+    let Maybe@(Result@(string, StdError)) m = Maybe.Some(make(good))
+    let peek Maybe@(Result@(string, StdError)) p = m
+    println(p.or_err(nom StdError.Error)????.clone())
+    let string s = p.or_err(nom StdError.Error)????
+    println(s)
+    return Result.Ok(~)
+
+fn of_a_var(bool good) ~ | StdError:
+    STORED.r := make(good)
+    println(STORED.r??.len())
+    println(STORED.r.is_ok())
+    return Result.Ok(~)
+
+fn of_a_temporary(bool good) ~ | StdError:
+    println(Holder(make(good), 1).r??.len())
+    println(all(good)[0]??.clone())
+    let string s = Holder(make(good), 1).r??
+    println(s)
+    return Result.Ok(~)
+
+fn main() i32:
+    let Holder full = Holder(make(true), 1)
+    let Holder empty = Holder(make(false), 1)
+    println(of_a_parameter(full).is_ok())
+    println(of_a_parameter(empty).is_ok())
+    println(of_an_element(true).is_ok())
+    println(of_an_element(false).is_ok())
+    println(of_an_own(true).is_ok())
+    println(of_an_own(false).is_ok())
+    println(of_a_maybe(true).is_ok())
+    println(of_a_maybe(false).is_ok())
+    println(of_a_var(true).is_ok())
+    println(of_a_var(false).is_ok())
+    println(of_a_temporary(true).is_ok())
+    println(of_a_temporary(false).is_ok())
+    return 0

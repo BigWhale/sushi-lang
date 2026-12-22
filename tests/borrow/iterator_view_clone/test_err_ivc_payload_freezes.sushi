@@ -1,0 +1,34 @@
+# A `let` of a payload that borrows freezes the owners, and an item of a payload that can be an
+# owned default borrows the iterator too.
+# EXPECT_ERROR_CODES_EXACT: CE2412, CE2412
+use <collections/iter>
+
+fn view(peek string s) peek Iterator@(peek string) | StdError:
+    return Result.Ok(s.split_whitespace())
+
+fn words(string t) Iterator@(peek string):
+    return t.concat("").split_whitespace()
+
+fn show(nom Iterator@(peek string) it) i32:
+    foreach(w in it):
+        println(w)
+    return 0
+
+fn rebound() i32:
+    let string text = "alpha beta".concat("")
+    let Iterator@(peek string) j = view(peek text).realise(words("z"))
+    text := "gamma".concat("")
+    return show(nom j)
+
+fn item() i32:
+    let string text = "alpha beta".concat("")
+    let Iterator@(peek string) j = view(peek text).realise(words("z"))
+    match j.next():
+        Maybe.Some(w) ->
+            println(show(nom j))
+            println(w)
+        Maybe.None -> println("none")
+    return 0
+
+fn main() i32:
+    return rebound() + item()

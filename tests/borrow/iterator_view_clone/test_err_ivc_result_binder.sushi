@@ -1,0 +1,21 @@
+# A binder of the answer of a `peek` return views a lent iterator, so its clone borrows the
+# sources of the answer.
+# EXPECT_ERROR_CODES_EXACT: CE2411
+use <collections/iter>
+
+fn view(peek string text) peek Iterator@(peek string) | StdError:
+    return Result.Ok(text.split_whitespace())
+
+fn make() Iterator@(peek string) | StdError:
+    let string text = "alpha beta gamma delta".concat("")
+    match view(peek text):
+        Result.Ok(a) -> return Result.Ok(a.clone())
+        Result.Err(e) -> return Result.Err(e.clone())
+
+fn main() i32:
+    match make():
+        Result.Ok(a) ->
+            foreach(w in a.clone()):
+                println(w)
+        Result.Err(_) -> println("err")
+    return 0

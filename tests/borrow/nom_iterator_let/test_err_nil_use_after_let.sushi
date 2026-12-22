@@ -1,0 +1,66 @@
+# A `let` took the `nom` iterator parameter, so a use of the parameter is one error. It is no
+# change of what the `let` holds.
+# EXPECT_ERROR_CODES_EXACT: CE2405, CE2405, CE2405, CE2405, CE2405, CE2405, CE2405, CE2405, CE2405
+use <collections/iter>
+
+fn drain(nom Iterator@(peek string) it) i32:
+    let i32 n = 0
+    foreach(_ in it):
+        n := n + 1
+    return n
+
+fn f(nom Iterator@(peek string) it) peek Iterator@(peek string) | StdError:
+    return Result.Ok(it)
+
+fn two(nom Iterator@(peek string) a, nom Iterator@(peek string) b) i32:
+    return drain(nom a.chain(nom b))
+
+fn moved(nom Iterator@(peek string) it) ~:
+    let Iterator@(peek string) j = it
+    println(drain(nom it))
+    println(drain(nom j))
+
+fn stepped(nom Iterator@(peek string) it) ~:
+    let Iterator@(peek string) j = it
+    println(it.next().realise("-"))
+    println(drain(nom j))
+
+fn adapted(nom Iterator@(peek string) it) ~:
+    let Iterator@(peek string) j = it.take(1)
+    println(it.next().realise("-"))
+    println(drain(nom j))
+
+fn beside_an_item(nom Iterator@(peek string) it) ~:
+    let Iterator@(peek string) j = it
+    match j.next():
+        Maybe.Some(s) ->
+            println(drain(nom it))
+            println(s)
+        Maybe.None -> println("none")
+
+fn in_a_walk(nom Iterator@(peek string) it) ~:
+    let Iterator@(peek string) j = it
+    foreach(w in j):
+        println(it.next().realise("-"))
+        println(w)
+
+fn in_one_statement(nom Iterator@(peek string) it) ~:
+    let Iterator@(peek string) j = it
+    println("{drain(nom it)} {drain(nom j)}")
+
+fn in_one_call(nom Iterator@(peek string) it) ~:
+    let Iterator@(peek string) j = it
+    println(two(nom j, nom it))
+
+fn propagated(nom Iterator@(peek string) it) peek Iterator@(peek string) | StdError:
+    let Iterator@(peek string) r = f(nom it)??
+    println(drain(nom it))
+    return Result.Ok(r)
+
+extend Iterator@(peek string) of_self(nom self) ~:
+    let Iterator@(peek string) j = self
+    println(drain(nom self))
+    println(drain(nom j))
+
+fn main() i32:
+    return 0

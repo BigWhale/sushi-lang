@@ -1,0 +1,17 @@
+# A clone of a `let peek` of a local lent iterator borrows the container of the local.
+# EXPECT_ERROR_CODES_EXACT: CE2411
+use <collections/iter>
+
+fn make() Iterator@(peek string):
+    let string text = "alpha beta gamma delta epsilon zeta".concat("")
+    let Iterator@(peek string) words = text.split_whitespace()
+    let peek Iterator@(peek string) j = words
+    return j.clone()
+
+fn main() i32:
+    let Iterator@(peek string) bad = make()
+    let string other = "XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX".concat("")
+    foreach(w in bad):
+        println(w)
+    println(other)
+    return 0

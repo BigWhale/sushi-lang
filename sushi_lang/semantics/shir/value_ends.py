@@ -31,7 +31,7 @@ from typing import TYPE_CHECKING, Callable, Optional, TypeAlias
 
 from sushi_lang.semantics.borrowed_return import call_sources
 from sushi_lang.semantics.generics.iterators import SPLIT, TWO_SOURCE_ADAPTERS
-from sushi_lang.semantics.method_effects import answers_view
+from sushi_lang.semantics.method_effects import answers_view, can_answer_the_payload
 from sushi_lang.semantics.ownership import Ownership
 from sushi_lang.semantics.shir import exprs as e
 from sushi_lang.semantics.shir import stmts as s
@@ -73,7 +73,8 @@ def held_parts(value: e.ShirExpr, typeck: TypeckResults,
         return ()
     callee = resolved.callee
     if ownership.lent_of(value.shir_id):
-        second = callee.method.name in TWO_SOURCE_ADAPTERS or callee.method.name == SPLIT
+        second = (callee.method.name in TWO_SOURCE_ADAPTERS or callee.method.name == SPLIT
+                  or can_answer_the_payload(callee.method))
         return (callee.recv, *((arg.value for arg in value.args) if second else ()))
     if (answers_view(callee.method)
             or ownership.ownership_of(callee.recv.shir_id) is Ownership.REJECT):

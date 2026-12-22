@@ -1,0 +1,34 @@
+# A clone of a view of an iterator that can own its storage can own a copy of it: a parameter of
+# a function that answers no view, a parameter that is not `nom`, a `let` of an owned iterator,
+# and a chain with such a part.
+# EXPECT_ERROR_CODES_EXACT: CE2444, CE2444, CE2444, CE2444
+use <collections/iter>
+
+fn first(nom Iterator@(peek string) it, string other) peek string:
+    foreach(w in it):
+        return w
+    return other
+
+fn length(nom Iterator@(peek string) it, string other) i64:
+    let peek Iterator@(peek string) x = it
+    return first(nom x.clone(), other).len()
+
+fn borrowed(peek Iterator@(peek string) it, string other) peek string:
+    let peek Iterator@(peek string) x = it
+    return first(nom x.clone(), other)
+
+fn chained(nom Iterator@(peek string) it, Iterator@(peek string) more, string other) peek string:
+    let peek Iterator@(peek string) x = it
+    return first(nom x.clone().chain(nom more.clone()), other)
+
+fn main() i32:
+    let string t = "alpha beta".concat("")
+    let string other = "o".concat("")
+    println(length(nom t.split_whitespace(), other))
+    let Iterator@(peek string) it = t.split_whitespace()
+    println(borrowed(peek it, other))
+    println(chained(nom t.split_whitespace(), it, other))
+    let Iterator@(peek string) owned = "a b".concat(" c").split(" ")
+    let peek Iterator@(peek string) view = owned
+    println(first(nom view.clone(), other))
+    return 0

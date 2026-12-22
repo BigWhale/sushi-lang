@@ -1,0 +1,29 @@
+# A call whose body changes a `var` is one change: a binding, a place, a view and two lent
+# iterators that the call reads share one error (#1640).
+# EXPECT_ERROR_CODES_EXACT: CE2412 CE2412 CE2412
+# EXPECT_STDERR_CONTAINS: "'v' is read here, by the call that changes 'names'"
+# EXPECT_STDERR_CONTAINS: "'names' is read here, by the call that changes 'names'"
+# EXPECT_STDERR_CONTAINS: "'names.trim()' is read here, by the call that changes 'names'"
+use <collections/iter>
+
+var string names = "a bb"
+
+fn show(string p, string q, string r) i64:
+    names := "zzzz".repeat(8)
+    return p.len() + q.len() + r.len()
+
+fn walk(nom Iterator@(peek string) it, nom Iterator@(peek string) other, string t) i64:
+    names := "zzzz".repeat(8)
+    let i64 sum = t.len()
+    foreach(word in it):
+        sum := sum + word.len()
+    foreach(word in other):
+        sum := sum + word.len()
+    return sum
+
+fn main() i32:
+    let peek string v = names
+    println(show(v, names, names.trim()))
+    println(walk(nom names.split_whitespace(), nom names.split_whitespace(), "t"))
+    println(walk(nom names.split_whitespace(), nom "a b".split_whitespace(), names))
+    return 0

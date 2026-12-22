@@ -1,0 +1,52 @@
+# A `nom` parameter can own its storage. A `let` or an adapter that takes it holds that storage,
+# and a clone of it holds a copy, so the item borrows the new `let`.
+# EXPECT_ERROR_CODES_EXACT: CE2412, CE2412, CE2412, CE2412
+use <collections/iter>
+
+fn drain(nom Iterator@(peek string) it) i32:
+    let i32 n = 0
+    foreach(_ in it):
+        n := n + 1
+    return n
+
+fn owned() Iterator@(peek string):
+    return "alphaalphaalphaalpha beta gamma delta".concat("").split_whitespace()
+
+fn moved(nom Iterator@(peek string) it) ~:
+    let Iterator@(peek string) c = it
+    match c.next():
+        Maybe.Some(s) ->
+            println(drain(nom c))
+            println(s)
+        Maybe.None -> println("none")
+
+fn adapted(nom Iterator@(peek string) it) ~:
+    let Iterator@(peek string) c = it.take(2)
+    match c.next():
+        Maybe.Some(s) ->
+            println(drain(nom c))
+            println(s)
+        Maybe.None -> println("none")
+
+fn cloned(nom Iterator@(peek string) it) ~:
+    let Iterator@(peek string) c = it.clone()
+    match c.next():
+        Maybe.Some(s) ->
+            println(drain(nom c))
+            println(s)
+        Maybe.None -> println("none")
+
+extend Iterator@(peek string) of_self(nom self) ~:
+    let Iterator@(peek string) c = self
+    match c.next():
+        Maybe.Some(s) ->
+            println(drain(nom c))
+            println(s)
+        Maybe.None -> println("none")
+
+fn main() i32:
+    moved(nom owned())
+    adapted(nom owned())
+    cloned(nom owned())
+    owned().of_self()
+    return 0

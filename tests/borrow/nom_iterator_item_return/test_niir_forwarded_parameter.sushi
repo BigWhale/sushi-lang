@@ -1,0 +1,54 @@
+# A function that returns an item of its `nom` iterator parameter can give the parameter to
+# another such function, and can read the answer: each call of it refuses an iterator that owns
+# its storage, so the parameter only borrows. This holds for a clone, a `let` and a template.
+# EXPECT_STDOUT_EXACT: alphaalphaalphaalpha\nbeta\nbeta\nalphaalphaalphaalpha\nalphaalphaalphaalpha\n4\n7\n
+# EXPECT_NO_LEAKS
+# EXPECT_NO_OVERREAD
+use <collections/iter>
+
+fn text() string:
+    return "alphaalphaalphaalpha beta gamma".concat("")
+
+fn junk() string:
+    return "XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX".concat("")
+
+fn first(nom Iterator@(peek string) it) peek string | StdError:
+    foreach(w in it):
+        return Result.Ok(w)
+    return Result.Err(StdError.Error)
+
+fn taken(nom Iterator@(peek string) it, string other) peek string:
+    match it.next():
+        Maybe.Some(w) -> return w
+        Maybe.None -> return other
+
+fn forward(nom Iterator@(peek string) it, string other) peek string:
+    return taken(nom it, other)
+
+fn second(nom Iterator@(peek string) it) peek string | StdError:
+    let string s = first(nom it.skip(1))??
+    println(s)
+    return Result.Ok(s)
+
+fn cloned(nom Iterator@(peek string) it) peek string | StdError:
+    println(first(nom it.clone())??)
+    return Result.Ok(first(nom it)??)
+
+fn one@(T)(nom Iterator@(peek T) it, T other) peek T:
+    foreach(w in it):
+        return w
+    return other
+
+fn through@(T)(nom Iterator@(peek T) it, T other) peek T:
+    return one(nom it, other)
+
+fn main() i32:
+    let string t = text()
+    let string other = junk()
+    println(forward(nom t.split_whitespace(), other))
+    println(second(nom t.split_whitespace()).realise("?"))
+    println(cloned(nom t.split_whitespace()).realise("?"))
+    let string s = through(nom t.split_whitespace(), other)
+    println(s.len() - 16)
+    println(through(nom from([7, 8]).iter(), 9))
+    return 0

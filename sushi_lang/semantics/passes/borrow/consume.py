@@ -176,12 +176,14 @@ def read_through_receiver(checker: 'BorrowChecker', node: e.ShirExpr) -> Optiona
 
 def reads_through(checker: 'BorrowChecker', operand: e.ShirExpr) -> bool:
     """Does a `??` over `operand` read a borrowed wrapper through? The operand is a local
-    that holds a borrow, a `??` that reads through (a nested `??`), the answer of a call
-    with a `peek` return, or a read-through `or_err` (`read_through_receiver`)."""
+    that holds a borrow, a field or an element (`h.r`, `rs[0]`), a container get-out, a `??`
+    that reads through (a nested `??`), the answer of a call with a `peek` return, or a
+    read-through `or_err` (`read_through_receiver`)."""
     root = walk_place(operand, Step.TRY).node
     if isinstance(root, e.LocalRef):
         return name_provenance(checker, root.local) is Provenance.BORROWED
-    return (borrowed_call(checker, root) is not None
+    return (isinstance(root, (e.Field, e.Index)) or view_receiver(checker, root) is not None
+            or borrowed_call(checker, root) is not None
             or read_through_receiver(checker, root) is not None)
 
 
@@ -198,7 +200,7 @@ def unwrap_place(checker: 'BorrowChecker', node: e.Try) -> None:
     `source_provenance` says so at the position that takes it. Its error leaves the
     function in the returned Err, so an error type that owns is the consuming use of a
     borrow (CE2411, docs/design/borrow-model.md S10d); the help names `r.clone()??`.
-    Any other operand makes a new value, which the `??` adopts.
+    A constant and a `var` are never moved out of (CE2436). Any other operand makes a new value, which the `??` adopts.
     """
     inner = node.inner
     provenance = source_provenance(checker, inner)
@@ -207,6 +209,9 @@ def unwrap_place(checker: 'BorrowChecker', node: e.Try) -> None:
         return
     if propagates_a_borrowed_error(checker, node):
         consume(checker, inner, PROPAGATE_THE_COPY)
+        return
+    if isinstance(inner, (e.ConstRef, e.StorageRef)):
+        consume(checker, inner)
         return
     decide(checker, inner, provenance, source_class(checker, inner))
 
@@ -420,13 +425,14 @@ def bind(checker: 'BorrowChecker', node: s.Assign, dest: BorrowState) -> None:
         source = checker.borrow_state[value.local]
         held = source.lent_value
         consume_named(checker, value, Provenance.OWNED, value.loc)
-        _record_lent_binding(checker, node, dest, lent)
-        dest.lent_value = held
+        record_lent_binding(checker, dest, lent, value, node.loc)
+        if held is not None:    # a `nom` parameter has none, so its name stays
+            dest.lent_value = held
         return
     if lent is not None:
         # A lent iterator borrows its owners and owns its value, so the binding drops it.
         decide(checker, value, Provenance.FRESH, source_class(checker, value))
-        _record_lent_binding(checker, node, dest, lent)
+        record_lent_binding(checker, dest, lent, value, node.loc)
         return
     provenance = source_provenance(checker, value)
     src_state = (checker.borrow_state.get(value.local)
@@ -458,32 +464,38 @@ def record_borrowed_binding(checker: 'BorrowChecker', node: s.Assign,
     dest.bound_at_span = node.loc
     lent = lent_owners(checker, node.value)
     if lent is not None:
-        _record_lent_binding(checker, node, dest, lent)
+        record_lent_binding(checker, dest, lent, node.value, node.loc)
         return
     record_owners(checker.borrow_state, dest, value_owners(checker, node.value), node.loc,
                   checker._scope_binding_borrows[-1], held_places(checker, node.value))
 
 
-def _record_lent_binding(checker: 'BorrowChecker', node: s.Assign, dest: BorrowState,
-                         owners: tuple) -> None:
-    """A `let` of a lent iterator is a `let`-borrow of its owners that owns its value."""
+def record_lent_binding(checker: 'BorrowChecker', dest: BorrowState, owners: tuple,
+                        value: e.ShirExpr, at: Optional[Span],
+                        frame: Optional[list] = None) -> None:
+    """A binding that takes the lent iterator of `value` (a `let`, a `nom` binder of a match)
+    is a `let`-borrow of its owners that owns its value. `frame` holds the owners that the end
+    of the binding releases: with None, those of the block."""
     dest.is_borrowed_binding = True
     dest.is_let_borrow = True
-    dest.bound_at_span = node.loc
+    dest.bound_at_span = at
     dest.is_lent_iterator = True
-    dest.lent_value = node.value
-    record_owners(checker.borrow_state, dest, owners, node.loc,
-                  checker._scope_binding_borrows[-1], held_places(checker, node.value))
+    dest.lent_value = value
+    record_owners(checker.borrow_state, dest, owners, at,
+                  checker._scope_binding_borrows[-1] if frame is None else frame,
+                  held_places(checker, value))
 
 
 def value_owners(checker: 'BorrowChecker', value: e.ShirExpr) -> tuple:
     """The owners that a view of `value` freezes: the owners of the sources of a borrowed
-    call (`borrowed_returns.call_owners`), else the owner of the place and its owners."""
+    call (`borrowed_returns.call_owners`), else the owner of the place and its owners, and the
+    owners of a lent iterator that no name holds."""
     call = borrowed_call(checker, value)
     if call is not None:
         return call_owners(checker, call)[0]
     owner = borrow_owner(checker, value)
-    return () if owner is None else view_owners(checker, owner)
+    return (lent_owners(checker, value) or () if owner is None
+            else view_owners(checker, owner))
 
 
 def held_places(checker: 'BorrowChecker', value: object) -> tuple[HeldPlace, ...]:

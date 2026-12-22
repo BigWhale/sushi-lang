@@ -43,8 +43,8 @@ of a rebind of the local of such a `let` (a view of a part of its owners), the v
 of a destructure (each binder views its element), the
 operand of a `??` that reads through a borrowed owning wrapper or through the answer of a
 call with a `peek` return, and the receiver of an
-`or_err` that is the operand of a `??`. The wrapper is a local that holds a borrow: a
-parameter with no `nom`, a local of a reference type, or a let-borrow. The receiver of the
+`or_err` that is the operand of a `??`. The wrapper is a local that holds a borrow
+(`_borrowed_locals`), a field, an element or a container get-out. The receiver of the
 `or_err` is a view by the shape of the call. A REJECT row at any other
 position of a body that `borrow` ended with no error is a gap too. A gap is the internal
 error CE0157, which names the pass and the table.
@@ -56,12 +56,13 @@ from typing import Any, Callable, Iterator, TypeAlias
 from sushi_lang.semantics.generics.builtin_signatures import builtin_signature_of
 from sushi_lang.semantics.generics.iterators import (
     NEXT, answers_an_iterator, is_lazy_adapter, lends_a_part, produces_an_iterator)
-from sushi_lang.semantics.method_effects import ITERATOR_FAMILY, receiver_convention
+from sushi_lang.semantics.method_effects import ITERATOR_FAMILY, answers_view, receiver_convention
 from sushi_lang.semantics.ownership import Ownership
 from sushi_lang.semantics.param_modes import Convention
 from sushi_lang.semantics.places import Step, walk_place
 from sushi_lang.internals import errors as er
 from sushi_lang.semantics.shir import exprs as e
+from sushi_lang.semantics.shir import patterns as p
 from sushi_lang.semantics.shir import stmts as s
 from sushi_lang.semantics.shir.body import ShirBody
 from sushi_lang.semantics.shir.callee import Builtin, Method
@@ -208,6 +209,13 @@ def _reads_a_lent_item(call: e.Call, typeck: TypeckResults) -> bool:
             and resolved.callee.method.name == NEXT)
 
 
+def views_a_taken_iterator(call: e.Call, typeck: TypeckResults) -> bool:
+    """Is `call` a call with a `peek` return that takes an iterator with `nom` and does not
+    answer one? The callee frees the state of the iterator, and the answer can be an item."""
+    return (_borrowed_call(call, typeck) and bool(typeck.lent_positions_of(call.shir_id))
+            and not answers_an_iterator(typeck.type_of(call.shir_id)))
+
+
 def _iterator_gaps(call: e.Call, ownership: OwnershipResults) -> Iterator[str]:
     lent = ownership.lent_of(call.shir_id)
     if lent is None:
@@ -226,8 +234,10 @@ def _capture_gaps(lam: e.Lambda, lift: LiftResults,
 def _borrowed_locals(body: ShirBody, typeck: TypeckResults,
                      ownership: OwnershipResults) -> set[LocalId]:
     """The locals that hold a borrow: a parameter with no `nom`, a local of a reference
-    type, a let-borrow (a `let` whose value answers REJECT), and the binder of a direct
-    walk."""
+    type, a `let peek` or a `let poke` (its row holds the type with no reference), a
+    let-borrow (a `let` whose value answers REJECT), each binder of a borrowed destructure,
+    each binder of a pattern but a `nom` one, a `peek` or `poke` binder of a walk, and the
+    binder of a direct walk."""
     borrowed = {param.local for param in body.params
                 if param.convention is not Convention.OWNED}
     borrowed |= {local.id for local in body.locals
@@ -240,8 +250,15 @@ def _borrowed_locals(body: ShirBody, typeck: TypeckResults,
                          if convention is not Convention.OWNED}
         elif (isinstance(value, s.Assign) and value.is_init
                 and isinstance(value.target, e.LocalRef)
-                and ownership.ownership_of(value.value.shir_id) is Ownership.REJECT):
+                and (isinstance(value.value, e.Borrow)
+                     or ownership.ownership_of(value.value.shir_id) is Ownership.REJECT)):
             borrowed.add(value.target.local)
+        elif (isinstance(value, s.Destructure)
+                and ownership.ownership_of(value.value.shir_id) is Ownership.REJECT):
+            borrowed |= {found for _at, found in walk(value.targets, "targets")
+                         if isinstance(found, LocalId)}
+        elif isinstance(value, p.PatBinding) and not isinstance(value.by, p.Nom):
+            borrowed.add(value.local)
         elif (isinstance(value, s.Loop) and isinstance(value.source, s.Items)
                 and isinstance(value.source.binder, LocalId)
                 and _binder_borrows(value, typeck)):
@@ -250,8 +267,10 @@ def _borrowed_locals(body: ShirBody, typeck: TypeckResults,
 
 
 def _binder_borrows(loop: s.Loop, typeck: TypeckResults) -> bool:
-    """Whether the binder of `loop` holds a borrow: a direct walk, or a value walk of an
-    iterator whose item has a `peek` part."""
+    """Whether the binder of `loop` holds a borrow: a `peek` or `poke` binder, a direct walk,
+    or a value walk of an iterator whose item has a `peek` part."""
+    if isinstance(loop.source, s.Items) and isinstance(loop.source.by, s.Ref):
+        return True
     kind = typeck.loop_kind_of(loop.shir_id)
     if isinstance(kind, IteratorValue):
         source = loop.source
@@ -269,8 +288,7 @@ def borrowed_views(body: ShirBody, typeck: TypeckResults,
     read-through `or_err` that is the operand of a `??`. A rebind
     form takes each owning element, so `borrow` refuses its borrowed value (CE2411) at each
     place of one; a value of a rebind form with no such place is read. A REJECT row comes only for a
-    wrapper that owns, so the operand of the `??` is a local that holds a borrow, or a `??`
-    over one (a nested `??`)."""
+    wrapper that owns."""
     borrowed = _borrowed_locals(body, typeck, ownership)
     view_lets = _view_lets(body, typeck, ownership)
     views: set[ShirId] = set()
@@ -280,15 +298,39 @@ def borrowed_views(body: ShirBody, typeck: TypeckResults,
         elif (isinstance(value, s.Assign) and isinstance(value.target, e.LocalRef)
                 and value.target.local in view_lets):
             views.add(value.value.shir_id)
-        elif isinstance(value, e.Try) and (
-                walk_place(value.inner, Step.TRY).local in borrowed
-                or _borrowed_call(walk_place(value.inner, Step.TRY).node, typeck)):
+        elif isinstance(value, e.Try) and _reads_a_borrowed_wrapper(
+                value.inner, borrowed, typeck, ownership):
             views.add(value.inner.shir_id)
         elif isinstance(value, e.Try):
             receiver = _read_through_receiver(value.inner, typeck)
             if receiver is not None:
                 views.add(receiver.shir_id)
     return views
+
+
+def _reads_a_borrowed_wrapper(operand: e.ShirExpr, borrowed: set[LocalId],
+                              typeck: TypeckResults, ownership: OwnershipResults) -> bool:
+    """Whether the operand of a `??` reads a wrapper that another owner keeps: under each
+    nested `??`, a local that holds a borrow, a field, an element, a container get-out or the
+    answer of a call with a `peek` return; or a `??` over an `or_err` whose receiver has a
+    REJECT row."""
+    walked = walk_place(operand, Step.TRY)
+    root = walked.node
+    if isinstance(root, e.LocalRef):
+        return root.local in borrowed
+    if (isinstance(root, (e.Field, e.Index)) or _borrowed_call(root, typeck)
+            or _answers_a_view(root, typeck)):
+        return True
+    receiver = _read_through_receiver(root, typeck) if walked.path else None
+    return (receiver is not None
+            and ownership.ownership_of(receiver.shir_id) is Ownership.REJECT)
+
+
+def _answers_a_view(node: object, typeck: TypeckResults) -> bool:
+    """Whether `node` is a call of a built-in method that answers a view of its receiver."""
+    resolved = typeck.callee_of(node.shir_id) if isinstance(node, e.Call) else None
+    return (resolved is not None and isinstance(resolved.callee, Builtin)
+            and answers_view(resolved.callee.method))
 
 
 def _view_lets(body: ShirBody, typeck: TypeckResults,
@@ -305,7 +347,7 @@ def _borrowed_call(node: object, typeck: TypeckResults) -> bool:
     return isinstance(node, e.Call) and typeck.sources_of(node.shir_id) is not None
 
 
-def _read_through_receiver(operand: e.ShirExpr, typeck: TypeckResults) -> e.ShirExpr | None:
+def _read_through_receiver(operand: object, typeck: TypeckResults) -> e.ShirExpr | None:
     """The receiver of `operand` when it is a call of a built-in method that reads a
     borrowed receiver through (`reads_borrow_through`: `or_err`), else None."""
     resolved = typeck.callee_of(operand.shir_id) if isinstance(operand, e.Call) else None
@@ -342,6 +384,9 @@ def missing_ownership(body: ShirBody, typeck: TypeckResults, lift: LiftResults,
         if (isinstance(value, e.Call) and _reads_a_lent_item(value, typeck)
                 and ownership.item_views_iterator(value.shir_id) is None):
             answers.append("item view")
+        if (isinstance(value, e.Call) and views_a_taken_iterator(value, typeck)
+                and ownership.taken_owners_of(value.shir_id) is None):
+            answers.append("owners of the taken iterators")
         if isinstance(value, e.Lambda):
             answers.extend(_capture_gaps(value, lift, ownership))
         if (isinstance(value, s.Loop) and _walks_a_value(value, typeck)

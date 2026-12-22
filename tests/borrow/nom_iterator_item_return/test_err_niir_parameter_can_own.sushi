@@ -1,0 +1,61 @@
+# A parameter can hold an iterator that owns its storage, and so can its clone. A function that
+# returns no item of its `nom` parameter accepts such an iterator, so it cannot use the answer.
+# A template has the error where it is written.
+# EXPECT_ERROR_CODES_EXACT: CE2444, CE2444, CE2444, CE2444, CE2444, CE2444, CE2444
+use <collections/iter>
+
+fn text() string:
+    return "alphaalphaalphaalpha beta gamma".concat("")
+
+fn junk() string:
+    return "XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX".concat("")
+
+fn first(nom Iterator@(peek string) it) peek string | StdError:
+    foreach(w in it):
+        return Result.Ok(w)
+    return Result.Err(StdError.Error)
+
+fn taken(nom Iterator@(peek string) it, string other) peek string:
+    match it.next():
+        Maybe.Some(w) -> return w
+        Maybe.None -> return other
+
+fn owned() Iterator@(peek string):
+    return text().split_whitespace()
+
+fn length(nom Iterator@(peek string) it) i64:
+    return taken(nom it, "-").len()
+
+fn of_a_clone(Iterator@(peek string) it) i64:
+    return taken(nom it.clone(), "-").len()
+
+fn returned_clone(peek Iterator@(peek string) it, string other) peek string:
+    return taken(nom it.clone(), other)
+
+fn answers_an_iterator(nom Iterator@(peek string) it, string other) peek Iterator@(peek string):
+    println(taken(nom it, "-"))
+    return other.split(" ")
+
+fn answers_a_number(nom Iterator@(peek string) it, i32[] numbers) peek i32:
+    println(taken(nom it, "-"))
+    return numbers[0]
+
+fn template@(T)(nom Iterator@(peek string) it, T other) peek T:
+    println(taken(nom it, "-"))
+    return other
+
+fn returned_owned(string other) peek string:
+    return taken(nom other.clone().split_whitespace(), other)
+
+fn main() i32:
+    let string t = text()
+    println(length(nom owned()))
+    let Iterator@(peek string) it = owned()
+    println(of_a_clone(it))
+    println(returned_clone(peek it, t))
+    foreach(w in answers_an_iterator(nom owned(), t)):
+        println(w)
+    println(answers_a_number(nom owned(), from([1])))
+    println(template(nom owned(), 4))
+    println(returned_owned(t))
+    return 0

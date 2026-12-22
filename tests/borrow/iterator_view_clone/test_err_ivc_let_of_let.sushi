@@ -1,0 +1,21 @@
+# A clone of a `let` of a `let` borrows the iterator parameter behind both.
+# EXPECT_ERROR_CODES_EXACT: CE2411
+use <collections/iter>
+
+fn escape(Iterator@(peek string) it) Iterator@(peek string):
+    let Iterator@(peek string) j = it
+    let Iterator@(peek string) k = j
+    return k.clone()
+
+fn make() Iterator@(peek string):
+    let string text = "alpha beta gamma delta epsilon zeta".concat("")
+    let Iterator@(peek string) words = text.split_whitespace()
+    return escape(words)
+
+fn main() i32:
+    let Iterator@(peek string) bad = make()
+    let string other = "XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX".concat("")
+    foreach(w in bad):
+        println(w)
+    println(other)
+    return 0

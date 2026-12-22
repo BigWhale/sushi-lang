@@ -1,0 +1,58 @@
+# A call that changes two `var`s makes two changes: each owner has its error, with the notes of
+# its own reads. A binding or a view of the two owners has one error, for the first of them.
+# EXPECT_ERROR_CODES_EXACT: CE2412 CE2412 CE2412 CE2412 CE2412 CE2412 CE2412 CE2412 CE2412 CE2412
+# EXPECT_STDERR_CONTAINS: "cannot mutate 'left' while 'a' borrows from it"
+# EXPECT_STDERR_CONTAINS: "cannot mutate 'right' while 'right.tail()' borrows from it"
+# EXPECT_STDERR_CONTAINS: "cannot mutate 'left' while 'both' borrows from it"
+# EXPECT_STDERR_CONTAINS: "cannot mutate 'left' while 'mix(left, right)' borrows from it"
+var string left = "l"
+var string right = "r"
+
+extend string tail() peek string:
+    return self
+
+extend string kept(string o) peek string:
+    println(o)
+    return self
+
+fn mix(string a, string b) peek string:
+    println(b)
+    return a
+
+fn three(string a, string b, string c) i64:
+    return a.len() + b.len() + c.len()
+
+fn change() string:
+    left := "q".repeat(3)
+    right := "q".repeat(3)
+    return "x"
+
+fn in_the_body(string a, string b) i64:
+    left := "q".repeat(3)
+    right := "q".repeat(3)
+    return a.len() + b.len()
+
+fn view_and_binding() ~:
+    let string a = left.tail()
+    println(three(a, right.tail().kept(change()), "b"))
+    return ~
+
+fn places() ~:
+    println(three(left, right, change()))
+    println("{left} {right} {change()}")
+    println(in_the_body(left, right))
+    return ~
+
+fn one_loan_of_two_owners() ~:
+    let string both = mix(left, right)
+    println(three(both, "b", change()))
+    println(three(mix(left, right), "b", change()))
+    return ~
+
+fn main() i32:
+    left := "l".concat("")
+    right := "r".concat("")
+    view_and_binding()
+    places()
+    one_loan_of_two_owners()
+    return 0

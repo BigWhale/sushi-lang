@@ -1,0 +1,75 @@
+# An iterator that the function made over storage that it only borrows owns no storage, and neither
+# does its clone or the answer of a `peek` function over it: the item lives after the clone.
+# EXPECT_STDOUT_EXACT: 3\nalphaalphaalphaalpha\n3\nalphaalphaalphaalpha\n1\nalphaalphaalphaalpha\nalphaalphaalphaalpha beta\nalphaalphaalphaalpha\nbeta\n4\n
+# EXPECT_NO_LEAKS
+# EXPECT_NO_OVERREAD
+use <collections/iter>
+
+fn drain(nom Iterator@(peek string) it) i32:
+    let i32 n = 0
+    foreach(_ in it):
+        n := n + 1
+    return n
+
+fn owned() Iterator@(peek string):
+    return "alphaalphaalphaalpha beta gamma delta".concat("").split_whitespace()
+
+fn copy(peek Iterator@(peek string) it) peek Iterator@(peek string):
+    return it.clone()
+
+fn front(nom Iterator@(peek string) it) peek Iterator@(peek string):
+    return it.take(2)
+
+fn of_clone(peek string text) ~:
+    let Iterator@(peek string) b = text.split_whitespace()
+    let Iterator@(peek string) c = b.clone()
+    match c.next():
+        Maybe.Some(s) ->
+            println(drain(nom c))
+            println(s)
+        Maybe.None -> println("none")
+
+fn of_answer(peek string text) ~:
+    let Iterator@(peek string) b = text.split_whitespace()
+    let Iterator@(peek string) c = copy(peek b)
+    match c.next():
+        Maybe.Some(s) ->
+            println(drain(nom c))
+            println(s)
+        Maybe.None -> println("none")
+
+fn of_nom_answer(peek string text) ~:
+    let Iterator@(peek string) c = front(nom text.split_whitespace())
+    match c.next():
+        Maybe.Some(s) ->
+            println(drain(nom c))
+            println(s)
+        Maybe.None -> println("none")
+
+fn two(peek string text) ~:
+    let Iterator@(peek string) c = text.split_whitespace().clone()
+    println("{c.next().realise("-")} {c.next().realise("-")}")
+
+fn first(peek string text) peek string | StdError:
+    foreach(w in text.split_whitespace().clone()):
+        return Result.Ok(w)
+    return Result.Err(StdError.Error)
+
+fn second(peek string text) peek string | StdError:
+    let Iterator@(peek string) c = text.split_whitespace().clone().skip(1)
+    match c.next():
+        Maybe.Some(s) -> return Result.Ok(s)
+        Maybe.None -> return Result.Err(StdError.Error)
+
+fn main() i32:
+    let string text = "alphaalphaalphaalpha beta gamma delta".concat("")
+    of_clone(peek text)
+    of_answer(peek text)
+    of_nom_answer(peek text)
+    two(peek text)
+    let string a = first(peek text).realise("?")
+    let string b = second(peek text).realise("?")
+    println(a)
+    println(b)
+    println(drain(nom owned()))
+    return 0

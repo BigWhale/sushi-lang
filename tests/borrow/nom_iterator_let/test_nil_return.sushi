@@ -1,0 +1,64 @@
+# A `let` takes a `nom` iterator parameter, and a `peek` return gives the `let` back: over an
+# array, a list, a range and a copy that the iterator owns, through each `let` and branch.
+# EXPECT_STDOUT_EXACT: 1\n2\n3\n4\n5\n1\n2\nann 32\nbob 32\nalphaalphaalphaalpha 32\nbeta 32\nann 32\nbob 32\nbeta 32\nx alphaalphaalphaalpha\nx beta\nalphaalphaalphaalpha 32\nbeta 32\nann 32\nbob 32\nalphaalphaalphaalpha 32\nbeta 32\n
+# EXPECT_NO_LEAKS
+# EXPECT_NO_OVERREAD
+use <collections/iter>
+
+fn kept(nom Iterator@(i32) it) peek Iterator@(i32):
+    let Iterator@(i32) x = it
+    return x
+
+fn chained(nom Iterator@(peek string) it) peek Iterator@(peek string):
+    let Iterator@(peek string) x = it
+    let Iterator@(peek string) y = x
+    let Iterator@(peek string) z = y
+    return z
+
+fn branched(nom Iterator@(peek string) it, bool all) peek Iterator@(peek string):
+    if (all):
+        let Iterator@(peek string) x = it
+        return x
+    let Iterator@(peek string) y = it
+    return y.skip(1)
+
+fn copied(nom Iterator@(peek string) it) peek Iterator@(peek string):
+    let Iterator@(peek string) x = it
+    let Iterator@(peek string) y = x.clone()
+    foreach(w in x):
+        println("x {w}")
+    return y
+
+fn joined(nom Iterator@(peek string) a, nom Iterator@(peek string) b) peek Iterator@(peek string):
+    let Iterator@(peek string) x = a
+    let Iterator@(peek string) y = b
+    return x.chain(nom y)
+
+fn owned() Iterator@(peek string):
+    return "alphaalphaalphaalpha beta".concat("").split_whitespace()
+
+fn show(nom Iterator@(peek string) it) ~:
+    foreach(w in it):
+        let string junk = "XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX".concat("")
+        println("{w} {junk.len()}")
+
+fn main() i32:
+    let i32[] a = from([1, 2])
+    let List@(i32) l = List.new()
+    l.push(3)
+    foreach(v in kept(nom a.iter())):
+        println(v)
+    foreach(v in kept(nom l.iter())):
+        println(v)
+    foreach(v in kept(nom 4..6)):
+        println(v)
+    foreach(v in kept(nom a.clone().iter())):
+        println(v)
+    let string[] names = from(["ann".concat(""), "bob".concat("")])
+    show(nom chained(nom names.iter()))
+    show(nom chained(nom owned()))
+    show(nom branched(nom names.iter(), true))
+    show(nom branched(nom owned(), false))
+    show(nom copied(nom owned()))
+    show(nom joined(nom names.iter(), nom owned()))
+    return 0

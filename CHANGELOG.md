@@ -106,6 +106,59 @@ All notable changes to Sushi Lang will be documented in this file.
 
 ### Fixed
 
+- **A function can return an item of its `nom` iterator parameter (#1644).** With
+  `fn first(nom Iterator@(peek string) it) peek string`, most uses of `first(nom t.split(" "))`
+  were the internal error CE0158. The answer borrows `t` now, and a change of `t` while the answer
+  lives is CE2412. When the iterator can own its storage (`first(nom make().split(" "))`), the
+  call frees that storage. So the call is CE2444, also for a use in the same statement: a `let`
+  of the answer compiled, and the program read freed memory. A `let` of an answer over an iterator
+  that walks a temporary (`rest(nom words(make()))`) is CE2444 too.
+  A template refuses such a use when one of its copies can take an iterator that owns its storage.
+- **`p??` over a view of a `Result` reads the payload through the view (#1642).** With
+  `let peek Result@(string, StdError) p = r`, `p??.clone()` and the statement `p??` were the
+  internal error CE0157, and so were a `let poke`, a binder of a `match`, a `foreach` or a
+  destructure, a field (`h.r??`), an element (`rs[0]??`) and `o.get()??` of an `Own`. Each one
+  follows the rule of a borrowed parameter now: a read is legal, and a position that takes the
+  payload is CE2411. `??` over a constant or a `var` that owns was the internal error CE0000,
+  and it is CE2436.
+- **A clone of a view of a lent iterator borrows the owners of that iterator.** With `let j = it`
+  of an iterator parameter, `return j.clone()` compiled, and the caller read freed memory. The
+  same fault came through `let peek`, `let poke`, a `let` of `self`, a binder of a `match`, a
+  `Result` that holds the iterator, the answer of `realise`, `expect` or `clone()` of that
+  `Result`, a lent default of `realise`, and an adapter over the clone. Each one is CE2411 now,
+  as `return it.clone()` is. A binder of `match (xs.iter(), 1):` freezes `xs` to its last use, so
+  a change of `xs` before it is CE2412 (#1636).
+- **An item of a clone of an iterator parameter borrows the clone (#1641).** With
+  `let c = it.clone()`, the item of `c.next()` was readable after `drain(nom c)`, and the program
+  read freed memory when the iterator of the caller owned its storage. It is CE2412 now, also for
+  an adapter over the clone, a clone of `self`, and the answer of a `peek` function that gives
+  back a clone of its source or its `nom` iterator. A second `next()` while the item is in use is
+  CE2412, and two calls of `c.next()` in one statement are CE2403. Use the item first, or keep
+  `s.clone()`. An item of such a clone that a `peek` function returns, from a `match` or from a
+  `foreach`, is CE2443.
+- **A `let` or an adapter can take a `nom` iterator parameter (#1641).** With `let c = it`, a
+  call of `c.next()`, a walk of `c` and a return of `c` from a `peek` function were the internal
+  error CE0158. A `peek` function can also return `r.clone()??` of a `Result` parameter that
+  holds an iterator; it was CE2443.
+- **A use of a `nom` iterator parameter that a `let` took is one error (#1638).** After
+  `let j = it`, a use of `it` and then of `j` gave CE2405 and CE2412. It is CE2405 only now.
+- **`r??` of a `let` that holds a lent iterator in a `Result` spends the `let` (#1636).** With
+  `let r = view(peek text)`, `foreach(w in r??.clone())` and `walkw(nom r??.clone())` compiled,
+  and the program freed the iterator two times. `r??` takes the iterator out of `r` now, as it
+  does for each `Result` that the function owns, so a second use of `r` is CE2405, and
+  `r.clone()??` keeps `r`. `foreach(w in r??)`, `f(nom r??)`, `return Result.Ok(r??)` in a `peek`
+  function and `match nom r:` are legal; they were CE2411. `let j = r??` and then `j.clone()` was
+  CE0000.
+- **The clone of a temporary lent iterator can leave the function (#1636).**
+  `walkw(nom s.split_whitespace().clone())`, and the return of such a clone from a `peek`
+  function, were CE0158. A lambda that captures an owned iterator can answer its clone; it was
+  CE2411.
+- **An argument that moves the owner of a lent iterator, which the same call takes with `nom`, is
+  a borrow error (#1637).** `total(nom a.iter(), eat(nom a))`, `a.iter().total(eat(nom a))` and
+  the same calls with a `let` of the iterator are CE2412. They compiled, and the callee read
+  freed memory. An argument that changes the owner through a reference, or that calls a function
+  which changes a unit `var`, is CE2412 too. An owner that the call itself takes before the
+  iterator (`f(nom a, nom a.iter())`) is CE2401, as it is after the iterator.
 - **An argument that moves the function value or the `nom self` receiver of its call is a borrow
   error (#1620).** `p.f(eat(nom p))`, `f(eat(nom f))` for a closure that owns its captures, and
   `xs.tk(eat(nom xs))` for a method with `nom self` are CE2401. A field or an element under the
@@ -118,6 +171,12 @@ All notable changes to Sushi Lang will be documented in this file.
 - **One change of an owner under a view argument gives one error (#1623).**
   `println(t.mix(change(poke t)))`, where `mix` answers a view of `t`, gave CE2412 and then CE2407
   for the same `poke`. It gives CE2412 only. A conflict that no CE2412 reports is still CE2407.
+- **One change of an owner gives one error for operands of different kinds (#1640).**
+  `println(xs.mine(xs, chn(nom xs)))`, which takes and reads `xs`, gave two CE2401, and
+  `println(t.mix(t.tail().mix(change(poke t))))` gave two CE2412. Each one gives one error now,
+  with a note at each operand; the first operand gives the code. The same is true for two
+  bindings of the owner, and for a use of the moved owner outside the call, which gave CE2405 too.
+  A call that changes two `var`s gives an error for each `var` that an operand reads.
 - **A plain part of a matched tuple literal has its value at its position (#1617).**
   `match (h.xs[2], clear(poke h)):` read freed memory. `match (h.n, bump(poke h)):` gave the new
   value of `h.n` and gives the old one now, the same as `h.n + bump(poke h)`. A part that a `poke`

@@ -1,0 +1,62 @@
+# A `let` takes the `nom` iterator parameter of a generic function, of a method and of a function
+# value, and the `nom self` of an extension of an iterator.
+# EXPECT_STDOUT_EXACT: 1\n2\nann\nbob\nann\nbob\nalphaalphaalphaalpha\nbeta\ngamma\n> one\n> two\n> three\n> alphaalphaalphaalpha\n> beta\n> gamma\n2\n2\ntwo\nthree\n2\nbeta\ngamma\n2\n
+# EXPECT_NO_LEAKS
+# EXPECT_NO_OVERREAD
+use <collections/iter>
+
+struct Prefix:
+    string text
+
+fn owned() Iterator@(peek string):
+    return "alphaalphaalphaalpha beta gamma".concat("").split_whitespace()
+
+fn kept@(T)(nom Iterator@(T) it) peek Iterator@(T):
+    let Iterator@(T) j = it
+    return j
+
+fn lent@(T)(nom Iterator@(peek T) it) peek Iterator@(peek T):
+    let Iterator@(peek T) j = it
+    return j
+
+extend Prefix show(nom Iterator@(peek string) it) ~:
+    let Iterator@(peek string) j = it
+    foreach(w in j):
+        println("{self.text}{w}")
+
+extend@(T) Iterator@(T) count_all(nom self) i32:
+    let Iterator@(T) j = self
+    let i32 n = 0
+    foreach(_ in j):
+        n := n + 1
+    return n
+
+fn last_two(nom Iterator@(peek string) it) i32:
+    let Iterator@(peek string) j = it.skip(1)
+    let i32 n = 0
+    foreach(w in j):
+        println(w)
+        n := n + 1
+    return n
+
+fn main() i32:
+    let string t = "one two three".concat("")
+    let string[] names = from(["ann".concat(""), "bob".concat("")])
+    let i32[] a = from([1, 2])
+    foreach(v in kept(nom a.iter())):
+        println(v)
+    foreach(v in kept(nom names.iter().clone_each())):
+        println(v)
+    foreach(v in lent(nom names.iter())):
+        println(v)
+    foreach(v in lent(nom owned())):
+        println(v)
+    let Prefix p = Prefix("> ")
+    p.show(nom t.split_whitespace())
+    p.show(nom owned())
+    println(a.iter().count_all())
+    println(a.clone().iter().count_all())
+    let fn(nom Iterator@(peek string)) -> i32 walk = last_two
+    println(walk(nom t.split_whitespace()))
+    println(walk(nom owned()))
+    return 0

@@ -50,7 +50,7 @@ from .flow import FlowFacts, LoopFrame, record_exit, terminates
 from .methods import MUTATING_METHODS
 from .iterators import declare_lent_iterator_param, write_heap_decisions
 from .regions import View, write_regions
-from .state import BorrowState, OwnerChange
+from .state import BorrowState, ChangeReport, OwnerChange
 from .statements import check_block
 from .types import TypeQueries
 from .writes import READONLY_RECEIVERS
@@ -58,7 +58,6 @@ from .writes import READONLY_RECEIVERS
 if TYPE_CHECKING:
     from sushi_lang.semantics.shir import exprs as e
     from sushi_lang.semantics.passes.var_changes import VarChangeSummary
-    from .calls import _Reports
     from sushi_lang.semantics.shir.body import ShirBody, ShirLocal, ShirParam
     from sushi_lang.semantics.shir.ids import DeclId, LocalId, ShirId
     from sushi_lang.semantics.shir.lowering import LoweredProgram
@@ -137,6 +136,8 @@ class BorrowChecker:
         # Each call of a built-in method whose write of its receiver the gate refused: a
         # reference into its answer has that one error.
         self.refused_writes: Set[ShirId] = set()
+        # Each call that CE2444 refuses at the call: its answer views storage that it freed.
+        self.freed_answers: Set[ShirId] = set()
         # The new values of the statement that a `Drop` body can change a `var` for, and the
         # values that a position took (`var_calls.py`).
         self.new_values: list[e.ShirExpr] = []
@@ -146,7 +147,7 @@ class BorrowChecker:
         self.owner_changes: Optional[list[OwnerChange]] = None
         # The reports of that log, keyed by the change, which its outermost frame gives
         # at its end (`calls.logged_changes`); None when no log is open.
-        self.change_reports: Optional['_Reports'] = None
+        self.change_reports: Optional[dict[int, ChangeReport]] = None
         # True when the walk of the body in typecheck reported an error.
         self.typecheck_failed = False
 
@@ -196,8 +197,10 @@ class BorrowChecker:
     def has_an_error(self) -> bool:
         """Whether the body, this unit or the program has an error so far. An error of
         another unit counts too (`program_failed`), so `dispatch.unhandled` then ends the
-        walk with no CE0000, and an internal fault of this unit stays hidden."""
+        walk with no CE0000, and an internal fault of this unit stays hidden. So does an
+        error that waits for the end of its expression (`change_reports`)."""
         return (self.typecheck_failed or self.reporter.has_offered_errors
+                or bool(self.change_reports)
                 or self.program_failed())
 
     def _enter(self, decl: object, body: ShirBody, tables: SymbolTables) -> None:
@@ -223,6 +226,7 @@ class BorrowChecker:
         self.leaving_calls = set()
         self.try_operands = set()
         self.refused_writes = set()
+        self.freed_answers = set()
         self.new_values = []
         self.taken_values = set()
         self.owner_changes = None

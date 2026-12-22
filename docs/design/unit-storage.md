@@ -71,7 +71,7 @@ at its first borrow in a body, keyed by the symbol of its global (`storage_state
 - **Borrowable like a local.** `peek v` and `poke v` take its address; one `poke` at a
   time ([CE2403](../error-catalog.md#ce2403)); a `poke` beside a `peek` is [CE2407](../error-catalog.md#ce2407). `foreach(poke r in v.iter())` points
   into its element storage.
-- **Never moved out of** ([CE2436](../error-catalog.md#ce2436)). `f(nom v)`, `let T x = v`, `return v` and a `nom self`
+- **Never moved out of** ([CE2436](../error-catalog.md#ce2436)). `f(nom v)`, `let T x = v`, `return v`, `v??` and a `nom self`
   method such as `close()` would hand storage nothing re-initializes to a callee or a
   binding that frees it. The rule is [CE2410](../error-catalog.md#ce2410)'s, the one that fences `main`'s argv view,
   and it applies to an OWNING type only: a plain `var i32` copies out freely. It reads

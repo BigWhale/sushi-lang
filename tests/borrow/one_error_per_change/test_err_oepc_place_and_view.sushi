@@ -1,0 +1,22 @@
+# One change that reaches a place and a view is one error. The first operand in the source
+# order gives the message and the help, and each note keeps its own text (#1640).
+# EXPECT_ERROR_CODES_EXACT: CE2412
+# EXPECT_STDERR_CONTAINS: "cannot mutate 't' while 't.mix(...)' borrows from it"
+# EXPECT_STDERR_CONTAINS: "'t' is read here, by `t.mix(...)`, after the change"
+# EXPECT_STDERR_CONTAINS: "'t.tail()' is used here, after the change"
+# EXPECT_STDERR_CONTAINS: "put the change on its own line before the statement"
+extend string mix(string other) peek string:
+    println(other.len())
+    return self
+
+extend string tail() peek string:
+    return self
+
+fn change(poke string s) string:
+    s := "zzzz".repeat(8)
+    return "x"
+
+fn main() i32:
+    let string t = "Mostly Harmless".concat("")
+    println(t.mix(t.tail().mix(change(poke t))))
+    return 0

@@ -1,0 +1,43 @@
+# The rules of an iterator that owns storage apply to the clone of a parameter: a later `next()`
+# and a rebind behind a `poke` end the item, and one statement has one `next()`.
+# EXPECT_ERROR_CODES_EXACT: CE2412, CE2412, CE2403
+use <collections/iter>
+
+fn drain(nom Iterator@(peek string) it) i32:
+    let i32 n = 0
+    foreach(_ in it):
+        n := n + 1
+    return n
+
+fn owned() Iterator@(peek string):
+    return "alphaalphaalphaalpha beta gamma delta".concat("").split_whitespace()
+
+fn rebind(poke Iterator@(peek string) it) ~:
+    it := owned()
+
+fn later(Iterator@(peek string) it) ~:
+    let Iterator@(peek string) c = it.clone()
+    match c.next():
+        Maybe.Some(s) ->
+            println(c.next().realise("-"))
+            println(s)
+        Maybe.None -> println("none")
+
+fn rebound(Iterator@(peek string) it) ~:
+    let Iterator@(peek string) c = it.clone()
+    match c.next():
+        Maybe.Some(s) ->
+            rebind(poke c)
+            println(s)
+        Maybe.None -> println("none")
+
+fn two(Iterator@(peek string) it) ~:
+    let Iterator@(peek string) c = it.clone()
+    println("{c.next().realise("-")} {c.next().realise("-")}")
+
+fn main() i32:
+    let Iterator@(peek string) a = owned()
+    later(a)
+    rebound(a)
+    two(a)
+    return 0

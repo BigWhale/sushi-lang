@@ -17,12 +17,14 @@ from typing import TYPE_CHECKING, Optional
 from sushi_lang.internals import errors as er
 from sushi_lang.semantics.borrowed_return import (
     RECEIVER_POSITION, BorrowedReturn, borrowed_return_of, call_sources, sources_in)
+from sushi_lang.semantics.generics.iterators import answers_an_iterator, item_parts, lends_a_part
 from sushi_lang.semantics.ownership import Provenance, TypeClass
 from sushi_lang.semantics.passes.collect.functions import GenericFuncDef
 from sushi_lang.semantics.shir import exprs as e
 from sushi_lang.semantics.shir.body import Instance, ShirBody
 from sushi_lang.semantics.shir.callee import Builtin
-from sushi_lang.semantics.typesys import IteratorType, deref_type
+from sushi_lang.semantics.shir.ownership_check import views_a_taken_iterator
+from sushi_lang.semantics.typesys import IteratorType, Type, deref_type
 
 from . import arms
 from .diagnostics import read_spelled, spelled
@@ -43,12 +45,16 @@ class BodyReturn:
     `template_copy` is True for a monomorphized copy of a template. A value that owns
     nothing in the copy may be a value of a type parameter in the template, and the
     template check judged it there.
+
+    `answer` is the declared type, and `lent_iterators` are the `nom` iterator parameters.
     """
     record: BorrowedReturn
     sources: tuple[str, ...]
     source_locals: frozenset[LocalId]
     params: frozenset[LocalId]
     template_copy: bool = False
+    answer: Optional[Type] = None
+    lent_iterators: frozenset[LocalId] = frozenset()
 
 
 def body_return(checker: 'BorrowChecker', decl: object,
@@ -62,7 +68,39 @@ def body_return(checker: 'BorrowChecker', decl: object,
     return BodyReturn(record, sources,
                       frozenset(by_name[name] for name in sources if name in by_name),
                       frozenset(by_name.values()),
-                      isinstance(decl, GenericFuncDef) and isinstance(body.origin, Instance))
+                      isinstance(decl, GenericFuncDef) and isinstance(body.origin, Instance),
+                      getattr(decl, "ret", None),
+                      frozenset(by_name[name] for name in record.lent_iterators
+                                if name in by_name))
+
+
+def _only_borrows(checker: 'BorrowChecker', body: BodyReturn, call_answer: Optional[Type],
+                  taken: IteratorType) -> bool:
+    """Do the `nom` iterator parameters of `body` own no storage that a call in it, which takes
+    `taken`, can answer a view of? They do when the body answers a view: each caller then
+    refuses an iterator with storage of its own (`settle_taken_iterators`).
+
+    A template must agree with each copy of it. In a copy the answer of the body can be plain,
+    and its caller then refuses nothing: the call must have nothing to view in that copy too.
+    The worst copy has a plain type only where the answer of the body needs one."""
+    if not _views_a_source(checker, body.answer):
+        return False
+    plain = checker.types.params_to_own(body.answer)
+
+    def is_plain_with_the_answer(ty: Optional[Type]) -> bool:
+        return (plain is None or deref_type(ty) == deref_type(body.answer)
+                or not checker.types.owns_in_a_copy(ty, plain))
+
+    return is_plain_with_the_answer(call_answer) or all(
+        is_plain_with_the_answer(part)
+        for part, lent in zip(item_parts(taken), taken.peeks, strict=True) if lent)
+
+
+def _views_a_source(checker: 'BorrowChecker', answer: Optional[Type]) -> bool:
+    """Is an answer of the type `answer` a view that holds no state of its own? An answer of a
+    plain type is a copy, and an iterator owns its state."""
+    return (checker.types.type_class(answer) is TypeClass.MOVE
+            and not answers_an_iterator(checker.types.resolve_named(answer)))
 
 
 # ---------------------------------------------------------------------------------------
@@ -83,7 +121,8 @@ def call_owners(checker: 'BorrowChecker',
     """The owners that the answer of a borrowed call views, and its first temporary source.
 
     A source at a lent-iterator position views the owners of the lent iterator; an owned
-    iterator there goes to the callee, so it gives no owner and no temporary. The item of
+    iterator there goes to the callee, so it gives no owner and no temporary. A lent one that a
+    call makes over a temporary (`words(make())`) gives that temporary. The item of
     `it.next()` is in the storage that the iterator walks: it views the owners of a lent
     iterator, and it views the iterator too when the iterator owns storage
     (`item_borrows_iterator`). A source that is the answer of a borrowed call views the
@@ -92,7 +131,7 @@ def call_owners(checker: 'BorrowChecker',
     temporary.
     """
     from .consume import view_owners
-    from .iterators import item_borrows_iterator, lent_owners
+    from .iterators import item_borrows_iterator, lent_owners, temporary_under
     lent_positions = checker.answers().lent_positions_of(call.shir_id)
     owners: tuple[Owner, ...] = ()
     temporary: Optional[e.ShirExpr] = None
@@ -103,6 +142,7 @@ def call_owners(checker: 'BorrowChecker',
                   and _is_builtin(checker, call) else None)
         if position in lent_positions:
             found = lent_owners(checker, source) or ()
+            temporary = temporary or temporary_under(checker, source)
         elif walked is not None:
             found = walked
             if item_borrows_iterator(checker, source) and names_an_owner(checker, source):
@@ -137,20 +177,88 @@ def binds_the_answer(checker: 'BorrowChecker',
     return borrowed_call(checker, value)
 
 
+def freed_source(checker: 'BorrowChecker', call: e.Call) -> Optional[e.ShirExpr]:
+    """The iterator whose storage is gone when `call` returns, and that the answer can view,
+    or None. The callee takes an iterator at a `nom Iterator@(T)` parameter and frees it at its
+    return, with the storage that it owns. An iterator that lends no part of an item gives the
+    answer nothing to view."""
+    from .iterators import holds_owned_storage, names_without_storage
+    lent_positions = checker.answers().lent_positions_of(call.shir_id)
+    answer = checker.answers().type_of(call.shir_id)
+    if not lent_positions or not _views_a_source(checker, answer):
+        return None
+    body = checker.borrowed_return
+    for position, source in call_sources(checker.answers(), call):
+        taken = deref_type(read_type(checker, source))
+        if position not in lent_positions or not isinstance(taken, IteratorType) \
+                or not lends_a_part(taken):
+            continue
+        params = (body.lent_iterators
+                  if body is not None and _only_borrows(checker, body, answer, taken)
+                  else frozenset())
+        if holds_owned_storage(checker, source, names_without_storage(checker, params)):
+            return source
+    return None
+
+
+def settle_taken_iterators(checker: 'BorrowChecker', call: e.Call, refused: bool) -> None:
+    """The answer of a call that takes an iterator with `nom`: CE2444 when it can view storage
+    that the call freed, also for a use in the same statement. Else the row of the owners of
+    each taken iterator. A `nom` parameter of the body is no owner in it: its storage is the
+    caller's (`_only_borrows`). A call with an error (`refused`) gets no second one."""
+    from .iterators import is_lent_iterator_param, lent_owners
+    if not views_a_taken_iterator(call, checker.answers()):
+        return
+    source = freed_source(checker, call)
+    if source is not None:
+        checker.freed_answers.add(call.shir_id)
+        if refused:
+            return
+        checker.err.emit_with(er.ERR.CE2444, call.loc, use="use", callee=_callee_name(checker, call),
+                              what="the storage of an iterator, which the call frees") \
+            .note_at("this iterator can own its storage, and the call takes it", source.loc) \
+            .help("give an iterator that borrows a local, or walk the iterator here and copy the "
+                  "item with `.clone()`") \
+            .emit()
+        return
+    if checker.discovery_rounds:
+        return
+    lent_positions = checker.answers().lent_positions_of(call.shir_id)
+    checker.table().record_taken_owners(call.shir_id, tuple(dict.fromkeys(
+        owner for position, value in call_sources(checker.answers(), call)
+        if position in lent_positions for owner in lent_owners(checker, value) or ()
+        if not is_lent_iterator_param(checker, owner))))
+
+
+def _views_a_freed_answer(checker: 'BorrowChecker', call: e.Call) -> bool:
+    """Has `call`, or a call whose answer it views, its CE2444 already?"""
+    return call.shir_id in checker.freed_answers or any(
+        inner is not None and _views_a_freed_answer(checker, inner)
+        for inner in (borrowed_call(checker, source)
+                      for _position, source in call_sources(checker.answers(), call)))
+
+
+def _callee_name(checker: 'BorrowChecker', call: e.Call) -> str:
+    if isinstance(call.target, e.Dotted):
+        return call.target.name
+    if isinstance(call.target, e.Named) and isinstance(call.target.ref, e.GlobalRef):
+        return checker.decl_name(call.target.ref.decl).rpartition(".")[2]
+    return spelled(checker, call)
+
+
 def reject_view_of_temporary(checker: 'BorrowChecker', value: e.ShirExpr) -> bool:
     """CE2444 for a `let` of the answer of a borrowed call over a temporary. True when
     refused. The temporary receiver of `it.next()` is the write gate's (CE2429)."""
     call = binds_the_answer(checker, value)
     if call is None or _is_builtin(checker, call):
         return False
+    if _views_a_freed_answer(checker, call):
+        return True
     _owners, temporary = call_owners(checker, call)
     if temporary is None:
         return False
-    callee = (call.target.name if isinstance(call.target, e.Dotted)
-              else checker.decl_name(call.target.ref.decl).rpartition(".")[2]
-              if isinstance(call.target, e.Named) and isinstance(call.target.ref, e.GlobalRef)
-              else spelled(checker, call))
-    checker.err.emit_with(er.ERR.CE2444, value.loc, callee=callee) \
+    checker.err.emit_with(er.ERR.CE2444, value.loc, use="bind", callee=_callee_name(checker, call),
+                          what="a temporary value that is freed at the end of the statement") \
         .note_at("this value is a temporary", temporary.loc) \
         .help("bind the temporary value first and use the binding, or copy the answer with "
               "`.clone()`").emit()
@@ -224,15 +332,25 @@ def _why_not_a_view(checker: 'BorrowChecker', returned: BodyReturn,
                     value: e.ShirExpr) -> Optional[str]:
     """Why `value` is not a borrow of a source, or None when it is one. A lent iterator
     with an owned source in its adapter tree is not one: the caller reads it as a view of
-    the sources only (iteration.md ruling 12, `item_borrows_iterator`)."""
-    from .iterators import item_borrows_iterator, lent_owners
+    the sources only (iteration.md ruling 12). The caller answers for the storage of the
+    iterator that it gave to a parameter. An adapter over a view has its error at the view."""
+    from .iterators import adapts_a_view, holds_owned_storage, lent_owners
+    if adapts_a_view(checker, value):
+        return None
     call = borrowed_call(checker, value)
+    if call is not None and _views_a_freed_answer(checker, call):
+        return None
     if call is not None:
         owners, temporary = call_owners(checker, call)
-        return _TEMPORARY if temporary is not None else _outside(checker, returned, owners)
+        if temporary is not None:
+            return _TEMPORARY
+        if (lent_owners(checker, value) is not None and owners
+                and holds_owned_storage(checker, value, returned.params)):
+            return _OWNED_STORAGE
+        return _outside(checker, returned, owners)
     lent = lent_owners(checker, value)
     if lent is not None:
-        if item_borrows_iterator(checker, value):
+        if holds_owned_storage(checker, value, returned.params):
             return _OWNED_STORAGE
         return _outside(checker, returned, lent)
     if names_an_owner(checker, value):
@@ -240,6 +358,8 @@ def _why_not_a_view(checker: 'BorrowChecker', returned: BodyReturn,
         if owner is None or owner in returned.source_locals:
             return None
         state = checker.borrow_state.get(owner)
+        if state is not None and state.dies_with_the_loop:
+            return _LOOP_STORAGE
         if state is not None and state.is_let_borrow:
             return (_outside(checker, returned, state.borrows_from) if state.borrows_from
                     else _TEMPORARY)
@@ -257,6 +377,7 @@ def _why_not_a_view(checker: 'BorrowChecker', returned: BodyReturn,
 _TEMPORARY = "it borrows a temporary, which is freed at the end of the statement"
 _OWNED = "it is an owned value, not a borrow of a source"
 _OWNED_STORAGE = "an iterator in its adapter tree owns storage, which is not a source"
+_LOOP_STORAGE = "it borrows storage that the iterator of the loop owns and frees"
 
 
 def _outside(checker: 'BorrowChecker', returned: BodyReturn,

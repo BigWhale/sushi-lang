@@ -1,0 +1,42 @@
+# The payload of the answer of a `peek` return borrows the sources of the answer, and a lent
+# default of `realise` gives its owners too.
+# EXPECT_ERROR_CODES_EXACT: CE2411, CE2411, CE2411, CE2411, CE2411
+use <collections/iter>
+
+fn view(peek string s) peek Iterator@(peek string) | StdError:
+    return Result.Ok(s.split_whitespace())
+
+fn words(string t) Iterator@(peek string):
+    return t.concat("").split_whitespace()
+
+fn realised() Iterator@(peek string):
+    let string text = "alpha beta".concat("")
+    return view(peek text).realise(words("z")).clone()
+
+fn expected() Iterator@(peek string):
+    let string text = "alpha beta".concat("")
+    let Iterator@(peek string) j = view(peek text).expect("no words")
+    return j
+
+fn matched() Iterator@(peek string):
+    let string text = "alpha beta".concat("")
+    match view(peek text).clone():
+        Result.Ok(j) -> return j.clone()
+        Result.Err(_) -> return words("z")
+
+fn default_temporary() Iterator@(peek string):
+    let string text = "alpha beta".concat("")
+    let Maybe@(Iterator@(peek string)) none = Maybe.None
+    return none.realise(text.split_whitespace())
+
+fn default_view(Iterator@(peek string) it) Iterator@(peek string):
+    let Maybe@(Iterator@(peek string)) none = Maybe.None
+    let Iterator@(peek string) j = it
+    return none.realise(j)
+
+fn main() i32:
+    foreach(w in realised().chain(nom expected()).chain(nom matched())):
+        println(w)
+    foreach(w in default_view(default_temporary())):
+        println(w)
+    return 0
