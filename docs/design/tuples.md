@@ -176,7 +176,7 @@ it:
   takes the type mismatch of a `let`, **[CE2002](../error-catalog.md#ce2002)**; a bare binder takes the element type) and
   hands a typed binder's type to the element of a tuple literal first, so
   `let (u8 a, i32 b) = (7, 1)` types the literal `7` as a `u8`.
-- The borrow pass (`_split_destructure`) gives each binder the class of the whole: an owned
+- The borrow pass (`check_destructure`) gives each binder the class of the whole: an owned
   whole gives owned binders, a borrowed whole gives `let`-borrows of the whole's owner.
 - SHIR-to-SLIR lowering moves each element of an owned whole into its binder, drops each
   `_` element at once, and drops nothing of the whole after that, so nothing is freed twice.

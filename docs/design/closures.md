@@ -83,8 +83,7 @@ Parentheses around a function type are legal in every type position, and they do
 type: `List@((fn(i32) -> i32))` is `List@(fn(i32) -> i32)`. The grammar rule is
 `paren_type: "(" type ")"`, and it is inlined, so the AST builder never sees it. `display_type`
 and `str()` put the parentheses back around a function element of an array, so the two types
-never print alike, and the manifest reader takes them off again (`strip_grouping`). A function
-value is a four-word closure that can own its environment, so an array of function values is an
+never print alike, and a grouping never reaches the AST. A function value is a four-word closure that can own its environment, so an array of function values is an
 array of an owning element: each slot is destroyed with the array.
 
 **Channel-transparent call.** A Sushi `fn` with a channel lowers to `Result@(T, E)(params)`, and
@@ -377,15 +376,11 @@ and run. These pieces make it possible:
   dispatch); the by-value-`self`-vs-by-pointer receiver ABI mismatch is reconciled at the dispatch
   site.
 - **An inline capturing-closure argument.** A capturing closure passed *inline* as a call argument
-  (`map(xs, |x| x * k)`) is not bound to a local. A per-scope caller-side temporary registry frees
-  it through the runtime-guarded drop on every exit path, for ONE shape only: an inline closure passed to an **extension method** (compiled with `fn_def=None`, which
-  registers no parameter cleanup — the caller must still own the argument, which is what keeps
-  `return self` safe there). Every other call shape — direct, indirect, variadic — instead transfers
-  ownership of the by-value argument to the callee through the seam
-  (`docs/design/ownership-conventions.md`), and the callee's own registered `FunctionType` parameter
-  frees the
-  environment at its own scope exit, exactly like any other owning `nom` parameter; a caller-side
-  registration there would double-free. Binding to a local is still not required either way.
+  (`map(xs, |x| x * k)`) is not bound to a local. SLIR lowering puts it into a temporary of the statement. An unmarked parameter borrows the
+  temporary, and the caller drops it at the end of the statement; this is the same for a free
+  function and an extension method. A `nom` parameter takes it, and the callee frees the
+  environment, as for any other owning `nom` parameter
+  (`docs/design/ownership-conventions.md`). Binding to a local is not required either way.
 
 Validated as **free generic functions** (`tests/generics/higher_order/test_ho_*`): `map@(T, U)(List@(T), fn(T) ->
 U)` with a capturing closure and with `U` genuinely differing from `T` (i32 -> bool);

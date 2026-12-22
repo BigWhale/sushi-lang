@@ -160,14 +160,14 @@ semantics/namespaces.py
 ```
 
 `ExternalTable.by_namespace` is one provider behind the table rather than a thing a
-pass reads directly, and `resolve_namespaced` answers for every kind. `lookup` returns a
+pass reads directly, and `NamespaceTable.lookup` answers for every kind. It returns a
 kind-tagged `Binding`: an FFI namespace holds one kind, a unit namespace holds five, and
 the resolution rule cannot tell them apart.
 
-**Two readers ask the seam, not one.** The `typecheck` pass is the obvious one. The `scope`
-pass asks it too: `_is_namespace` (`passes/scope.py`) is true when a name names a namespace
-here and no local shadows it, which is section 8's local-wins rule. Both passes call the
-one seam, so the shadowing rule is written once.
+**Two readers ask the seam, not one.** SHIR lowering is the obvious one
+(`DeclLookup.member_kind`, `semantics/shir/lookup.py`). The `scope` pass asks it too: `_is_namespace` (`passes/scope.py`) is true when a name names a namespace
+here and no local shadows it, which is section 8's local-wins rule. Lowering reads the
+answer of the scope pass for the name before the dot, so the shadowing rule is written once.
 
 ### 3.1 A binding holds a provider, and never a path
 
@@ -264,7 +264,7 @@ Five declaration kinds, and only their `public` members are reachable from anoth
 | `print`, `println` | These are grammar forms (`print_stmt`, `println_stmt`, `grammar.lark:69`), not symbols. Syntax is never namespaced |
 | `string`, `List`, `Result`, `Maybe`, `Own`, `StdError` | In scope with no import. Nothing brought them, so no namespace holds them |
 | A private declaration of another unit | Not a visibility carve-out — see Ruling 2's second seam. It is a member, and naming it is [`CE3005`](../error-catalog.md#ce3005) |
-| A static call on a type NOBODY imports — `List.new()`, `f64.from_bits(b)` | `List`, `f64` and `f32` are in scope with no import, so no namespace can ever hold them. `HashMap` is different: the import gates the name, so its static obeys the alias like the type does — `hm.HashMap.new()`, and the bare form behind an aliased import is refused exactly as the bare type is (the fold is `fold_namespaced_static`, section 5) |
+| A static call on a type NOBODY imports — `List.new()`, `f64.from_bits(b)` | `List`, `f64` and `f32` are in scope with no import, so no namespace can ever hold them. `HashMap` is different: the import gates the name, so its static obeys the alias like the type does — `hm.HashMap.new()`, and the bare form behind an aliased import is refused exactly as the bare type is (the fold is `_qualified_type`, `semantics/shir/lower_nodes.py`, section 5) |
 
 ### 4.3 The standard library has four shapes, and the rule reads all four
 
@@ -348,7 +348,7 @@ because each one is a place where source text becomes a table key:
 | An enum **pattern** | `pattern`, its own grammar production | `my_math.Sign.Plus ->` (section 5.2) |
 | A named value | `Name(id)` | `my_math.MAX_DEPTH` |
 | A perk in a constraint | `perk_constraint_list` | `@(T: my_math.Loud)` |
-| A static call on a gated type | `DotCall(receiver=MemberAccess)` | `hm.HashMap.new()` — the same three-segment shape as the enum row, folded by `fold_namespaced_static` when the member names the TYPE the namespace holds |
+| A static call on a gated type | `DotCall(receiver=MemberAccess)` | `hm.HashMap.new()` — the same three-segment shape as the enum row, folded by `_qualified_type` when the member names the TYPE the namespace holds |
 
 **The AST carries one optional field.** Every node above has `namespace: Optional[str]`,
 and the resolver maps `(namespace, name)` to a table key. In phase 1 that key is the bare
@@ -408,7 +408,7 @@ after it is `AT` and not `(`. The chain therefore arrives as
 **aliasing a unit would make its return-type-only generics uncallable.**
 
 So `DotCall` carries `type_args` (`semantics/ast.py`), and [`CE6102`](../error-catalog.md#ce6102) is raised in the
-typecheck pass (`_reject_call_site_type_args`, `passes/types/calls/dotcall.py`) when the
+typecheck pass (`check_hole`, `passes/types/visit/results.py`) when the
 receiver is a VALUE. It cannot be a `SyntaxDiagnostic`: the builder cannot know whether a
 receiver `Name` is a bound alias, and only a pass that has the `NamespaceTable` can.
 

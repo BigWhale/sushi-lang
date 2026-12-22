@@ -564,8 +564,9 @@ it may be named. So a namespace holds a unit's declarations whatever their visib
 and a private one is refused at the use site with [`CE3005`](../error-catalog.md#ce3005) -- filtering privates out
 would turn "not yours" into "no such name".
 
-The typecheck pass reads the table through `TypeValidator.resolve_namespaced`, and the
-`scope` pass through `_is_namespace`. Neither carries its own copy of the local-wins rule.
+The `scope` pass reads the table through `_is_namespace`, which holds the local-wins rule.
+SHIR lowering reads the answer of that pass for the name before the dot, and asks the table
+what the member is (`DeclLookup.member_kind`).
 
 ## The `entrypoint` pass: main's rule
 
@@ -891,7 +892,8 @@ already in the tables.
    `fn f() Result@(T, E)` return through `intern_wrapper_enum` and stamps the enum on
    `FuncDef.resolved_result`. `ret` keeps the type as written, because the
    typecheck pass rules on a qualified name in it. The backend reads the stamp through
-   `declared_result_of`, its one reader of a function's Result.
+   `channel_result_of` (`backend/generics/result_builder.py`), its one reader of a function's
+   Result.
 
 ```sushi
 struct Point:
@@ -1242,10 +1244,10 @@ and destroyed values are the work of the `borrow` pass.
 
 `docs/design/unit-namespaces.md` section 8 gives an unqualified name one ordered ladder
 over the KINDS it can reach: a local, a constant, a registry constant, a function, a
-namespace, a type, nothing. This pass and the typecheck pass both walk it, and the ORDER
-lives in `semantics/name_ladder.py` so neither can drift from the other. Each pass answers one question per rung with
-its own lookups (`ScopeAnalyzer.is_local` … `is_type`, and `visitor._InferenceRungs`),
-`classify` walks them, and `tests/unit/test_bare_name_ladder_is_one.py` is the gate.
+namespace, a type, nothing. This pass walks it, and the ORDER lives in
+`semantics/name_ladder.py`. The pass answers one question per rung with its own lookups
+(`ScopeAnalyzer.is_local` … `is_type`), `classify` walks them, the later stages read the
+answer, and `tests/unit/test_bare_name_ladder_is_one.py` is the gate.
 
 This pass owns the two rungs that are not values: a type name in a value position or
 under a borrow is [`CE2105`](../error-catalog.md#ce2105), and a name that reaches nothing is [`CE1001`](../error-catalog.md#ce1001).
@@ -1384,8 +1386,8 @@ Each check:
 2. opens an overlay of the tables (`semantics/template_scope.py`): a read goes through to
    the program table, a write stays in the overlay, and a scratch monomorphizer builds
    `List@(T)`, `Maybe@(T)` and the other instances over `T` there;
-3. deep-copies the template and cuts the copy with the opaque substitution (the CHECK
-   COPY);
+3. cuts the header of the template with the opaque substitution, with no body (the CHECK
+   COPY). The body of the check is the SHIR body of the template as written;
 4. checks the check copy with a `TemplateValidator`, whose `in_template_check` flag stops
    every writer that cuts or queues a program copy
    (`tests/unit/test_template_check_writes_no_copy.py`);
@@ -1398,9 +1400,8 @@ Each check:
    count grew.
 
 Then it discards the check copy and the overlay. The statement rules ([CE0107](../error-catalog.md#ce0107),
-[CE0140](../error-catalog.md#ce0140), [CE2030](../error-catalog.md#ce2030)) run on the check copy too, with its stamps, and
-`check_template_statements` runs them on the written body of a template that the driver did
-not check. After the per-unit loop, `_reject_opaque_in_program_tables` is the backstop
+[CE0140](../error-catalog.md#ce0140), [CE2030](../error-catalog.md#ce2030)) run in the check, on the body as
+written, and not again on a copy of the template. After the per-unit loop, `_reject_opaque_in_program_tables` is the backstop
 ([CE0148](../error-catalog.md#ce0148)): no instance over an opaque parameter reached a program table.
 
 ### Return paths
@@ -1661,9 +1662,9 @@ does.
 
 A `break` or a `continue` ends its path for the joins of an `if` inside the body
 (`terminates(..., leaves_round=True)`, the one path predicate of SHIR, `semantics/shir/paths.py`).
-The `foreach` loop comes with the iterators group: the back edge of a view of a container
-(`LoopFlow.back_edge`), the item of each round (`FlowFacts.without`) and the move that the
-iterator reports (`move_reported_by`) come back with it.
+In a `foreach`, the item of each round is a new value, so no fact about it crosses the back
+edge (`FlowFacts.without`). A change of what the walk reads is reported at the walk, and a
+move that the walk reports is not reported a second time (`move_reported_by`).
 
 7. **A local moved on some paths is conditionally moved**
 

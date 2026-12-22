@@ -530,8 +530,8 @@ The new codes are in `internals/errors/result.py`, the module that owns their ra
 
 ### 8.2 The conversion
 
-- **Grammar.** One more alternative of `extend_suffix`: `AS type ":" block`. After
-  `EXTEND type`, the token `AS` selects it, as `WITH` and `STATIC` select theirs.
+- **Grammar.** One more ending of `extend_stmt`, the rule `extend_as_suffix`:
+  `AS type [dont_panic] ":" block`. After `EXTEND type`, the token `AS` selects it, as `WITH` and `STATIC` select theirs.
 - **AST.** The node is an `ExtendDef` with the method name `as`, which no user method can
   have because `as` is reserved. The target is in the method-level type-argument slot,
   so `extension_symbol(source, "as", (target,))` names it, and one source can convert to

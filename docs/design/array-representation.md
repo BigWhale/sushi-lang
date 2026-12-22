@@ -280,10 +280,8 @@ emitter always has a type to build from. An empty `from([])` or `new()` in a pos
 gives no type (a receiver, an index base, a `println` argument) is the user error [CE2111](../error-catalog.md#ce2111). A
 missing stamp in a position that gives a type is a compiler fault, [CE0042](../error-catalog.md#ce0042), and never a guess.
 
-The `let` route is separate and stays so: `declare_dynamic_array` writes `{0, 0, null}` into
-the slot it allocates, so `let i32[] e = new()` has nothing left to do and stores nothing.
-That is the same reason `from()` has its own arm there -- a declaration fills the slot it owns
-rather than building a value to copy into it.
+A `let` has no route of its own: `let i32[] e = new()` is one assignment of the empty array
+to the local, as every other position is.
 
 ## The one element address
 

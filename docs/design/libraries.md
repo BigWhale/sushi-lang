@@ -413,7 +413,7 @@ names neither file's `use`. A warning was not enough: the load is wrong, not onl
 | `sushi_lang/compiler/library_manifest.py` | `LibraryManifestGenerator` — the **producer**. Builds every manifest section, and refuses a public `ptr` signature ([CE5002](../error-catalog.md#ce5002)). |
 | `sushi_lang/semantics/library_templates.py` | The records of the `templates` index: `serialize_generic_function/struct/enum`, `serialize_perk`, `serialize_perk_impl`, `serialize_extension`, and `impl_method_symbol` (perk-impl symbol mangling, kept in lockstep with `extension_decl_symbol`). |
 | `sushi_lang/backend/library_errors.py` | `LibraryError(SushiError)` — the one exception type every `.slib` read/resolve failure raises, rendered through the normal reporter. |
-| `sushi_lang/backend/library_paths.py` | `LibraryResolver` — filesystem discovery only (`SUSHI_LIB_PATH`, project deps, Nori bento, cwd) and manifest caching (`loaded_libraries`). Deliberately *not* a linker. |
+| `sushi_lang/backend/library_paths.py` | `LibraryResolver` — filesystem discovery only (`SUSHI_LIB_PATH`, project deps, Nori bento, cwd). Deliberately *not* a linker. |
 | `semver` (under `sushi_lang/internals/`) | `Version` + constraint matching. Shared by the library-load path and the Nori resolver (§6.3). |
 | `sushi_lang/compiler/pipeline.py` | Library resolution and the gates: `_check_library_name`, `_check_library_compiler_version`, and the shared source-unit injector that both the bundled source stdlib and source libraries use. |
 | `sushi_lang/compiler/fingerprint.py` | `compute_lib_fingerprint` — content hash of a `.slib`, folded into the key of each of its units (§4.3). |

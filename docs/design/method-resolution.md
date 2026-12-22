@@ -192,8 +192,9 @@ implementation does not take a name from one of them. `tests/perks/hashable/test
 
 The one exception is the `hash` of an array. It is a family of its own, `array_hash`, and it
 yields to a perk (#699): a `Hashable` implementation wins in every position, so a direct
-`xs.hash()` reads it as a struct field and a `HashMap` probe do. The codegen step is
-`try_emit_array_hash`, after the perk step.
+`xs.hash()` reads it as a struct field and a `HashMap` probe do. The row of the family
+(`passes/types/method_registry.py`) has `beats_perk=False`, and the emitter comes from
+`_make_array_hash_emitter` (`backend/types/arrays/methods/hashing.py`).
 
 ```sushi
 struct Point:
@@ -541,7 +542,7 @@ general path covers them.
 | which type does this receiver name, and does it declare that static | `passes/types/calls/statics.py` -- the validation half and the inference half both read it |
 | instance or static (they share one table) | ONE filter at the end of `resolve_extension_method`; the perk table filters on the marker in its one lookup (`get_method(..., static=)`), and `resolve_method(..., static=True)` asks the perk rung first, then the extension statics |
 | what modes do the arguments cross in | `CalleeKind.STATIC_METHOD` -- a kind of its own, not a widened `METHOD`, because a receiver-less callee asks a different question. Gate: `tests/unit/test_callee_mode_matrix.py` |
-| the alias fold | `fold_namespaced_static`: it asks whether the namespace holds a type, so `geo.Vec.origin()` folds like `hm.HashMap.new()` |
+| the alias fold | `_qualified_type` (`semantics/shir/lower_nodes.py`): it asks whether the namespace holds a type, so `geo.Vec.origin()` folds like `hm.HashMap.new()` |
 
 ### The static rung order
 
