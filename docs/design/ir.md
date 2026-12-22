@@ -243,7 +243,8 @@ one of them (`reached_statements`, 7.2).
 
 ### 4.6 A rebind frees the OLD value, in a fixed order
 
-`emit_rebind` reads the new value FIRST, then destroys the old value, then stores. The
+`rebind` (`semantics/slir/lower_rebind.py`) reads the new value FIRST, then drops the old
+value, then stores. The
 order is normative: the source may alias the value about to be freed, so any other order
 double-frees a string or leaks an array. Drop placement carries this as rule 6 of 8.10.
 
@@ -937,7 +938,7 @@ integer literal, also under a `~` or a negation, takes `i64` from the position, 
 byte literal below zero is [CE2073](../error-catalog.md#ce2073) for `u8` at the negation. Any other value gets no type from the position. A value of any integer type fits, and gets
 the index row of `TypeckResults`, which SLIR reads to widen it to `i64`; a type that is no
 integer is [CE2121](../error-catalog.md#ce2121), or [CE2006](../error-catalog.md#ce2006) for a
-method argument. A range bound is `i32` (`check_bounds`, `visit/ranges.py`). The array method family has its arm in `FAMILY_ARMS` (`check_array_method`). It
+method argument. A range bound is of the item type of its range (`range_item`, `visit/ranges.py`). The array method family has its arm in `FAMILY_ARMS` (`check_array_method`). It
 refuses, in this order: a method that changes a constant (CE2096, also behind an alias), a
 receiver of the wrong kind ([CE2023](../error-catalog.md#ce2023)), a wrong count
 ([CE2009](../error-catalog.md#ce2009)), and then each argument by the rule of the row of the
@@ -3808,7 +3809,7 @@ emitter decides nothing: a LENT iterator that no `peek` return takes out of the 
 its state on the stack (`heap: false`), and an OWNED iterator, or a LENT iterator that
 leaves through a `peek` return, has its state in a heap block (`heap: true`). The emitter of
 the row builds the state and supplies `next_fn`, `drop_fn` and `clone_fn`. The producers of
-`backend/runtime/iterators.py` (`iterator_value`, `emit_cursor_iterator`, `emit_next`) and
+`backend/runtime/iterators.py` (`iterator_value`, `emit_lent_cursor`, `emit_owned_cursor`, `emit_next`) and
 the adapters of `backend/runtime/iterator_adapters.py` are that table, over operands (9.7):
 SLIR writes no glue. The `peek` return of a lent iterator (4.4, `borrow-model.md` S10h)
 moves the WHOLE chain to the heap: each adapter of the chain reads the same `heap` answer.

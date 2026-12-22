@@ -131,14 +131,13 @@ a `List@(T)` reaches it as an argument and as a receiver.
   Each stage has one arm for the missing end; there is no second path. Every walk that
   reads a place (`walk_place`, `borrow_owner`) sees a `Slice` as a read through the owner
   of its array.
-- **The type.** The typecheck arm `check_slice` (`passes/types/visit/arrays.py`) checks
-  each bound at `i32` through the one seam of an `i32` position (CE2121), refuses bounds
+- **The type.** The typecheck arm `check_slice` (`passes/types/visit/arrays.py`) checks each bound as an index position, of any integer type (CE2121), refuses bounds
   that the compiler can read and that go down (CE2125), and answers `T[]` in the type row
   of the node. A string base answers `string`. A `List@(T)` base answers `T[]` with the
   element type of the instance (`parse_list_types`, `semantics/generics/list.py`). An
-  element read `xs[i]` on a `List@(T)` stays CE2114. `holds_a_range_value` (`semantics/ranges.py`)
-  takes a slice index as a legal position of a range, so a slice in a generic argument
-  solves its type.
+  element read `xs[i]` on a `List@(T)` stays CE2114. SHIR lowering
+  makes a slice the node `Slice`, with its two bounds and no range value, so a slice in a
+  generic argument solves its type.
 - **The borrow pass.** `source_provenance` answers BORROWED for a slice, and its row is
   `REJECT`: a consuming use is CE2411, and a `let` of it is a `let`-borrow of the owner of
   its array. `bind` refuses a `let` of a slice of a temporary with CE2437
@@ -147,7 +146,7 @@ a `List@(T)` reaches it as an argument and as a receiver.
   storage, as a local, a constant and a `var` are, so a `let` of a slice of it is legal.
   The answer of a function that returns `peek` is a view of its arguments, so a `let` of
   a slice or a part of it is legal (`first(peek s)[0..6]`, `s.trim_matches(" ").trim()`).
-  `reject_readonly_write` refuses a write whose receiver crosses a slice (`slice_on_path`,
+  `reject_readonly_write` refuses a write whose receiver crosses a slice (`readonly_view_on_path`,
   `passes/borrow/reads.py`), with CE2426, before it reads the table of read-only
   receivers. An unmarked slice argument takes a shared borrow of the owner of its array
   (`register_implicit_borrow`), so a `poke` of that array in the same call is CE2407.

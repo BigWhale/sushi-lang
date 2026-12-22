@@ -65,8 +65,8 @@ with it. Two consequences:
 ## The borrow checker: one storage class beside "local"
 
 A `var` is a `StorageRef` of SHIR, and the borrow pass gives it a `BorrowState`
-(`is_unit_var`) at its first borrow in a body, keyed by the symbol of its global
-(`borrows.storage_state`), so the rules that already exist apply to it with one addition:
+at its first borrow in a body, keyed by the symbol of its global (`storage_state`,
+`passes/borrow/reads.py`), so the rules that already exist apply to it with one addition:
 
 - **Borrowable like a local.** `peek v` and `poke v` take its address; one `poke` at a
   time ([CE2403](../error-catalog.md#ce2403)); a `poke` beside a `peek` is [CE2407](../error-catalog.md#ce2407). `foreach(poke r in v.iter())` points

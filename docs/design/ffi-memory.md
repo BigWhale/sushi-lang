@@ -55,9 +55,9 @@ declared parameter or return.
 
 A `ptr` has one closed set of methods: a load and a store of each integer and float width
 at a byte offset, `load_ptr` (a `Maybe@(ptr)`, by the null rule above), `store_ptr`,
-`offset` and `to_string`. The set is one table, `semantics/foreign_memory.py`, which the
-method family `foreign_ptr` (`passes/types/method_registry.py`) and the backend handler
-`try_emit_foreign_ptr_method` both read. Every other method on a `ptr` stays [`CE5011`](../error-catalog.md#ce5011).
+`offset`, `to_string` and `to_bytes`. The set is one table, `semantics/foreign_memory.py`, which the
+method family `foreign_ptr` (`passes/types/method_registry.py`) and the emitter
+`emit_foreign_ptr_method` (`backend/slir/foreign.py`) both follow. Every other method on a `ptr` stays [`CE5011`](../error-catalog.md#ce5011).
 
 - **A byte offset, an index position.** A C struct is read at the offsets `<sys/platform>`
   states. The offset takes any integer type and becomes an `i64`, as an index does

@@ -122,7 +122,7 @@ The two modes give different code for the -1 guard. In `16_gcd`, the loop is
 `let i32 t = x % y`, `x := y`, `y := t`, while `y != 0`. The loop condition shows that `y`
 is not 0, so LLVM removes the zero guard. The -1 guard stays.
 
-- `wrap` (`_emit_wrapping_division` in `backend/expressions/operators.py`): the IR has
+- `wrap` (`emit_wrapping_division` in `backend/expressions/operators.py`): the IR has
   `icmp eq i32 %y, -1`, a `select` of the divisor, the `srem`, and a `select` of the
   result. In the machine code, these are `cmn`, `csinc`, `sdiv`, `msub` and `csel`. All of
   them are on the dependency chain from one `y` to the next `y`.

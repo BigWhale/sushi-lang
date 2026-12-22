@@ -358,16 +358,16 @@ as an alternative in their repetition. The five member blocks admit only their o
 rule, so they spell it.
 
 The top-level alternative goes on `program`, not on `toplevel`, so the token arrives as a
-direct child of `program`. `builder.build()` skips a non-`Tree` child, so that loop needs no
-case for it. On `toplevel` the token would instead be wrapped in a `toplevel` tree that
-holds no declaration, and every `_first_tree` lookup in the loop would fall through it.
+direct child of `program`. `declarations_of` (`sushi_lang/semantics/ast_builder/declarations/toplevel.py`) skips a
+non-`Tree` child, so that loop needs no case for it. On `toplevel` the token would instead be
+wrapped in a `toplevel` tree that holds no declaration, and `declarations_of` expects one there.
 `DOC_OPEN` and `DOC_CLOSE` appear in no rule at all — they are held by `%ignore` and reported
 from a lexer callback, as above.
 
-`extend_suffix` is the one rule that is not the shape it looks. It is two aliased
-alternatives: `extend_with_def` is the indented `function_def+` body the sketch shows, while
-`extend_def` ends in `block`, and the `block` rule covers it. Only the first alternative
-names `DOC_BLOCK`.
+An `extend_stmt` ends in one of three rules, and they do not have one shape.
+`extend_with_suffix` is the indented body of methods that the sketch shows, while
+`extend_def` and `extend_as_suffix` end in `block`, and the `block` rule covers them. Only
+the first one names `DOC_BLOCK`.
 
 The parser is LALR(1) (the parser options in `sushi_lang/internals/parser.py`). A single-token alternative
 introduces no conflict: the parser shifts `DOC_BLOCK` and the following token decides
@@ -393,8 +393,7 @@ carries the argument that actually decides the question.
 
 ### A doc block must never become a statement
 
-`parse_block` (`sushi_lang/semantics/ast_builder/statements/blocks.py`) routes every
-child through `parse_stmt`. Its loop has one branch that peels `DOC_BLOCK` children out
+`parse_block` (`sushi_lang/semantics/ast_builder/statements/blocks.py`) routes every child through `parse_stmts`. Its loop has one branch that peels `DOC_BLOCK` children out
 and hands them to the attachment step instead.
 
 This is not a detail. If a doc block reached the statement dispatcher as an AST statement
@@ -461,8 +460,8 @@ Two more classes carry one, and neither is a declaration:
 - **`Program.doc`** — §2's third position is a block that documents the unit. There is no
   declaration to hang it on, so it lives on the unit's own node.
 - **`Block.doc`** — a body-first block is parsed before its enclosing declaration exists.
-  `parse_block` parks it here, and `parse_funcdef` and `parse_extenddef` lift it onto the
-  declaration.
+  `parse_block` parks it here, and `parse_funcdef` and `parse_handle_extend_stmt_def` lift it
+  onto the declaration.
 
 **`Program.orphan_docs: List[DocBlock]`** holds every block that attached to nothing. It has
 to exist because the builder cannot report: `ASTBuilder` takes no `Reporter`, and a block
@@ -495,8 +494,8 @@ A doc block that is written and then silently dropped is the failure this featur
 remove, so the builder accounts for every one of them.
 
 `parse_block` parks a body-first block on `Block.doc` and records the pair in
-`ast_builder.pending_body_docs`. `parse_funcdef` and `parse_extenddef` lift `body.doc` onto
-the declaration and drop the pair. Any pair still standing when `build()` finishes belongs to
+`ast_builder.pending_body_docs`. `parse_funcdef` and `parse_handle_extend_stmt_def` lift
+`body.doc` onto the declaration and drop the pair. Any pair still standing when `build()` finishes belongs to
 a block that takes no docs — a lambda body, an `if` arm — and becomes an orphan. A block in a
 body that is not its first item is an orphan too, and a different code, because inside a body
 there is no declaration it could plausibly have meant.
@@ -952,10 +951,8 @@ its own `doc` and nothing more; inventing an array there is a `library-format.md
 out of scope. The same limit applies to a generic struct's fields and a generic enum's
 variants: the record is a source slice with no member array.
 
-**R4 — a private record carries no doc.** `_extract_templates` marks a closure-shipped
-generic `record["private"] = True`, and drops the doc key on the same line.
-`templates.private_functions` and `templates.constants` never carry one. A private symbol is
-not part of the documented API.
+**R4 — a private record carries no doc.** `_extract_templates` puts an item into the index only when a consumer can see it, so a private
+function, type or perk has no record there. A private symbol is not part of the documented API.
 
 **R5 — the report prints the mode a type cannot carry, which is `nom`.** `peek` and `poke`
 ride on `ReferenceType`, so `str(ty)` spells them and `--lib-info` prints

@@ -282,8 +282,8 @@ answers the written name, `xs.iter()` and a range (epic #1230, #1227).
 **[CE2001](../error-catalog.md#ce2001)**, and the help names the import. Behind
 `use <collections/iter> as it`, the name is `it.Iterator`. A value, a `foreach`, `.iter()`
 and a range need no import. `<collections/iter>` is also a Sushi-source module, and it
-brings the name as a re-export of its unit: one provider holds both roles
-(`passes/namespaces.py:_stdlib_provider`).
+brings the name as a re-export of its unit: the provider of the unit
+holds the generic name as one more re-export (`_reach`, `passes/namespaces.py`).
 
 **The item has a mode.** `Iterator@(T)` gives OWNED items. `Iterator@(peek T)` gives
 BORROWED items. A tuple item takes the mode on each element:
@@ -409,9 +409,9 @@ lowering puts the heap decision in the `heap` field of `AggIterator` (`ir.md` 8.
 `foreach` over a source the compiler can read keeps its DIRECT walk, with no call through
 `next_fn` and no allocation: `foreach(x in xs.iter())`, `foreach(i in 0..n)`,
 `foreach(k in m.keys())`, `foreach(poke r in xs.iter())`. The typecheck pass decides it,
-and it stamps `Foreach.value_iterator` for a walk of a value. The borrow pass reads that
-choice and stamps the producer of a direct walk `CURSOR`, so the producer answers its bare
-cursor. The loop owns the item of an
+and records the `LoopKind` of the loop in `TypeckResults` (`semantics/shir/loop_kind.py`):
+`IteratorValue` for a walk of a value, and `CountedRange`, `Cursor` or `HashMapCursor` for a
+direct walk. SLIR lowering reads the kind. The loop owns the item of an
 `Iterator@(T)` (it is the payload of a fresh `Maybe`, as for a protocol walk), and it
 borrows the item of an `Iterator@(peek T)`, as it borrows an array element.
 
@@ -541,7 +541,8 @@ The fill stores each slot at the element type
 **A range is a value** in every position where an `Iterator@(T)` of an integer `T` is
 expected, written or propagated: a `let`, an argument, a `return`, a constructor field, a
 payload, a container element. The position gives its `T` to the literal bounds:
-`let Iterator@(i64) r = 0..5` is an `i64` range. The propagation phase stamps `RangeExpr.is_value`, and the backend makes an owned
+`let Iterator@(i64) r = 0..5` is an `i64` range. The typecheck pass records it in `TypeckResults`
+(`record_range_value`), SLIR lowering reads the answer, and the backend makes an owned
 iterator over the formula `first + step * k` (`emit_range_iterator`,
 `backend/runtime/iterators.py`). In an array literal a range keeps its meaning
 as a run of elements (`from([0..3])` is 0, 1, 2). A generic `T` that nothing else solves
@@ -918,7 +919,7 @@ exists to remove. `File.readln()` stays as the one-line unbuffered read.
 | the plain-item rule in the typecheck pass | `settle_item_modes`, `semantics/passes/types/utils.py` |
 | the plain-item rule where an instance is interned | `settle_in_tables` over `EnumTable.item_owner`, `semantics/generics/iterators.py` |
 | the reserved name | `_compiler_type_names`, `semantics/passes/collect/utils.py` |
-| the choice of the walk (direct, or a value) | `_choose_the_walk`, `semantics/passes/types/statements.py` |
+| the choice of the walk (direct, or a value) | `check_iterator_walk`, `semantics/passes/types/visit/walks.py` |
 | the range value | `check_range`, `semantics/passes/types/visit/ranges.py` |
 | `Iterator.new` | `check_iterator_new`, `semantics/passes/types/visit/iterator_methods.py`; `emit_new_iterator`, `backend/runtime/iterators.py` |
 | the lent and the owned iterator in the borrow pass | `semantics/passes/borrow/iterators.py` |
