@@ -94,7 +94,7 @@ references to one name share an id. A reference id is not the id of the body tha
 names. `name_of` gives the written name back, for the printer and for the SLIR lowering.
 
 The declaration table of ir.md 6.3 is a different record. `declarations(units, tables,
-shir, *, copies, shipped_methods, shipped_perks)` in `sushi_lang/semantics/decl_table.py`
+shir, *, copies)` in `sushi_lang/semantics/decl_table.py`
 makes one frozen `DeclTable` after the analysis, from the AST and the symbol tables.
 `codegen_for` (`sushi_lang/compiler/pipeline.py`) calls it, and the declaration round of
 the backend reads it. The entry of a function or a method (`FunctionDecl`, `MethodDecl`)

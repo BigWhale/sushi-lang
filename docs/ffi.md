@@ -666,7 +666,7 @@ NULL is declared `Maybe@(ptr)` ([Null at the boundary](#null-at-the-boundary)).
 | [`CE5018`](error-catalog.md#ce5018) | error | A name in a `link` clause is a file name (`libz`, `z.so`). The help gives the library name. |
 | [`CE5019`](error-catalog.md#ce5019) | error | One `link` clause names a library two times. |
 | [`CE5020`](error-catalog.md#ce5020) | error | A link name that starts with `llvm.` names an LLVM intrinsic, and the parameter types or the return type of the row do not agree with the intrinsic. |
-| [`CE5021`](error-catalog.md#ce5021) | error | `set_len()` is called on a `u8[]` in a unit that declares no `unsafe external` block. |
+| [`CE5021`](error-catalog.md#ce5021) | error | `set_len()` is called on a `u8[]` in a unit that declares no `unsafe external` block and is not a unit of the bundled standard library. |
 | [`RE2035`](error-catalog.md#re2035) | runtime | The count of `set_len()` is negative or above the capacity. |
 | [`CE5013`](error-catalog.md#ce5013) | error | A link-name names a symbol this build **defines** -- a function of any unit, a constant, one a linked library brought in, or one the standard library generates. FFI names foreign symbols only. The note says where the symbol is defined. |
 

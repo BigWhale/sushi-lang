@@ -357,7 +357,7 @@ The entire interface between the AST and everything downstream is two entry poin
 ```
 lower_body(bindings, ctx) -> ShirBody      # bodies, once scope has run
 declarations(units, tables, shir, *,       # declarations, for the backend
-             copies, shipped_methods, shipped_perks) -> DeclTable
+             copies) -> DeclTable
 ```
 
 `lower_body` (`semantics/shir/lowering.py`) reads the AST body from `bindings.body`.
@@ -391,7 +391,6 @@ UnitDecls
   globals      : [GlobalDecl]          # each constant and each `var`, in source order
   perk_symbols : [str]                 # the symbol of each perk method
   stdlib_imports : [str]               # the stdlib module of each `use <...>`, as written, in order
-  method_names : {str}                 # each method name that the unit calls or declares (R1, `extension-visibility.md`)
 
 FunctionDecl
   name, unit, symbol                   # `declaring_unit`, `function_symbol`
@@ -443,9 +442,8 @@ Five rules hold the table:
   derives none from a declaration.
 
 The readers: the declaration round of `codegen_llvm.py` (the functions, the methods, the
-globals and the body of each), `functions/` (each prototype), `backend/slir/bodies.py` (the `SlirFunction` of a `body`), and the stdlib link set
-(`stdlib_linker.py`: the `stdlib_imports` and the `method_names` of each unit). No backend
-module reads the AST.
+globals and the body of each), `functions/` (each prototype) and `backend/slir/bodies.py`
+(the `SlirFunction` of a `body`). No backend module reads the AST.
 
 The manifest of a library is not a reader of the table. It writes no LLVM, and it is a module
 of the compiler (`compiler/library_manifest.py`), not of the backend. It reads the

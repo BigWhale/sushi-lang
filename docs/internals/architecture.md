@@ -220,7 +220,7 @@ tables below are a map; each module's docstring holds the full rule.
 | The emitter of a stdlib string method call (`emit_stdlib_string_call`) | `backend/expressions/calls/stdlib/strings.py` |
 | A container method's emitter (`emit_with_operands`) | `backend/generics/container_table.py` |
 | The counted walk over a container; the HashMap probe loop | `backend/generics/container_walk.py`, `backend/generics/hashmap/probe.py` |
-| A `Maybe` value (`emit_maybe_some`, `emit_maybe_none`) | `backend/generics/maybe.py` |
+| A `Maybe` value (`emit_maybe_some`, `emit_maybe_none`, and `emit_maybe_of` with no branch) | `backend/generics/maybe.py` |
 | The hash of one held value (`emit_value_hash`) | `backend/types/value_hash.py` |
 | The enum payload layout (`payload_field_offsets`) | `backend/types/core/sizing.py` |
 | An extension or perk method symbol (`extension_symbol`) | `semantics/generics/name_mangling.py` |
