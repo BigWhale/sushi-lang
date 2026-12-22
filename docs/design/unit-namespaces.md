@@ -164,9 +164,10 @@ pass reads directly, and `NamespaceTable.lookup` answers for every kind. It retu
 kind-tagged `Binding`: an FFI namespace holds one kind, a unit namespace holds five, and
 the resolution rule cannot tell them apart.
 
-**Two readers ask the seam, not one.** SHIR lowering is the obvious one
+**Each reader asks the seam.** SHIR lowering is the obvious one
 (`DeclLookup.member_kind`, `semantics/shir/lookup.py`). The `scope` pass asks it too: `_is_namespace` (`passes/scope.py`) is true when a name names a namespace
-here and no local shadows it, which is section 8's local-wins rule. Lowering reads the
+here and no local shadows it, which is section 8's local-wins rule. The `typecheck` pass asks it for a
+qualified type and a qualified perk (`passes/types/qualified.py`, `passes/types/perks.py`). Lowering reads the
 answer of the scope pass for the name before the dot, so the shadowing rule is written once.
 
 ### 3.1 A binding holds a provider, and never a path

@@ -566,7 +566,8 @@ would turn "not yours" into "no such name".
 
 The `scope` pass reads the table through `_is_namespace`, which holds the local-wins rule.
 SHIR lowering reads the answer of that pass for the name before the dot, and asks the table
-what the member is (`DeclLookup.member_kind`).
+what the member is (`DeclLookup.member_kind`). The typecheck pass asks the table for a
+qualified type and a qualified perk.
 
 ## The `entrypoint` pass: main's rule
 
