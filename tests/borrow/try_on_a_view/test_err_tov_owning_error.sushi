@@ -1,0 +1,50 @@
+# An error type that owns storage cannot leave the function through a view: `p??` is the
+# consuming use of a borrow, for each form of view, as for a parameter.
+# EXPECT_ERROR_CODES_EXACT: CE2411, CE2411, CE2411, CE2411, CE2411, CE2411, CE2411
+# EXPECT_STDERR_CONTAINS: `p.clone()??`
+error TokenError:
+    Bad(string)
+
+fn make() string | TokenError:
+    return Result.Err(TokenError.Bad("bad".concat("")))
+
+fn by_parameter(Result@(string, TokenError) p) ~ | TokenError:
+    println(p??.clone())
+    return Result.Ok(~)
+
+fn by_peek_let() ~ | TokenError:
+    let Result@(string, TokenError) r = make()
+    let peek Result@(string, TokenError) p = r
+    println(p??.clone())
+    p??
+    return Result.Ok(~)
+
+fn by_poke_let() ~ | TokenError:
+    let Result@(string, TokenError) r = make()
+    let poke Result@(string, TokenError) p = r
+    println(p??.clone())
+    return Result.Ok(~)
+
+fn by_binder(Maybe@(Result@(string, TokenError)) m) ~ | TokenError:
+    match m:
+        Maybe.Some(p) -> println(p??.clone())
+        Maybe.None() -> ~
+    match m:
+        Maybe.Some(peek p) -> p??
+        Maybe.None() -> ~
+    return Result.Ok(~)
+
+fn by_get_out() ~ | TokenError:
+    let Own@(Result@(string, TokenError)) o = Own.alloc(make())
+    println(o.get()??.clone())
+    return Result.Ok(~)
+
+fn main() i32:
+    let Result@(string, TokenError) r = make()
+    println(by_parameter(r).is_ok())
+    println(by_peek_let().is_ok())
+    println(by_poke_let().is_ok())
+    let Maybe@(Result@(string, TokenError)) m = Maybe.Some(make())
+    println(by_binder(m).is_ok())
+    println(by_get_out().is_ok())
+    return 0

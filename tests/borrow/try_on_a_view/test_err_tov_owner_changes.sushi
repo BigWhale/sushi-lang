@@ -1,0 +1,69 @@
+# The payload that a `??` reads out of a view, a field, an element or an `Own` freezes the owner
+# while a `let` of it lives.
+# EXPECT_ERROR_CODES_EXACT: CE2412, CE2412, CE2412, CE2412, CE2412, CE2412
+struct Holder:
+    Result@(string, StdError) r
+
+var Holder STORED = Holder(Result.Err(StdError.Error))
+
+fn make() string | StdError:
+    return Result.Ok("x y".concat(""))
+
+fn eat(nom Result@(string, StdError) r) bool:
+    return r.is_ok()
+
+fn change() ~:
+    STORED.r := make()
+
+fn view() ~ | StdError:
+    let Result@(string, StdError) r = make()
+    let peek Result@(string, StdError) p = r
+    let string s = p??
+    println(eat(nom r))
+    println(s)
+    return Result.Ok(~)
+
+fn field() ~ | StdError:
+    let Holder h = Holder(make())
+    let string s = h.r??
+    h.r := make()
+    println(s)
+    return Result.Ok(~)
+
+fn moved_field() ~ | StdError:
+    let Holder h = Holder(make())
+    let string s = h.r??
+    let Holder other = h
+    println(s)
+    println(other.r.is_ok())
+    return Result.Ok(~)
+
+fn element() ~ | StdError:
+    let Result@(string, StdError)[] rs = from([make()])
+    let string s = rs[0]??
+    rs.push(make())
+    println(s)
+    return Result.Ok(~)
+
+fn own() ~ | StdError:
+    let Own@(Result@(string, StdError)) o = Own.alloc(make())
+    let string s = o.get()??
+    o := Own.alloc(make())
+    println(s)
+    return Result.Ok(~)
+
+fn stored() ~ | StdError:
+    STORED.r := make()
+    let string s = STORED.r??
+    change()
+    println(s)
+    return Result.Ok(~)
+
+fn main() i32:
+    println(view().is_ok())
+    println(field().is_ok())
+    println(moved_field().is_ok())
+    println(element().is_ok())
+    println(own().is_ok())
+    println(stored().is_ok())
+    return 0

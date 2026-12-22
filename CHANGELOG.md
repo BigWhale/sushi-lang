@@ -113,6 +113,13 @@ All notable changes to Sushi Lang will be documented in this file.
   call frees that storage. So the call is CE2444, also for a use in the same statement: a `let`
   of the answer compiled, and the program read freed memory. A `let` of an answer over an iterator
   that walks a temporary (`rest(nom words(make()))`) is CE2444 too.
+- **`p??` over a view of a `Result` reads the payload through the view (#1642).** With
+  `let peek Result@(string, StdError) p = r`, `p??.clone()` and the statement `p??` were the
+  internal error CE0157, and so were a `let poke`, a binder of a `match`, a `foreach` or a
+  destructure, a field (`h.r??`), an element (`rs[0]??`) and `o.get()??` of an `Own`. Each one
+  follows the rule of a borrowed parameter now: a read is legal, and a position that takes the
+  payload is CE2411. `??` over a constant or a `var` that owns was the internal error CE0000,
+  and it is CE2436.
 - **A clone of a view of a lent iterator borrows the owners of that iterator.** With `let j = it`
   of an iterator parameter, `return j.clone()` compiled, and the caller read freed memory. The
   same fault came through `let peek`, `let poke`, a `let` of `self`, a binder of a `match`, a

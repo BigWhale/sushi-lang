@@ -1,0 +1,84 @@
+# `p??` over a view of a `Result` is a read through the owner, for each form of view: a
+# `let peek`, a `let poke`, a view of a view, a binder of a match, of a destructure and of a
+# `foreach`. The owner stays alive on the Ok path and on the Err path.
+# EXPECT_STDOUT_EXACT: x y\n3\ntrue\ntrue\nfalse\nx y\n<x y>\ntrue\nfalse\nx y\nx y\ntrue\nfalse\nx y\nx\nx y\ntrue\nfalse\nx y\n3\nfalse\ntrue\nfalse\nx y\nx y\nx y\nx y\ntrue\nfalse\n
+# EXPECT_NO_LEAKS
+# EXPECT_NO_OVERREAD
+use <collections/iter>
+
+fn make(bool good) string | StdError:
+    if (good):
+        return Result.Ok("x y".concat(""))
+    return Result.Err(StdError.Error)
+
+fn peek_let(bool good) ~ | StdError:
+    let Result@(string, StdError) r = make(good)
+    let peek Result@(string, StdError) p = r
+    println(p??.clone())
+    p??
+    println(p??.len())
+    println(r.is_ok())
+    return Result.Ok(~)
+
+fn poke_let(bool good) ~ | StdError:
+    let Result@(string, StdError) r = make(good)
+    let poke Result@(string, StdError) p = r
+    println(p??.clone())
+    println("<{p??}>")
+    return Result.Ok(~)
+
+fn view_of_a_view(bool good) ~ | StdError:
+    let Result@(string, StdError) r = make(good)
+    let peek Result@(string, StdError) p = r
+    let peek Result@(string, StdError) q = p
+    let string s = q??
+    println(s)
+    println(p??)
+    return Result.Ok(~)
+
+fn match_binders(bool good) ~ | StdError:
+    let Maybe@(Result@(string, StdError)) m = Maybe.Some(make(good))
+    match m:
+        Maybe.Some(p) ->
+            p??
+            println(p??.clone())
+        Maybe.None() -> ~
+    match m:
+        Maybe.Some(peek p) -> println(p??[0..1])
+        Maybe.None() -> ~
+    match (m, 1):
+        (Maybe.Some(p), _) -> println(p??)
+        (Maybe.None(), _) -> ~
+    return Result.Ok(~)
+
+fn destructure(peek (Result@(string, StdError), i32) pair) ~ | StdError:
+    let (p, _) = pair
+    println(p??.clone())
+    println(p??.len())
+    println(p?? == "x")
+    return Result.Ok(~)
+
+fn loop_binders(bool good) ~ | StdError:
+    let Result@(string, StdError)[] rs = from([make(good), make(good)])
+    foreach(p in rs.iter()):
+        println(p??.clone())
+    foreach(peek p in rs.iter()):
+        println(p??.clone())
+    return Result.Ok(~)
+
+fn main() i32:
+    println(peek_let(true).is_ok())
+    println(peek_let(false).is_ok())
+    println(poke_let(true).is_ok())
+    println(poke_let(false).is_ok())
+    println(view_of_a_view(true).is_ok())
+    println(view_of_a_view(false).is_ok())
+    println(match_binders(true).is_ok())
+    println(match_binders(false).is_ok())
+    let (Result@(string, StdError), i32) good = (make(true), 1)
+    let (Result@(string, StdError), i32) bad = (make(false), 1)
+    println(destructure(peek good).is_ok())
+    println(destructure(peek bad).is_ok())
+    println(loop_binders(true).is_ok())
+    println(loop_binders(false).is_ok())
+    return 0

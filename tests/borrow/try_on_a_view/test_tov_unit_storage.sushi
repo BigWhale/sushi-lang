@@ -1,0 +1,25 @@
+# A view of a constant and of a `var` reads the payload of its `Result` through the view.
+# EXPECT_STDOUT_EXACT: fixed\ntrue\nx y\n3\ntrue\nfalse\n
+# EXPECT_NO_LEAKS
+const Result@(string, StdError) FIXED = Result.Ok("fixed")
+
+var Result@(string, StdError) STORED = Result.Err(StdError.Error)
+
+fn constant() ~ | StdError:
+    let peek Result@(string, StdError) p = FIXED
+    println(p??)
+    return Result.Ok(~)
+
+fn stored() ~ | StdError:
+    let peek Result@(string, StdError) p = STORED
+    println(p??.clone())
+    println(p??.len())
+    return Result.Ok(~)
+
+fn main() i32:
+    println(constant().is_ok())
+    STORED := Result.Ok("x y".concat(""))
+    println(stored().is_ok())
+    STORED := Result.Err(StdError.Error)
+    println(stored().is_ok())
+    return 0

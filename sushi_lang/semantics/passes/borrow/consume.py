@@ -176,12 +176,14 @@ def read_through_receiver(checker: 'BorrowChecker', node: e.ShirExpr) -> Optiona
 
 def reads_through(checker: 'BorrowChecker', operand: e.ShirExpr) -> bool:
     """Does a `??` over `operand` read a borrowed wrapper through? The operand is a local
-    that holds a borrow, a `??` that reads through (a nested `??`), the answer of a call
-    with a `peek` return, or a read-through `or_err` (`read_through_receiver`)."""
+    that holds a borrow, a field or an element (`h.r`, `rs[0]`), a container get-out, a `??`
+    that reads through (a nested `??`), the answer of a call with a `peek` return, or a
+    read-through `or_err` (`read_through_receiver`)."""
     root = walk_place(operand, Step.TRY).node
     if isinstance(root, e.LocalRef):
         return name_provenance(checker, root.local) is Provenance.BORROWED
-    return (borrowed_call(checker, root) is not None
+    return (isinstance(root, (e.Field, e.Index)) or view_receiver(checker, root) is not None
+            or borrowed_call(checker, root) is not None
             or read_through_receiver(checker, root) is not None)
 
 
@@ -198,7 +200,7 @@ def unwrap_place(checker: 'BorrowChecker', node: e.Try) -> None:
     `source_provenance` says so at the position that takes it. Its error leaves the
     function in the returned Err, so an error type that owns is the consuming use of a
     borrow (CE2411, docs/design/borrow-model.md S10d); the help names `r.clone()??`.
-    Any other operand makes a new value, which the `??` adopts.
+    A constant and a `var` are never moved out of (CE2436). Any other operand makes a new value, which the `??` adopts.
     """
     inner = node.inner
     provenance = source_provenance(checker, inner)
@@ -207,6 +209,9 @@ def unwrap_place(checker: 'BorrowChecker', node: e.Try) -> None:
         return
     if propagates_a_borrowed_error(checker, node):
         consume(checker, inner, PROPAGATE_THE_COPY)
+        return
+    if isinstance(inner, (e.ConstRef, e.StorageRef)):
+        consume(checker, inner)
         return
     decide(checker, inner, provenance, source_class(checker, inner))
 

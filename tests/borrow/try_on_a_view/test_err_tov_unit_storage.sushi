@@ -1,0 +1,23 @@
+# `??` takes the wrapper that its operand names, and a constant and a `var` are never moved out
+# of. A view of one is read through (`let peek`), and a wrapper that owns nothing is a copy.
+# EXPECT_ERROR_CODES_EXACT: CE2436, CE2436, CE2436
+const Result@(string, StdError) FIXED = Result.Ok("fixed")
+const Result@(i32, StdError) PLAIN = Result.Ok(3)
+
+var Result@(string, StdError) STORED = Result.Err(StdError.Error)
+
+fn read() ~ | StdError:
+    println(FIXED??)
+    STORED := Result.Ok("x y".concat(""))
+    println(STORED??.clone())
+    let string s = STORED??
+    println(s)
+    let peek Result@(string, StdError) p = STORED
+    println(p??)
+    println(PLAIN??)
+    println(PLAIN??)
+    return Result.Ok(~)
+
+fn main() i32:
+    println(read().is_ok())
+    return 0

@@ -2002,8 +2002,10 @@ The rows of `OwnershipResults`:
   - the value of a `Destructure`: in the `let` form each binder borrows its element (see
     "A destructure in `borrow`" below); a rebind form refuses each place of an owning
     element (CE2411), so with no error it copies plain elements alone;
-  - the operand of a `Try` that reads through a borrowed owning wrapper. The wrapper can be
-    read directly, or through an `or_err`. With an `or_err`, the `REJECT` row is on the
+  - the operand of a `Try` that reads through a borrowed owning wrapper: a local that holds a
+    borrow (a parameter with no `nom`, a `let peek` or `let poke`, a let-borrow, a binder with
+    no `nom`), a field, an element or a container get-out. The wrapper can be read directly,
+    or through an `or_err`. With an `or_err`, the `REJECT` row is on the
     receiver of the `or_err` (8.3). The answer of a call with a `peek` return is a
     borrowed wrapper too, so the operand of a `Try` over it (at any depth of `??`) has a
     `REJECT` row.

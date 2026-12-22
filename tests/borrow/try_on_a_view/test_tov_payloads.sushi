@@ -1,0 +1,86 @@
+# `p??` over a view reads each kind of payload: an array, a struct, an iterator that owns its
+# storage and one that borrows, a nested `Result`, a tuple and a plain value. The owner is read,
+# or spent, after the reads.
+# EXPECT_STDOUT_EXACT: 3\n2\n2\n3\ntrue\nalpha\n7\nalpha\ntrue\nalpha\nbeta\nalpha\nalpha\nbeta\ntrue\ninner\ninner\ninner\ntrue\nleft\n4\n5\n5\ntrue\n
+# EXPECT_NO_LEAKS
+# EXPECT_NO_OVERREAD
+use <collections/iter>
+
+struct Item:
+    string name
+    i32 count
+
+fn length(i32[] xs) i64:
+    return xs.len()
+
+fn words(string t) Iterator@(peek string):
+    return t.concat("").split_whitespace()
+
+fn view(peek string s) peek Iterator@(peek string) | StdError:
+    return Result.Ok(s.split_whitespace())
+
+fn show(nom Iterator@(peek string) it) ~:
+    foreach(w in it):
+        println(w)
+
+fn arrays() ~ | StdError:
+    let Result@(i32[], StdError) r = Result.Ok(from([1, 2, 3]))
+    let peek Result@(i32[], StdError) p = r
+    println(p??.clone().len())
+    println(p??[1])
+    println(p??[0..2].len())
+    println(length(p??))
+    return Result.Ok(~)
+
+fn structs() ~ | StdError:
+    let Result@(Item, StdError) r = Result.Ok(Item("alpha".concat(""), 7))
+    let peek Result@(Item, StdError) p = r
+    println(p??.name)
+    println(p??.count)
+    let Item copy = p??.clone()
+    println(copy.name)
+    return Result.Ok(~)
+
+fn iterators(peek string text) ~ | StdError:
+    let Result@(Iterator@(peek string), StdError) owned = Result.Ok(words("alpha beta"))
+    let peek Result@(Iterator@(peek string), StdError) p = owned
+    p??
+    show(nom p??.clone())
+    let Result@(Iterator@(peek string), StdError) lent = view(peek text)
+    let peek Result@(Iterator@(peek string), StdError) q = lent
+    foreach(w in q??.clone().take(1)):
+        println(w)
+    show(nom lent??)
+    return Result.Ok(~)
+
+fn nested() ~ | StdError:
+    let Result@(Result@(string, StdError), StdError) r = Result.Ok(Result.Ok("inner".concat("")))
+    let peek Result@(Result@(string, StdError), StdError) p = r
+    println(p????.clone())
+    match p??:
+        Result.Ok(s) -> println(s)
+        Result.Err(_) -> println("err")
+    let string s = p????
+    println(s)
+    return Result.Ok(~)
+
+fn others() ~ | StdError:
+    let Result@((string, i32), StdError) r = Result.Ok(("left".concat(""), 4))
+    let peek Result@((string, i32), StdError) p = r
+    let (a, b) = p??
+    println(a)
+    println(b)
+    let Result@(i32, StdError) plain = Result.Ok(5)
+    let peek Result@(i32, StdError) q = plain
+    println(q??)
+    println(plain??)
+    return Result.Ok(~)
+
+fn main() i32:
+    let string text = "alpha beta".concat("")
+    println(arrays().is_ok())
+    println(structs().is_ok())
+    println(iterators(peek text).is_ok())
+    println(nested().is_ok())
+    println(others().is_ok())
+    return 0

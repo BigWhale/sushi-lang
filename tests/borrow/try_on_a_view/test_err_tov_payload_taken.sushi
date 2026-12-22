@@ -1,0 +1,53 @@
+# A position that takes the payload of a view over is refused: a `nom` argument, a `return`, a
+# rebind, a field of a construction and an iterator that a `foreach` or an adapter takes.
+# EXPECT_ERROR_CODES_EXACT: CE2411, CE2411, CE2411, CE2411, CE2411, CE2411, CE2411, CE2411
+# EXPECT_STDERR_CONTAINS: `p??.clone()`
+# EXPECT_STDERR_CONTAINS: `h.r??.clone()`
+use <collections/iter>
+
+struct Holder:
+    Result@(string, StdError) r
+
+struct Name:
+    string text
+
+fn eat(nom string s) i64:
+    return s.len()
+
+fn words(string t) Iterator@(peek string):
+    return t.concat("").split_whitespace()
+
+fn returned(Result@(string, StdError) r) string | StdError:
+    let peek Result@(string, StdError) p = r
+    return Result.Ok(p??)
+
+fn returned_field(Holder h) string | StdError:
+    return Result.Ok(h.r??)
+
+fn taken(Holder h) ~ | StdError:
+    let peek Result@(string, StdError) p = h.r
+    println(eat(nom p??))
+    println(eat(nom h.r??))
+    let string s = "a".concat("b")
+    s := p??
+    println(s)
+    let Name name = Name(p??)
+    println(name.text)
+    return Result.Ok(~)
+
+fn walked() ~ | StdError:
+    let Result@(Iterator@(peek string), StdError) r = Result.Ok(words("a b"))
+    let peek Result@(Iterator@(peek string), StdError) p = r
+    foreach(w in p??):
+        println(w)
+    foreach(w in p??.take(1)):
+        println(w)
+    return Result.Ok(~)
+
+fn main() i32:
+    let Holder h = Holder(Result.Ok("x y".concat("")))
+    println(returned(h.r).is_ok())
+    println(returned_field(h).is_ok())
+    println(taken(h).is_ok())
+    println(walked().is_ok())
+    return 0

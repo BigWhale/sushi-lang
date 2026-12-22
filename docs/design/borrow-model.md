@@ -552,7 +552,8 @@ was unwrapped from.
 |---|---|---|---|
 | a temporary (`make()??`) | fresh | the position that takes it | -- |
 | a local this function OWNS | fresh, and the `??` SPENDS `r` | the position that takes it | [CE2405](../error-catalog.md#ce2405) |
-| a borrow (a parameter, a `match` or `foreach` binding, a `let`-borrow) | a read through `r`'s owner | `r`'s owner | usable |
+| a borrow (a parameter, a `let peek` or `let poke`, a `match` or `foreach` binding, a `let`-borrow, a field, an element, a container get-out) | a read through `r`'s owner | `r`'s owner | usable |
+| a constant or a `var` that owns | refused | the program keeps it | [CE2436](../error-catalog.md#ce2436) |
 
 A `let` that holds a lent iterator in a `Result` (`let r = view(peek text)`) is in the second
 row: it borrows the owners of the iterator, but it OWNS the state of the iterator, so the `??`
