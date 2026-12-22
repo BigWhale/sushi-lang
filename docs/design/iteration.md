@@ -791,7 +791,8 @@ answer is a view, and the answer cannot leave the function as an owned value
   owned iterator), the item borrows the iterator, because the iterator owns that storage or
   can be rebound. The item of a lent iterator also borrows its owners. A later `next()`, a
   rebind, a move and a walk of the iterator while the item lives are
-  **[CE2412](../error-catalog.md#ce2412)**. In one statement the call keeps the exclusive
+  **[CE2412](../error-catalog.md#ce2412)**. One walk is legal: a `foreach` over the name of a
+  lent iterator that can have an owned source, because it moves the cursor only and frees nothing. In one statement the call keeps the exclusive
   borrow of the iterator to the end of the statement, as a `poke self` call does, so a
   second `next()` in that statement is **[CE2403](../error-catalog.md#ce2403)**.
 
@@ -817,9 +818,9 @@ in the item view row, and SLIR lowering reads that row (`view_of_item`).
 that it gave, so it cannot see an owned iterator that the body adds. Thus a `peek` function
 may answer an iterator only if no source in its adapter tree owns storage, except the iterator
 of a parameter: `return xs.iter().chain(nom make().iter())` is
-**[CE2443](../error-catalog.md#ce2443)** in the body (#1439). `return it.clone()` and `return
-it.take(2)` of a parameter are legal, and the caller decides from its argument if an item
-borrows the answer. The same predicate decides (`holds_owned_storage`, in `_why_not_a_view`,
+**[CE2443](../error-catalog.md#ce2443)** in the body (#1439). `return it.clone()` of a
+parameter is legal, and so is `return it.take(2)` of a `nom` parameter (a borrowed one gives
+`it.clone().take(2)`). The caller decides from its argument if an item borrows the answer. The same predicate decides (`holds_owned_storage`, in `_why_not_a_view`,
 `semantics/passes/borrow/borrowed_returns.py`). The check is in the body, so a `.slib`
 records nothing more: its consumer compiles the source of the function and gets the same
 check. The escapes: give the owned source as a source parameter, or drop `peek` and answer

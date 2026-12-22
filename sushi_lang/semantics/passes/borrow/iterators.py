@@ -269,8 +269,10 @@ def holds_owned_storage(checker: 'BorrowChecker', iterator: e.ShirExpr,
     """Can an owned source be in the adapter tree of `iterator`? A clone holds what its
     receiver holds, and so does a `??` (the place walk crosses both). The iterator of a
     parameter can own storage, because the caller can give an owned one; `params` are the
-    parameters whose storage the caller answers for. The answer of a call with a `peek`
+    parameters whose storage the caller answers for, also when a call reads a view of one. The answer of a call with a `peek`
     return holds what each source iterator holds: the call can answer a clone of it."""
+    if isinstance(iterator, e.LocalRef) and _views_one_of(checker, iterator.local, params):
+        return False
     iterator = walk_place(iterator, Step.CALL | Step.TRY,
                           crosses_call=lambda call: _is_clone(checker, call)).node
     if isinstance(iterator, e.LocalRef) and iterator.local in params:
@@ -282,6 +284,18 @@ def holds_owned_storage(checker: 'BorrowChecker', iterator: e.ShirExpr,
         return held is None or holds_owned_storage(checker, held, params)
     return any(holds_owned_storage(checker, source, params)
                for source in _held_iterators(checker, iterator))
+
+
+def _views_one_of(checker: 'BorrowChecker', local: 'Owner', params: frozenset['Owner']) -> bool:
+    """Is `local` one of `params`, or a view of the whole of one, through each view?"""
+    if local in params:
+        return True
+    state = checker.borrow_state.get(local)
+    if not params or state is None or state.is_lent_iterator or state.views_lent:
+        return False
+    held = [view for view in state.places if view.owner != local]
+    return bool(held) and all(view.place == Place(exact=True)
+                              and _views_one_of(checker, view.owner, params) for view in held)
 
 
 def _held_iterators(checker: 'BorrowChecker', value: e.ShirExpr) -> tuple[e.ShirExpr, ...]:

@@ -1,0 +1,37 @@
+# A view of an iterator parameter adds no storage, so a `peek` function can return the answer of a
+# call over the view. The caller can give an owned iterator.
+# EXPECT_STDOUT_EXACT: one\ntwo\nalphaalphaalphaalpha\n3\n
+# EXPECT_NO_LEAKS
+# EXPECT_NO_OVERREAD
+use <collections/iter>
+
+fn owned() Iterator@(peek string):
+    return "alphaalphaalphaalpha beta gamma delta".concat("").split_whitespace()
+
+fn drain(nom Iterator@(peek string) it) i32:
+    let i32 n = 0
+    foreach(_ in it):
+        n := n + 1
+    return n
+
+fn copy(peek Iterator@(peek string) it) peek Iterator@(peek string):
+    return it.clone()
+
+fn forwarded(peek Iterator@(peek string) it) peek Iterator@(peek string):
+    let Iterator@(peek string) j = it
+    return copy(peek j)
+
+fn first(nom Iterator@(peek string) it) ~:
+    match it.next():
+        Maybe.Some(s) -> println(s)
+        Maybe.None -> println("none")
+    println(drain(nom it))
+
+fn main() i32:
+    let string t = "one two".concat("")
+    let Iterator@(peek string) a = t.split_whitespace()
+    let Iterator@(peek string) b = owned()
+    foreach(w in forwarded(peek a)):
+        println(w)
+    first(nom forwarded(peek b))
+    return 0
