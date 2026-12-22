@@ -1,0 +1,11 @@
+# EXPECT_ERROR_CODES_EXACT: CE2401
+# The callee is a closure that owns its captures, and an argument moves it (#1620).
+
+fn once(nom fn(i32) -> i32 f) i32:
+    return f(1)
+
+fn main() i32:
+    let i32[] xs = from([1, 2])
+    let fn(i32) -> i32 f = |i32 x| x + (xs.len() as i32)
+    println(f(once(nom f)))
+    return 0

@@ -61,7 +61,9 @@ class ReadOperand(NamedTuple):
     an `Owned` operand, which moves into the callee when the call runs. `by_the_body` is an
     operand that the callee holds while its body makes the change (`var_calls.py`). `late` is
     a value that its reader reads where it is also when its type is plain: the base of an
-    index or a slice, and the receiver of a built-in method."""
+    index or a slice, and the receiver of a built-in method. `moves_only` is the function
+    value of a call: the call reads it after the arguments, so a change is legal and only a
+    move ends it (#1620)."""
     value: e.ShirExpr
     mark: int
     in_place: bool = True
@@ -69,6 +71,7 @@ class ReadOperand(NamedTuple):
     taken: bool = False
     by_the_body: bool = False
     late: bool = False
+    moves_only: bool = False
 
 
 def check_call(checker: 'BorrowChecker', node: e.Call) -> None:
@@ -149,6 +152,13 @@ def _check_call(checker: 'BorrowChecker', node: e.Call, callee: Callee,
     written = _receiver_of(callee, Convention.INOUT)
     if written is not None:
         parts.add(ReadOperand(written, len(changes), written=True))
+    function = _function_value(callee)
+    if function is not None and function is not kept:
+        parts.add(ReadOperand(function, len(changes), moves_only=True))
+    owned = _receiver_of(callee, Convention.OWNED)
+    if owned is not None and owned is not kept:
+        parts.add(ReadOperand(owned, len(changes),
+                              not copied_at_its_position(checker, owned), taken=True))
     modes = [_written_borrow(arg, convention)
              for arg, convention in zip(node.args, conventions, strict=True)]
     own: set[int] = set()
@@ -201,9 +211,9 @@ def _check_call(checker: 'BorrowChecker', node: e.Call, callee: Callee,
     if isinstance(callee, Method) and callee.receiver is Convention.OWNED:
         if not take_lent_iterator(checker, callee, callee.recv,
                                   lent_position=_lent_receiver(checker, callee)):
-            take_receiver(checker, node, callee.recv, _method_name(checker, callee))
+            take_receiver(checker, node, callee.recv, _method_name(checker, callee), taken)
     elif isinstance(callee, Builtin) and receiver_convention(callee.method) is Convention.OWNED:
-        _take_builtin_receiver(checker, node, callee)
+        _take_builtin_receiver(checker, node, callee, taken)
     if changes_receiver:
         _change_receiver_owner(checker, node, callee)
     receiver_write: list[OwnerChange] = []
@@ -316,29 +326,31 @@ def _change_receiver_owner(checker: 'BorrowChecker', node: e.Call, callee: Metho
     while the change runs (`reject_borrow_read_by_the_change`)."""
     what = f"call `.{_method_name(checker, callee)}()`"
     check_owner_not_borrowed(checker, borrow_owner(checker, callee.recv), node.loc, what,
-                             place=callee.recv)
+                             place=callee.recv, call=node.shir_id)
 
 
 def take_receiver(checker: 'BorrowChecker', node: e.Call, receiver: e.ShirExpr,
-                  method: str) -> None:
+                  method: str, taken: StatementTakes) -> None:
     """A `nom self` receiver is a consuming use of what the method was called on.
 
     The mode is a fact of the declaration, so nothing at the call says `nom`, and the
     diagnostic names the method (ruling R27): a later use is CE2435. The name is recorded
     on the state only when this call is the move: a receiver that an earlier move took
-    keeps the facts of that move.
+    keeps the facts of that move. `taken` holds what the arguments of the call moved
+    (`consume_once`).
     """
     state = (checker.borrow_state.get(receiver.local)
              if isinstance(receiver, e.LocalRef) else None)
     already_moved = state is not None and state.is_moved
     arguments = _arguments_text(checker, [arg.value for arg in node.args])
-    consume(checker, receiver, CopyUse(f"call '{method}' on the copy",
-                                       f".{method}({arguments})"))
+    consume_once(checker, receiver, False, taken,
+                 CopyUse(f"call '{method}' on the copy", f".{method}({arguments})"))
     if state is not None and state.is_moved and not already_moved:
         state.consumed_by_method = method
 
 
-def _take_builtin_receiver(checker: 'BorrowChecker', node: e.Call, callee: Builtin) -> None:
+def _take_builtin_receiver(checker: 'BorrowChecker', node: e.Call, callee: Builtin,
+                           taken: StatementTakes) -> None:
     """The `Owned` receiver of a built-in method that declares `nom self` (`map_err`,
     `or_err`; docs/design/ir.md 8.3) is taken as the receiver of a `nom self` extension
     method is (`take_receiver`): a borrowed owning `Result` under `map_err` is CE2411 with
@@ -350,7 +362,7 @@ def _take_builtin_receiver(checker: 'BorrowChecker', node: e.Call, callee: Built
     if take_lent_iterator(checker, callee, receiver):
         return
     if read_through_receiver(checker, node) is None:
-        take_receiver(checker, node, receiver, callee.method.name)
+        take_receiver(checker, node, receiver, callee.method.name, taken)
         return
     decide(checker, receiver, Provenance.BORROWED, TypeClass.MOVE)
     if node.shir_id in checker.try_operands:
@@ -757,6 +769,8 @@ def _first_change(checker: 'BorrowChecker', operand: ReadOperand,
     (`OwnerChange.reaches`): a write of a sibling field is no change of the operand. The
     answer of a call with a `peek` return reads the places of its operands (`held_places`)."""
     value, written = operand.value, operand.written
+    if operand.moves_only:
+        later = [change for change in later if change.is_move]
     if not later:
         return None
     a_place = written or _reads_a_place(checker, value)

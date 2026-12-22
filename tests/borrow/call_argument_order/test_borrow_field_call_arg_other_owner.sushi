@@ -1,0 +1,51 @@
+# The arguments of a call through a function-value field move another owner, borrow the same
+# owner, or change it: all legal, since nothing moves the function value (#1620).
+# EXPECT_STDOUT_EXACT: "14\n6\n2\n4\n15\n15\n10\n"
+# EXPECT_NO_LEAKS
+
+struct P:
+    i32 n
+    fn(i32) -> i32 f
+
+struct Pair:
+    P a
+    P b
+
+fn eatf(nom P p) i32:
+    return p.n
+
+fn look(peek P p) i32:
+    return p.n
+
+fn dbl(i32 x) i32:
+    return x * 2
+
+fn triple(i32 x) i32:
+    return x * 3
+
+fn bump(poke i32 n) i32:
+    n := n + 1
+    return n
+
+fn swap(poke P p) i32:
+    p.f := triple
+    return 5
+
+fn grow(poke P[] ps) i32:
+    ps.push(P(9, triple))
+    return 5
+
+fn main() i32:
+    let P p = P(1, dbl)
+    let P q = P(7, dbl)
+    let i32 k = 3
+    println(p.f(eatf(nom q)))
+    println(p.f(k))
+    println(p.f(look(peek p)))
+    println(p.f(bump(poke p.n)))
+    println(p.f(swap(poke p)))
+    let Pair both = Pair(P(1, dbl), P(2, dbl))
+    println(both.a.f(swap(poke both.a)))
+    let P[] ps = from([P(1, dbl)])
+    println(ps[0].f(grow(poke ps)))
+    return 0

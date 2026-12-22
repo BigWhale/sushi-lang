@@ -1,0 +1,18 @@
+# EXPECT_ERROR_CODES_EXACT: CE2412
+# The callee is a field of an element, and an argument moves the array. A borrowing method
+# of the element gives the same code (#1620).
+
+struct P:
+    i32 n
+    fn(i32) -> i32 f
+
+fn eat_all(nom P[] ps) i32:
+    return ps.len() as i32
+
+fn dbl(i32 x) i32:
+    return x * 2
+
+fn main() i32:
+    let P[] ps = from([P(1, dbl)])
+    println(ps[0].f(eat_all(nom ps)))
+    return 0

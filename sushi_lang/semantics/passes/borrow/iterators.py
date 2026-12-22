@@ -334,7 +334,7 @@ def _hold_owners_for_the_call(checker: 'BorrowChecker', source: e.ShirExpr,
             path = (field_path(checker, container)
                     if container is not None and borrow_owner(checker, container) == owner
                     else ())
-            acquire_borrow(checker, state, source.loc, is_poke=False, path=path)
+            acquire_borrow(checker, state, source.loc, is_poke=False, path=path, read=source)
 
 
 def reached_through_poke(checker: 'BorrowChecker', iterable: e.ShirExpr) -> bool:

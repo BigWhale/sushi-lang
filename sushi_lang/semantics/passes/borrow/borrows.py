@@ -72,7 +72,8 @@ def check_borrow(checker: 'BorrowChecker', place: e.ShirExpr, mode: BorrowMode,
         state = storage_state(checker, root)
         if acquire_borrow(checker, state, span, is_poke=is_poke, path=field_path(checker, place),
                           call=call) and is_poke:
-            check_owner_not_borrowed(checker, state.local, span, "take `poke`", place=place)
+            check_owner_not_borrowed(checker, state.local, span, "take `poke`", place=place,
+                                     call=call)
         return
     if not isinstance(root, e.LocalRef):
         checker.err.emit(er.ERR.CE2404, span, expr=temporary_spelled(checker, place))
@@ -103,7 +104,8 @@ def check_borrow(checker: 'BorrowChecker', place: e.ShirExpr, mode: BorrowMode,
         # A `poke` may mutate or free, so it conflicts with a live `let`-borrow like a
         # mutating method (#242). CE2412 not CE2407: the user wrote no `peek`. A `poke` that
         # a borrow of the statement refuses has its one error, and it changes nothing.
-        check_owner_not_borrowed(checker, root.local, span, "take `poke`", place=place)
+        check_owner_not_borrowed(checker, root.local, span, "take `poke`", place=place,
+                                 call=call)
 
 
 def _borrow_slice(checker: 'BorrowChecker', place: e.ShirExpr, span: Optional[Span], *,
@@ -122,7 +124,7 @@ def _borrow_slice(checker: 'BorrowChecker', place: e.ShirExpr, span: Optional[Sp
         state = owner_state(checker, viewed)
         if state is not None and not acquire_borrow(
                 checker, state, span, is_poke=False, path=field_path(checker, viewed),
-                call=call):
+                call=call, read=viewed):
             return
 
 
@@ -142,7 +144,8 @@ def borrow_of_constant(checker: 'BorrowChecker', place: e.ShirExpr, mode: Borrow
 
 def acquire_borrow(checker: 'BorrowChecker', state: BorrowState, span: Optional[Span],
                    *, is_poke: bool, path: tuple[str, ...] = (),
-                   call: Optional[ShirId] = None, by_receiver: bool = False) -> bool:
+                   call: Optional[ShirId] = None, by_receiver: bool = False,
+                   read: Optional[e.ShirExpr] = None) -> bool:
     """Take a borrow of `state` at the field place `path` (empty for the whole owner), or
     report the conflict that blocks it.
 
@@ -155,10 +158,14 @@ def acquire_borrow(checker: 'BorrowChecker', state: BorrowState, span: Optional[
     The borrow of a read-only receiver (`by_receiver`) is the borrow that `call` makes while
     it runs, so only a marked argument of the same call conflicts with it: the call of any
     other `poke` of the statement ended before this one, or runs after it.
+
+    `read` is the value that a shared borrow reads. A `poke` whose change of that value has a
+    CE2412 in this statement does not block the borrow: one fault is one error (#1623).
     """
     blocking = [held for held in state.statement_borrows
                 if (is_poke or held.is_poke) and places_overlap(held.path, path)
-                and (not by_receiver or held.call == call)]
+                and (not by_receiver or held.call == call)
+                and not (held.is_poke and _change_is_reported(checker, state, held, read))]
     pokes = [held for held in blocking if held.is_poke]
     if is_poke and pokes:
         return _conflict(checker, er.ERR.CE2403, state, span, pokes[0].span)
@@ -170,6 +177,24 @@ def acquire_borrow(checker: 'BorrowChecker', state: BorrowState, span: Optional[
     if state.local is not None:
         checker.active_borrows.add(state.local)
     return True
+
+
+def _change_is_reported(checker: 'BorrowChecker', state: BorrowState, poke: HeldBorrow,
+                        read: Optional[e.ShirExpr]) -> bool:
+    """Does the log hold a report (`calls.report_changes_before_the_end`) of the change that
+    `poke` made, for each place of the owner that `read` reads? A report for another place of
+    the owner, or for another `poke`, is another fault."""
+    from .calls import _places_read
+    if read is None or poke.call is None or not checker.change_reports:
+        return False
+    told = {place.shir_id
+            for group in checker.change_reports.values() for operand, found, _ in group
+            if (found.change.owner, found.change.call, found.change.path)
+            == (state.local, poke.call, poke.path)
+            for place in _places_read(checker, operand.value)}
+    places = [place for place in _places_read(checker, read)
+              if borrow_owner(checker, place) == state.local]
+    return bool(places) and all(place.shir_id in told for place in places)
 
 
 def _conflict(checker: 'BorrowChecker', code: ErrorMessage, state: BorrowState,
@@ -222,7 +247,7 @@ def _share(checker: 'BorrowChecker', arg: e.ShirExpr, place: e.ShirExpr,
         return False
     return not acquire_borrow(checker, state, arg.loc, is_poke=False,
                               path=field_path(checker, place), call=receiver_of,
-                              by_receiver=receiver_of is not None)
+                              by_receiver=receiver_of is not None, read=place)
 
 
 def borrow_receiver_place(checker: 'BorrowChecker', receiver: e.ShirExpr, call: ShirId, *,

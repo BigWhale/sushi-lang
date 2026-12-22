@@ -741,7 +741,10 @@ every implementer, so it cannot state a source.
 plus each parameter that is not `nom` and whose type owns a resource (`T[]`, `List@(T)`,
 `string`, an owning struct, a `Drop` type), plus each lent iterator parameter (§10g). A
 plain parameter (`poke Cursor cur` when `Cursor` holds an `i32`) is not a member, and any
-other `nom` parameter is freed at the return. An
+other `nom` parameter is freed at the return. A borrowed iterator parameter is a member,
+but the body cannot return it: the answer owns its state, and the caller keeps the state of
+the parameter, so `return it` is [CE2411](../error-catalog.md#ce2411). Only a `nom` one (a
+lent iterator parameter) or a clone can be returned. An
 empty set is [CE2438](../error-catalog.md#ce2438) at the return type. Two or more members are
 legal. A generic template is judged where it is WRITTEN: a bare type parameter counts as
 owning, so `fn first@(T)(T[] xs) peek T` has one member and `fn pick@(T)(T a, T b, bool left)

@@ -1,0 +1,48 @@
+# A CE2412 hides the CE2407 of its own fault only. The conflict stays with no CE2412, for another
+# read of the owner, for another owner, for another `poke` of a field, and in the next statement.
+# EXPECT_ERROR_CODES_EXACT: CE2407 CE2407 CE2412 CE2407 CE2412 CE2407 CE2412 CE2407 CE2412 CE2407 CE2412 CE2407
+struct Item:
+    string name
+    string other
+
+extend Item whole(string other) peek Item:
+    println(other.len())
+    return self
+
+fn show(Item item) ~:
+    println(item.name)
+
+fn both(string s, poke string t) ~:
+    t := "new {1}"
+    println(s)
+
+extend string mix(string other) peek string:
+    println(other.len())
+    return self
+
+extend string tail() peek string:
+    return self[1..]
+
+fn change(poke string s) string:
+    s := "zzzz".repeat(8)
+    return "x"
+
+fn join(string a, string b) string:
+    return "{a}{b}"
+
+fn two(string a, string b) ~:
+    println("{a} {b}")
+
+fn main() i32:
+    let string t = "Mostly {7}"
+    let string u = "Harmless {7}"
+    both(t.mix("a"), poke t)
+    two(change(poke t), t.mix("a"))
+    two(t.mix(change(poke t)), t)
+    two(t.mix(change(poke t)), t.tail())
+    two(t.mix(change(poke t)), join(change(poke u), u.mix("a")))
+    let Item item = Item(name: "a{1}", other: "b{2}")
+    show(item.whole(join(change(poke item.name), change(poke item.other))))
+    println(t.mix(change(poke t)))
+    both(t.mix("a"), poke t)
+    return 0

@@ -280,7 +280,7 @@ StatementTakes = dict[object, set[Optional[str]]]
 
 
 def consume_once(checker: 'BorrowChecker', value: e.ShirExpr, marked: bool,
-                 taken: StatementTakes) -> None:
+                 taken: StatementTakes, use_of_copy: Optional[CopyUse] = None) -> None:
     """A consuming use of a statement that reads all its values first (a call, a
     construction): `consume_marked` for a `nom` value, else `consume`. A second move of
     the same local, or of the same field, in the statement is CE2405 at the second value,
@@ -300,7 +300,7 @@ def consume_once(checker: 'BorrowChecker', value: e.ShirExpr, marked: bool,
     if marked:
         consume_marked(checker, value)
     else:
-        consume(checker, value)
+        consume(checker, value, use_of_copy)
     if root is not None and state is not None and state.is_moved:
         taken.setdefault(root.local, set()).add(part)
 

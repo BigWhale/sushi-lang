@@ -1,0 +1,15 @@
+# A change that CE2412 reports in an inner call is one fault: the outer call that takes the view
+# adds no CE2407 for the same `poke`.
+# EXPECT_ERROR_CODES_EXACT: CE2412
+extend string mix(string other) peek string:
+    println(other.len())
+    return self
+
+fn change(poke string s) string:
+    s := "zzzz".repeat(8)
+    return "x"
+
+fn main() i32:
+    let string t = "Mostly Harmless".concat("")
+    println(t.mix(change(poke t)))
+    return 0

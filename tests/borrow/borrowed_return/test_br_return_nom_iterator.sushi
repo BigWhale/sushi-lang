@@ -1,0 +1,15 @@
+# A `peek` return gives back a `nom` iterator parameter.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "a\nb\nc\n"
+# EXPECT_NO_LEAKS
+use <collections/iter>
+
+fn itg(nom Iterator@(peek string) it) peek Iterator@(peek string):
+    return it
+
+fn main() i32:
+    let string text = "a b c".concat("")
+    let Iterator@(peek string) words = text.split_whitespace()
+    foreach(w in itg(nom words)):
+        println(w)
+    return 0

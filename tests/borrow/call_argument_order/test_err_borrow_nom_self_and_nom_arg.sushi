@@ -1,0 +1,10 @@
+# EXPECT_ERROR_CODES_EXACT: CE2405
+# One call takes `xs` two times: as its `nom self` receiver and as its argument (#1620).
+
+extend i32[] join_len(nom self, nom i32[] other) i64:
+    return self.len() + other.len()
+
+fn main() i32:
+    let i32[] xs = from([1, 2, 3])
+    println(xs.join_len(nom xs))
+    return 0

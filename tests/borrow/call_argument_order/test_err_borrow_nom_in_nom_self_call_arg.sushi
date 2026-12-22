@@ -1,0 +1,15 @@
+# EXPECT_ERROR_CODES_EXACT: CE2401
+# The method takes its receiver `xs` after the arguments, and an argument moves it: refused
+# at the inner `nom`, as for a free function (#1620).
+
+extend i32[] tk(nom self, i64 k) i64:
+    return k + self.len() as i64
+
+fn chn2(nom i32[] xs) i64:
+    return xs.len() as i64
+
+fn main() i32:
+    let i32[] xs = from([1, 2, 3])
+    let i64 r = xs.tk(chn2(nom xs))
+    println(r)
+    return 0

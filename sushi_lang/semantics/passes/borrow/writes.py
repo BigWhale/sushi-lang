@@ -19,7 +19,7 @@ from .state import (
     ANY_SLOT, BorrowState, ChangeCause, HeldPlace, OwnerChange, is_poke_reference, places_overlap)
 
 if TYPE_CHECKING:
-    from sushi_lang.semantics.shir.ids import LocalId
+    from sushi_lang.semantics.shir.ids import LocalId, ShirId
 
     from . import BorrowChecker
     from .state import Owner
@@ -227,19 +227,22 @@ def check_owner_not_borrowed(checker: 'BorrowChecker', owner: Optional[LocalId],
                              span: Optional[Span], what: str, *,
                              place: Optional[e.ShirExpr] = None,
                              moves_storage: bool = True, is_move: bool = False,
-                             spared: frozenset[Owner] = frozenset()) -> None:
+                             spared: frozenset[Owner] = frozenset(),
+                             call: Optional[ShirId] = None) -> None:
     """Reject a change to `owner` while a `let`-borrow binding reads out of it (#242), and
     log the change while an interpolation is open (`calls.check_interp`). `is_move` is a
     change that moves the owner.
 
     `place` is what the change writes and `moves_storage` whether it can move or free
     the storage there; together they decide whether a foreach iterator's view is hit.
-    `spared` are the bindings that the change does not reach.
+    `spared` are the bindings that the change does not reach. `call` is the call that the
+    change is a `poke` argument or a `poke self` receiver of.
     """
     if owner is None:
         return
     change = _log(checker, OwnerChange(
-        owner, span, what, is_move, () if place is None else field_path(checker, place)))
+        owner, span, what, is_move, () if place is None else field_path(checker, place),
+        call=call))
 
     def reaches(binding: BorrowState) -> bool:
         if binding.views_storage_of is not None:
