@@ -1,0 +1,56 @@
+# The answer in a loop, in a condition, before an early return, in a lambda and over an iterator
+# that a `let` holds. A text that a string literal or a constant holds is storage that the
+# program keeps.
+# EXPECT_STDOUT_EXACT: 0 alphaalphaalphaalpha\n1 alphaalphaalphaalpha\n20\na b\nalphaalphaalphaalpha beta\nbeta alphaalphaalphaalpha\n20\nc a\nk\nalphaalphaalphaalpha\n
+# EXPECT_NO_LEAKS
+# EXPECT_NO_OVERREAD
+use <collections/iter>
+
+fn text() string:
+    return "alphaalphaalphaalpha beta gamma".concat("")
+
+fn junk() string:
+    return "XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX".concat("")
+
+fn first(nom Iterator@(peek string) it) peek string | StdError:
+    foreach(w in it):
+        return Result.Ok(w)
+    return Result.Err(StdError.Error)
+
+fn taken(nom Iterator@(peek string) it, string other) peek string:
+    match it.next():
+        Maybe.Some(w) -> return w
+        Maybe.None -> return other
+
+const string KEPT = "k l"
+
+fn words(string s) peek Iterator@(peek string):
+    return s.split_whitespace()
+
+fn walk(string t) i64:
+    foreach(i in 0..3):
+        let string s = taken(nom t.split_whitespace(), "-")
+        if (i == 2):
+            return s.len()
+        println("{i} {s}")
+    return 0
+
+fn main() i32:
+    let string t = text()
+    println(walk(t))
+    let string u = text()
+    while (taken(nom u.split_whitespace(), "-").len() > 5):
+        u := "a b".concat("")
+    println(u)
+    let Iterator@(peek string) it = t.split_whitespace()
+    let string s = taken(nom it.clone(), "-")
+    let string skipped = it.next().realise("-")
+    let string rest = taken(nom it, "-")
+    println("{s} {rest}")
+    println("{rest} {skipped}")
+    let fn(string) -> i64 size = |string x| taken(nom x.split_whitespace(), "-").len()
+    println(size(t))
+    println("{taken(nom "a b c".split(" ").skip(2), "-")} {taken(nom "a b c".split(" "), "-")}")
+    println(taken(nom KEPT.split(" "), "-"))
+    println(taken(nom words(text()), "-"))
+    return 0

@@ -208,6 +208,13 @@ def _reads_a_lent_item(call: e.Call, typeck: TypeckResults) -> bool:
             and resolved.callee.method.name == NEXT)
 
 
+def views_a_taken_iterator(call: e.Call, typeck: TypeckResults) -> bool:
+    """Is `call` a call with a `peek` return that takes an iterator with `nom` and does not
+    answer one? The callee frees the state of the iterator, and the answer can be an item."""
+    return (_borrowed_call(call, typeck) and bool(typeck.lent_positions_of(call.shir_id))
+            and not answers_an_iterator(typeck.type_of(call.shir_id)))
+
+
 def _iterator_gaps(call: e.Call, ownership: OwnershipResults) -> Iterator[str]:
     lent = ownership.lent_of(call.shir_id)
     if lent is None:
@@ -342,6 +349,9 @@ def missing_ownership(body: ShirBody, typeck: TypeckResults, lift: LiftResults,
         if (isinstance(value, e.Call) and _reads_a_lent_item(value, typeck)
                 and ownership.item_views_iterator(value.shir_id) is None):
             answers.append("item view")
+        if (isinstance(value, e.Call) and views_a_taken_iterator(value, typeck)
+                and ownership.taken_owners_of(value.shir_id) is None):
+            answers.append("owners of the taken iterators")
         if isinstance(value, e.Lambda):
             answers.extend(_capture_gaps(value, lift, ownership))
         if (isinstance(value, s.Loop) and _walks_a_value(value, typeck)

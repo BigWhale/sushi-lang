@@ -2484,11 +2484,13 @@ Each value that a `peek T` function returns must be a borrow whose owner is a so
 
 **Error** · borrow
 
-**Message:** `cannot bind the answer of '{callee}': it borrows a temporary value that is freed at the end of the statement`
+**Message:** `cannot {use} the answer of '{callee}': it borrows {what}`
 
 **Help:** `` bind the temporary value first and use the binding, or copy the answer with `.clone()` ``
 
-The answer of a borrowed return views its source set: the receiver of a method (`make().trim()`), and each argument that the set names (see [the borrow model](design/borrow-model.md), S10h). A temporary value lives until the end of the statement, so the answer is legal inside that statement: an argument, the iterable of a `foreach`. A `let` keeps the answer after the statement, and it would view freed storage. A plain field or element of the answer (`make().trim()[0]`) is a copy, and a `let` of it is legal. This is rule S8 of the slice ([CE2437](#ce2437)) at a call.
+**Help:** `` give an iterator that borrows a local, or walk the iterator here and copy the item with `.clone()` ``
+
+The answer of a borrowed return views its source set: the receiver of a method (`make().trim()`), and each argument that the set names (see [the borrow model](design/borrow-model.md), S10h). A temporary value lives until the end of the statement, so the answer is legal inside that statement: an argument, the iterable of a `foreach`. A `let` keeps the answer after the statement, and it would view freed storage. A function that takes an iterator with `nom` frees it at its return, with the storage that the iterator owns. So when the answer can be an item of an iterator that can own its storage (`first(nom make().split(" "))`), the call is refused in each position, also for a use in the same statement (see [iteration](design/iteration.md), ruling 12). A plain field or element of the answer (`make().trim()[0]`) is a copy, and a `let` of it is legal. This is rule S8 of the slice ([CE2437](#ce2437)) at a call.
 
 ### CE2445 {#ce2445}
 

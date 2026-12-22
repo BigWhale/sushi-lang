@@ -106,6 +106,13 @@ All notable changes to Sushi Lang will be documented in this file.
 
 ### Fixed
 
+- **A function can return an item of its `nom` iterator parameter (#1644).** With
+  `fn first(nom Iterator@(peek string) it) peek string`, most uses of `first(nom t.split(" "))`
+  were the internal error CE0158. The answer borrows `t` now, and a change of `t` while the answer
+  lives is CE2412. When the iterator can own its storage (`first(nom make().split(" "))`), the
+  call frees that storage. So the call is CE2444, also for a use in the same statement: a `let`
+  of the answer compiled, and the program read freed memory. A `let` of an answer over an iterator
+  that walks a temporary (`rest(nom words(make()))`) is CE2444 too.
 - **A clone of a view of a lent iterator borrows the owners of that iterator.** With `let j = it`
   of an iterator parameter, `return j.clone()` compiled, and the caller read freed memory. The
   same fault came through `let peek`, `let poke`, a `let` of `self`, a binder of a `match`, a

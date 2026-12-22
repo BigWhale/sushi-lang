@@ -30,7 +30,7 @@ from sushi_lang.semantics.shir.callee import (
     Builtin, BuiltinStatic, Callee, Extern, Free, Indirect, Intrinsic, Method, Static)
 
 from . import arms, var_calls
-from .borrowed_returns import borrowed_call
+from .borrowed_returns import borrowed_call, settle_taken_iterators
 from .borrows import (
     BY_ADDRESS, borrow_of_constant, borrow_receiver_place, check_borrow, end_receiver_borrow,
     register_implicit_borrow)
@@ -136,6 +136,7 @@ def _check_call(checker: 'BorrowChecker', node: e.Call, callee: Callee,
     reference in any other operand is read while its storage changes, whatever the order of
     the operands (#1597). The borrows of the statement do not count the two on one owner."""
     changes = parts.changes
+    offered = _errors_offered(checker)
     writes_receiver = False
     if isinstance(callee, Builtin):
         writes_receiver = _check_builtin_receiver(checker, callee)
@@ -252,6 +253,11 @@ def _check_call(checker: 'BorrowChecker', node: e.Call, callee: Callee,
     if isinstance(callee, Free):
         apply_destroy_effects(checker, node, callee)
     settle_borrowed_iterator(checker, node)
+    settle_taken_iterators(checker, node, _errors_offered(checker) != offered)
+
+
+def _errors_offered(checker: 'BorrowChecker') -> int:
+    return sum(checker.reporter.errors_offered.values())
 
 
 def _taken_operand(checker: 'BorrowChecker', value: e.ShirExpr, mark: int,

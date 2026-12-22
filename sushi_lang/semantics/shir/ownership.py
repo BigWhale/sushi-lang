@@ -63,6 +63,7 @@ class OwnershipResults(SideTable):
     _lent_on_heap: dict[ShirId, bool] = row_table()
     _in_place_walks: dict[ShirId, bool] = row_table()
     _item_views_iterator: dict[ShirId, bool] = row_table()
+    _taken_owners: dict[ShirId, tuple[Owner, ...]] = row_table()
     _regions: dict[LocalId, Region] = row_table()
 
     # -- the read API ----------------------------------------------------------------
@@ -99,6 +100,11 @@ class OwnershipResults(SideTable):
         """Whether the item of the `it.next()` call `call` views the iterator, or None."""
         return self._item_views_iterator.get(call)
 
+    def taken_owners_of(self, call: ShirId) -> Optional[tuple[Owner, ...]]:
+        """The owners of the iterators that `call` takes and whose items its answer can view,
+        or None."""
+        return self._taken_owners.get(call)
+
     def region_of(self, view: LocalId) -> Optional[Region]:
         """The borrow region of the view that `view` holds, or None."""
         return self._regions.get(view)
@@ -130,6 +136,9 @@ class OwnershipResults(SideTable):
 
     def record_item_views_iterator(self, call: ShirId, viewed: bool) -> None:
         write_once(self._item_views_iterator, call, viewed, "borrow", "item view")
+
+    def record_taken_owners(self, call: ShirId, owners: tuple[Owner, ...]) -> None:
+        write_once(self._taken_owners, call, owners, "borrow", "owners of the taken iterators")
 
     def record_region(self, view: LocalId, region: Region) -> None:
         write_once(self._regions, view, region, "borrow", "borrow region")

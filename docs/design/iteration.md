@@ -839,6 +839,25 @@ its items are owned (ruling 11).
 that such an iterator can own cannot leave: `foreach(w in it.clone()): return w` and the item
 of `it.clone().next()` are **[CE2443](../error-catalog.md#ce2443)** (#1641).
 
+An item of a `nom` parameter can leave, because the caller knows what it gave (#1644). The
+function drops the parameter at its return, with the storage that the iterator owns. So the
+caller decides:
+
+- The argument is a lent iterator that owns no storage: the answer borrows the owners of the
+  iterator, and it is legal as each other borrowed answer is (`borrow-model.md` §10h).
+- The argument can own storage (`holds_owned_storage`): the storage is gone when the call
+  returns. The call is **[CE2444](../error-catalog.md#ce2444)**, for a `let` of the answer and for
+  a use in the same statement. A string literal is storage that the program keeps, so
+  `f(nom "a b".split(" "))` is legal.
+
+An iterator that lends no part of an item (a range) gives the answer nothing to view, so it is
+legal beside another source. In a function that returns such an item, each `nom` iterator
+parameter only borrows, because each call refuses an argument that can own storage. So the
+function can give the parameter, or a clone of it, to another such function and read the answer.
+In a function that returns anything else (a number, an owned value, an iterator), the parameter
+can own storage, and that use is CE2444. A template must hold for each type argument: the
+answer `T` of a function proves this only for a parameter `Iterator@(peek T)`.
+
 **A tuple item with two modes.** An item that lends one part and owns a resource in another
 part (a `zip` of a lent iterator and a `map`) would need `Maybe@((peek string, string))`.
 One `Maybe@(T)` cannot both own and lend, so that call is

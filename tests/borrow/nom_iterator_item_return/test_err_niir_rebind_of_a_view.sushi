@@ -1,0 +1,27 @@
+# A rebind of a view does not take the answer over the view: the two are one error for the write
+# and one for the borrowed value, as for a view of another owner.
+# EXPECT_ERROR_CODES_EXACT: CE2426, CE2411
+use <collections/iter>
+
+fn text() string:
+    return "alphaalphaalphaalpha beta gamma".concat("")
+
+fn junk() string:
+    return "XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX".concat("")
+
+fn first(nom Iterator@(peek string) it) peek string | StdError:
+    foreach(w in it):
+        return Result.Ok(w)
+    return Result.Err(StdError.Error)
+
+fn taken(nom Iterator@(peek string) it, string other) peek string:
+    match it.next():
+        Maybe.Some(w) -> return w
+        Maybe.None -> return other
+
+fn main() i32:
+    let string t = text()
+    let string v = t.trim()
+    v := taken(nom v.split_whitespace(), "-")
+    println(v)
+    return 0

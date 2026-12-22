@@ -278,12 +278,34 @@ def holds_owned_storage(checker: 'BorrowChecker', iterator: e.ShirExpr,
     if isinstance(iterator, e.LocalRef) and iterator.local in params:
         return False
     if lent_owners(checker, iterator) is None:
-        return True
+        return _owns_the_storage(checker, iterator, params)
     if isinstance(iterator, e.LocalRef):
         held = checker.borrow_state[iterator.local].lent_value
         return held is None or holds_owned_storage(checker, held, params)
     return any(holds_owned_storage(checker, source, params)
                for source in _held_iterators(checker, iterator))
+
+
+def _owns_the_storage(checker: 'BorrowChecker', iterator: e.ShirExpr,
+                      params: frozenset['Owner']) -> bool:
+    """`holds_owned_storage` for an iterator that is not lent: an adapter holds what its inputs
+    hold, and the text of a producer over a string literal is storage that the program keeps."""
+    callee = _builtin_of(checker, iterator)
+    if callee is not None and _is_lazy_adapter(checker, iterator):
+        return any(holds_owned_storage(checker, source, params)
+                   for source in adapter_inputs(iterator, callee))
+    return callee is None or not (_over_text(checker, iterator)
+                                  and isinstance(callee.recv, e.Lit))
+
+
+def temporary_under(checker: 'BorrowChecker', iterator: e.ShirExpr) -> Optional[e.ShirExpr]:
+    """The temporary that a lent iterator walks, through each adapter: a source of a call with a
+    `peek` return, which lives to the end of the statement. None with no such source."""
+    call = borrowed_call(checker, iterator)
+    if call is not None:
+        return call_owners(checker, call)[1]
+    return next((found for source in _held_iterators(checker, iterator)
+                 if (found := temporary_under(checker, source)) is not None), None)
 
 
 def _views_one_of(checker: 'BorrowChecker', local: 'Owner', params: frozenset['Owner']) -> bool:

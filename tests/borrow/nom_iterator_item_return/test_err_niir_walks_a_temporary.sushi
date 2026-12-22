@@ -1,0 +1,38 @@
+# A `let` of the answer over an iterator that walks a temporary: the temporary lives to the end of
+# the statement only.
+# EXPECT_ERROR_CODES_EXACT: CE2444, CE2444, CE2443
+# EXPECT_STDERR_CONTAINS: cannot bind the answer of 'taken': it borrows a temporary value that is freed at the end of the statement
+use <collections/iter>
+
+fn text() string:
+    return "alphaalphaalphaalpha beta gamma".concat("")
+
+fn junk() string:
+    return "XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX".concat("")
+
+fn first(nom Iterator@(peek string) it) peek string | StdError:
+    foreach(w in it):
+        return Result.Ok(w)
+    return Result.Err(StdError.Error)
+
+fn taken(nom Iterator@(peek string) it, string other) peek string:
+    match it.next():
+        Maybe.Some(w) -> return w
+        Maybe.None -> return other
+
+fn words(string s) peek Iterator@(peek string):
+    return s.split_whitespace()
+
+fn rest(nom Iterator@(peek string) it) peek Iterator@(peek string):
+    return it.skip(1)
+
+fn returned(string other) peek string:
+    return taken(nom words(text()), other)
+
+fn main() i32:
+    let string s = taken(nom words(text()).skip(1), "-")
+    println(s)
+    let Iterator@(peek string) it = rest(nom words(text()))
+    println(it.next().realise("-"))
+    println(returned("-"))
+    return 0

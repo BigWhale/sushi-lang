@@ -795,7 +795,10 @@ program keeps.
 **A lent iterator parameter as a source.** A `peek` return can give back a lent iterator
 parameter, or a lazy adapter over it (`return w.filter(...)`). At the call, the answer
 borrows the owners of the argument at that position; an owned argument (`nom 0..6`) gives no
-owner and no temporary. The set is by parameter, not by flow: a lent iterator parameter is a
+owner and no temporary. A `peek` return can also give back an ITEM of the parameter
+(`iteration.md`, ruling 12). The function frees the iterator at its return, so an argument that
+can own storage is [CE2444](../error-catalog.md#ce2444) at the call, for a use in the same
+statement too. The set is by parameter, not by flow: a lent iterator parameter is a
 member also when the body returns an iterator over another source, so its owner is frozen
 while the answer lives. This is a conservative over-refusal.
 

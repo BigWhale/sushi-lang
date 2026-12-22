@@ -42,6 +42,7 @@ from sushi_lang.semantics.shir import stmts as s
 from sushi_lang.semantics.shir.loop_kind import (
     CountedRange, Cursor, HashMapCursor, IteratorValue, Protocol)
 from sushi_lang.semantics.shir.nodes import ShirBlock
+from sushi_lang.semantics.shir.ownership_check import views_a_taken_iterator
 from sushi_lang.semantics.shir.paths import reached_statements, terminates
 from sushi_lang.semantics.shir.tuple_scrutinee import (
     Part, in_place_parts, leaf_items, leaves, whole_binders, written_leaves)
@@ -248,10 +249,11 @@ def takes_a_smaller_view(checker: 'BorrowChecker', local: LocalId,
 
 def _answers_a_part(checker: 'BorrowChecker', value: e.ShirExpr, call: e.Call) -> bool:
     """Whether `value`, which ends at the borrowed call `call`, is a view that a rebind can
-    take: only slices and view calls stand over the call, and no source of it is a
-    temporary."""
-    return (all(isinstance(step, e.Slice) or view_receiver(checker, step) is not None
-                for step in owner_walk(checker, value).path)
+    take: only slices and view calls stand over the call, no source of it is a temporary, and
+    it takes no iterator with `nom`: SLIR sees no read of the local in a taken iterator."""
+    return (not views_a_taken_iterator(call, checker.answers())
+            and all(isinstance(step, e.Slice) or view_receiver(checker, step) is not None
+                    for step in owner_walk(checker, value).path)
             and call_owners(checker, call)[1] is None)
 
 

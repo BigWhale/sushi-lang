@@ -137,6 +137,8 @@ class BorrowChecker:
         # Each call of a built-in method whose write of its receiver the gate refused: a
         # reference into its answer has that one error.
         self.refused_writes: Set[ShirId] = set()
+        # Each call that CE2444 refuses at the call: its answer views storage that it freed.
+        self.freed_answers: Set[ShirId] = set()
         # The new values of the statement that a `Drop` body can change a `var` for, and the
         # values that a position took (`var_calls.py`).
         self.new_values: list[e.ShirExpr] = []
@@ -223,6 +225,7 @@ class BorrowChecker:
         self.leaving_calls = set()
         self.try_operands = set()
         self.refused_writes = set()
+        self.freed_answers = set()
         self.new_values = []
         self.taken_values = set()
         self.owner_changes = None

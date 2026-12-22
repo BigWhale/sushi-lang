@@ -1,0 +1,53 @@
+# The callee frees an iterator that owns its storage before the caller reads the answer. So the
+# call is refused for a `let` and for a use in the same statement (#1644).
+# EXPECT_ERROR_CODES_EXACT: CE2444, CE2444, CE2444, CE2444, CE2444, CE2444, CE2444, CE2444, CE2444
+use <collections/iter>
+
+fn text() string:
+    return "alphaalphaalphaalpha beta gamma".concat("")
+
+fn junk() string:
+    return "XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX".concat("")
+
+fn first(nom Iterator@(peek string) it) peek string | StdError:
+    foreach(w in it):
+        return Result.Ok(w)
+    return Result.Err(StdError.Error)
+
+fn taken(nom Iterator@(peek string) it, string other) peek string:
+    match it.next():
+        Maybe.Some(w) -> return w
+        Maybe.None -> return other
+
+fn owned() Iterator@(peek string):
+    return text().split_whitespace()
+
+fn rest(nom Iterator@(peek string) it) peek Iterator@(peek string):
+    return it.skip(1)
+
+fn one@(T)(nom Iterator@(peek T) it, T other) peek T:
+    foreach(w in it):
+        return w
+    return other
+
+extend string pick(nom Iterator@(peek string) it) peek string:
+    foreach(w in it):
+        return w
+    return self
+
+fn main() i32:
+    let string t = text()
+    let string direct = taken(nom owned(), "-")
+    println(direct)
+    let Iterator@(peek string) it = owned()
+    let string named = taken(nom it, "-")
+    println(named)
+    let Result@(string, StdError) kept = first(nom t.clone().split_whitespace())
+    println(kept.is_ok())
+    println(first(nom owned()).realise("?"))
+    println(taken(nom owned(), "-").clone())
+    println(taken(nom t.split_whitespace().chain(nom owned()), "-"))
+    println(taken(nom rest(nom owned()), "-"))
+    println(one(nom owned(), t))
+    println(t.pick(nom owned()))
+    return 0

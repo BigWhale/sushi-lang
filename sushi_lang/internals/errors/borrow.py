@@ -385,7 +385,7 @@ _add(ErrorMessage("CE2443", Severity.ERROR,
     "`peek` and return an owned value."))
 
 _add(ErrorMessage("CE2444", Severity.ERROR,
-    "cannot bind the answer of '{callee}': it borrows a temporary value that is freed at the end of the statement",
+    "cannot {use} the answer of '{callee}': it borrows {what}",
     Category.BORROW,
     "The answer of a borrowed return views its source set: the receiver of a method "
     "(`make().trim()`), and each argument that the set names (#1229, "
@@ -393,7 +393,12 @@ _add(ErrorMessage("CE2444", Severity.ERROR,
     "result, a `from([...])`), the temporary lives until the end of the statement, so the "
     "answer is legal inside that statement: an argument, the iterable of a `foreach`. A "
     "`let` keeps the answer after the statement, and it would view freed storage. Bind "
-    "the temporary value first and use the binding, or copy the answer with `.clone()`. A "
+    "the temporary value first and use the binding, or copy the answer with `.clone()`. "
+    "A function that takes an iterator with `nom` frees it at its return, with the storage "
+    "that the iterator owns. So when the answer can be an item of an iterator that can own "
+    "its storage (`first(nom make().split(\" \"))`), the call is refused in each position, "
+    "also for a use in the same statement: the storage is gone when the call returns "
+    "(#1644, docs/design/iteration.md ruling 12). Give an iterator that borrows a local. A "
     "plain field or element of the answer (`make().trim()[0]`) is a copy, and a `let` of it "
     "is legal. This is "
     "rule S8 of the slice (CE2437) at a call."))

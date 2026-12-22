@@ -398,6 +398,18 @@ def view_of_item(low: Lowering, call: e.Call, value: CallValue, receiver: e.Shir
     return ViewValue(value, tuple(dict.fromkeys(owners)))
 
 
+def view_of_answer(low: Lowering, call: e.Call, value: CallValue, sources: tuple[int, ...],
+                   method: bool) -> ViewValue:
+    """The answer of a call of a function with a `peek` return (ir.md 8.9). The call takes the
+    iterator at a `nom Iterator@(T)` parameter, and the answer can be an item of it, which is
+    in the storage of the owners of the iterator (the row of `borrow`)."""
+    taken = low.typeck.lent_positions_of(call.shir_id)
+    view = view_of_sources(low, value, tuple(at for at in sources if at not in taken), method)
+    owners = [place for owner in low.answers.ownership.taken_owners_of(call.shir_id) or ()
+              for place in owners_of(low, _owner(low, owner, call.loc))]
+    return ViewValue(value, tuple(dict.fromkeys((*view.owners, *owners))))
+
+
 def view_of_sources(low: Lowering, value: CallValue, sources: tuple[int, ...],
                     method: bool) -> ViewValue:
     """The answer of a call with a `peek` return (ir.md 8.9): a view over the field place of

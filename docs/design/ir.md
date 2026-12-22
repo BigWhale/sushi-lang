@@ -2531,7 +2531,13 @@ sources; a literal has none), with a region row. A `let` of a plain answer is a 
 still freezes those owners; a `let` of a plain field or element of the answer freezes nothing. A bare binder of a match over the answer views the same owners,
 and a `nom` binder there is CE2432. A source argument that is a temporary is legal in one
 statement, and a `let` of the answer is [CE2444](../error-catalog.md#ce2444), with a note at
-the temporary. A call with a `peek` return that answers an iterator makes a lent iterator
+the temporary. A source argument that is a lent iterator over a temporary is one too. A call
+that takes an iterator which can own storage at a `nom Iterator@(T)` parameter frees that storage
+before its answer is read, so the call is CE2444 also with no `let` (`settle_taken_iterators`).
+Else the call gets the row of the owners of the taken iterators, and SLIR lowering puts the view
+of the answer in a region over them (`view_of_answer`). A `nom` parameter of the body itself is
+not in the row: the call takes it, and its storage is the caller's. A rebind of a view local
+does not take the answer of such a call (CE2426). A call with a `peek` return that answers an iterator makes a lent iterator
 with its state on the heap (`settle_borrowed_iterator`).
 
 **A destructure in `borrow`.** The value is checked first, as a consuming use. A value of

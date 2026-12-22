@@ -829,7 +829,9 @@ fn main() i32:
   while it lives ([`CE2412`](error-catalog.md#ce2412)), and the answer cannot be stored,
   returned or given with `nom` ([`CE2411`](error-catalog.md#ce2411)); `.clone()` takes an
   independent value. A temporary receiver or source argument is legal inside one statement,
-  and a `let` of its answer is [`CE2444`](error-catalog.md#ce2444). A plain field or element
+  and a `let` of its answer is [`CE2444`](error-catalog.md#ce2444). A function that returns an
+  item of a `nom Iterator@(peek T)` parameter frees the iterator, so an argument that owns its
+  storage (`first(nom make().split(" "))`) is CE2444 in each position. A plain field or element
   of the answer (`s.trim()[0]`) is a copy, and a `let` of it borrows nothing.
 - **Where it is legal.** On a free function, an extension method and a static. A lambda and
   a perk method are [`CE2439`](error-catalog.md#ce2439), a `nom self` method is
