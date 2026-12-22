@@ -79,8 +79,15 @@ def note_binder(checker: 'BorrowChecker', state: 'BorrowState', body: ShirBlock)
 
 
 def _keep(checker: 'BorrowChecker', state: 'BorrowState', block: ShirBlock, index: int) -> None:
-    checker.views.setdefault(state.local, View(state.borrows_from, state.extra_owners,
-                                               block, index))
+    owners = tuple(owner for owner in state.borrows_from if not _went_on(checker, owner))
+    checker.views.setdefault(state.local, View(owners, state.extra_owners, block, index))
+
+
+def _went_on(checker: 'BorrowChecker', owner: Owner) -> bool:
+    """Is `owner` a `nom` parameter whose iterator moved into another `let`? That `let` holds
+    the storage of the parameter, so no region is over the parameter (iteration.md ruling 10)."""
+    from .iterators import is_lent_iterator_param
+    return is_lent_iterator_param(checker, owner) and checker.borrow_state[owner].is_moved
 
 
 def write_regions(views: dict[LocalId, View], table: OwnershipResults,

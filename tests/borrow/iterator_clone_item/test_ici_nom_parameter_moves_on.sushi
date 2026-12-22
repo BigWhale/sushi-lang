@@ -1,0 +1,55 @@
+# A `let` or an adapter can take a `nom` iterator parameter: the function then walks it, steps it
+# and gives it back.
+# EXPECT_STDOUT_EXACT: alphaalphaalphaalpha\nbeta\nbeta\ngamma\nalphaalphaalphaalpha\n3\nalphaalphaalphaalpha\nbeta\nalphaalphaalphaalpha\nbeta\ngamma\n
+# EXPECT_NO_LEAKS
+# EXPECT_NO_OVERREAD
+use <collections/iter>
+
+fn drain(nom Iterator@(peek string) it) i32:
+    let i32 n = 0
+    foreach(_ in it):
+        n := n + 1
+    return n
+
+fn owned() Iterator@(peek string):
+    return "alphaalphaalphaalpha beta gamma delta".concat("").split_whitespace()
+
+fn stepped(nom Iterator@(peek string) it) ~:
+    let Iterator@(peek string) c = it
+    println(c.next().realise("-"))
+    println(c.next().realise("-"))
+
+fn walked(nom Iterator@(peek string) it) ~:
+    let Iterator@(peek string) c = it.skip(1).take(2)
+    foreach(w in c):
+        println(w)
+
+fn given_on(nom Iterator@(peek string) it, bool all) ~:
+    if (all):
+        let Iterator@(peek string) c = it
+        match c.next():
+            Maybe.Some(s) -> println(s)
+            Maybe.None -> println("none")
+        println(drain(nom c))
+    else:
+        println(drain(nom it))
+
+fn front(nom Iterator@(peek string) it) peek Iterator@(peek string):
+    let Iterator@(peek string) b = it
+    let Iterator@(peek string) c = b.take(2)
+    return c
+
+extend Iterator@(peek string) show_three(nom self) ~:
+    let Iterator@(peek string) c = self.take(3)
+    foreach(w in c):
+        println(w)
+
+fn main() i32:
+    let string text = "alphaalphaalphaalpha beta gamma delta".concat("")
+    stepped(nom text.split_whitespace())
+    walked(nom owned())
+    given_on(nom owned(), true)
+    foreach(w in front(nom text.split_whitespace())):
+        println(w)
+    text.split_whitespace().show_three()
+    return 0

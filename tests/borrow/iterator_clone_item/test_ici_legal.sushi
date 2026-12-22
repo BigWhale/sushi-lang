@@ -1,0 +1,58 @@
+# The item is used before the clone moves, a clone of the item lives after it, and the walk of a
+# clone and the item of the parameter itself are free.
+# EXPECT_STDOUT_EXACT: alphaalphaalphaalpha\n3\nalphaalphaalphaalpha\nalphaalphaalphaalpha\n1\nbeta\nalphaalphaalphaalpha beta\n2\nbeta\n
+# EXPECT_NO_LEAKS
+# EXPECT_NO_OVERREAD
+use <collections/iter>
+
+fn drain(nom Iterator@(peek string) it) i32:
+    let i32 n = 0
+    foreach(_ in it):
+        n := n + 1
+    return n
+
+fn owned() Iterator@(peek string):
+    return "alphaalphaalphaalpha beta gamma delta".concat("").split_whitespace()
+
+fn before(Iterator@(peek string) it) ~:
+    let Iterator@(peek string) c = it.clone()
+    match c.next():
+        Maybe.Some(s) ->
+            println(s)
+            println(drain(nom c))
+        Maybe.None -> println("none")
+
+fn copied(Iterator@(peek string) it) ~:
+    let Iterator@(peek string) c = it.clone().take(2)
+    match c.next():
+        Maybe.Some(s) ->
+            let string k = s.clone()
+            println(s)
+            let i32 n = drain(nom c)
+            println(k)
+            println(n)
+        Maybe.None -> println("none")
+
+fn walked(Iterator@(peek string) it) ~:
+    foreach(w in it.clone().skip(1).take(1)):
+        println(w)
+
+fn itself(nom Iterator@(peek string) it) ~:
+    println("{it.next().realise("-")} {it.next().realise("-")}")
+    println(drain(nom it))
+
+fn stepped(poke Iterator@(peek string) it) ~:
+    match it.next():
+        Maybe.Some(s) -> println(s)
+        Maybe.None -> println("none")
+
+fn main() i32:
+    let Iterator@(peek string) a = owned()
+    before(a)
+    copied(a)
+    walked(a)
+    itself(nom a.clone())
+    match a.next():
+        Maybe.Some(_) -> stepped(poke a)
+        Maybe.None -> println("none")
+    return 0

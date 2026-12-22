@@ -1,0 +1,67 @@
+# The clone of a parameter, and each other iterator that owns storage, is freed in the function.
+# So its item cannot leave through a `peek` return, from a `match` or from a `foreach`.
+# EXPECT_ERROR_CODES_EXACT: CE2443, CE2443, CE2443, CE2443, CE2443, CE2443, CE2443
+use <collections/iter>
+
+fn drain(nom Iterator@(peek string) it) i32:
+    let i32 n = 0
+    foreach(_ in it):
+        n := n + 1
+    return n
+
+fn owned() Iterator@(peek string):
+    return "alphaalphaalphaalpha beta gamma delta".concat("").split_whitespace()
+
+fn matched(peek Iterator@(peek string) it) peek string | StdError:
+    let Iterator@(peek string) c = it.clone()
+    match c.next():
+        Maybe.Some(s) -> return Result.Ok(s)
+        Maybe.None -> return Result.Err(StdError.Error)
+
+fn walked(peek Iterator@(peek string) it) peek string | StdError:
+    foreach(w in it.clone()):
+        return Result.Ok(w)
+    return Result.Err(StdError.Error)
+
+fn adapted(peek Iterator@(peek string) it) peek string | StdError:
+    foreach(w in it.clone().take(2)):
+        return Result.Ok(w)
+    return Result.Err(StdError.Error)
+
+fn of_a_view(peek Iterator@(peek string) it) peek string | StdError:
+    let peek Iterator@(peek string) j = it
+    foreach(w in j.clone()):
+        return Result.Ok(w)
+    return Result.Err(StdError.Error)
+
+fn element(peek Iterator@(peek string[]) it) peek string | StdError:
+    foreach(w in it.clone()):
+        return Result.Ok(w[0])
+    return Result.Err(StdError.Error)
+
+fn mixed(peek string text) peek string | StdError:
+    foreach(w in text.split_whitespace().chain(nom owned())):
+        return Result.Ok(w)
+    return Result.Err(StdError.Error)
+
+fn rest(nom Iterator@(peek string) it) peek Iterator@(peek string):
+    return it.skip(1)
+
+fn forwarded(peek string text) peek Iterator@(peek string):
+    return rest(nom text.split_whitespace().chain(nom owned()))
+
+fn main() i32:
+    let Iterator@(peek string) a = owned()
+    println(drain(nom owned()))
+    println(matched(peek a).is_ok())
+    println(walked(peek a).is_ok())
+    println(adapted(peek a).is_ok())
+    println(of_a_view(peek a).is_ok())
+    let string[] names = from(["a"])
+    let Iterator@(peek string[]) rows = [names].clone().iter()
+    println(element(peek rows).is_ok())
+    let string text = "a b".concat("")
+    println(mixed(peek text).is_ok())
+    foreach(x in forwarded(peek text)):
+        println(x)
+    return 0

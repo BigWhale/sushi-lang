@@ -421,7 +421,8 @@ def bind(checker: 'BorrowChecker', node: s.Assign, dest: BorrowState) -> None:
         held = source.lent_value
         consume_named(checker, value, Provenance.OWNED, value.loc)
         record_lent_binding(checker, dest, lent, value, node.loc)
-        dest.lent_value = held
+        if held is not None:    # a `nom` parameter has none, so its name stays
+            dest.lent_value = held
         return
     if lent is not None:
         # A lent iterator borrows its owners and owns its value, so the binding drops it.

@@ -1,0 +1,102 @@
+# The item borrows the clone in each form of a clone of an iterator parameter: a view, a chain of
+# `let`s, an adapter, a `poke` parameter, a generic body, a method on an iterator and a lambda.
+# EXPECT_ERROR_CODES_EXACT: CE2412, CE2412, CE2412, CE2412, CE2412, CE2412, CE2412, CE2412, CE2412
+use <collections/iter>
+
+fn drain(nom Iterator@(peek string) it) i32:
+    let i32 n = 0
+    foreach(_ in it):
+        n := n + 1
+    return n
+
+fn owned() Iterator@(peek string):
+    return "alphaalphaalphaalpha beta gamma delta".concat("").split_whitespace()
+
+fn view(Iterator@(peek string) it) ~:
+    let Iterator@(peek string) j = it
+    let Iterator@(peek string) c = j.clone()
+    match c.next():
+        Maybe.Some(s) ->
+            println(drain(nom c))
+            println(s)
+        Maybe.None -> println("none")
+
+fn let_chain(Iterator@(peek string) it) ~:
+    let Iterator@(peek string) b = it.clone()
+    let Iterator@(peek string) c = b
+    match c.next():
+        Maybe.Some(s) ->
+            println(drain(nom c))
+            println(s)
+        Maybe.None -> println("none")
+
+fn adapter(Iterator@(peek string) it) ~:
+    let Iterator@(peek string) c = it.clone().take(2)
+    match c.next():
+        Maybe.Some(s) ->
+            println(drain(nom c))
+            println(s)
+        Maybe.None -> println("none")
+
+fn chained(Iterator@(peek string) it, string text) ~:
+    let Iterator@(peek string) c = text.split_whitespace().chain(nom it.clone())
+    match c.next():
+        Maybe.Some(s) ->
+            println(drain(nom c))
+            println(s)
+        Maybe.None -> println("none")
+
+fn clone_of_clone(peek Iterator@(peek string) it) ~:
+    let Iterator@(peek string) b = it.clone()
+    let Iterator@(peek string) c = b.clone().skip(1)
+    match c.next():
+        Maybe.Some(s) ->
+            println(drain(nom c))
+            println(s)
+        Maybe.None -> println("none")
+
+fn behind_a_poke(poke Iterator@(peek string) it) ~:
+    let Iterator@(peek string) c = it.clone()
+    match c.next():
+        Maybe.Some(s) ->
+            println(drain(nom c))
+            println(s)
+        Maybe.None -> println("none")
+
+fn generic@(T: Display)(Iterator@(peek string) it, T x) ~:
+    println(x.to_str())
+    let Iterator@(peek string) c = it.clone()
+    match c.next():
+        Maybe.Some(s) ->
+            println(drain(nom c))
+            println(s)
+        Maybe.None -> println("none")
+
+extend Iterator@(peek string) of_self() ~:
+    let Iterator@(peek string) c = self.clone()
+    match c.next():
+        Maybe.Some(s) ->
+            println(drain(nom c))
+            println(s)
+        Maybe.None -> println("none")
+
+fn main() i32:
+    let Iterator@(peek string) a = owned()
+    view(a)
+    let_chain(a)
+    adapter(a)
+    chained(a, "x")
+    clone_of_clone(peek a)
+    behind_a_poke(poke a)
+    generic(a, 1)
+    a.of_self()
+    let fn(peek Iterator@(peek string)) -> ~ g = |peek Iterator@(peek string) it|:
+        let Iterator@(peek string) c = it.clone()
+        match c.next():
+            Maybe.Some(s) ->
+                println(drain(nom c))
+                println(s)
+            Maybe.None -> println("none")
+        return ~
+    g(peek a)
+    return 0

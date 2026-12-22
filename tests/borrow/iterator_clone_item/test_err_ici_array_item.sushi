@@ -1,0 +1,48 @@
+# The element of an array item is in the storage of the clone too.
+# EXPECT_ERROR_CODES_EXACT: CE2412, CE2412
+use <collections/iter>
+
+fn drain(nom Iterator@(peek string) it) i32:
+    let i32 n = 0
+    foreach(_ in it):
+        n := n + 1
+    return n
+
+fn owned() Iterator@(peek string):
+    return "alphaalphaalphaalpha beta gamma delta".concat("").split_whitespace()
+
+fn rows() Iterator@(peek string[]):
+    let List@(string[]) all = List.new()
+    all.push(from(["alphaalphaalphaalpha".concat("")]))
+    return all.clone().iter()
+
+fn drop_rows(nom Iterator@(peek string[]) it) i32:
+    let i32 n = 0
+    foreach(_ in it):
+        n := n + 1
+    return n
+
+fn element(Iterator@(peek string[]) it) ~:
+    let Iterator@(peek string[]) c = it.clone()
+    match c.next():
+        Maybe.Some(row) ->
+            let peek string first = row[0]
+            println(drop_rows(nom c))
+            println(first)
+        Maybe.None -> println("none")
+
+fn walked(Iterator@(peek string[]) it) ~:
+    let Iterator@(peek string[]) c = it.clone()
+    match c.next():
+        Maybe.Some(row) ->
+            let Iterator@(peek string) i = row.iter()
+            println(drop_rows(nom c))
+            println(i.next().realise("-"))
+        Maybe.None -> println("none")
+
+fn main() i32:
+    let Iterator@(peek string[]) a = rows()
+    println(drain(nom owned()))
+    element(a)
+    walked(a)
+    return 0

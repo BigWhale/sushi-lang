@@ -180,6 +180,7 @@ class BorrowState:
     is_lent_iterator: bool = False            # a `let`-borrow that owns its iterator value
     lent_value: Optional[ShirExpr] = None        # the value a lent iterator `let` was bound to
     views_lent: bool = False    # a binder into a lent iterator that the match holds
+    dies_with_the_loop: bool = False    # an item in storage that the iterator of a walk owns
     views_storage_of: Optional[ShirExpr] = None  # a direct walk: the container it walks
     # A bare foreach item: the owner of its container and the field place under it.
     held_place: Optional[tuple[Owner, tuple[str, ...]]] = None

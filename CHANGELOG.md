@@ -113,6 +113,18 @@ All notable changes to Sushi Lang will be documented in this file.
   `Result`, a lent default of `realise`, and an adapter over the clone. Each one is CE2411 now,
   as `return it.clone()` is. A binder of `match (xs.iter(), 1):` freezes `xs` to its last use, so
   a change of `xs` before it is CE2412 (#1636).
+- **An item of a clone of an iterator parameter borrows the clone (#1641).** With
+  `let c = it.clone()`, the item of `c.next()` was readable after `drain(nom c)`, and the program
+  read freed memory when the iterator of the caller owned its storage. It is CE2412 now, also for
+  an adapter over the clone, a clone of `self`, and the answer of a `peek` function that gives
+  back a clone of its source or its `nom` iterator. A second `next()` while the item is in use is
+  CE2412, and two calls of `c.next()` in one statement are CE2403. Use the item first, or keep
+  `s.clone()`. An item of such a clone that a `peek` function returns, from a `match` or from a
+  `foreach`, is CE2443.
+- **A `let` or an adapter can take a `nom` iterator parameter (#1641).** With `let c = it`, a
+  call of `c.next()`, a walk of `c` and a return of `c` from a `peek` function were the internal
+  error CE0158. A `peek` function can also return `r.clone()??` of a `Result` parameter that
+  holds an iterator; it was CE2443.
 - **`r??` of a `let` that holds a lent iterator in a `Result` spends the `let` (#1636).** With
   `let r = view(peek text)`, `foreach(w in r??.clone())` and `walkw(nom r??.clone())` compiled,
   and the program freed the iterator two times. `r??` takes the iterator out of `r` now, as it

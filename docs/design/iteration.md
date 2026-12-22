@@ -508,6 +508,8 @@ fn main() i32:
   drop it. Every other escape is [CE2411](../error-catalog.md#ce2411), with a help that
   names the parameter: a store in a field, a return as an owned value, a returned clone, a
   push into a container, and a capture.
+- **A `let` or an adapter** can take the parameter. It holds the storage of the parameter then,
+  so an item of `next()` borrows it (ruling 12).
 - **A `peek` return** can give back the parameter, or a lazy adapter over it. The parameter
   is a member of the source set of the `peek` return (`borrow-model.md` §10h). The answer
   borrows the owners of the caller's argument; an owned argument gives no owner.
@@ -784,25 +786,40 @@ answer is a view, and the answer cannot leave the function as an owned value
   (`"{it.next().realise("-")} {it.next().realise("-")}"`). In SLIR the view of the answer
   is in a region over the owners of the region of the `let` (`view_of_item`,
   `semantics/slir/lower_views.py`), not over the iterator.
-- Over any other iterator (an owned one, a `poke` parameter, and a lent iterator with an
-  owned source anywhere in its adapter tree, as a `chain` or a `zip` of a lent and an owned
-  iterator), the item borrows the iterator, because the iterator owns that storage or can
-  be rebound. The item of a lent iterator also borrows its owners. A later `next()`, a
+- Over any other iterator (an owned one, a `poke` parameter, and a lent iterator that can
+  have an owned source anywhere in its adapter tree, as a `chain` or a `zip` of a lent and an
+  owned iterator), the item borrows the iterator, because the iterator owns that storage or
+  can be rebound. The item of a lent iterator also borrows its owners. A later `next()`, a
   rebind, a move and a walk of the iterator while the item lives are
   **[CE2412](../error-catalog.md#ce2412)**. In one statement the call keeps the exclusive
   borrow of the iterator to the end of the statement, as a `poke self` call does, so a
   second `next()` in that statement is **[CE2403](../error-catalog.md#ce2403)**.
 
+The caller of a function can give an iterator that owns its storage, and the function cannot
+see it. So these iterators can own storage, and an item of them borrows them (#1641):
+
+- a clone of an iterator parameter, of a view of it or of `self`, and an adapter over that
+  clone: the clone owns a copy of the storage;
+- a `let` or an adapter that takes a `nom` parameter: it holds the storage of the parameter. The
+  item of the `nom` parameter itself borrows the parameter, which is its owner;
+- the answer of a `peek` function whose source is an iterator that can own storage: the answer
+  can be a clone of a source, or the iterator of a `nom` argument.
+
+A clone of an iterator that the function made over storage that it only borrows
+(`text.split_whitespace().clone()`) owns no storage, so its item borrows the owners only. To keep
+an item after its iterator, use `s.clone()`.
+
 One predicate decides between the two cases (`item_borrows_iterator`,
 `semantics/passes/borrow/iterators.py`). The borrow pass writes its answer for each call
 in the item view row, and SLIR lowering reads that row (`view_of_item`).
 
-**A `peek` return of an iterator that owns storage.** The caller reads the answer of a
-`peek` function as a view of the sources only, so an item of `it.next()` over the answer
-borrows the sources and not the iterator. Thus a `peek` function may answer an iterator only
-if no source in its adapter tree owns storage: `return xs.iter().chain(nom
-make().iter())` is **[CE2443](../error-catalog.md#ce2443)** in the body (#1439). The same
-predicate decides (`item_borrows_iterator`, in `_why_not_a_view`,
+**A `peek` return of an iterator that owns storage.** The caller knows only the arguments
+that it gave, so it cannot see an owned iterator that the body adds. Thus a `peek` function
+may answer an iterator only if no source in its adapter tree owns storage, except the iterator
+of a parameter: `return xs.iter().chain(nom make().iter())` is
+**[CE2443](../error-catalog.md#ce2443)** in the body (#1439). `return it.clone()` and `return
+it.take(2)` of a parameter are legal, and the caller decides from its argument if an item
+borrows the answer. The same predicate decides (`holds_owned_storage`, in `_why_not_a_view`,
 `semantics/passes/borrow/borrowed_returns.py`). The check is in the body, so a `.slib`
 records nothing more: its consumer compiles the source of the function and gets the same
 check. The escapes: give the owned source as a source parameter, or drop `peek` and answer
@@ -811,6 +828,10 @@ iterator. The rule for a
 LENT iterator with no owned source holds because each of its items is in the storage of
 the owners. `flat_map` keeps each inner iterator in its state and drops it at its end, so
 its items are owned (ruling 11).
+
+**A `peek` return of an item.** The function frees its own iterators, so an item in storage
+that such an iterator can own cannot leave: `foreach(w in it.clone()): return w` and the item
+of `it.clone().next()` are **[CE2443](../error-catalog.md#ce2443)** (#1641).
 
 **A tuple item with two modes.** An item that lends one part and owns a resource in another
 part (a `zip` of a lent iterator and a `map`) would need `Maybe@((peek string, string))`.
@@ -956,7 +977,7 @@ exists to remove. `File.readln()` stays as the one-line unbuffered read.
 | the walk of a value | SHIR-to-SLIR lowering of the `Loop`, with the C3 group |
 | the adapter signatures and the item mode of `enumerate` and `zip` | `ITERATOR_METHOD_SIGNATURES`, `enumerated`, `zipped`, `semantics/generics/iterators.py` |
 | `it.next()`: its row, the item mode of its answer, its receiver | the `next` row of `ITERATOR_METHOD_SIGNATURES` and `next_lends`, `semantics/generics/iterators.py`; `next_answer`, `semantics/passes/types/iterator_adapters.py`; `WRITING_RECEIVER_METHODS`, `semantics/method_effects.py` |
-| what the item of `it.next()` borrows | `call_owners`, `semantics/passes/borrow/borrowed_returns.py`; the predicate `item_borrows_iterator`, `semantics/passes/borrow/iterators.py` |
+| what the item of `it.next()` borrows | `call_owners`, `semantics/passes/borrow/borrowed_returns.py`; the predicates `item_borrows_iterator` and `holds_owned_storage`, `semantics/passes/borrow/iterators.py` |
 | the call of `it.next()` in the backend | `emit_iterator_method`, `backend/slir/iterators.py`; `emit_next`, `backend/runtime/iterators.py` |
 | an `extend Iterator@(...)` target: the read, the classification, the collection | `parse_method_target`, `semantics/ast_builder/types/generics.py`; `classify_iterator_extension_target` and `ITERATOR_BASE_KEY`, `semantics/generics/extension_targets.py`; `_collect_element_extension`, `semantics/passes/collect/functions.py` |
 | the key of a concrete `Iterator@(...)` target: the interned item in its one form | `file_iterator_extensions`, `semantics/passes/collect/functions.py`; `_file_iterator_extensions`, `semantics/semantic_analyzer.py` |

@@ -224,18 +224,23 @@ def _why_not_a_view(checker: 'BorrowChecker', returned: BodyReturn,
                     value: e.ShirExpr) -> Optional[str]:
     """Why `value` is not a borrow of a source, or None when it is one. A lent iterator
     with an owned source in its adapter tree is not one: the caller reads it as a view of
-    the sources only (iteration.md ruling 12, `item_borrows_iterator`). An adapter over a view
-    has its error at the view."""
-    from .iterators import adapts_a_view, item_borrows_iterator, lent_owners
+    the sources only (iteration.md ruling 12). The caller answers for the storage of the
+    iterator that it gave to a parameter. An adapter over a view has its error at the view."""
+    from .iterators import adapts_a_view, holds_owned_storage, lent_owners
     if adapts_a_view(checker, value):
         return None
     call = borrowed_call(checker, value)
     if call is not None:
         owners, temporary = call_owners(checker, call)
-        return _TEMPORARY if temporary is not None else _outside(checker, returned, owners)
+        if temporary is not None:
+            return _TEMPORARY
+        if (lent_owners(checker, value) is not None and owners
+                and holds_owned_storage(checker, value, returned.params)):
+            return _OWNED_STORAGE
+        return _outside(checker, returned, owners)
     lent = lent_owners(checker, value)
     if lent is not None:
-        if item_borrows_iterator(checker, value):
+        if holds_owned_storage(checker, value, returned.params):
             return _OWNED_STORAGE
         return _outside(checker, returned, lent)
     if names_an_owner(checker, value):
@@ -243,6 +248,8 @@ def _why_not_a_view(checker: 'BorrowChecker', returned: BodyReturn,
         if owner is None or owner in returned.source_locals:
             return None
         state = checker.borrow_state.get(owner)
+        if state is not None and state.dies_with_the_loop:
+            return _LOOP_STORAGE
         if state is not None and state.is_let_borrow:
             return (_outside(checker, returned, state.borrows_from) if state.borrows_from
                     else _TEMPORARY)
@@ -260,6 +267,7 @@ def _why_not_a_view(checker: 'BorrowChecker', returned: BodyReturn,
 _TEMPORARY = "it borrows a temporary, which is freed at the end of the statement"
 _OWNED = "it is an owned value, not a borrow of a source"
 _OWNED_STORAGE = "an iterator in its adapter tree owns storage, which is not a source"
+_LOOP_STORAGE = "it borrows storage that the iterator of the loop owns and frees"
 
 
 def _outside(checker: 'BorrowChecker', returned: BodyReturn,
