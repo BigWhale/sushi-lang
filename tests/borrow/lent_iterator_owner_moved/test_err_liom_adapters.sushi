@@ -1,0 +1,26 @@
+# An adapter over a lent iterator, and its clone, borrow each owner, so the move of the owner
+# of the second source is refused too (#1637).
+# EXPECT_ERROR_CODES_EXACT: CE2412 CE2412 CE2412 CE2412
+use <collections/iter>
+
+fn total(nom Iterator@(i32) it, i32 k) i32:
+    let i32 n = k
+    foreach(x in it):
+        n := n + x
+    return n
+
+fn eat(nom i32[] a) i32:
+    return a.len() as i32
+
+fn main() i32:
+    let i32[] a = from([1, 2])
+    let i32[] b = from([3, 4])
+    let i32[] c = from([5, 6])
+    let i32[] d = from([7, 8])
+    let i32[] f = from([9, 10])
+    println(total(nom a.iter().chain(nom b.iter()), eat(nom b)))
+    println(total(nom a.iter().zip(nom c.iter()).map(nom |(i32, i32) p| p.0 + p.1), eat(nom c)))
+    println(total(nom d.iter().map(nom |i32 x| x + 1), eat(nom d)))
+    let Iterator@(i32) it = f.iter()
+    println(total(nom it.clone(), eat(nom f)))
+    return 0

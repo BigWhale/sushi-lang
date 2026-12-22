@@ -499,7 +499,11 @@ fn main() i32:
   callee drops it. The callee walks the storage of the owners during the call, so the call
   holds a shared borrow of each owner for the statement: an argument of the same call that
   changes an owner (`count(nom xs.iter(), poke xs)`) is
-  **[CE2407](../error-catalog.md#ce2407)**.
+  **[CE2407](../error-catalog.md#ce2407)**. An owner that the call itself takes
+  (`f(nom xs.iter(), nom xs)`) is **[CE2401](../error-catalog.md#ce2401)** in both orders.
+  An argument that moves an owner (`f(nom xs.iter(), eat(nom xs))`), or that changes it
+  through a reference or in the body of a function (a unit `var`), is
+  **[CE2412](../error-catalog.md#ce2412)**, as it is for a built-in adapter (#1637).
 - **The callee** can walk the parameter, adapt it, give it on to another lent position, and
   drop it. Every other escape is [CE2411](../error-catalog.md#ce2411), with a help that
   names the parameter: a store in a field, a return as an owned value, a returned clone, a
@@ -874,7 +878,7 @@ target.
 (ruling 10): it can hold a lent iterator. The caller gives `xs.iter()`, a `let` that holds a
 lent iterator (the `let` is spent), a lent adapter chain or an owned iterator; each link of a
 lent chain moves its state to the heap, and the owners are held for the call
-(**[CE2407](../error-catalog.md#ce2407)** for an argument that changes one). The body can walk
+(the errors for an argument that changes, moves or takes one are those of ruling 10). The body can walk
 `self`, adapt it and give it on to a lent position. Every other escape of `self` is
 [CE2411](../error-catalog.md#ce2411): a store in a field, a return as an owned value, a push
 into a container and a capture. A `poke self` receiver is a `poke` place, so the body can
@@ -939,7 +943,7 @@ exists to remove. `File.readln()` stays as the one-line unbuffered read.
 | an `extend Iterator@(...)` target: the read, the classification, the collection | `parse_method_target`, `semantics/ast_builder/types/generics.py`; `classify_iterator_extension_target` and `ITERATOR_BASE_KEY`, `semantics/generics/extension_targets.py`; `_collect_element_extension`, `semantics/passes/collect/functions.py` |
 | the key of a concrete `Iterator@(...)` target: the interned item in its one form | `file_iterator_extensions`, `semantics/passes/collect/functions.py`; `_file_iterator_extensions`, `semantics/semantic_analyzer.py` |
 | the copy of an `Iterator@(T)` template at the call | `instantiate_array_extension`, `semantics/passes/types/calls/methods.py` (the one rung of `T[]` and `Iterator@(T)`) |
-| the lent `nom self` receiver, and the owners held for the call | `_lent_receiver`, `semantics/passes/borrow/calls.py`; `take_lent_iterator`, `semantics/passes/borrow/iterators.py` |
+| the lent `nom self` receiver, and the owners held for the call | `_lent_receiver`, `semantics/passes/borrow/calls.py`; `hold_owners_for_the_call`, `semantics/passes/borrow/iterators.py` |
 | the result of an adapter, and CE2129 | `adapter_result`, `semantics/passes/types/iterator_adapters.py` |
 | the count of `take`, `skip` and `step_by`, CE2131, and the parameter of `chain` | `COUNTED_ADAPTERS`, `semantics/generics/iterators.py`; `index_arguments`, `semantics/passes/types/arrays.py`; `reject_constant_step` and `chain_instance`, `semantics/passes/types/iterator_adapters.py` |
 | the answer of the function of `flat_map`, and its owned items (CE2129) | `flat_map_instance` and `_flat_items`, `semantics/passes/types/iterator_adapters.py` |

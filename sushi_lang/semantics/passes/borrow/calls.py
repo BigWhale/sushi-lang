@@ -10,7 +10,7 @@ function field: the groups that check those calls port them to SHIR (Phase 3 to 
 
 from __future__ import annotations
 from contextlib import contextmanager
-from typing import Callable, Collection, Iterator, NamedTuple, Optional, Sequence, TYPE_CHECKING
+from typing import Callable, Collection, Iterator, Mapping, NamedTuple, Optional, Sequence, TYPE_CHECKING
 
 from sushi_lang.internals import errors as er
 from sushi_lang.internals.diagnostics import AfterAnError
@@ -22,7 +22,7 @@ from sushi_lang.semantics.method_effects import (
     CONTRACT_FAMILIES, effect_of, receiver_convention)
 from sushi_lang.semantics.ownership import Provenance, TypeClass
 from sushi_lang.semantics.places import NAMED_PLACES, Step, walk_place
-from sushi_lang.semantics.typesys import ArrayType, BorrowMode, ReferenceType, deref_type
+from sushi_lang.semantics.typesys import ArrayType, BorrowMode, deref_type
 from sushi_lang.semantics.param_modes import Convention
 from sushi_lang.semantics.shir import exprs as e
 from sushi_lang.semantics.source_text import source_text
@@ -35,8 +35,8 @@ from .borrows import (
     BY_ADDRESS, borrow_of_constant, borrow_receiver_place, check_borrow, end_receiver_borrow,
     register_implicit_borrow)
 from .iterators import (
-    is_lent_name, iterator_inputs, lent_owners, settle_borrowed_iterator, settle_iterator_call,
-    take_lent_iterator)
+    hold_owners_for_the_call, is_lent_name, iterator_inputs, lent_owners,
+    settle_borrowed_iterator, settle_iterator_call, take_lent_iterator)
 from .consume import (
     StatementTakes, consume, consume_once, decide, held_places, read_through_receiver,
     source_class, source_provenance, value_owners)
@@ -127,6 +127,10 @@ def _check_call(checker: 'BorrowChecker', node: e.Call, callee: Callee,
     call runs, so the fault is the read after the change (CE2412), not two borrows at one
     time (CE2407) (#1443).
 
+    A lent iterator that the call takes walks its owners after the arguments ran: the call
+    holds each owner before it takes any operand, so a take of the owner by the same call is
+    CE2401 in both orders, and a change that an argument made is CE2412 (#1637).
+
     The call writes through a `poke` reference while it runs, so a view of the owner of the
     reference in any other operand is read while its storage changes, whatever the order of
     the operands (#1597). The borrows of the statement do not count the two on one owner."""
@@ -138,7 +142,8 @@ def _check_call(checker: 'BorrowChecker', node: e.Call, callee: Callee,
         arms.check(checker, callee.value)
     conventions = [_convention_of(checker, node, position)
                    for position in range(len(node.args))]
-    borrowed = _borrowed_args(checker, node, callee, conventions)
+    lent_taken = _taken_lent_iterators(checker, node, callee, conventions)
+    borrowed = _borrowed_args(checker, node, callee, conventions, lent_taken)
     kept = _kept_receiver(checker, node, callee) or _viewed_function(checker, callee)
     receiver = _read_receiver(callee) or kept
     in_place = receiver is not None and not _receiver_copied(checker, callee, receiver)
@@ -157,8 +162,7 @@ def _check_call(checker: 'BorrowChecker', node: e.Call, callee: Callee,
         parts.add(ReadOperand(function, len(changes), moves_only=True))
     owned = _receiver_of(callee, Convention.OWNED)
     if owned is not None and owned is not kept:
-        parts.add(ReadOperand(owned, len(changes),
-                              not copied_at_its_position(checker, owned), taken=True))
+        parts.add(_taken_operand(checker, owned, len(changes), lent_taken))
     modes = [_written_borrow(arg, convention)
              for arg, convention in zip(node.args, conventions, strict=True)]
     own: set[int] = set()
@@ -170,9 +174,7 @@ def _check_call(checker: 'BorrowChecker', node: e.Call, callee: Callee,
                 parts.add(ReadOperand(arg.value, len(changes),
                                       not copied_at_its_position(checker, arg.value)))
             elif convention is Convention.OWNED:
-                parts.add(ReadOperand(arg.value, len(changes),
-                                      not copied_at_its_position(checker, arg.value),
-                                      taken=True))
+                parts.add(_taken_operand(checker, arg.value, len(changes), lent_taken))
         else:
             first = len(changes)
             check_borrow(checker, arg.value, mode, arg.marker_loc or arg.value.loc,
@@ -196,21 +198,22 @@ def _check_call(checker: 'BorrowChecker', node: e.Call, callee: Callee,
         settle_iterator_call(checker, node, callee)
     lent = var_calls.lent_operands(checker, node, callee)
     taken: StatementTakes = {}
-    lent_positions = checker.answers().lent_positions_of(node.shir_id)
     for arg, convention, mode in zip(node.args, conventions, modes, strict=True):
         if (mode is None and convention is not Convention.OWNED
                 and arg.value.shir_id not in later_parts
                 and apply_convention(checker, arg.value, convention)):
             conflicts.add(arg.value.shir_id)
-    for position, (arg, convention, mode) in enumerate(
-            zip(node.args, conventions, modes, strict=True)):
+    refused = {value.shir_id for value in lent_taken.values()
+            if not hold_owners_for_the_call(checker, value)}
+    conflicts |= refused
+    for arg, convention, mode in zip(node.args, conventions, modes, strict=True):
         if (mode is None and convention is Convention.OWNED
                 and not take_lent_iterator(checker, callee, arg.value,
-                                           lent_position=position in lent_positions)):
+                                           lent_position=arg.value.shir_id in lent_taken)):
             consume_once(checker, arg.value, arg.marker is Convention.OWNED, taken)
     if isinstance(callee, Method) and callee.receiver is Convention.OWNED:
         if not take_lent_iterator(checker, callee, callee.recv,
-                                  lent_position=_lent_receiver(checker, callee)):
+                                  lent_position=callee.recv.shir_id in lent_taken):
             take_receiver(checker, node, callee.recv, _method_name(checker, callee), taken)
     elif isinstance(callee, Builtin) and receiver_convention(callee.method) is Convention.OWNED:
         _take_builtin_receiver(checker, node, callee, taken)
@@ -221,7 +224,9 @@ def _check_call(checker: 'BorrowChecker', node: e.Call, callee: Callee,
         written_from = len(changes)
         conflicts |= _write_builtin_receiver(checker, node, callee)
         receiver_write = changes[written_from:]
-    conflicts |= reject_borrow_read_by_the_change(checker, borrowed, unchanged, late=late)
+    conflicts |= reject_borrow_read_by_the_change(
+        checker, [value for value in borrowed if value.shir_id not in refused], unchanged,
+        late=late)
     by_the_call = [change for at, change in enumerate(changes)
                    if change.through is not None and (at >= end or id(change) in own)]
     references = {id(change) for change in by_the_call}
@@ -244,6 +249,30 @@ def _check_call(checker: 'BorrowChecker', node: e.Call, callee: Callee,
     if isinstance(callee, Free):
         apply_destroy_effects(checker, node, callee)
     settle_borrowed_iterator(checker, node)
+
+
+def _taken_operand(checker: 'BorrowChecker', value: e.ShirExpr, mark: int,
+                   lent_taken: Mapping[ShirId, e.ShirExpr]) -> ReadOperand:
+    """An operand that the call takes. A lent iterator that no `let` names is a view of its
+    owners, which the callee walks, so a change of an owner reaches it (#1637)."""
+    return ReadOperand(value, mark, not copied_at_its_position(checker, value),
+                       taken=value.shir_id not in lent_taken or isinstance(value, e.LocalRef))
+
+
+def _taken_lent_iterators(checker: 'BorrowChecker', node: e.Call, callee: Callee,
+                          conventions: Sequence[Optional[Convention]]
+                          ) -> dict[ShirId, e.ShirExpr]:
+    """The lent iterators that the call takes at a `nom Iterator@(T)` parameter or receiver.
+    The callee walks the storage of their owners after the arguments ran."""
+    positions = checker.answers().lent_positions_of(node.shir_id)
+    taken = [arg.value for position, (arg, convention) in enumerate(
+                 zip(node.args, conventions, strict=True))
+             if convention is Convention.OWNED and position in positions]
+    if (isinstance(callee, Method) and callee.receiver is Convention.OWNED
+            and _lent_receiver(checker, callee)):
+        taken.append(callee.recv)
+    return {value.shir_id: value for value in taken
+            if lent_owners(checker, value) is not None}
 
 
 def _written_operands(node: e.Call, callee: Callee,
@@ -980,17 +1009,19 @@ def _arg_root(checker: 'BorrowChecker',
 
 
 def _borrowed_args(checker: 'BorrowChecker', node: e.Call, callee: Callee,
-                   conventions: Sequence[Optional[Convention]]) -> list[e.ShirExpr]:
+                   conventions: Sequence[Optional[Convention]],
+                   lent_taken: Mapping[ShirId, e.ShirExpr]) -> list[e.ShirExpr]:
     """The values that a call uses without taking them: the receiver that it reads
     (`_read_receiver`), each argument with no written `poke`, each `poke` of a lent
     iterator, which reads the storage of its owners, and each receiver and argument that it
     writes through a `poke` reference, which points into the storage of its owner. A lent
-    iterator that it takes is one too: the receiver of an adapter, and an argument that
-    walks the storage behind a reference (any other one holds its owners, CE2407). So is the
-    function value that it calls."""
+    iterator that it takes is one too: the receiver of an adapter, and each of `lent_taken`.
+    So is the function value that it calls."""
     receiver = _read_receiver(callee) or _kept_receiver(checker, node, callee)
     if receiver is None:
         receiver = _function_value(callee)
+    if receiver is None and isinstance(callee, Method) and callee.recv.shir_id in lent_taken:
+        receiver = callee.recv
     if receiver is None:
         written = _receiver_of(callee, Convention.INOUT)
         receiver = written if _through_a_reference(checker, written) else None
@@ -998,7 +1029,7 @@ def _borrowed_args(checker: 'BorrowChecker', node: e.Call, callee: Callee,
         arg.value for arg, convention in zip(node.args, conventions, strict=True)
         if convention is not None and (
             convention.read_only and arg.marker is not Convention.INOUT
-            or convention is Convention.OWNED and _walks_a_reference(checker, arg.value)
+            or arg.value.shir_id in lent_taken
             or arg.marker is Convention.INOUT and (
                 _lent_iterator(checker, arg.value)
                 or _through_a_reference(checker, arg.value)))]
@@ -1029,13 +1060,6 @@ def _viewed_function(checker: 'BorrowChecker', callee: Callee) -> Optional[e.Shi
     if function is not None and borrowed_call(checker, function) is not None:
         return function
     return None
-
-
-def _walks_a_reference(checker: 'BorrowChecker', value: e.ShirExpr) -> bool:
-    """Is `value` a lent iterator over the storage behind a `peek` or a `poke` reference?"""
-    return lent_owners(checker, value) is not None and any(
-        state is not None and isinstance(state.var_type, ReferenceType)
-        for _, state in (_arg_root(checker, place) for place in _places_read(checker, value)))
 
 
 def _through_a_reference(checker: 'BorrowChecker', value: Optional[e.ShirExpr]) -> bool:

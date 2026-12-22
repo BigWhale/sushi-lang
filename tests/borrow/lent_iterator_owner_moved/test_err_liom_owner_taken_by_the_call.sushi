@@ -1,0 +1,37 @@
+# The call takes the owner itself beside the iterator: the callee can drop the owner first, so
+# each order is refused, and so is a `nom self` receiver beside a taken owner (#1637).
+# EXPECT_ERROR_CODES_EXACT: CE2401 CE2401 CE2401 CE2401
+use <collections/iter>
+
+fn owner_last(nom Iterator@(i32) it, nom i32[] a) i32:
+    let i32 n = eat(nom a)
+    return total(nom it, n)
+
+fn owner_first(nom i32[] a, nom Iterator@(i32) it) i32:
+    let i32 n = eat(nom a)
+    return total(nom it, n)
+
+extend Iterator@(i32) total_with(nom self, nom i32[] a) i32:
+    let i32 n = eat(nom a)
+    return total(nom self, n)
+
+fn total(nom Iterator@(i32) it, i32 k) i32:
+    let i32 n = k
+    foreach(x in it):
+        n := n + x
+    return n
+
+fn eat(nom i32[] a) i32:
+    return a.len() as i32
+
+fn main() i32:
+    let i32[] a = from([1, 2])
+    println(owner_last(nom a.iter(), nom a))
+    let i32[] b = from([1, 2])
+    println(owner_first(nom b, nom b.iter()))
+    let i32[] c = from([1, 2])
+    let Iterator@(i32) it = c.iter()
+    println(owner_first(nom c, nom it))
+    let i32[] d = from([1, 2])
+    println(d.iter().total_with(nom d))
+    return 0

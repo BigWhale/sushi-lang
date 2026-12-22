@@ -337,18 +337,16 @@ def take_lent_iterator(checker: 'BorrowChecker', callee: object, source: e.ShirE
     """A built-in adapter (#1228) and a `nom Iterator@(T)` parameter or receiver of any
     callee (`lent_position`) take a lent iterator with `nom`. True when it did: the callee
     holds it as lent, so the borrow does not leave with it. A `let` that holds the iterator
-    is spent, and a lent temporary goes to the callee whole. The callee walks the storage
-    of the owners during the call, so a lent position holds them for the statement. Any
-    other position that takes a lent iterator refuses it (CE2411)."""
+    is spent, and a lent temporary goes to the callee whole. The call holds the owners of a
+    lent position before it takes any operand (`hold_owners_for_the_call`). Any other
+    position that takes a lent iterator refuses it (CE2411)."""
     from sushi_lang.semantics.ownership import Provenance, TypeClass
     from .consume import consume_named, decide
     adapter = isinstance(callee, Builtin) and callee.method.family == ITERATOR_FAMILY
-    owners = lent_owners(checker, source)
-    if not (adapter or lent_position) or owners is None:
+    if not (adapter or lent_position) or lent_owners(checker, source) is None:
         return False
     if not adapter:
         lend_to_the_caller(checker, source)
-        _hold_owners_for_the_call(checker, source, owners)
     if isinstance(source, e.LocalRef):
         consume_named(checker, source, Provenance.OWNED, source.loc)
     else:
@@ -356,24 +354,27 @@ def take_lent_iterator(checker: 'BorrowChecker', callee: object, source: e.ShirE
     return True
 
 
-def _hold_owners_for_the_call(checker: 'BorrowChecker', source: e.ShirExpr,
-                              owners: tuple['Owner', ...]) -> None:
+def hold_owners_for_the_call(checker: 'BorrowChecker', source: e.ShirExpr) -> bool:
     """The shared borrow of each owner of a lent iterator that a callee takes, for the
     statement: an argument of the same call cannot change the owner (CE2407). The iterator
     of a producer holds the field place of its container (`field_path`), so a sibling field
     is free (#1461). A lent parameter that the call forwards borrows itself, and the call
-    takes it whole."""
+    takes it whole. An owner that an argument moved is in the change log of the call. False
+    when a borrow conflicts."""
     from .borrows import acquire_borrow
     callee = _builtin_of(checker, source) if is_producer(checker, source) else None
     container = None if callee is None else callee.recv
-    for owner in owners:
+    free = True
+    for owner in lent_owners(checker, source) or ():
         state = checker.borrow_state.get(owner)
         if (state is not None and not state.is_moved
                 and not _is_lent_iterator_param(checker, owner)):
             path = (field_path(checker, container)
                     if container is not None and borrow_owner(checker, container) == owner
                     else ())
-            acquire_borrow(checker, state, source.loc, is_poke=False, path=path, read=source)
+            free &= acquire_borrow(checker, state, source.loc, is_poke=False, path=path,
+                                   read=source)
+    return free
 
 
 def reached_through_poke(checker: 'BorrowChecker', iterable: e.ShirExpr) -> bool:

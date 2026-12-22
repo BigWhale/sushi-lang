@@ -111,6 +111,12 @@ All notable changes to Sushi Lang will be documented in this file.
   same fault came through `let peek`, `let poke`, a `let` of `self`, a binder of a `match`, a
   `Result` that holds the iterator, and an adapter over the clone. Each one is CE2411 now, as
   `return it.clone()` is (#1636).
+- **An argument that moves the owner of a lent iterator, which the same call takes with `nom`, is
+  a borrow error (#1637).** `total(nom a.iter(), eat(nom a))`, `a.iter().total(eat(nom a))` and
+  the same calls with a `let` of the iterator are CE2412. They compiled, and the callee read
+  freed memory. An argument that changes the owner through a reference, or that calls a function
+  which changes a unit `var`, is CE2412 too. An owner that the call itself takes before the
+  iterator (`f(nom a, nom a.iter())`) is CE2401, as it is after the iterator.
 - **An argument that moves the function value or the `nom self` receiver of its call is a borrow
   error (#1620).** `p.f(eat(nom p))`, `f(eat(nom f))` for a closure that owns its captures, and
   `xs.tk(eat(nom xs))` for a method with `nom self` are CE2401. A field or an element under the
