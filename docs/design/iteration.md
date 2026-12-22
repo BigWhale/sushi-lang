@@ -508,8 +508,13 @@ fn main() i32:
   drop it. Every other escape is [CE2411](../error-catalog.md#ce2411), with a help that
   names the parameter: a store in a field, a return as an owned value, a returned clone, a
   push into a container, and a capture.
-- **A `let` or an adapter** can take the parameter. It holds the storage of the parameter then,
-  so an item of `next()` borrows it (ruling 12).
+- **A `let` or an adapter** can take the parameter, because the function owns it: `let j = it`
+  moves the iterator, and so does `let j = f(nom it)??`. The new `let` can do all that the
+  parameter could: a walk, `next()`, an adapter, a `nom` argument, another `let` and a `peek`
+  return. It holds the storage of the parameter then, so an item of `next()` borrows it
+  (ruling 12). It does not borrow the parameter, so a use of the parameter after the move is
+  **[CE2405](../error-catalog.md#ce2405)** and no second error at the next use of `j`
+  (`went_on`, `semantics/passes/borrow/iterators.py`, #1638).
 - **A `peek` return** can give back the parameter, or a lazy adapter over it. The parameter
   is a member of the source set of the `peek` return (`borrow-model.md` §10h). The answer
   borrows the owners of the caller's argument; an owned argument gives no owner.

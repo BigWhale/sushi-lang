@@ -13,6 +13,7 @@ from sushi_lang.semantics.shir import exprs as e
 from sushi_lang.semantics.typesys import ReferenceType, deref_type
 
 from .diagnostics import parameter_escape, spelled, write_escape
+from .iterators import went_on
 from .reads import (chain_call_boundary, field_path, place_under_owner, read_type,
                     readonly_view_on_path, string_byte_view_receiver, view_receiver)
 from .state import (
@@ -347,7 +348,7 @@ def _invalidate_bindings(checker: 'BorrowChecker', owner: Owner, change: OwnerCh
     change on another path must find the binding too. The entry goes with the scope of the
     binding or its one report. `hit` collects the bindings that the change ended."""
     state = checker.borrow_state.get(owner)
-    if state is None or not state.binding_borrows:
+    if state is None or not state.binding_borrows or went_on(checker, owner):
         return []
     # INVALIDATE, do not report: the change is an error only on a read AFTER it.
     # Reporting here would reject `let g = fns.get(0)??; g(10); fns.free()`.

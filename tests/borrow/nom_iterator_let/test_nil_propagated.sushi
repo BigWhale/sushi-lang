@@ -1,0 +1,63 @@
+# A `let` takes the iterator that a `??` propagates from a `nom` iterator parameter. The error
+# path drops the iterator, and a `nom` binder of a `Result` goes into a `let` too.
+# EXPECT_STDOUT_EXACT: 1\n2\ntwo\ntrue\nbeta\ngamma\ntrue\nfalse\nfalse\none\ntwo\nalphaalphaalphaalpha\nbeta\ngamma\n
+# EXPECT_NO_LEAKS
+# EXPECT_NO_OVERREAD
+use <collections/iter>
+
+fn f(nom Iterator@(i32) it) peek Iterator@(i32) | StdError:
+    return Result.Ok(it)
+
+fn g(nom Iterator@(i32) it) peek Iterator@(i32) | StdError:
+    let Iterator@(i32) r = f(nom it)??
+    return Result.Ok(r)
+
+fn owned() Iterator@(peek string):
+    return "alphaalphaalphaalpha beta gamma".concat("").split_whitespace()
+
+fn check(bool ok) ~ | StdError:
+    if (not ok):
+        return Result.Err(StdError.Error)
+    return Result.Ok(~)
+
+fn pass(nom Iterator@(peek string) it) peek Iterator@(peek string) | StdError:
+    let Iterator@(peek string) x = it
+    return Result.Ok(x)
+
+fn checked(nom Iterator@(peek string) it, bool ok) peek Iterator@(peek string) | StdError:
+    let Iterator@(peek string) r = pass(nom it)??
+    check(ok)??
+    let Iterator@(peek string) s = r
+    return Result.Ok(s.skip(1))
+
+fn through_a_binder(nom Iterator@(peek string) it) ~:
+    let Result@(Iterator@(peek string), StdError) r = pass(nom it)
+    match nom r:
+        Result.Ok(nom j) ->
+            let Iterator@(peek string) k = j
+            println(k.next().realise("-"))
+            foreach(w in k):
+                println(w)
+        Result.Err(_) -> println("err")
+
+fn show(nom Iterator@(peek string) it, bool ok) ~ | StdError:
+    foreach(w in checked(nom it, ok)??):
+        println(w)
+    return Result.Ok(~)
+
+fn main() i32:
+    let i32[] a = from([1, 2])
+    let Result@(Iterator@(i32), StdError) r = g(nom a.iter())
+    match nom r:
+        Result.Ok(nom it) ->
+            foreach(v in it):
+                println(v)
+        Result.Err(_) -> println("err")
+    let string t = "one two".concat("")
+    println(show(nom t.split_whitespace(), true).is_ok())
+    println(show(nom owned(), true).is_ok())
+    println(show(nom t.split_whitespace(), false).is_ok())
+    println(show(nom owned(), false).is_ok())
+    through_a_binder(nom t.split_whitespace())
+    through_a_binder(nom owned())
+    return 0

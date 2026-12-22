@@ -472,6 +472,13 @@ def is_lent_iterator_param(checker: 'BorrowChecker', owner: 'Owner') -> bool:
     return state is not None and state.is_lent_iterator and state.borrows_from == (owner,)
 
 
+def went_on(checker: 'BorrowChecker', owner: 'Owner') -> bool:
+    """Is `owner` a `nom` parameter whose iterator moved on? The taker holds the storage of the
+    parameter, so no region is over the parameter, and a use of the parameter ends no binding
+    (iteration.md ruling 10)."""
+    return is_lent_iterator_param(checker, owner) and checker.borrow_state[owner].is_moved
+
+
 LENT_HELP = ("this iterator borrows {owners}, so it cannot leave the function or be kept: "
              "walk it here, or clone the container first, so that the iterator owns the "
              "copy it walks")

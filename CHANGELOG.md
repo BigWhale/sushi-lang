@@ -125,6 +125,8 @@ All notable changes to Sushi Lang will be documented in this file.
   call of `c.next()`, a walk of `c` and a return of `c` from a `peek` function were the internal
   error CE0158. A `peek` function can also return `r.clone()??` of a `Result` parameter that
   holds an iterator; it was CE2443.
+- **A use of a `nom` iterator parameter that a `let` took is one error (#1638).** After
+  `let j = it`, a use of `it` and then of `j` gave CE2405 and CE2412. It is CE2405 only now.
 - **`r??` of a `let` that holds a lent iterator in a `Result` spends the `let` (#1636).** With
   `let r = view(peek text)`, `foreach(w in r??.clone())` and `walkw(nom r??.clone())` compiled,
   and the program freed the iterator two times. `r??` takes the iterator out of `r` now, as it

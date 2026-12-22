@@ -1,0 +1,67 @@
+# A `let` that took a `nom` iterator parameter is walked, stepped, moved on one path only, taken
+# in a loop that ends, or dropped with no use.
+# EXPECT_STDOUT_EXACT: one 32\ntwo 32\nalphaalphaalphaalpha 32\nbeta 32\ngamma 32\none\ntwo 32\nalphaalphaalphaalpha\nbeta 32\nrest gamma\n3\nend\nend\n3\ndropped true\na\nb\n
+# EXPECT_NO_LEAKS
+# EXPECT_NO_OVERREAD
+use <collections/iter>
+
+fn owned() Iterator@(peek string):
+    return "alphaalphaalphaalpha beta gamma".concat("").split_whitespace()
+
+fn drain(nom Iterator@(peek string) it) i32:
+    let i32 n = 0
+    foreach(_ in it):
+        n := n + 1
+    return n
+
+fn walked(nom Iterator@(peek string) it) ~:
+    let Iterator@(peek string) j = it
+    foreach(w in j):
+        let string junk = "XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX".concat("")
+        println("{w} {junk.len()}")
+
+fn stepped(nom Iterator@(peek string) it) ~:
+    println(it.next().realise("-"))
+    let Iterator@(peek string) j = it
+    match j.next():
+        Maybe.Some(s) ->
+            let string junk = "XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX".concat("")
+            println("{s} {junk.len()}")
+        Maybe.None -> println("none")
+    foreach(w in j):
+        println("rest {w}")
+
+fn on_one_path(nom Iterator@(peek string) it, bool take) ~:
+    let Iterator@(peek string) j = it
+    if (take):
+        let Iterator@(peek string) k = j
+        println(drain(nom k))
+    println("end")
+
+fn in_a_loop(nom Iterator@(peek string) it) ~:
+    foreach(_ in 0..3):
+        let Iterator@(peek string) j = it
+        println(drain(nom j))
+        break
+
+fn dropped(nom Iterator@(peek string) it) ~:
+    let Iterator@(peek string) j = it
+    println("dropped {j.next().is_some()}")
+
+fn letters(nom Iterator@(char) it) ~:
+    let Iterator@(char) j = it
+    foreach(c in j):
+        println(c)
+
+fn main() i32:
+    let string t = "one two".concat("")
+    walked(nom t.split_whitespace())
+    walked(nom owned())
+    stepped(nom t.split_whitespace())
+    stepped(nom owned())
+    on_one_path(nom owned(), true)
+    on_one_path(nom owned(), false)
+    in_a_loop(nom owned())
+    dropped(nom owned())
+    letters(nom "ab".concat("").chars())
+    return 0
