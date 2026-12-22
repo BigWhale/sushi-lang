@@ -347,7 +347,7 @@ def _borrowed_call(node: object, typeck: TypeckResults) -> bool:
     return isinstance(node, e.Call) and typeck.sources_of(node.shir_id) is not None
 
 
-def _read_through_receiver(operand: e.ShirExpr, typeck: TypeckResults) -> e.ShirExpr | None:
+def _read_through_receiver(operand: object, typeck: TypeckResults) -> e.ShirExpr | None:
     """The receiver of `operand` when it is a call of a built-in method that reads a
     borrowed receiver through (`reads_borrow_through`: `or_err`), else None."""
     resolved = typeck.callee_of(operand.shir_id) if isinstance(operand, e.Call) else None
