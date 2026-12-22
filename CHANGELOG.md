@@ -113,6 +113,17 @@ All notable changes to Sushi Lang will be documented in this file.
   `Result`, a lent default of `realise`, and an adapter over the clone. Each one is CE2411 now,
   as `return it.clone()` is. A binder of `match (xs.iter(), 1):` freezes `xs` to its last use, so
   a change of `xs` before it is CE2412 (#1636).
+- **`r??` of a `let` that holds a lent iterator in a `Result` spends the `let` (#1636).** With
+  `let r = view(peek text)`, `foreach(w in r??.clone())` and `walkw(nom r??.clone())` compiled,
+  and the program freed the iterator two times. `r??` takes the iterator out of `r` now, as it
+  does for each `Result` that the function owns, so a second use of `r` is CE2405, and
+  `r.clone()??` keeps `r`. `foreach(w in r??)`, `f(nom r??)`, `return Result.Ok(r??)` in a `peek`
+  function and `match nom r:` are legal; they were CE2411. `let j = r??` and then `j.clone()` was
+  CE0000.
+- **The clone of a temporary lent iterator can leave the function (#1636).**
+  `walkw(nom s.split_whitespace().clone())`, and the return of such a clone from a `peek`
+  function, were CE0158. A lambda that captures an owned iterator can answer its clone; it was
+  CE2411.
 - **An argument that moves the owner of a lent iterator, which the same call takes with `nom`, is
   a borrow error (#1637).** `total(nom a.iter(), eat(nom a))`, `a.iter().total(eat(nom a))` and
   the same calls with a `let` of the iterator are CE2412. They compiled, and the callee read

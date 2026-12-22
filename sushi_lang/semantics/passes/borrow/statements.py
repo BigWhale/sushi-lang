@@ -52,14 +52,14 @@ from . import arms
 from .bindings import (
     bare_binders, binder_parts, declare_bare_binders, reference_binders, release_binding_borrow)
 from .pattern_takes import (
-    declare_taken_binders, owns_scrutinee, reject_partial_take, reject_take_from_a_borrow,
-    taken_binders)
+    declare_taken_binders, hold_lent_payload, owns_scrutinee, reject_partial_take,
+    reject_take_from_a_borrow, taken_binders)
 from .borrowed_returns import (
     borrowed_call, call_owners, check_borrowed_return, reject_view_of_temporary)
 from .borrows import clear_borrows
 from .calls import read_in_order
 from .consume import (
-    bind, binds_a_bare_literal_string, consume, decide, held_places,
+    bind, binds_a_bare_literal_string, consume, consume_named, decide, held_places,
     reject_part_of_temporary, settle_function_value, settle_rebound_function_value,
     source_provenance, value_owners)
 from .diagnostics import emit_consume_of_borrow, spelled
@@ -73,7 +73,7 @@ from .flow import (
     restore_flow,
     snapshot_flow,
 )
-from .iterators import lent_owners
+from .iterators import is_lent_name, lent_owners
 from .reads import borrow_owner, changes_what_it_reads, owner_walk, read_type, view_receiver
 from .references import check_let_reference, declare_reference_binders
 from .regions import note_part_view, note_view
@@ -588,7 +588,12 @@ def check_match(checker: 'BorrowChecker', node: s.Match) -> None:
         roots_of, parts = _roots_by_binder(node, arm.pattern, roots)
         declare_reference_binders(checker, node, references[index], roots_of, arm.body, frame,
                                   parts)
-        return declare_taken_binders(checker, taken_binders(arm.pattern)), frame
+        taken = declare_taken_binders(checker, taken_binders(arm.pattern))
+        for root, item in _positions(node, arm.pattern, roots):
+            lent = _lent_in_match(checker, node, root)
+            if lent is not None and owns_scrutinee(checker, node, root):
+                hold_lent_payload(checker, taken_binders(item), root, lent, frame)
+        return taken, frame
     join_exclusive_paths(checker, [arm.body for arm in node.arms], enter=enter)
     if node.consumes:
         change_by_a_drop(checker, read_type(checker, node.scrutinee), node.loc,
@@ -606,7 +611,11 @@ def _read_the_roots(checker: 'BorrowChecker', node: s.Match,
         return
     for root in roots:
         arms.check(checker, root)
-        consume(checker, root)
+        if is_lent_name(checker, root):
+            # The `let` owns the iterator in its `Result`, so the match takes it.
+            consume_named(checker, root, Provenance.OWNED, root.loc)
+        else:
+            consume(checker, root)
 
 
 def _positions(node: s.Match, pattern: p.ShirPattern, roots: tuple[Part, ...]
@@ -645,13 +654,22 @@ def _binder_roots(node: s.Match, pattern: p.ShirPattern, roots: tuple[Part, ...]
 
 def _note_lent_roots(checker: 'BorrowChecker', node: s.Match, pattern: p.ShirPattern,
                      roots: tuple[Part, ...]) -> None:
-    """A binder into a lent iterator that the match reads (`match view(peek s):`,
-    `match (xs.iter(), 1):`) borrows the owners of that iterator, and so does its clone."""
+    """A binder into a lent iterator that the match holds (`match view(peek s):`,
+    `match (xs.iter(), 1):`, `match nom r:`) borrows the owners of that iterator, and so does
+    its clone."""
     for local, root, _part in _binder_roots(node, pattern, roots):
         state = checker.borrow_state.get(local)
-        if (state is not None and not isinstance(root, e.LocalRef)
-                and lent_owners(checker, root) is not None):
+        if (state is not None and (node.consumes or not isinstance(root, e.LocalRef))
+                and _lent_in_match(checker, node, root) is not None):
             state.views_lent = True
+
+
+def _lent_in_match(checker: 'BorrowChecker', node: s.Match,
+                   root: e.ShirExpr) -> Optional[tuple[Owner, ...]]:
+    """The owners of the lent iterator in `root`, or None with no such iterator. A `match nom`
+    takes it from a `let` only, and refuses any other one (CE2411)."""
+    return (None if node.consumes and not is_lent_name(checker, root)
+            else lent_owners(checker, root))
 
 
 def _roots_by_binder(node: s.Match, pattern: p.ShirPattern, roots: tuple[Part, ...]
@@ -669,8 +687,11 @@ def _roots_by_binder(node: s.Match, pattern: p.ShirPattern, roots: tuple[Part, .
 
 
 def _view_owners_of(checker: 'BorrowChecker', node: s.Match, root: e.ShirExpr) -> tuple:
-    """The owners that a binder freezes: none when the match takes its root."""
-    return () if node.consumes else value_owners(checker, root)
+    """The owners that a binder freezes: when the match takes its root, only those of a lent
+    iterator in it."""
+    if node.consumes:
+        return _lent_in_match(checker, node, root) or ()
+    return value_owners(checker, root)
 
 
 def check_loop(checker: 'BorrowChecker', node: s.Loop) -> None:

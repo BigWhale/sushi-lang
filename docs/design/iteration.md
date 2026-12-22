@@ -528,11 +528,25 @@ built-in method that answers the payload of a `Result` or a `Maybe`, or the whol
 (`realise`, `expect`, `map_err`, and `clone()` of a `Result`), answers a lent iterator when its
 receiver holds or views one, or when the default of `realise` is one. A binder of a `match` over
 a lent iterator that no name holds (`match (xs.iter(), 1):`) freezes the owners of the iterator to
-its last use, as a `let` does (**[CE2412](../error-catalog.md#ce2412)**). An iterator in a
-field or in a container is owned, so the clone of a view of it is owned. The clone of an
-iterator made by `Iterator.new` over a value that holds a resource has no deep copy, and
-the type of the iterator does not show it: the program stops there with
-**[RE2027](../error-catalog.md#re2027)**. Beside `clone()`, an iterator has the adapters of ruling 11.
+its last use, as a `let` does (**[CE2412](../error-catalog.md#ce2412)**).
+
+A `let` of a `Result` that holds a lent iterator owns the state of the iterator, as a `let` of
+the iterator does, and it borrows the storage of the owners. The two facts give two rules:
+
+- `r??` spends `r` (`borrow-model.md` §10d) and gives the lent iterator to its position: a
+  `foreach`, a `nom` argument, an adapter, a `let` or a `peek` return. A use of `r` after it is
+  **[CE2405](../error-catalog.md#ce2405)**, so `r.clone()??` is the form that keeps `r`.
+  `match nom r:` spends `r` too, and a `nom` binder holds the lent iterator. A `nom` binder is
+  also legal over a temporary clone (`match r.clone():`), but `match nom` over a temporary that
+  holds a lent iterator is CE2411.
+- The owners stay with the iterator: they are frozen to its last use, and an owned return of
+  it, of its clone or of an adapter over it is CE2411.
+
+An iterator in a field or in a container is owned, so the clone of a view of it is owned. The
+clone of an iterator made by `Iterator.new` over a value that holds a resource has no deep copy,
+and the type of the iterator does not show it: the program stops there with
+**[RE2027](../error-catalog.md#re2027)**. Beside `clone()`, an iterator has the adapters of
+ruling 11.
 
 **A range has the type of its bounds** (docs/adr/0001-index-width-i64.md, #1301). In
 `a..b` and `a..=b`, a literal bound takes the type of the other bound, two literal bounds

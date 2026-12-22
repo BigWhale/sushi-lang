@@ -554,6 +554,10 @@ was unwrapped from.
 | a local this function OWNS | fresh, and the `??` SPENDS `r` | the position that takes it | [CE2405](../error-catalog.md#ce2405) |
 | a borrow (a parameter, a `match` or `foreach` binding, a `let`-borrow) | a read through `r`'s owner | `r`'s owner | usable |
 
+A `let` that holds a lent iterator in a `Result` (`let r = view(peek text)`) is in the second
+row: it borrows the owners of the iterator, but it OWNS the state of the iterator, so the `??`
+spends it. The payload is a lent iterator with the same owners (`iteration.md` ruling 10).
+
 **The class is the wrapper's, not the payload's.** A `Result@(i32, Fail)` whose `Fail`
 carries a string owns heap in its Err arm, and that arm travels: on the propagation path
 the error is returned to the caller while the scope cleanup runs, so a local left

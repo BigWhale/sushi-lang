@@ -1,0 +1,30 @@
+# One fault gives one error: a lambda that captures a lent iterator, and an adapter over a view
+# in a `peek` return.
+# EXPECT_ERROR_CODES_EXACT: CE2411, CE2411, CE2411
+use <collections/iter>
+
+fn view(peek string s) peek Iterator@(peek string) | StdError:
+    return Result.Ok(s.split_whitespace())
+
+fn words(string t) Iterator@(peek string):
+    return t.concat("").split_whitespace()
+
+fn captured_result() i32:
+    let string text = "alpha beta".concat("")
+    let Result@(Iterator@(peek string), StdError) r = view(peek text)
+    let fn(i32) -> Iterator@(peek string) f = |i32 n| r.realise(words("z")).take(n)
+    return f(2).fold(nom 0, nom |i32 n, string w| n + (w.len() as i32))
+
+fn captured_iterator() i32:
+    let string text = "alpha beta".concat("")
+    let Iterator@(peek string) it = text.split_whitespace()
+    let fn(i32) -> Iterator@(peek string) f = |i32 n| it.clone().take(n)
+    return f(2).fold(nom 0, nom |i32 n, string w| n + (w.len() as i32))
+
+fn adapted(Iterator@(peek string) it) peek Iterator@(peek string):
+    return it.take(1)
+
+fn main() i32:
+    foreach(w in adapted(words("a b"))):
+        println(w)
+    return captured_result() + captured_iterator()

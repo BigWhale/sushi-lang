@@ -1,0 +1,29 @@
+# A lambda can capture an owned iterator only, so the clone of a capture is owned.
+# EXPECT_STDOUT_EXACT: a\nb\na\nb\na\nb\n
+# EXPECT_NO_LEAKS
+use <collections/iter>
+
+fn words(string t) Iterator@(peek string):
+    return t.concat("").split_whitespace()
+
+fn show(nom Iterator@(peek string) it) ~:
+    foreach(w in it):
+        println(w)
+
+fn from_result() Iterator@(peek string):
+    let string text = "a b".concat("")
+    let Result@(Iterator@(peek string), StdError) r = Result.Ok(words(text))
+    let fn(i32) -> Iterator@(peek string) f = |i32 n| r.realise(words("z")).take(n)
+    show(nom f(2))
+    return f(2)
+
+fn from_iterator() Iterator@(peek string):
+    let string text = "a b".concat("")
+    let Iterator@(peek string) it = words(text)
+    let fn(i32) -> Iterator@(peek string) f = |i32 n| it.clone().take(n)
+    return f(2)
+
+fn main() i32:
+    show(nom from_result())
+    show(nom from_iterator())
+    return 0

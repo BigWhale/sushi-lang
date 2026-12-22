@@ -28,11 +28,12 @@ from sushi_lang.semantics.operators import SHORT_CIRCUIT_OPS
 from . import arms
 from .borrows import BY_ADDRESS, check_borrow as borrow_place
 from .calls import read_in_order
-from .consume import StatementTakes, consume, consume_once, decide, unwrap_place
+from .consume import (
+    StatementTakes, consume, consume_named, consume_once, decide, unwrap_place)
 from .diagnostics import (CopyUse, emit_use_after_move, emit_use_of_invalidated_borrow,
                           spelled)
 from .flow import FlowFacts, record_exit, restore_flow, snapshot_flow
-from .iterators import lent_owners
+from .iterators import is_lent_name, lent_owners
 
 if TYPE_CHECKING:
     from sushi_lang.semantics.shir.ids import LocalId
@@ -214,7 +215,10 @@ def check_try(checker: 'BorrowChecker', node: e.Try) -> None:
     (`flow.record_exit`). Its operand is the one position of a read-through `or_err`."""
     checker.try_operands.add(node.inner.shir_id)
     arms.check(checker, node.inner)
-    if lent_owners(checker, node.inner) is not None:
+    if is_lent_name(checker, node.inner):
+        # The `let` owns the iterator in its `Result`, so the `??` spends it.
+        consume_named(checker, node.inner, Provenance.OWNED, node.loc)
+    elif lent_owners(checker, node.inner) is not None:
         # The answer of a `peek` return that holds an iterator owns its value: the `??` takes it.
         decide(checker, node.inner, Provenance.FRESH, TypeClass.MOVE)
     else:

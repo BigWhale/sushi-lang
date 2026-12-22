@@ -1,0 +1,60 @@
+# A `let` of a `Result` owns the lent iterator in it: `r??` and `match nom r:` spend the `let`,
+# and the iterator is freed one time.
+# EXPECT_STDOUT_EXACT: a\nb\nc\na\nb\nc\na\nb\na\nb\nc\nb\nc\na\nb\nc\na\na\nb\nc\na\nb\nc\ntrue\n
+# EXPECT_NO_LEAKS
+# EXPECT_NO_OVERREAD
+use <collections/iter>
+
+fn view(peek string s) peek Iterator@(peek string) | StdError:
+    return Result.Ok(s.split_whitespace())
+
+fn show(nom Iterator@(peek string) it) ~:
+    foreach(w in it):
+        println(w)
+
+fn walks(peek string text) ~ | StdError:
+    let Result@(Iterator@(peek string), StdError) r = view(peek text)
+    let Result@(Iterator@(peek string), StdError) c = r.clone()
+    let Result@(Iterator@(peek string), StdError) d = r.clone()
+    foreach(w in r??):
+        println(w)
+    foreach(w in c??.clone()):
+        println(w)
+    let Iterator@(peek string) j = d??.clone().take(2)
+    show(nom j)
+    return Result.Ok(~)
+
+fn arguments(peek string text) ~ | StdError:
+    let Result@(Iterator@(peek string), StdError) r = view(peek text)
+    let Result@(Iterator@(peek string), StdError) c = r.clone()
+    show(nom r??.clone())
+    let Iterator@(peek string) j = c??
+    show(nom j.skip(1))
+    return Result.Ok(~)
+
+fn of_parameter(Result@(Iterator@(peek string), StdError) r) ~ | StdError:
+    let Result@(Iterator@(peek string), StdError) c = r.clone()
+    show(nom c??)
+    return Result.Ok(~)
+
+fn matches(peek string text) ~:
+    let Result@(Iterator@(peek string), StdError) r = view(peek text)
+    match r.clone():
+        Result.Ok(nom j) -> show(nom j.take(1))
+        Result.Err(_) -> println("no words")
+    let Result@(Iterator@(peek string), StdError) c = r.clone()
+    match nom r:
+        Result.Ok(nom j) -> show(nom j)
+        Result.Err(_) -> println("no words")
+    match nom c:
+        Result.Ok(j) -> show(nom j.clone())
+        Result.Err(_) -> println("no words")
+
+fn main() i32:
+    let string text = "a b c".concat("")
+    let bool ok = walks(peek text).is_ok() and arguments(peek text).is_ok()
+    let Result@(Iterator@(peek string), StdError) r = view(peek text)
+    let bool given = of_parameter(r).is_ok()
+    matches(peek text)
+    println(ok and given)
+    return 0

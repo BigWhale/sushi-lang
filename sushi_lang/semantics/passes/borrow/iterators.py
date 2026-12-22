@@ -7,7 +7,10 @@ takes the temporary. The clone of a lent iterator is lent and borrows the same o
 is a lazy adapter with a lent input, the answer of a `peek` return, and the payload that a
 method of a `Result` or a `Maybe` gives out of a lent one (`answers_a_payload`).
 Two facts, kept apart: a lent iterator is a `let`-borrow of its owners (frozen to its last use,
-CE2411 when it would leave), and it is still destroyed, because it owns its value.
+CE2411 when it would leave), and it is still destroyed, because it owns its value. So a `let`
+that holds one, or a `Result` of one, can give the VALUE away in the function: a `nom` position
+of a lent iterator, another `let`, `r??` and `match nom r:` each spend the `let`, and the taker
+is lent too, with the same owners.
 
 `borrow` is the one writer of the two rows of a call: LENT or OWNED, and the heap decision of a
 lent one. A lent state is on the stack, except when the iterator leaves through a `peek` return
@@ -169,7 +172,7 @@ def lent_owners(checker: 'BorrowChecker', value: object) -> Optional[tuple['Owne
     if isinstance(value, e.LocalRef):
         state = checker.borrow_state.get(value.local)
         return state.borrows_from if state is not None and state.is_lent_iterator else None
-    if isinstance(value, e.Try) and isinstance(value.inner, (e.Call, e.Try)):
+    if isinstance(value, e.Try):
         return lent_owners(checker, value.inner)
     callee = _builtin_of(checker, value)
     if callee is None:
@@ -237,6 +240,8 @@ def _owners_behind(checker: 'BorrowChecker',
         return None
     if state.is_lent_iterator:
         return state.borrows_from
+    if state.is_capture:    # the capture of a lent iterator is refused, so it is owned
+        return None
     if state.is_borrow_param:
         return (local,)
     found = [state.borrows_from] if state.views_lent else []
@@ -346,8 +351,8 @@ def write_heap_decisions(checker: 'BorrowChecker', ownership: OwnershipResults) 
 def lend_to_the_caller(checker: 'BorrowChecker', value: Optional[e.ShirExpr]) -> None:
     """Each link of a lent iterator that leaves through a `peek` return, or that goes to a
     `nom Iterator@(T)` parameter (the callee drops it), goes on the heap. A `let` is
-    followed to the value that it holds, and a clone and a borrowed call are on the heap
-    already."""
+    followed to the value that it holds. A borrowed call is on the heap already, and so is
+    the clone of a place; the clone of a temporary is the temporary itself."""
     if isinstance(value, e.LocalRef):
         state = checker.borrow_state.get(value.local)
         if state is not None and state.lent_value is not None:
@@ -358,6 +363,11 @@ def lend_to_the_caller(checker: 'BorrowChecker', value: Optional[e.ShirExpr]) ->
         return
     if is_producer(checker, value):
         checker.leaving_calls.add(value.shir_id)
+    elif _is_clone(checker, value):
+        cloned = walk_place(value, Step.CALL,
+                            crosses_call=lambda call: _is_clone(checker, call)).node
+        if not names_an_owner(checker, cloned):
+            lend_to_the_caller(checker, cloned)
     elif _is_lazy_adapter(checker, value):
         checker.leaving_calls.add(value.shir_id)
         for source in adapter_inputs(value, callee):
@@ -371,10 +381,11 @@ def take_lent_iterator(checker: 'BorrowChecker', callee: object, source: e.ShirE
                        lent_position: bool = False) -> bool:
     """A built-in adapter (#1228), a `nom self` method of a `Result` (`map_err`) and a
     `nom Iterator@(T)` parameter or receiver of any callee (`lent_position`) take a lent
-    iterator with `nom`. True when it did: the callee holds it as lent, so the borrow does not leave with it. A `let` that holds the iterator
-    is spent, and a lent temporary goes to the callee whole. The call holds the owners of a
-    lent position before it takes any operand (`hold_owners_for_the_call`). Any other
-    position that takes a lent iterator refuses it (CE2411)."""
+    iterator with `nom`. True when it did: the callee holds it as lent, so the borrow does
+    not leave with it. A `let` that holds the iterator is spent, and a lent temporary goes to
+    the callee whole. The call holds the owners of a lent position before it takes any operand
+    (`hold_owners_for_the_call`). Any other position that takes a lent iterator refuses it
+    (CE2411)."""
     from sushi_lang.semantics.ownership import Provenance, TypeClass
     from .consume import consume_named, decide
     adapter = isinstance(callee, Builtin) and (callee.method.family == ITERATOR_FAMILY
@@ -453,6 +464,18 @@ LENT_PARAM_HELP = ("'{name}' can hold an iterator that borrows the caller's stor
 
 LENT_RECEIVER_HELP = ("'self' can hold an iterator that borrows the caller's storage, so it "
                       "cannot leave the method or be kept: walk it or adapt it here")
+
+
+def adapts_a_view(checker: 'BorrowChecker', value: object) -> bool:
+    """Is `value` a lazy adapter over a view of an iterator that can be lent? The adapter
+    takes its input, so the view has its CE2411 there."""
+    callee = _builtin_of(checker, value)
+    if callee is None or not _is_lazy_adapter(checker, value):
+        return False
+    return any(adapts_a_view(checker, source)
+               or lent_owners(checker, source) is None
+               and _viewed_owners(checker, source) is not None
+               for source in adapter_inputs(value, callee))
 
 
 def lent_iterator_help(checker: 'BorrowChecker', owners: tuple['Owner', ...]) -> str:

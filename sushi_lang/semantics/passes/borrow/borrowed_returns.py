@@ -224,8 +224,11 @@ def _why_not_a_view(checker: 'BorrowChecker', returned: BodyReturn,
                     value: e.ShirExpr) -> Optional[str]:
     """Why `value` is not a borrow of a source, or None when it is one. A lent iterator
     with an owned source in its adapter tree is not one: the caller reads it as a view of
-    the sources only (iteration.md ruling 12, `item_borrows_iterator`)."""
-    from .iterators import item_borrows_iterator, lent_owners
+    the sources only (iteration.md ruling 12, `item_borrows_iterator`). An adapter over a view
+    has its error at the view."""
+    from .iterators import adapts_a_view, item_borrows_iterator, lent_owners
+    if adapts_a_view(checker, value):
+        return None
     call = borrowed_call(checker, value)
     if call is not None:
         owners, temporary = call_owners(checker, call)

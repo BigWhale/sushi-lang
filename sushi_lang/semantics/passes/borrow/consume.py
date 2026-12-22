@@ -420,13 +420,13 @@ def bind(checker: 'BorrowChecker', node: s.Assign, dest: BorrowState) -> None:
         source = checker.borrow_state[value.local]
         held = source.lent_value
         consume_named(checker, value, Provenance.OWNED, value.loc)
-        _record_lent_binding(checker, node, dest, lent)
+        record_lent_binding(checker, dest, lent, value, node.loc)
         dest.lent_value = held
         return
     if lent is not None:
         # A lent iterator borrows its owners and owns its value, so the binding drops it.
         decide(checker, value, Provenance.FRESH, source_class(checker, value))
-        _record_lent_binding(checker, node, dest, lent)
+        record_lent_binding(checker, dest, lent, value, node.loc)
         return
     provenance = source_provenance(checker, value)
     src_state = (checker.borrow_state.get(value.local)
@@ -458,22 +458,26 @@ def record_borrowed_binding(checker: 'BorrowChecker', node: s.Assign,
     dest.bound_at_span = node.loc
     lent = lent_owners(checker, node.value)
     if lent is not None:
-        _record_lent_binding(checker, node, dest, lent)
+        record_lent_binding(checker, dest, lent, node.value, node.loc)
         return
     record_owners(checker.borrow_state, dest, value_owners(checker, node.value), node.loc,
                   checker._scope_binding_borrows[-1], held_places(checker, node.value))
 
 
-def _record_lent_binding(checker: 'BorrowChecker', node: s.Assign, dest: BorrowState,
-                         owners: tuple) -> None:
-    """A `let` of a lent iterator is a `let`-borrow of its owners that owns its value."""
+def record_lent_binding(checker: 'BorrowChecker', dest: BorrowState, owners: tuple,
+                        value: e.ShirExpr, at: Optional[Span],
+                        frame: Optional[list] = None) -> None:
+    """A binding that takes the lent iterator of `value` (a `let`, a `nom` binder of a match)
+    is a `let`-borrow of its owners that owns its value. `frame` holds the owners that the end
+    of the binding releases: with None, those of the block."""
     dest.is_borrowed_binding = True
     dest.is_let_borrow = True
-    dest.bound_at_span = node.loc
+    dest.bound_at_span = at
     dest.is_lent_iterator = True
-    dest.lent_value = node.value
-    record_owners(checker.borrow_state, dest, owners, node.loc,
-                  checker._scope_binding_borrows[-1], held_places(checker, node.value))
+    dest.lent_value = value
+    record_owners(checker.borrow_state, dest, owners, at,
+                  checker._scope_binding_borrows[-1] if frame is None else frame,
+                  held_places(checker, value))
 
 
 def value_owners(checker: 'BorrowChecker', value: e.ShirExpr) -> tuple:

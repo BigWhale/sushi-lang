@@ -1,0 +1,52 @@
+# A payload of a lent `Result`, and a clone of a temporary, leave through a `peek` return. The
+# state of the iterator is on the heap, and the caller frees it one time.
+# EXPECT_STDOUT_EXACT: a\nb\nc\na\nb\nc\na\nb\na\nb\nc\na\nb\nc\na\nb\nc\na\nb\nc\n
+# EXPECT_NO_LEAKS
+# EXPECT_NO_OVERREAD
+use <collections/iter>
+
+fn view(peek string s) peek Iterator@(peek string) | StdError:
+    return Result.Ok(s.split_whitespace())
+
+fn words(string t) Iterator@(peek string):
+    return t.concat("").split_whitespace()
+
+fn show(nom Iterator@(peek string) it) ~:
+    foreach(w in it):
+        println(w)
+
+fn unwrapped(peek string s) peek Iterator@(peek string) | StdError:
+    let Result@(Iterator@(peek string), StdError) r = view(peek s)
+    return Result.Ok(r??)
+
+fn cloned(peek string s) peek Iterator@(peek string) | StdError:
+    let Result@(Iterator@(peek string), StdError) r = view(peek s)
+    return Result.Ok(r??.clone())
+
+fn adapted(peek string s) peek Iterator@(peek string) | StdError:
+    let Result@(Iterator@(peek string), StdError) r = view(peek s)
+    let Iterator@(peek string) j = r??.clone()
+    return Result.Ok(j.take(2))
+
+fn matched(peek string s) peek Iterator@(peek string) | StdError:
+    let Result@(Iterator@(peek string), StdError) r = view(peek s)
+    match nom r:
+        Result.Ok(nom j) -> return Result.Ok(j)
+        Result.Err(_) -> return Result.Err(StdError.Error)
+
+fn realised(peek string s) peek Iterator@(peek string) | StdError:
+    return Result.Ok(view(peek s).realise(s.split_whitespace()).clone())
+
+fn temporary(peek string s) peek Iterator@(peek string):
+    return s.split_whitespace().clone()
+
+fn main() i32:
+    let string text = "a b c".concat("")
+    show(nom unwrapped(peek text).realise(words("z")))
+    show(nom cloned(peek text).realise(words("z")))
+    show(nom adapted(peek text).realise(words("z")))
+    show(nom matched(peek text).realise(words("z")))
+    show(nom realised(peek text).realise(words("z")))
+    show(nom temporary(peek text))
+    show(nom view(peek text).realise(text.split_whitespace()).clone())
+    return 0

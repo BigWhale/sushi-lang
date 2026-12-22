@@ -1,0 +1,28 @@
+# `r??` spends a `let` of a `Result` that holds a lent iterator, as it spends each `Result`
+# that the function owns.
+# EXPECT_ERROR_CODES_EXACT: CE2405, CE2405
+use <collections/iter>
+
+fn view(peek string s) peek Iterator@(peek string) | StdError:
+    return Result.Ok(s.split_whitespace())
+
+fn show(nom Iterator@(peek string) it) ~:
+    foreach(w in it):
+        println(w)
+
+fn again(peek string text) ~ | StdError:
+    let Result@(Iterator@(peek string), StdError) r = view(peek text)
+    show(nom r??.clone())
+    show(nom r??.clone())
+    return Result.Ok(~)
+
+fn rounds(peek string text) ~ | StdError:
+    let Result@(Iterator@(peek string), StdError) r = view(peek text)
+    foreach(_ in 0..2):
+        show(nom r??)
+    return Result.Ok(~)
+
+fn main() i32:
+    let string text = "alpha beta".concat("")
+    println(again(peek text).is_ok() and rounds(peek text).is_ok())
+    return 0
