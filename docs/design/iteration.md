@@ -855,8 +855,14 @@ legal beside another source. In a function that returns such an item, each `nom`
 parameter only borrows, because each call refuses an argument that can own storage. So the
 function can give the parameter, or a clone of it, to another such function and read the answer.
 In a function that returns anything else (a number, an owned value, an iterator), the parameter
-can own storage, and that use is CE2444. A template must hold for each type argument: the
-answer `T` of a function proves this only for a parameter `Iterator@(peek T)`.
+can own storage, and that use is CE2444. A clone of a view of an iterator that owns no storage
+owns none too (`names_without_storage`).
+
+A template has the error of each of its copies (`_only_borrows`). In a copy with a plain `T`,
+the answer `peek Box@(T)` owns nothing, and a call of that copy accepts an iterator with storage
+of its own. So in the template a use of an item is legal only when there is nothing to view in
+such a copy: the item, or the answer of the inner call, is plain there too. With the answer
+`peek Box@(T)`, an item `peek T` or `peek Box@(T)` is legal, and an item `peek string` is CE2444.
 
 **A tuple item with two modes.** An item that lends one part and owns a resource in another
 part (a `zip` of a lent iterator and a `map`) would need `Maybe@((peek string, string))`.

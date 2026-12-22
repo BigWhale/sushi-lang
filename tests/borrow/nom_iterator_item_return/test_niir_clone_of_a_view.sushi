@@ -1,0 +1,61 @@
+# A clone of a view of an iterator that owns no storage owns none too, so a function that takes
+# the clone can answer an item of it: a view of a `nom` parameter, a view of a view, and a view
+# of a `let`.
+# EXPECT_STDOUT_EXACT: XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX\nalphaalphaalphaalpha\nalphaalphaalphaalpha\nbeta\nalphaalphaalphaalpha\nbeta\nalphaalphaalphaalpha\n
+# EXPECT_NO_LEAKS
+# EXPECT_NO_OVERREAD
+use <collections/iter>
+
+fn text() string:
+    return "alphaalphaalphaalpha beta gamma".concat("")
+
+fn junk() string:
+    return "XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX".concat("")
+
+fn first(nom Iterator@(peek string) it, string other) peek string:
+    foreach(w in it):
+        return w
+    return other
+
+fn of_a_view(nom Iterator@(peek string) it, string other) peek string:
+    let peek Iterator@(peek string) x = it
+    return first(nom x.clone(), other)
+
+fn of_a_view_of_a_view(nom Iterator@(peek string) it, string other) peek string:
+    let peek Iterator@(peek string) x = it
+    let peek Iterator@(peek string) y = x
+    return first(nom y.clone(), other)
+
+fn of_a_poke(nom Iterator@(peek string) it, string other) peek string:
+    let poke Iterator@(peek string) x = it
+    x.next()
+    return first(nom x.clone(), other)
+
+fn of_a_let(nom Iterator@(peek string) it, string other) peek string:
+    let Iterator@(peek string) x = it
+    let peek Iterator@(peek string) y = x
+    return first(nom y.clone(), other)
+
+fn adapted(nom Iterator@(peek string) it, string other) peek string:
+    let peek Iterator@(peek string) x = it
+    return first(nom x.clone().skip(1), other)
+
+fn main() i32:
+    let string t = text()
+    let string other = "o".concat("")
+    let string a = of_a_view(nom t.split_whitespace(), other)
+    let string b = of_a_view_of_a_view(nom t.split_whitespace(), other)
+    let string c = of_a_poke(nom t.split_whitespace(), other)
+    let string d = of_a_let(nom t.split_whitespace(), other)
+    let string e = adapted(nom t.split_whitespace(), other)
+    let Iterator@(peek string) x = t.split_whitespace()
+    let peek Iterator@(peek string) y = x
+    let string f = first(nom y.clone(), other)
+    println(junk())
+    println(a)
+    println(b)
+    println(c)
+    println(d)
+    println(e)
+    println(f)
+    return 0

@@ -320,6 +320,17 @@ def _views_one_of(checker: 'BorrowChecker', local: 'Owner', params: frozenset['O
                               and _views_one_of(checker, view.owner, params) for view in held)
 
 
+def names_without_storage(checker: 'BorrowChecker',
+                          params: frozenset['Owner']) -> frozenset['Owner']:
+    """The names of an iterator that owns no storage: `params`, each `let` of a lent iterator
+    that holds none, and each view of the whole of one. A clone of such a name owns none."""
+    free = params | {local for local, state in checker.borrow_state.items()
+                     if state.is_lent_iterator and state.lent_value is not None
+                     and not holds_owned_storage(checker, state.lent_value, params)}
+    return frozenset(local for local in checker.borrow_state
+                     if _views_one_of(checker, local, free))
+
+
 def _held_iterators(checker: 'BorrowChecker', value: e.ShirExpr) -> tuple[e.ShirExpr, ...]:
     """The iterators that the lent iterator of a call can hold: the inputs of an adapter and
     of a payload, and the source iterators of a call with a `peek` return. A producer over a

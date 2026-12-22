@@ -1,0 +1,77 @@
+# A template has the error of each of its copies. With a plain `T` the answer of each template
+# here owns nothing, so a call of the copy accepts an iterator that owns its storage, and the
+# template cannot use an item of it. The copies add no error.
+# EXPECT_ERROR_CODES_EXACT: CE2444, CE2444, CE2444, CE2444, CE2444, CE2444
+use <collections/iter>
+
+struct Box@(T):
+    T v
+
+struct Guard@(T):
+    T v
+
+extend@(T) Guard@(T) with Drop:
+    fn drop(poke self) ~:
+        return ~
+
+fn text() string:
+    return "alphaalphaalphaalpha beta gamma".concat("")
+
+fn first(nom Iterator@(peek string) it, string other) peek string:
+    foreach(w in it):
+        return w
+    return other
+
+fn guarded@(T)(nom Iterator@(peek Guard@(T)) it, string other) peek string:
+    foreach(_ in it):
+        return other
+    return other
+
+fn second@(T)(nom Iterator@((peek T, peek string)) it, string other) peek string:
+    foreach(_ in it):
+        return other
+    return other
+
+fn box@(T)(nom Iterator@(peek string) it, Box@(T) b) peek Box@(T):
+    println(first(nom it, "-"))
+    return b
+
+fn maybe@(T)(nom Iterator@(peek string) it, Maybe@(T) b) peek Maybe@(T):
+    println(first(nom it.clone(), "-"))
+    return b
+
+fn pair@(T)(nom Iterator@(peek string) it, (T, i32) b) peek (T, i32):
+    println(first(nom it, "-"))
+    return b
+
+fn nested@(T)(nom Iterator@(peek string) it, Box@(Box@(T)) b) peek Box@(Box@(T)):
+    println(first(nom it, "-"))
+    return b
+
+fn drops@(T)(nom Iterator@(peek Guard@(T)) it, T b) peek T:
+    println(guarded(nom it, "-"))
+    return b
+
+fn zipped@(T)(nom Iterator@(peek T) it, string[] names, T b) peek T:
+    println(second(nom it.zip(nom names.iter()), "-"))
+    return b
+
+fn main() i32:
+    let string t = text()
+    let Box@(i32) b = Box(1)
+    println(box(nom t.split_whitespace(), b).v)
+    let Box@(string) s = Box(text())
+    println(box(nom t.split_whitespace(), s).v)
+    let Maybe@(i32) m = Maybe.Some(1)
+    println(maybe(nom t.split_whitespace(), m).is_some())
+    let (i32, i32) p = (1, 2)
+    println(pair(nom t.split_whitespace(), p).0)
+    let Box@(Box@(i32)) n = Box(Box(1))
+    println(nested(nom t.split_whitespace(), n).v.v)
+    let Guard@(i32)[] guards = new()
+    guards.push(Guard(3))
+    println(drops(nom guards.iter(), 4))
+    let i32[] numbers = from([1, 2])
+    let string[] names = from([text()])
+    println(zipped(nom numbers.iter(), names, 4))
+    return 0

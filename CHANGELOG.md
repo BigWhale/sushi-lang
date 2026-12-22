@@ -113,6 +113,7 @@ All notable changes to Sushi Lang will be documented in this file.
   call frees that storage. So the call is CE2444, also for a use in the same statement: a `let`
   of the answer compiled, and the program read freed memory. A `let` of an answer over an iterator
   that walks a temporary (`rest(nom words(make()))`) is CE2444 too.
+  A template refuses such a use when one of its copies can take an iterator that owns its storage.
 - **`p??` over a view of a `Result` reads the payload through the view (#1642).** With
   `let peek Result@(string, StdError) p = r`, `p??.clone()` and the statement `p??` were the
   internal error CE0157, and so were a `let poke`, a binder of a `match`, a `foreach` or a

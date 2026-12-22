@@ -1,12 +1,13 @@
 """The type algebra the borrow checker needs, answered from the collect pass's tables alone."""
 
 from __future__ import annotations
-from typing import TYPE_CHECKING, Optional
+from typing import TYPE_CHECKING, Collection, Optional
 
-from sushi_lang.semantics.type_predicates import is_instance_of
-from sushi_lang.semantics.generics.types import GenericTypeRef
+from sushi_lang.semantics.type_predicates import generic_base_of, is_instance_of
+from sushi_lang.semantics.generics.types import GenericTypeRef, TypeParameter
 from sushi_lang.semantics.drop_set import drop_type_names
 from sushi_lang.semantics.ownership import TypeClass, type_class_of
+from sushi_lang.semantics.type_walk import walk_named_types
 from sushi_lang.semantics.typesys import (
     ArrayType,
     DynamicArrayType,
@@ -16,6 +17,8 @@ from sushi_lang.semantics.typesys import (
     StructType,
     Type,
     UnknownType,
+    deref_type,
+    owns_resource,
 )
 
 from .state import BorrowState
@@ -106,6 +109,32 @@ class TypeQueries:
     def type_class(self, ty: Optional[Type]) -> TypeClass:
         """Classify a type as PLAIN or MOVE, resolving named types first."""
         return type_class_of(ty, self.drops, self.resolve_named)
+
+    def owns_in_a_copy(self, ty: Optional[Type], plain: Collection[TypeParameter]) -> bool:
+        """Can `ty` own a resource in a copy with a plain type for each type parameter of
+        `plain`, and a type that owns for each other one? A `Drop` of one instance counts."""
+        dropped = {generic_base_of(self.resolve_named(UnknownType(name))) for name in self.drops}
+        return self._owns(ty, plain, dropped - {None})
+
+    def params_to_own(self, ty: Optional[Type]) -> Optional[frozenset[TypeParameter]]:
+        """The type parameters that decide whether `ty` owns a resource: it owns when one of
+        them does. None when it owns in every copy."""
+        dropped = {template.base_type_name for template in self.tables.generic_perk_impls.held()
+                   if template.impl.perk_name == "Drop"}
+        held = {param for param in walk_named_types(ty, resolve=self.resolve_named)
+                if isinstance(param, TypeParameter)}
+        if self._owns(ty, held, dropped):
+            return None
+        return frozenset(param for param in held if self._owns(ty, held - {param}, dropped))
+
+    def _owns(self, ty: Optional[Type], plain: Collection[TypeParameter],
+              dropped: Collection[str]) -> bool:
+        """Does `ty` own a resource, when each instance of a generic of `dropped` has a `Drop`?"""
+        instances = {name for table in (self.tables.structs, self.tables.enums)
+                     for name, held in table.by_name.items()
+                     if generic_base_of(held) in dropped} if dropped else set()
+        return owns_resource(deref_type(ty), self.drops | instances, self.resolve_named,
+                             opaque_owns=lambda param: param not in plain)
 
     def type_class_of_source(self, state: Optional[BorrowState],
                              ty: Optional[Type]) -> TypeClass:

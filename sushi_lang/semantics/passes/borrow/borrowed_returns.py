@@ -17,15 +17,13 @@ from typing import TYPE_CHECKING, Optional
 from sushi_lang.internals import errors as er
 from sushi_lang.semantics.borrowed_return import (
     RECEIVER_POSITION, BorrowedReturn, borrowed_return_of, call_sources, sources_in)
-from sushi_lang.semantics.generics.iterators import answers_an_iterator, lends_a_part
-from sushi_lang.semantics.generics.types import TypeParameter
+from sushi_lang.semantics.generics.iterators import answers_an_iterator, item_parts, lends_a_part
 from sushi_lang.semantics.ownership import Provenance, TypeClass
 from sushi_lang.semantics.passes.collect.functions import GenericFuncDef
 from sushi_lang.semantics.shir import exprs as e
 from sushi_lang.semantics.shir.body import Instance, ShirBody
 from sushi_lang.semantics.shir.callee import Builtin
 from sushi_lang.semantics.shir.ownership_check import views_a_taken_iterator
-from sushi_lang.semantics.type_walk import walk_named_types
 from sushi_lang.semantics.typesys import IteratorType, Type, deref_type
 
 from . import arms
@@ -48,16 +46,15 @@ class BodyReturn:
     nothing in the copy may be a value of a type parameter in the template, and the
     template check judged it there.
 
-    `never_owned` are the `nom` iterator parameters of a body that answers a view and no
-    iterator: a call that gives an iterator with storage of its own is refused
-    (`settle_taken_iterators`), so each of them only borrows.
+    `answer` is the declared type, and `lent_iterators` are the `nom` iterator parameters.
     """
     record: BorrowedReturn
     sources: tuple[str, ...]
     source_locals: frozenset[LocalId]
     params: frozenset[LocalId]
     template_copy: bool = False
-    never_owned: frozenset[LocalId] = frozenset()
+    answer: Optional[Type] = None
+    lent_iterators: frozenset[LocalId] = frozenset()
 
 
 def body_return(checker: 'BorrowChecker', decl: object,
@@ -72,26 +69,31 @@ def body_return(checker: 'BorrowChecker', decl: object,
                       frozenset(by_name[name] for name in sources if name in by_name),
                       frozenset(by_name.values()),
                       isinstance(decl, GenericFuncDef) and isinstance(body.origin, Instance),
+                      getattr(decl, "ret", None),
                       frozenset(by_name[name] for name in record.lent_iterators
-                                if name in by_name and _is_never_owned(
-                                    checker, record, getattr(decl, "ret", None),
-                                    checker.local_type(by_name[name]))))
+                                if name in by_name))
 
 
-def _is_never_owned(checker: 'BorrowChecker', record: BorrowedReturn, answer: Optional[Type],
-                    param: Optional[Type]) -> bool:
-    """Does each call of the body refuse an iterator with storage of its own at a parameter of
-    the type `param`? It does when the answer is a view. In the check of a template, a type
-    parameter in the answer can be a plain type in a copy, whose answer is no view: the answer
-    `T` is good for the item `peek T` only, which is then plain too."""
-    if not _views_a_source(checker, answer):
+def _only_borrows(checker: 'BorrowChecker', body: BodyReturn, call_answer: Optional[Type],
+                  taken: IteratorType) -> bool:
+    """Do the `nom` iterator parameters of `body` own no storage that a call in it, which takes
+    `taken`, can answer a view of? They do when the body answers a view: each caller then
+    refuses an iterator with storage of its own (`settle_taken_iterators`).
+
+    A template must agree with each copy of it. In a copy the answer of the body can be plain,
+    and its caller then refuses nothing: the call must have nothing to view in that copy too.
+    The worst copy has a plain type only where the answer of the body needs one."""
+    if not _views_a_source(checker, body.answer):
         return False
-    if not any(getattr(held, "name", None) in record.type_params
-               for held in walk_named_types(answer, through_declarations=False)):
-        return True
-    item = param.element_type if isinstance(param, IteratorType) else None
-    return isinstance(answer, TypeParameter) and isinstance(item, TypeParameter) \
-        and answer.name == item.name
+    plain = checker.types.params_to_own(body.answer)
+
+    def is_plain_with_the_answer(ty: Optional[Type]) -> bool:
+        return (plain is None or deref_type(ty) == deref_type(body.answer)
+                or not checker.types.owns_in_a_copy(ty, plain))
+
+    return is_plain_with_the_answer(call_answer) or all(
+        is_plain_with_the_answer(part)
+        for part, lent in zip(item_parts(taken), taken.peeks, strict=True) if lent)
 
 
 def _views_a_source(checker: 'BorrowChecker', answer: Optional[Type]) -> bool:
@@ -180,16 +182,21 @@ def freed_source(checker: 'BorrowChecker', call: e.Call) -> Optional[e.ShirExpr]
     or None. The callee takes an iterator at a `nom Iterator@(T)` parameter and frees it at its
     return, with the storage that it owns. An iterator that lends no part of an item gives the
     answer nothing to view."""
-    from .iterators import holds_owned_storage
+    from .iterators import holds_owned_storage, names_without_storage
     lent_positions = checker.answers().lent_positions_of(call.shir_id)
-    if not lent_positions or not _views_a_source(checker, checker.answers().type_of(call.shir_id)):
+    answer = checker.answers().type_of(call.shir_id)
+    if not lent_positions or not _views_a_source(checker, answer):
         return None
-    returned = checker.borrowed_return
-    params = returned.never_owned if returned is not None else frozenset()
+    body = checker.borrowed_return
     for position, source in call_sources(checker.answers(), call):
         taken = deref_type(read_type(checker, source))
-        if (position in lent_positions and isinstance(taken, IteratorType)
-                and lends_a_part(taken) and holds_owned_storage(checker, source, params)):
+        if position not in lent_positions or not isinstance(taken, IteratorType) \
+                or not lends_a_part(taken):
+            continue
+        params = (body.lent_iterators
+                  if body is not None and _only_borrows(checker, body, answer, taken)
+                  else frozenset())
+        if holds_owned_storage(checker, source, names_without_storage(checker, params)):
             return source
     return None
 
@@ -198,7 +205,7 @@ def settle_taken_iterators(checker: 'BorrowChecker', call: e.Call, refused: bool
     """The answer of a call that takes an iterator with `nom`: CE2444 when it can view storage
     that the call freed, also for a use in the same statement. Else the row of the owners of
     each taken iterator. A `nom` parameter of the body is no owner in it: its storage is the
-    caller's (`BodyReturn.never_owned`). A call with an error (`refused`) gets no second one."""
+    caller's (`_only_borrows`). A call with an error (`refused`) gets no second one."""
     from .iterators import is_lent_iterator_param, lent_owners
     if not views_a_taken_iterator(call, checker.answers()):
         return

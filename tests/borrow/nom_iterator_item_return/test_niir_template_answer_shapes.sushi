@@ -1,0 +1,79 @@
+# A template can give its `nom` iterator parameter to a function that returns an item, when the
+# answer of the template owns a resource in each copy where the item does: the same shape, a
+# part of the item, or a type that holds it. This holds for a plain, an owning and an iterator
+# `T`.
+# EXPECT_STDOUT_EXACT: 7\nalphaalphaalphaalpha\n2\nalphaalphaalphaalpha\n7\nread\nalphaalphaalphaalpha\nread\n5\nread\nread\n3\nread\n4\nread\nz\n
+# EXPECT_NO_LEAKS
+# EXPECT_NO_OVERREAD
+use <collections/iter>
+
+struct Box@(T):
+    T v
+
+fn text() string:
+    return "alphaalphaalphaalpha".concat("")
+
+fn pick@(T)(nom Iterator@(peek Box@(T)) it, Box@(T) other) peek Box@(T):
+    foreach(w in it):
+        return w
+    return other
+
+fn part@(T)(nom Iterator@(peek Box@(T)) it, Box@(T) other) peek T:
+    foreach(w in it):
+        return w.v
+    return other.v
+
+fn note@(U)(nom Iterator@(peek U) it, string other) peek string:
+    foreach(_ in it):
+        return other
+    return other
+
+fn forward@(T)(nom Iterator@(peek Box@(T)) it, Box@(T) other) peek Box@(T):
+    return pick(nom it, other)
+
+fn forward_clone@(T)(nom Iterator@(peek Box@(T)) it, Box@(T) other) peek Box@(T):
+    let peek Iterator@(peek Box@(T)) x = it
+    return pick(nom x.clone(), other)
+
+fn forward_part@(T)(nom Iterator@(peek Box@(T)) it, Box@(T) other) peek T:
+    return part(nom it, other)
+
+fn read@(T)(nom Iterator@(peek T) it, Box@(T) other) peek Box@(T):
+    println(note(nom it, "read"))
+    return other
+
+fn read_pair@(T)(nom Iterator@(peek T) it, (T, i32) other) peek (T, i32):
+    println(note(nom it, "read"))
+    return other
+
+fn read_list@(T)(nom Iterator@(peek string) it, List@(T) other) peek List@(T):
+    println(note(nom it, "read"))
+    return other
+
+fn main() i32:
+    let string[] texts = from([text()])
+    let i32[] numbers = from([1, 2])
+    let Box@(i32) i = Box(5)
+    let Box@(string) s = Box("z".concat(""))
+    let Box@(i32)[] ints = from([Box(7)])
+    let Box@(string)[] strings = from([Box(text())])
+    println(forward(nom ints.iter(), i).v)
+    println(forward(nom strings.iter(), s).v)
+    let Box@(i32[])[] arrays = from([Box(from([1, 2]))])
+    let Box@(i32[]) a = Box(from([3]))
+    println(forward(nom arrays.iter(), a).v.len())
+    println(forward_clone(nom strings.iter(), s).v)
+    println(forward_part(nom ints.iter(), i))
+    let Iterator@(i32) range = 0..3
+    let Box@(Iterator@(i32)) walk = Box(nom range)
+    let Box@(Iterator@(i32))[] walks = new()
+    println(note(nom walks.iter(), "read"))
+    println(forward_part(nom strings.iter(), s))
+    println(read(nom numbers.iter(), i).v)
+    println(note(nom forward(nom walks.iter(), walk).v.clone(), "read"))
+    let (i32, i32) pair = (3, 4)
+    println(read_pair(nom numbers.iter(), pair).0)
+    let List@(i32) list = List.new()
+    println(read_list(nom texts.iter(), list).len() + 4)
+    println(read(nom texts.iter(), s).v)
+    return 0
