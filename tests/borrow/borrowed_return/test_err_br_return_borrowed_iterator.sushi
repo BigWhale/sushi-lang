@@ -1,0 +1,14 @@
+# A borrowed iterator parameter keeps its state in the caller, so a `peek` return cannot give
+# it back.
+# EXPECT_ERROR_CODES_EXACT: CE2411
+use <collections/iter>
+
+fn itg(Iterator@(peek string) it) peek Iterator@(peek string):
+    return it
+
+fn main() i32:
+    let string text = "a b c".concat("")
+    let Iterator@(peek string) words = text.split_whitespace()
+    foreach(w in itg(words)):
+        println(w)
+    return 0

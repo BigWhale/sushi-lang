@@ -111,6 +111,10 @@ All notable changes to Sushi Lang will be documented in this file.
   `xs.tk(eat(nom xs))` for a method with `nom self` are CE2401. A field or an element under the
   moved owner (`ps[0].f(eat(nom ps))`) is CE2412, and `xs.tk(nom xs)` is CE2405. They were the
   internal errors CE0158 and CE0000.
+- **A `peek` return of a borrowed iterator parameter is CE2411 (#1621).** With
+  `fn f(Iterator@(peek string) it) peek Iterator@(peek string):`, `return it` was the internal
+  error CE0158. The caller keeps the iterator: return `it.clone()`, or take the parameter with
+  `nom`. A `return` of an iterator in a field of a parameter is refused too.
 - **A plain part of a matched tuple literal has its value at its position (#1617).**
   `match (h.xs[2], clear(poke h)):` read freed memory. `match (h.n, bump(poke h)):` gave the new
   value of `h.n` and gives the old one now, the same as `h.n + bump(poke h)`. A part that a `poke`

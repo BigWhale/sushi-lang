@@ -22,6 +22,7 @@ from sushi_lang.semantics.passes.collect.functions import GenericFuncDef
 from sushi_lang.semantics.shir import exprs as e
 from sushi_lang.semantics.shir.body import Instance, ShirBody
 from sushi_lang.semantics.shir.callee import Builtin
+from sushi_lang.semantics.typesys import IteratorType, deref_type
 
 from . import arms
 from .diagnostics import read_spelled, spelled
@@ -182,6 +183,9 @@ def check_borrowed_return(checker: 'BorrowChecker', value: e.ShirExpr) -> None:
         reason = _why_not_a_view(checker, returned, value)
         if reason is not None and not (returned.template_copy and _owns_nothing(checker, value)):
             _emit_not_a_view(checker, returned, value, reason)
+        if reason is None and _is_kept_iterator(checker, value):
+            consume(checker, value)
+            return
     if is_lent_name(checker, value):
         # The `let` owns the iterator value, so it is spent.
         lend_to_the_caller(checker, value)
@@ -190,6 +194,15 @@ def check_borrowed_return(checker: 'BorrowChecker', value: e.ShirExpr) -> None:
     # The view goes to the caller as it is: nothing here frees it, and nothing moves.
     lend_to_the_caller(checker, value)
     decide(checker, value, Provenance.FRESH, source_class(checker, value))
+
+
+def _is_kept_iterator(checker: 'BorrowChecker', value: e.ShirExpr) -> bool:
+    """Is `value` a place that holds an iterator which its owner keeps? The answer of a
+    `peek` iterator return owns its state, so the return of one is the consuming use of a
+    borrow (CE2411). A lent iterator is not one: it leaves whole."""
+    from .iterators import lent_owners
+    return (isinstance(deref_type(read_type(checker, value)), IteratorType)
+            and names_an_owner(checker, value) and lent_owners(checker, value) is None)
 
 
 def _result_variant(checker: 'BorrowChecker', value: e.ShirExpr) -> Optional[str]:

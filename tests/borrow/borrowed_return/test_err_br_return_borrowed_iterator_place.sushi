@@ -1,0 +1,32 @@
+# Each place that holds a borrowed iterator is refused at a `peek` return: a `peek` and a
+# `poke` parameter, a field of a parameter, a `let` of the parameter, the payload of
+# `Result.Ok` and `self`.
+# EXPECT_ERROR_CODES_EXACT: CE2411, CE2411, CE2411, CE2411, CE2411, CE2411
+use <collections/iter>
+
+struct Holder:
+    Iterator@(i32) it
+
+fn peeked(peek Iterator@(i32) it) peek Iterator@(i32):
+    return it
+
+fn poked(poke Iterator@(i32) it) peek Iterator@(i32):
+    return it
+
+fn field(Holder h) peek Iterator@(i32):
+    return h.it
+
+fn alias(Iterator@(i32) it) peek Iterator@(i32):
+    let Iterator@(i32) same = it
+    return same
+
+fn in_ok(Iterator@(i32) it, bool whole) peek Iterator@(i32) | StdError:
+    if (whole):
+        return Result.Ok(it)
+    return Result.Ok(it.clone())
+
+extend Iterator@(i32) same() peek Iterator@(i32):
+    return self
+
+fn main() i32:
+    return 0
