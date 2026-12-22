@@ -1,0 +1,19 @@
+# EXPECT_ERROR_CODES_EXACT: CE2401
+# The callee is a function-value field of `p`, which the call reads after its arguments, so
+# an argument that moves `p` is refused at the `nom` (#1620).
+
+struct P:
+    i32 n
+    fn(i32) -> i32 f
+
+fn eatf(nom P p) i32:
+    return p.n
+
+fn dbl(i32 x) i32:
+    return x * 2
+
+fn main() i32:
+    let P p = P(1, dbl)
+    let i32 r = p.f(eatf(nom p))
+    println(r)
+    return 0

@@ -106,6 +106,11 @@ All notable changes to Sushi Lang will be documented in this file.
 
 ### Fixed
 
+- **An argument that moves the function value or the `nom self` receiver of its call is a borrow
+  error (#1620).** `p.f(eat(nom p))`, `f(eat(nom f))` for a closure that owns its captures, and
+  `xs.tk(eat(nom xs))` for a method with `nom self` are CE2401. A field or an element under the
+  moved owner (`ps[0].f(eat(nom ps))`) is CE2412, and `xs.tk(nom xs)` is CE2405. They were the
+  internal errors CE0158 and CE0000.
 - **A plain part of a matched tuple literal has its value at its position (#1617).**
   `match (h.xs[2], clear(poke h)):` read freed memory. `match (h.n, bump(poke h)):` gave the new
   value of `h.n` and gives the old one now, the same as `h.n + bump(poke h)`. A part that a `poke`
