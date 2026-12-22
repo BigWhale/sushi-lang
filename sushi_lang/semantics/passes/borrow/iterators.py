@@ -23,7 +23,7 @@ frozen for the loop, any other value by a consuming use.
 """
 
 from __future__ import annotations
-from typing import Iterable, Optional, TYPE_CHECKING
+from typing import AbstractSet, Iterable, Optional, TYPE_CHECKING
 
 from sushi_lang.semantics.borrowed_return import call_sources
 from sushi_lang.semantics.generics.iterators import (
@@ -265,12 +265,13 @@ def item_borrows_iterator(checker: 'BorrowChecker', iterator: e.ShirExpr) -> boo
 
 
 def holds_owned_storage(checker: 'BorrowChecker', iterator: e.ShirExpr,
-                        params: frozenset['Owner'] = frozenset()) -> bool:
+                        params: AbstractSet['Owner'] = frozenset()) -> bool:
     """Can an owned source be in the adapter tree of `iterator`? A clone holds what its
     receiver holds, and so does a `??` (the place walk crosses both). The iterator of a
     parameter can own storage, because the caller can give an owned one; `params` are the
-    parameters whose storage the caller answers for, also when a call reads a view of one. The answer of a call with a `peek`
-    return holds what each source iterator holds: the call can answer a clone of it."""
+    parameters whose storage the caller answers for, also when a call reads a view of one.
+    The answer of a call with a `peek` return holds what each source iterator holds: the call
+    can answer a clone of it."""
     if isinstance(iterator, e.LocalRef) and _views_one_of(checker, iterator.local, params):
         return False
     iterator = walk_place(iterator, Step.CALL | Step.TRY,
@@ -287,7 +288,7 @@ def holds_owned_storage(checker: 'BorrowChecker', iterator: e.ShirExpr,
 
 
 def _owns_the_storage(checker: 'BorrowChecker', iterator: e.ShirExpr,
-                      params: frozenset['Owner']) -> bool:
+                      params: AbstractSet['Owner']) -> bool:
     """`holds_owned_storage` for an iterator that is not lent: an adapter holds what its inputs
     hold, and the text of a producer over a string literal is storage that the program keeps."""
     callee = _builtin_of(checker, iterator)
@@ -308,7 +309,7 @@ def temporary_under(checker: 'BorrowChecker', iterator: e.ShirExpr) -> Optional[
                  if (found := temporary_under(checker, source)) is not None), None)
 
 
-def _views_one_of(checker: 'BorrowChecker', local: 'Owner', params: frozenset['Owner']) -> bool:
+def _views_one_of(checker: 'BorrowChecker', local: 'Owner', params: AbstractSet['Owner']) -> bool:
     """Is `local` one of `params`, or a view of the whole of one, through each view?"""
     if local in params:
         return True
@@ -323,10 +324,14 @@ def _views_one_of(checker: 'BorrowChecker', local: 'Owner', params: frozenset['O
 def names_without_storage(checker: 'BorrowChecker',
                           params: frozenset['Owner']) -> frozenset['Owner']:
     """The names of an iterator that owns no storage: `params`, each `let` of a lent iterator
-    that holds none, and each view of the whole of one. A clone of such a name owns none."""
-    free = params | {local for local, state in checker.borrow_state.items()
-                     if state.is_lent_iterator and state.lent_value is not None
-                     and not holds_owned_storage(checker, state.lent_value, params)}
+    that holds none, and each view of the whole of one. A clone of such a name owns none. The
+    names are in the order of their `let`s, so each value asks only about names that have an
+    answer, and a chain of iterators is walked one time."""
+    free = set(params)
+    for local, state in checker.borrow_state.items():
+        if (state.is_lent_iterator and state.lent_value is not None
+                and not holds_owned_storage(checker, state.lent_value, free)):
+            free.add(local)
     return frozenset(local for local in checker.borrow_state
                      if _views_one_of(checker, local, free))
 

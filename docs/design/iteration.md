@@ -825,7 +825,8 @@ may answer an iterator only if no source in its adapter tree owns storage, excep
 of a parameter: `return xs.iter().chain(nom make().iter())` is
 **[CE2443](../error-catalog.md#ce2443)** in the body (#1439). `return it.clone()` of a
 parameter is legal, and so is `return it.take(2)` of a `nom` parameter (a borrowed one gives
-`it.clone().take(2)`). The caller decides from its argument if an item borrows the answer. The same predicate decides (`holds_owned_storage`, in `_why_not_a_view`,
+`it.clone().take(2)`). The caller decides from its argument if an item borrows the answer.
+The same predicate decides (`holds_owned_storage`, in `_why_not_a_view`,
 `semantics/passes/borrow/borrowed_returns.py`). The check is in the body, so a `.slib`
 records nothing more: its consumer compiles the source of the function and gets the same
 check. The escapes: give the owned source as a source parameter, or drop `peek` and answer
