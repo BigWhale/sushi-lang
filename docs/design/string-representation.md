@@ -329,8 +329,8 @@ The 24-byte, 3-field shape has two ABI hazards, and both are **guardable**:
   size survive every payload store and load. An emitter that copies a string into a
   payload by hand copies `STRING_BYTES`, never a number it spells itself.
 - **Manual `mem*` lengths.** The backend uses the `i64`-length `llvm.memcpy`/`memmove`
-  intrinsics. A size read as the surface `i32` is zero-extended; `string_size_i64` gives
-  the stored `i64` directly. The by-value passing/return of the enum itself is handled
+  intrinsics. `string_size_i64` gives the stored `i64`, and the seam of `mem*` zero-extends
+  a narrower count. The by-value passing/return of the enum itself is handled
   correctly by LLVM's target ABI lowering; the backend has no manual `sret`/`byval`, so
   there is no separate aggregate-ABI hazard.
 
@@ -393,11 +393,11 @@ the operator once, so all four operators share a single path:
    (`empty_string`, `backend/string_layout.py`; an owned buffer of size 0 goes through
    `owned_or_empty`, which frees it), so `data` is never NULL. `==`, `!=`, `starts_with`,
    `ends_with` and the byte search also skip `memcmp` for zero bytes (#1428).
-3. Otherwise the byte difference is `memcmp(lhs.data, rhs.data, n)`, with `n` zero-extended
-   from `i32` to `i64` — the standing rule of this document.
-4. The answer is the byte difference when it is non-zero, and `lhs.size - rhs.size` otherwise.
-   The sizes are read as the surface `i32`, and a size is non-negative, so that subtraction
-   cannot overflow.
+3. Otherwise the byte difference is `memcmp(lhs.data, rhs.data, n)`. The sizes and `n` are
+   `i64`, the stored width.
+4. The answer is the byte difference when it is non-zero. Otherwise it is the sign of the
+   length comparison: -1, 0 or 1. A difference of two `i64` sizes, cut to the `i32` answer,
+   could change its sign.
 
 `memcmp` compares as `unsigned char`. That is what makes the order a byte order rather than a
 signed-char order, and UTF-8 keeps code points in numerical order, so the byte order and the

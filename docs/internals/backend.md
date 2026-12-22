@@ -285,7 +285,9 @@ constant is an `internal`, read-only global in each module that reads it. See
 buffer growth. `emit_container_walk` (`backend/generics/container_walk.py`) is the one
 counted walk over `data[0..count)`, and `emit_probe_loop`
 (`backend/generics/hashmap/probe.py`) is the one HashMap probe loop. A `Maybe` value is
-built only by `emit_maybe_some` and `emit_maybe_none` (`backend/generics/maybe.py`). The
+built only by `emit_maybe_some`, `emit_maybe_none` and `emit_maybe_of`
+(`backend/generics/maybe.py`). The last one takes a scalar and an `i1` that tells whether the
+value is present, and makes no branch. The
 hash of one held value is `emit_value_hash` (`backend/types/value_hash.py`).
 
 ## Runtime support

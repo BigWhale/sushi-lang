@@ -542,7 +542,8 @@ The fill stores each slot at the element type
 expected, written or propagated: a `let`, an argument, a `return`, a constructor field, a
 payload, a container element. The position gives its `T` to the literal bounds:
 `let Iterator@(i64) r = 0..5` is an `i64` range. The propagation phase stamps `RangeExpr.is_value`, and the backend makes an owned
-iterator over the formula of `emit_range`. In an array literal a range keeps its meaning
+iterator over the formula `first + step * k` (`emit_range_iterator`,
+`backend/runtime/iterators.py`). In an array literal a range keeps its meaning
 as a run of elements (`from([0..3])` is 0, 1, 2). A generic `T` that nothing else solves
 stays **[CE2122](../error-catalog.md#ce2122)**, and so does every other position.
 

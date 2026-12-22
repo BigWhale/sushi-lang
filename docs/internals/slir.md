@@ -46,8 +46,8 @@ the table for the declaration round and never imports the AST. The records are:
 
 | Class | Holds |
 |---|---|
-| `DeclTable` | `units`, `copies`, `shipped_perks`, `shipped_methods` |
-| `UnitDecls` | the functions, methods and globals of one unit, with the perk symbols, the stdlib imports and the method names |
+| `DeclTable` | `units`, `copies` |
+| `UnitDecls` | the functions, methods and globals of one unit, with the perk symbols and the stdlib imports |
 | `FunctionDecl` | `name`, `unit`, `symbol`, `is_public`, `params`, `ret`, `err_type`, `written_channel`, `resolved_result`, `body` |
 | `MethodDecl` | an extension method, a static or a method of a perk implementation |
 | `GlobalDecl` | a constant or a `var`, with its folded value |
