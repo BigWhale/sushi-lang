@@ -216,12 +216,15 @@ def _written_name(checker: 'BorrowChecker', node: e.Call, callee: Free) -> str:
 
 def _apply(checker: 'BorrowChecker', changes: Iterable[VarChange], span: Optional[Span],
            what: str) -> None:
-    """Report each change of a `var` that this body names, as one fault."""
-    fault = OwnerChange("", span, what)
+    """Report the changes of the `var`s that this body names: the changes of one `var` are one
+    fault."""
+    faults: dict[str, OwnerChange] = {}
     for change in changes:
         if change.symbol in checker.borrow_state:
             check_place_not_borrowed(checker, HeldPlace(change.symbol, change.place), span, what,
-                                     moves_storage=change.moves_storage, through=fault)
+                                     moves_storage=change.moves_storage,
+                                     through=faults.setdefault(change.symbol, OwnerChange(
+                                         change.symbol, span, what)))
 
 
 def _change(checker: 'BorrowChecker', node: e.ShirExpr, what: str, changes: tuple[VarChange, ...],
@@ -229,8 +232,8 @@ def _change(checker: 'BorrowChecker', node: e.ShirExpr, what: str, changes: tupl
             lent: Sequence[tuple[e.ShirExpr, tuple['Owner', ...]]] = (),
             written: Sequence[e.ShirExpr] = (), *,
             reader: Callable[[], str] = lambda: "") -> None:
-    """Make `changes` while `operands` are read. One call is one fault, so the operands share
-    one diagnostic. `what` names the change, with `{}` for the text of `node`."""
+    """Make `changes` while `operands` are read. The operands that the change of one `var`
+    reaches share one diagnostic. `what` names the change, with `{}` for the text of `node`."""
     if not changes:
         return
     what = what.replace("{}", spelled(checker, node))

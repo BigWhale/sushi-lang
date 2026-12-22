@@ -281,7 +281,9 @@ deriving it in several.
   CE2401 or the CE2412). Rust gives two errors there (E0505 and E0382); Sushi gives one,
   because the second follows from the first. The reports of the expression wait for its end
   (`logged_changes`), so the order of the parts does not matter. Each other change, each other
-  owner and each use in a later statement keeps its own error. When a later part changes the place of an operand that
+  owner and each use in a later statement keeps its own error. A call whose body changes two
+  `var`s makes two changes, so it gives an error for each `var` that an operand reads; an
+  operand that borrows the two has one error. When a later part changes the place of an operand that
   the call reads in place, the `poke` of that part ended before the call runs, so the
   error is CE2412 by the rule above, not CE2407: this includes a `peek self` receiver
   (`x.plus(bump(poke x))`) and a plain receiver or a `Guaranteed` argument that owns. A

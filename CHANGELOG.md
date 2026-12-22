@@ -176,6 +176,7 @@ All notable changes to Sushi Lang will be documented in this file.
   `println(t.mix(t.tail().mix(change(poke t))))` gave two CE2412. Each one gives one error now,
   with a note at each operand; the first operand gives the code. The same is true for two
   bindings of the owner, and for a use of the moved owner outside the call, which gave CE2405 too.
+  A call that changes two `var`s gives an error for each `var` that an operand reads.
 - **A plain part of a matched tuple literal has its value at its position (#1617).**
   `match (h.xs[2], clear(poke h)):` read freed memory. `match (h.n, bump(poke h)):` gave the new
   value of `h.n` and gives the old one now, the same as `h.n + bump(poke h)`. A part that a `poke`
