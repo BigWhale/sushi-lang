@@ -1,0 +1,55 @@
+# One change that ends two bindings of the owner is one error in a statement that uses the
+# two, also beside a place and a view, and in an interpolation (#1640).
+# EXPECT_ERROR_CODES_EXACT: CE2412 CE2412 CE2412 CE2412 CE2412 CE2412
+# EXPECT_STDERR_CONTAINS: "'it' is read here, by the call that changes 'a'"
+# EXPECT_STDERR_CONTAINS: "'v' borrows from 'a' here"
+# EXPECT_STDERR_CONTAINS: "'v' is used here, after the change"
+use <collections/iter>
+
+fn sink(nom string s) i32:
+    return s.len() as i32
+
+fn change(poke string s) string:
+    s := "zzzz".repeat(8)
+    return "x"
+
+fn total(nom Iterator@(peek string) it, i32 n, i32 m) i32:
+    let i32 sum = n + m
+    foreach(word in it):
+        sum := sum + (word.len() as i32)
+    return sum
+
+fn both(nom Iterator@(peek string) x, nom Iterator@(peek string) y, i32 n) i32:
+    return total(nom x, n, 0) + total(nom y, n, 0)
+
+fn four(string p, string q, string r, string s) i64:
+    return p.len() + q.len() + r.len() + s.len()
+
+fn two(i32 a, i32 b) i32:
+    return a + b
+
+fn main() i32:
+    let string a = "a bb".concat("")
+    let Iterator@(peek string) it = a.split_whitespace()
+    let peek string v = a
+    println(total(nom it, sink(nom a), v.len() as i32))
+    let string b = "a bb".concat("")
+    let Iterator@(peek string) x = b.split_whitespace()
+    let Iterator@(peek string) y = b.split_whitespace()
+    println(both(nom x, nom y, sink(nom b)))
+    let string c = "a bb".concat("")
+    let peek string w = c
+    println(four(w, c, c.trim(), change(poke c)))
+    let string d = "a bb".concat("")
+    let peek string h = d
+    let peek string k = d
+    println("{h} {k} {d} {change(poke d)}")
+    let string e = "a bb".concat("")
+    let Iterator@(peek string) m = e.split_whitespace()
+    let Iterator@(peek string) n = e.split_whitespace()
+    println(two(total(nom m, sink(nom e), 1), total(nom n, 1, 1)))
+    let string f = "a bb".concat("")
+    let peek string r = f
+    let peek string s = f
+    println(two(sink(nom f), (r.len() + s.len()) as i32))
+    return 0

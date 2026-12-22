@@ -1,0 +1,34 @@
+# One move that reaches a place and a view is one error, and the first operand in the source
+# order gives its code: CE2401 for a place, CE2412 for a view or a binding (#1640).
+# EXPECT_ERROR_CODES_EXACT: CE2401 CE2412 CE2401 CE2412 CE2401
+# EXPECT_STDERR_CONTAINS: "cannot move 'a' while it is borrowed"
+# EXPECT_STDERR_CONTAINS: "'a.cut()' is used here, after the change"
+# EXPECT_STDERR_CONTAINS: "cannot mutate 'b' while 'b.cut()' borrows from it"
+# EXPECT_STDERR_CONTAINS: "'b' is read here, by `read3(...)`, after the move"
+# EXPECT_STDERR_CONTAINS: "cannot mutate 'd' while 'view' borrows from it"
+extend i32[] cut() peek i32[]:
+    return self[0..1]
+
+fn read3(i32[] a, i32[] o, i64 k) i64:
+    return k + a.len() + o.len()
+
+fn mine(nom i32[] a, i32[] o, i64 k) i64:
+    return k + a.len() + o.len()
+
+fn eat(nom i32[] xs) i64:
+    return xs.len()
+
+fn main() i32:
+    let i32[] a = from([1, 2, 3])
+    println(read3(a, a.cut(), eat(nom a)))
+    let i32[] b = from([1, 2, 3])
+    println(read3(b.cut(), b, eat(nom b)))
+    let i32[] c = from([1, 2, 3])
+    println(mine(nom c, c.cut(), eat(nom c)))
+    let i32[] d = from([1, 2, 3])
+    let peek i32[] view = d
+    println(read3(view, d, eat(nom d)))
+    let i32[] e = from([1, 2, 3])
+    let peek i32[] other = e
+    println(read3(e, other, eat(nom e)))
+    return 0

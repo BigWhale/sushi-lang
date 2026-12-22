@@ -1,0 +1,39 @@
+# Two faults in one statement keep two errors: a change of each of two owners, two changes
+# that two calls meet, a use of a variable that an earlier statement moved, and a use after the
+# statement. A use after a move that reaches no read is CE2405 (#1640).
+# EXPECT_ERROR_CODES_EXACT: CE2401 CE2401 CE2412 CE2412 CE2412 CE2412 CE2401 CE2405 CE2401 CE2405 CE2405
+fn eat(nom i32[] xs) i64:
+    return xs.len()
+
+fn grow(poke i32[] xs) i64:
+    xs.push(9)
+    return xs.len()
+
+fn read3(i32[] p, i32[] q, i64 k) i64:
+    return k + p.len() + q.len()
+
+fn two(i64 p, i64 q) i64:
+    return p + q
+
+fn main() i32:
+    let i32[] a = from([1, 2, 3])
+    let i32[] b = from([1, 2, 3])
+    println(read3(a, b, eat(nom a) + eat(nom b)))
+    let i32[] c = from([1, 2, 3])
+    let i32[] d = from([1, 2, 3])
+    println(read3(c, d, grow(poke c) + grow(poke d)))
+    let i32[] e = from([1, 2, 3])
+    let i32[] f = from([1, 2, 3])
+    let peek i32[] v = e
+    let peek i32[] w = f
+    println(read3(v, w, grow(poke e) + grow(poke f)))
+    let i32[] gone = from([1])
+    println(eat(nom gone))
+    let i32[] g = from([1, 2, 3])
+    println(two(read3(g, g, eat(nom g)), gone.len() + g.len()))
+    let i32[] h = from([1, 2, 3])
+    println(read3(h, h, eat(nom h)))
+    println(h.len())
+    let i32[] i = from([1, 2, 3])
+    println(two(eat(nom i), i.len()))
+    return 0

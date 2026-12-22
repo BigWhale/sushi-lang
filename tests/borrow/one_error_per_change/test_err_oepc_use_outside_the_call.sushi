@@ -1,0 +1,38 @@
+# An argument moves the owner of an operand of an inner call, and an outer part of the same
+# statement uses the owner again: one move and one error, at the move (#1640).
+# EXPECT_ERROR_CODES_EXACT: CE2412 CE2412 CE2401 CE2412 CE2412 CE2412
+use <collections/iter>
+
+fn sink(nom string s) i32:
+    return s.len() as i32
+
+fn total(nom Iterator@(peek string) it, i32 start) i32:
+    let i32 sum = start
+    foreach(word in it):
+        sum := sum + (word.len() as i32)
+    return sum
+
+fn size(string s, i32 n) i32:
+    return (s.len() as i32) + n
+
+fn two(i32 a, i32 b) i32:
+    return a + b
+
+fn main() i32:
+    let string a = "a bb".concat("")
+    let Iterator@(peek string) it = a.split_whitespace()
+    println(two(total(nom it, sink(nom a)), a.len() as i32))
+    let string b = "a bb".concat("")
+    println(two(total(nom b.split_whitespace(), sink(nom b)), sink(nom b)))
+    let string c = "a bb".concat("")
+    println(two(size(c, sink(nom c)), c.len() as i32))
+    let string d = "a bb".concat("")
+    println(two(size(d.trim(), sink(nom d)), d.len() as i32))
+    let string e = "a bb".concat("")
+    let Iterator@(peek string) hole = e.split_whitespace()
+    println("{total(nom hole, sink(nom e))} {e}")
+    let string f = "a bb".concat("")
+    let Iterator@(peek string) left = f.split_whitespace()
+    let i32 sum = total(nom left, sink(nom f)) + (f.len() as i32)
+    println(sum)
+    return 0

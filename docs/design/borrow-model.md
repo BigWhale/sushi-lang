@@ -270,13 +270,18 @@ deriving it in several.
   what its producer, its clone or its adapters read (`iterator_inputs`), also as the receiver
   that a lazy adapter takes: `xs.iter().take(change(poke xs))` is CE2412. So does the call of a
   function value that is read out of such an answer (`v.same().run(change(poke p))`).
-- **One change of a read place is one error (#1443).** A change that reaches more than one
-  earlier operand of a call, or more than one earlier hole of an interpolation, gives one
-  CE2412 at the change, with a note at each operand that it reaches. A move that a later
-  part makes is reported when that part is read, so a read of the moved owner in a still
-  later part of the same call or interpolation gives no second error (no CE2405 after the
-  CE2401). Rust gives two errors there (E0505 and E0382); Sushi gives one, because the
-  second follows from the first. When a later part changes the place of an operand that
+- **One change of an owner is one error in a statement (#1443, #1640).** A change that
+  reaches more than one operand gives one diagnostic at the change, with a note at each
+  operand that it reaches. The operands can be of different kinds: a place, a view, a binding,
+  an operand that the call takes, and a hole of an interpolation. Each note has the text of its
+  own kind. The first operand in the source order gives the code, the message and the help, as
+  it does when it is the only one: for a move, a place is CE2401, and a view (a temporary
+  view, section 10h, or a binding) is CE2412. A use of the moved owner in a later part of the
+  same expression, in the call or outside it, gives no second error (no CE2405 after the
+  CE2401 or the CE2412). Rust gives two errors there (E0505 and E0382); Sushi gives one,
+  because the second follows from the first. The reports of the expression wait for its end
+  (`logged_changes`), so the order of the parts does not matter. Each other change, each other
+  owner and each use in a later statement keeps its own error. When a later part changes the place of an operand that
   the call reads in place, the `poke` of that part ended before the call runs, so the
   error is CE2412 by the rule above, not CE2407: this includes a `peek self` receiver
   (`x.plus(bump(poke x))`) and a plain receiver or a `Guaranteed` argument that owns. A

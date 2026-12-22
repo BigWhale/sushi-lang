@@ -26,7 +26,7 @@ from sushi_lang.semantics.shir.typeck import ResolvedCall
 from sushi_lang.semantics.typesys import ReferenceType, deref_type
 
 from . import calls
-from .diagnostics import emit_change_of_read_place, spelled
+from .diagnostics import spelled
 from .iterators import lent_owners
 from .reads import read_type
 from .state import HeldPlace, OwnerChange
@@ -229,9 +229,8 @@ def _change(checker: 'BorrowChecker', node: e.ShirExpr, what: str, changes: tupl
             lent: Sequence[tuple[e.ShirExpr, tuple['Owner', ...]]] = (),
             written: Sequence[e.ShirExpr] = (), *,
             reader: Callable[[], str] = lambda: "") -> None:
-    """Make `changes` while `operands` are read. One call is one fault: an operand that is a
-    binding, or that views one, reports itself, and the other operands share one diagnostic. `what` names the
-    change, with `{}` for the text of `node`."""
+    """Make `changes` while `operands` are read. One call is one fault, so the operands share
+    one diagnostic. `what` names the change, with `{}` for the text of `node`."""
     if not changes:
         return
     what = what.replace("{}", spelled(checker, node))
@@ -251,9 +250,7 @@ def _change(checker: 'BorrowChecker', node: e.ShirExpr, what: str, changes: tupl
                for value in written],
             reader=reader)
         for value, owners in lent:
-            if value.shir_id in reported:
-                break
             change = next((each for each in made if each.owner in owners), None)
-            if change is not None:
-                emit_change_of_read_place(checker, [(value, reader())], change, during=True)
-                break
+            if change is not None and value.shir_id not in reported:
+                calls.add_changed_read(checker, calls.ChangedRead(
+                    value.loc, change, None, reader(), True, calls.ReadOperand(value, 0)))

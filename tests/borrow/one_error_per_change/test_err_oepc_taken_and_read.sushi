@@ -1,0 +1,22 @@
+# One move of an owner that a call takes and reads is one error, with a note at each operand:
+# the receiver or the argument that the call takes, and the argument that it reads (#1640).
+# EXPECT_ERROR_CODES_EXACT: CE2401 CE2401
+# EXPECT_STDERR_CONTAINS: "'xs' is taken here, by `xs.mine(...)`, after the move"
+# EXPECT_STDERR_CONTAINS: "'xs' is read here, by `xs.mine(...)`, after the move"
+# EXPECT_STDERR_CONTAINS: "'ys' is taken here, by `mine2(...)`, after the move"
+# EXPECT_STDERR_CONTAINS: "'ys' is read here, by `mine2(...)`, after the move"
+extend i32[] mine(nom self, i32[] o, i64 k) i64:
+    return k + self.len() + o.len()
+
+fn mine2(nom i32[] a, i32[] o, i64 k) i64:
+    return k + a.len() + o.len()
+
+fn chn(nom i32[] xs) i64:
+    return xs.len()
+
+fn main() i32:
+    let i32[] xs = from([1, 2, 3])
+    println(xs.mine(xs, chn(nom xs)))
+    let i32[] ys = from([1, 2, 3])
+    println(mine2(nom ys, ys, chn(nom ys)))
+    return 0

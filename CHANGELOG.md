@@ -170,6 +170,11 @@ All notable changes to Sushi Lang will be documented in this file.
 - **One change of an owner under a view argument gives one error (#1623).**
   `println(t.mix(change(poke t)))`, where `mix` answers a view of `t`, gave CE2412 and then CE2407
   for the same `poke`. It gives CE2412 only. A conflict that no CE2412 reports is still CE2407.
+- **One change of an owner gives one error for operands of different kinds (#1640).**
+  `println(xs.mine(xs, chn(nom xs)))`, which takes and reads `xs`, gave two CE2401, and
+  `println(t.mix(t.tail().mix(change(poke t))))` gave two CE2412. Each one gives one error now,
+  with a note at each operand; the first operand gives the code. The same is true for two
+  bindings of the owner, and for a use of the moved owner outside the call, which gave CE2405 too.
 - **A plain part of a matched tuple literal has its value at its position (#1617).**
   `match (h.xs[2], clear(poke h)):` read freed memory. `match (h.n, bump(poke h)):` gave the new
   value of `h.n` and gives the old one now, the same as `h.n + bump(poke h)`. A part that a `poke`
