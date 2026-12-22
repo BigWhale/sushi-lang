@@ -115,13 +115,15 @@ class OwnerChange(NamedTuple):
     """One change of an owner while a call or a join reads its operands: the owner, the
     span of the change, what the change was (`calls.check_interp`), whether it moved
     the owner, and the field path under the owner that it writes (`reads.field_path`;
-    empty for the whole owner)."""
+    empty for the whole owner). `call` is the call that borrows the owner to change it, as in
+    `HeldBorrow`."""
     owner: Owner
     span: Optional[Span]
     what: str
     is_move: bool = False
     path: tuple[str, ...] = ()
     through: Optional[OwnerChange] = None   # the write of a reference into the owner
+    call: Optional[ShirId] = None
 
     @property
     def fault(self) -> int:

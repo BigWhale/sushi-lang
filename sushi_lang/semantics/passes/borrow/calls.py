@@ -326,7 +326,7 @@ def _change_receiver_owner(checker: 'BorrowChecker', node: e.Call, callee: Metho
     while the change runs (`reject_borrow_read_by_the_change`)."""
     what = f"call `.{_method_name(checker, callee)}()`"
     check_owner_not_borrowed(checker, borrow_owner(checker, callee.recv), node.loc, what,
-                             place=callee.recv)
+                             place=callee.recv, call=node.shir_id)
 
 
 def take_receiver(checker: 'BorrowChecker', node: e.Call, receiver: e.ShirExpr,

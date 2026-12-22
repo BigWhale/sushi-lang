@@ -115,6 +115,9 @@ All notable changes to Sushi Lang will be documented in this file.
   `fn f(Iterator@(peek string) it) peek Iterator@(peek string):`, `return it` was the internal
   error CE0158. The caller keeps the iterator: return `it.clone()`, or take the parameter with
   `nom`. A `return` of an iterator in a field of a parameter is refused too.
+- **One change of an owner under a view argument gives one error (#1623).**
+  `println(t.mix(change(poke t)))`, where `mix` answers a view of `t`, gave CE2412 and then CE2407
+  for the same `poke`. It gives CE2412 only. A conflict that no CE2412 reports is still CE2407.
 - **A plain part of a matched tuple literal has its value at its position (#1617).**
   `match (h.xs[2], clear(poke h)):` read freed memory. `match (h.n, bump(poke h)):` gave the new
   value of `h.n` and gives the old one now, the same as `h.n + bump(poke h)`. A part that a `poke`

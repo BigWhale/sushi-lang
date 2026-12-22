@@ -1,0 +1,74 @@
+# One CE2412 for each fault, and no CE2407 of an outer call: a method as the outer call, a chain, a
+# nested call, two owners in one statement, a loop, a branch, the same fault in the next
+# statement, a `poke self` argument, a `peek` argument and a lent iterator, plain and `nom`.
+# EXPECT_ERROR_CODES_EXACT: CE2412 CE2412 CE2412 CE2412 CE2412 CE2412 CE2412 CE2412 CE2412 CE2412 CE2412 CE2412
+use <collections/iter>
+
+struct Item:
+    string name
+
+extend Item label(string other) peek string:
+    println(other.len())
+    return self.name
+
+extend Item bump(poke self) string:
+    self.name := "new {1}"
+    return "x"
+
+extend string[] walk(string other) peek Iterator@(peek string):
+    println(other.len())
+    return self.iter()
+
+fn renew(poke string[] xs) string:
+    xs := from(["new {1}"])
+    return "x"
+
+fn bytes(peek u8[] b) ~:
+    println(b.len())
+
+fn lend(Iterator@(peek string) it) ~:
+    foreach(x in it.clone()):
+        println(x)
+
+fn drain(nom Iterator@(peek string) it) ~:
+    foreach(x in it):
+        println(x)
+
+extend string mix(string other) peek string:
+    println(other.len())
+    return self
+
+extend string tail() peek string:
+    return self[1..]
+
+fn change(poke string s) string:
+    s := "zzzz".repeat(8)
+    return "x"
+
+fn join(string a, string b) string:
+    return "{a}{b}"
+
+fn two(string a, string b) ~:
+    println("{a} {b}")
+
+fn main() i32:
+    let string t = "Mostly {7}"
+    let string u = "Harmless {7}"
+    println(u.mix(t.mix(change(poke t))))
+    println(join(t.mix(change(poke t)).mix("b"), "c"))
+    println(t.mix(join("a", t.mix(change(poke t)))))
+    two(t.mix(change(poke t)), u.mix(change(poke u)))
+    let i64 n = 0
+    while (n < 2):
+        println(t.mix(change(poke t)))
+        n := n + 1
+    if (n > 2):
+        println(t.mix(change(poke t)))
+    println(t.mix(change(poke t)))
+    let Item item = Item(name: "a{1}")
+    println(item.label(item.bump()))
+    bytes(peek t.mix(change(poke t)).as_bytes())
+    let string[] xs = from(["a{1}", "b{2}"])
+    lend(xs.walk(renew(poke xs)))
+    drain(nom xs.walk(renew(poke xs)))
+    return 0
