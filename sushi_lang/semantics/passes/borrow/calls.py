@@ -51,6 +51,7 @@ if TYPE_CHECKING:
     from sushi_lang.semantics.shir.ids import LocalId, ShirId
 
     from . import BorrowChecker
+    from .state import Owner
 
 
 class ReadOperand(NamedTuple):
@@ -170,6 +171,7 @@ def _check_call(checker: 'BorrowChecker', node: e.Call, callee: Callee,
         if mode is None:
             arms.check(checker, arg.value)
             parts.report_moves()
+            parts.report_ended_bindings(borrowed, unchanged, late)
             if convention is not None and convention.read_only:
                 parts.add(ReadOperand(arg.value, len(changes),
                                       not copied_at_its_position(checker, arg.value)))
@@ -181,6 +183,7 @@ def _check_call(checker: 'BorrowChecker', node: e.Call, callee: Callee,
                          node.shir_id)
             own.update(id(change) for change in changes[first:])
             parts.report_moves()
+            parts.report_ended_bindings(borrowed, unchanged, late)
     end = len(changes)
     for arg, mode in zip(node.args, modes, strict=True):
         if mode is BorrowMode.PEEK and not copied_at_its_position(checker, arg.value):
@@ -205,7 +208,7 @@ def _check_call(checker: 'BorrowChecker', node: e.Call, callee: Callee,
             conflicts.add(arg.value.shir_id)
     refused = {value.shir_id for value in lent_taken.values()
             if not hold_owners_for_the_call(checker, value)}
-    conflicts |= refused
+    conflicts |= refused | parts.ended
     for arg, convention, mode in zip(node.args, conventions, modes, strict=True):
         if (mode is None and convention is Convention.OWNED
                 and not take_lent_iterator(checker, callee, arg.value,
@@ -225,8 +228,8 @@ def _check_call(checker: 'BorrowChecker', node: e.Call, callee: Callee,
         conflicts |= _write_builtin_receiver(checker, node, callee)
         receiver_write = changes[written_from:]
     conflicts |= reject_borrow_read_by_the_change(
-        checker, [value for value in borrowed if value.shir_id not in refused], unchanged,
-        late=late)
+        checker, [value for value in borrowed
+                  if value.shir_id not in refused | parts.ended], unchanged, late=late)
     by_the_call = [change for at, change in enumerate(changes)
                    if change.through is not None and (at >= end or id(change) in own)]
     references = {id(change) for change in by_the_call}
@@ -847,6 +850,7 @@ class LaterParts:
         self.reader = reader
         self.operands: list[ReadOperand] = []
         self.reported: set[ShirId] = set()
+        self.ended: set[ShirId] = set()     # `report_ended_bindings`
         self._silenced: list[BorrowState] = []
 
     def __enter__(self) -> 'LaterParts':
@@ -870,13 +874,43 @@ class LaterParts:
             if found is None or not found.change.is_move:
                 continue
             moved.append((operand, later))
-            state = self.checker.borrow_state.get(found.change.owner)
-            if state is not None and state.move_reported_by is None:
-                state.move_reported_by = found.change.owner
-                self._silenced.append(state)
+            self._silence(found.change.owner)
         if moved:
             self.reported |= report_changes_before_the_end(
                 self.checker, moved, at_the_join=self.at_the_join, reader=self.reader)
+
+    def report_ended_bindings(self, values: Sequence[e.ShirExpr], unchanged: frozenset,
+                              late: Collection[ShirId]) -> None:
+        """`report_moves` for each value of `values` that reads a binding: a move of the
+        owner of the binding up to now is its one error (#1637). A move of the binding
+        itself is a second fault, and `report_moves` still finds it."""
+        for value in values:
+            if value.shir_id in self.ended:
+                continue
+            owners = self._owners_moved_under(value, unchanged, late)
+            if owners and reject_borrow_read_by_the_change(self.checker, (value,), unchanged,
+                                                           late=late):
+                self.ended.add(value.shir_id)
+                for owner in owners:
+                    self._silence(owner)
+
+    def _owners_moved_under(self, value: e.ShirExpr, unchanged: frozenset,
+                            late: Collection[ShirId]) -> list[Owner]:
+        """The owners whose move, in the log, ended a binding that `value` reads."""
+        roots = (_arg_root(self.checker, place)
+                 for place in _places_read(self.checker, value, value.shir_id in late))
+        ended = [state for local, state in roots if state is not None and local in unchanged
+                 and state.invalidated_at is not None]
+        return [change.owner for change in self.changes if change.is_move and any(
+                    state.invalidated_by.owner == change.owner
+                    and state.invalidated_at == change.span for state in ended)]
+
+    def _silence(self, owner: Owner) -> None:
+        """A later read of the moved `owner` gives no second error while the frame is open."""
+        state = self.checker.borrow_state.get(owner)
+        if state is not None and state.move_reported_by is None:
+            state.move_reported_by = owner
+            self._silenced.append(state)
 
     def report(self, later_of: Callable[[ReadOperand], Sequence[OwnerChange]],
                skipped: set[ShirId] = frozenset()) -> None:

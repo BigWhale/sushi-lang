@@ -1,0 +1,27 @@
+# A call takes the clone of a lent iterator with `nom`, and the owner stays usable (#1637).
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "7\n3\na\nbb\n2\na bb\n"
+# EXPECT_NO_LEAKS
+use <collections/iter>
+
+fn total(nom Iterator@(peek i32) it, i32 start) i32:
+    let i32 sum = start
+    foreach(n in it):
+        sum := sum + n
+    return sum
+
+fn show(nom Iterator@(peek string) it) i32:
+    let i32 count = 0
+    foreach(word in it):
+        println(word)
+        count := count + 1
+    return count
+
+fn main() i32:
+    let i32[] a = from([1, 2, 3])
+    println(total(nom a.iter().clone(), 1))
+    println(a.len())
+    let string text = "a bb".concat("")
+    println(show(nom text.split_whitespace().clone()))
+    println(text)
+    return 0

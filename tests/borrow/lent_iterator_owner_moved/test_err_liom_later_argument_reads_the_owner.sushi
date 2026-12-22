@@ -1,0 +1,38 @@
+# An argument moves the owner of an iterator that a `let` holds, and a later argument of the
+# same call reads or moves the owner: one fault and one error at the first move, as for a
+# temporary iterator (#1637).
+# EXPECT_ERROR_CODES_EXACT: CE2412 CE2412 CE2412 CE2412 CE2412
+# EXPECT_STDERR_CONTAINS: "cannot mutate 'a' while 'it' borrows from it"
+use <collections/iter>
+
+fn eat(nom i32[] a) i64:
+    return a.len()
+
+fn total(nom Iterator@(i32) it, i64 n, i64 m) i64:
+    let i64 sum = n + m
+    foreach(x in it):
+        sum := sum + (x as i64)
+    return sum
+
+fn count(Iterator@(i32) it, i64 n, i64 m) i64:
+    return total(nom it.clone(), n, m)
+
+extend Iterator@(i32) sum_from(nom self, i64 n, i64 m) i64:
+    return total(nom self, n, m)
+
+fn main() i32:
+    let i32[] a = from([1, 2, 3])
+    let Iterator@(i32) it = a.iter()
+    println(total(nom it, eat(nom a), a.len()))
+    let i32[] b = from([1, 2, 3])
+    let Iterator@(i32) twice = b.iter()
+    println(total(nom twice, eat(nom b), eat(nom b)))
+    let i32[] c = from([1, 2, 3])
+    let Iterator@(i32) receiver = c.iter()
+    println(receiver.sum_from(eat(nom c), c.len()))
+    let i32[] d = from([1, 2, 3])
+    let Iterator@(i32) read = d.iter()
+    println(count(read, eat(nom d), d.len()))
+    let i32[] e = from([1, 2, 3])
+    println(total(nom e.iter(), eat(nom e), e.len()))
+    return 0
