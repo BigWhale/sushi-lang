@@ -109,8 +109,10 @@ All notable changes to Sushi Lang will be documented in this file.
 - **A clone of a view of a lent iterator borrows the owners of that iterator.** With `let j = it`
   of an iterator parameter, `return j.clone()` compiled, and the caller read freed memory. The
   same fault came through `let peek`, `let poke`, a `let` of `self`, a binder of a `match`, a
-  `Result` that holds the iterator, and an adapter over the clone. Each one is CE2411 now, as
-  `return it.clone()` is (#1636).
+  `Result` that holds the iterator, the answer of `realise`, `expect` or `clone()` of that
+  `Result`, a lent default of `realise`, and an adapter over the clone. Each one is CE2411 now,
+  as `return it.clone()` is. A binder of `match (xs.iter(), 1):` freezes `xs` to its last use, so
+  a change of `xs` before it is CE2412 (#1636).
 - **An argument that moves the owner of a lent iterator, which the same call takes with `nom`, is
   a borrow error (#1637).** `total(nom a.iter(), eat(nom a))`, `a.iter().total(eat(nom a))` and
   the same calls with a `let` of the iterator are CE2412. They compiled, and the callee read

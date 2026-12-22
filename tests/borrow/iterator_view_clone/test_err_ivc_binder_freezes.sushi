@@ -1,0 +1,63 @@
+# A binder of a lent iterator that no name holds freezes the owners of the iterator: a change
+# of an owner before the last use of the binder is an error.
+# EXPECT_ERROR_CODES_EXACT: CE2412, CE2412, CE2412, CE2412, CE2412
+use <collections/iter>
+
+var List@(i32) kept = List.new()
+
+fn view(peek string s) peek Iterator@(peek string) | StdError:
+    return Result.Ok(s.split_whitespace())
+
+fn total(nom Iterator@(i32) it, i32 k) i32:
+    let i32 n = k
+    foreach(x in it):
+        n := n + x
+    return n
+
+fn eat(nom i32[] a) i32:
+    return a.len() as i32
+
+fn change() i32:
+    kept.clear()
+    return 1
+
+fn pushed() i32:
+    let i32[] a = from([100, 200])
+    match (a.iter(), 1):
+        (j, k) ->
+            a.push(3)
+            return total(nom j.clone(), k)
+
+fn moved_by_an_argument() i32:
+    let i32[] a = from([100, 200])
+    match (a.iter(), 1):
+        (j, _) -> return total(nom j.clone(), eat(nom a))
+
+fn moved_under_a_let() i32:
+    let i32[] a = from([100, 200])
+    let Iterator@(i32) i = a.iter()
+    match (i.clone(), 1):
+        (j, k) ->
+            let Iterator@(i32) q = j
+            println(eat(nom a))
+            return total(nom q.clone(), k)
+
+fn changed_by_a_body() i32:
+    kept.push(100)
+    match (kept.iter(), 1):
+        (j, _) -> return total(nom j.clone(), change())
+
+fn rebound() i32:
+    let string text = "alpha beta".concat("")
+    match view(peek text).clone():
+        Result.Ok(j) ->
+            text := "gamma".concat("")
+            foreach(w in j.clone()):
+                println(w)
+        Result.Err(_) -> println("no words")
+    return 0
+
+fn main() i32:
+    println(pushed() + moved_by_an_argument() + moved_under_a_let())
+    println(changed_by_a_body() + rebound())
+    return 0

@@ -1,0 +1,49 @@
+# The payload of a `Result` or a `Maybe` that borrows is legal in the function of its owners,
+# and an owned payload leaves.
+# EXPECT_STDOUT_EXACT: a\nb\na\nc\nb\nc\na\nb\nc\nc\na\nx\ny\n
+# EXPECT_NO_LEAKS
+use <collections/iter>
+
+fn view(peek string s) peek Iterator@(peek string) | StdError:
+    return Result.Ok(s.split_whitespace())
+
+fn words(string t) Iterator@(peek string):
+    return t.concat("").split_whitespace()
+
+fn show(nom Iterator@(peek string) it) i32:
+    foreach(w in it):
+        println(w)
+    return 0
+
+fn walk(Result@(Iterator@(peek string), StdError) r) i32:
+    foreach(w in r.realise(words("z")).take(2)):
+        println(w)
+    let Result@(Iterator@(peek string), StdError) c = r.clone()
+    match c:
+        Result.Ok(j) -> show(nom j.clone().step_by(2))
+        Result.Err(_) -> println("no words")
+    let Iterator@(peek string) k = c.expect("no words")
+    match k.next():
+        Maybe.Some(_) -> return show(nom k)
+        Maybe.None -> return 1
+
+fn tried(peek string text) i32 | StdError:
+    let Iterator@(peek string) j = view(peek text).clone()??
+    return Result.Ok(show(nom j.skip(2)))
+
+fn owned() Iterator@(peek string):
+    let Maybe@(Iterator@(peek string)) some = Maybe.Some(words("x y"))
+    return some.realise(words("z"))
+
+fn main() i32:
+    let string text = "a b c".concat("")
+    walk(view(peek text))
+    let Maybe@(Iterator@(peek string)) none = Maybe.None
+    show(nom none.realise(text.split_whitespace()))
+    let bool ok = tried(peek text).is_ok()
+    assert(ok, "no words")
+    match view(peek text).clone().map_err(|nom StdError e| e):
+        Result.Ok(j) -> show(nom j.clone().take(1))
+        Result.Err(_) -> println("no words")
+    show(nom owned())
+    return 0

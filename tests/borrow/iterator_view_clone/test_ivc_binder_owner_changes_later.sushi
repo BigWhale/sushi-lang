@@ -1,0 +1,39 @@
+# The owner of a lent iterator that a binder views can change after the last use of the binder,
+# in an arm that does not use it, and after the match.
+# EXPECT_STDOUT_EXACT: 300\n3\n301\n4\n600\n4\n
+# EXPECT_NO_LEAKS
+use <collections/iter>
+
+fn total(nom Iterator@(i32) it, i32 k) i32:
+    let i32 n = k
+    foreach(x in it):
+        n := n + x
+    return n
+
+fn eat(nom i32[] a) i32:
+    return a.len() as i32
+
+fn main() i32:
+    let i32[] a = from([100, 200])
+    match (a.iter(), 1):
+        (j, _) ->
+            println(total(nom j.clone(), 0))
+            a.push(1)
+            println(a.len())
+    match (a.iter(), 2):
+        (_, 1) -> println("one")
+        (j, k) ->
+            if (k == 2):
+                println(total(nom j.clone(), 0))
+            else:
+                a.push(k)
+    a.push(k_of())
+    println(a.len())
+    let i32[] b = from([100, 200])
+    match (b.iter(), b.iter()):
+        (x, y) -> println(total(nom x.clone().chain(nom y.clone()), 0))
+    println(eat(nom a))
+    return 0
+
+fn k_of() i32:
+    return 1

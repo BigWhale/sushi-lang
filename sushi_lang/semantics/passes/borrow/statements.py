@@ -646,12 +646,12 @@ def _binder_roots(node: s.Match, pattern: p.ShirPattern, roots: tuple[Part, ...]
 def _note_lent_roots(checker: 'BorrowChecker', node: s.Match, pattern: p.ShirPattern,
                      roots: tuple[Part, ...]) -> None:
     """A binder into a lent iterator that the match reads (`match view(peek s):`,
-    `match (xs.iter(), 1):`) keeps the owners of that iterator, for a clone of the binder."""
+    `match (xs.iter(), 1):`) borrows the owners of that iterator, and so does its clone."""
     for local, root, _part in _binder_roots(node, pattern, roots):
-        lent = lent_owners(checker, root)
         state = checker.borrow_state.get(local)
-        if lent is not None and state is not None:
-            state.views_lent = tuple(dict.fromkeys((*(state.views_lent or ()), *lent)))
+        if (state is not None and not isinstance(root, e.LocalRef)
+                and lent_owners(checker, root) is not None):
+            state.views_lent = True
 
 
 def _roots_by_binder(node: s.Match, pattern: p.ShirPattern, roots: tuple[Part, ...]

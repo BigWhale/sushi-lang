@@ -170,6 +170,13 @@ def answers_view(method: BuiltinMethod) -> bool:
             or is_string_byte_view(method))
 
 
+def can_answer_the_payload(method: BuiltinMethod) -> bool:
+    """Whether the answer of `method` can hold the payload of its receiver or of an argument:
+    a method of a `Result` or a `Maybe` (`realise`, `expect`, `map_err`, `or_err`), and the
+    `clone` of an enum. The type of the answer says whether it does."""
+    return method.family in (RESULT_FAMILY, MAYBE_FAMILY, CLONE_FAMILY)
+
+
 def is_string_get(method: BuiltinMethod) -> bool:
     """Whether `method` is `string.get(i)`, which SLIR lowers inline as the checked `s[i]`.
     `get(a, b)` is a call of its generated function."""

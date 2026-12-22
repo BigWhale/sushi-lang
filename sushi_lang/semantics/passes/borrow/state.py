@@ -179,8 +179,7 @@ class BorrowState:
     extra_owners: tuple[Owner, ...] = ()      # of a reference: the owners of the owner of its place
     is_lent_iterator: bool = False            # a `let`-borrow that owns its iterator value
     lent_value: Optional[ShirExpr] = None        # the value a lent iterator `let` was bound to
-    # Of a binder into a lent iterator that no name holds: the owners of that iterator.
-    views_lent: Optional[tuple[Owner, ...]] = None
+    views_lent: bool = False    # a binder into a lent iterator that no name holds
     views_storage_of: Optional[ShirExpr] = None  # a direct walk: the container it walks
     # A bare foreach item: the owner of its container and the field place under it.
     held_place: Optional[tuple[Owner, tuple[str, ...]]] = None

@@ -1,0 +1,25 @@
+# A view that an adapter or `map_err` takes is one fault, and the answer adds no second error.
+# EXPECT_ERROR_CODES_EXACT: CE2411, CE2411
+use <collections/iter>
+
+fn view(peek string s) peek Iterator@(peek string) | StdError:
+    return Result.Ok(s.split_whitespace())
+
+fn words(string t) Iterator@(peek string):
+    return t.concat("").split_whitespace()
+
+fn adapted(Result@(Iterator@(peek string), StdError) r) Iterator@(peek string) | StdError:
+    return Result.Ok(r??.take(3))
+
+fn mapped(Result@(Iterator@(peek string), StdError) r) Iterator@(peek string):
+    match r.map_err(|nom StdError e| e):
+        Result.Ok(j) -> return j.clone()
+        Result.Err(_) -> return words("z")
+
+fn main() i32:
+    let string text = "alpha beta".concat("")
+    let Result@(Iterator@(peek string), StdError) r = view(peek text)
+    println(adapted(r).is_ok())
+    foreach(w in mapped(r)):
+        println(w)
+    return 0

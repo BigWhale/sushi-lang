@@ -4,7 +4,8 @@ A built-in producer over a place (`xs.iter()`, `m.keys()`, `s.split(d)`) makes a
 iterator: a new value that owns its own state and borrows the owners of the place, and `split`
 borrows a delimiter place too. A producer over a temporary makes an OWNED iterator, which
 takes the temporary. The clone of a lent iterator is lent and borrows the same owners, and so
-is a lazy adapter with a lent input and the answer of a `peek` return.
+is a lazy adapter with a lent input, the answer of a `peek` return, and the payload that a
+method of a `Result` or a `Maybe` gives out of a lent one (`answers_a_payload`).
 Two facts, kept apart: a lent iterator is a `let`-borrow of its owners (frozen to its last use,
 CE2411 when it would leave), and it is still destroyed, because it owns its value.
 
@@ -19,11 +20,11 @@ frozen for the loop, any other value by a consuming use.
 """
 
 from __future__ import annotations
-from typing import Optional, TYPE_CHECKING
+from typing import Iterable, Optional, TYPE_CHECKING
 
 from sushi_lang.semantics.generics.iterators import (
     SPLIT, TWO_SOURCE_ADAPTERS, is_lazy_adapter, produces_an_iterator, produces_from_a_text)
-from sushi_lang.semantics.method_effects import ITERATOR_FAMILY
+from sushi_lang.semantics.method_effects import ITERATOR_FAMILY, can_answer_the_payload
 from sushi_lang.semantics.places import Step, walk_place
 from sushi_lang.semantics.shir import exprs as e
 from sushi_lang.semantics.shir import stmts as s
@@ -109,11 +110,27 @@ def _is_lazy_adapter(checker: 'BorrowChecker', node: object) -> bool:
     return callee is not None and is_lazy_adapter(callee.method.family, callee.method.name)
 
 
+def answers_a_payload(checker: 'BorrowChecker', node: object) -> bool:
+    """Is `node` a call of a built-in method whose answer is, or is a `Result` of, an iterator
+    that its receiver or an argument holds (`r.realise(d)`, `r.expect(m)`, `r.clone()`)?"""
+    callee = _builtin_of(checker, node)
+    return (callee is not None and can_answer_the_payload(callee.method)
+            and holds_an_iterator(read_type(checker, node)))
+
+
+def payload_inputs(checker: 'BorrowChecker', node: e.Call,
+                   callee: Builtin) -> tuple[e.ShirExpr, ...]:
+    """The values that can give the iterator of such an answer: the receiver, and the default
+    of `realise`."""
+    return (callee.recv, *(arg.value for arg in node.args
+                           if holds_an_iterator(deref_type(read_type(checker, arg.value)))))
+
+
 def lent_source(checker: 'BorrowChecker', value: e.ShirExpr) -> e.ShirExpr:
-    """The place that a producer reads, under each iterator clone and each lazy adapter (its
-    receiver). Any other value is itself."""
+    """The place that a producer reads, under each iterator clone, each lazy adapter and each
+    answer of a payload (its receiver). Any other value is itself."""
     while (_is_clone(checker, value) or is_producer(checker, value)
-           or _is_lazy_adapter(checker, value)):
+           or _is_lazy_adapter(checker, value) or answers_a_payload(checker, value)):
         value = _builtin_of(checker, value).recv
     return value
 
@@ -129,7 +146,7 @@ def adapter_inputs(node: e.Call, callee: Builtin) -> tuple[e.ShirExpr, ...]:
 def iterator_inputs(checker: 'BorrowChecker', value: object) -> tuple[e.ShirExpr, ...]:
     """The values that a built-in iterator call reads for as long as its answer lives: the
     container or the text of a producer, and the delimiter of `split`, the receiver of a clone,
-    and the inputs of a lazy adapter. None for any other value."""
+    the inputs of a lazy adapter, and those of a payload. None for any other value."""
     callee = _builtin_of(checker, value)
     if callee is None:
         return ()
@@ -138,6 +155,8 @@ def iterator_inputs(checker: 'BorrowChecker', value: object) -> tuple[e.ShirExpr
         return (callee.recv,) if delimiter is None else (callee.recv, delimiter)
     if _is_clone(checker, value):
         return (callee.recv,)
+    if answers_a_payload(checker, value) and lent_owners(checker, value) is not None:
+        return payload_inputs(checker, value, callee)
     return adapter_inputs(value, callee) if _is_lazy_adapter(checker, value) else ()
 
 
@@ -150,17 +169,39 @@ def lent_owners(checker: 'BorrowChecker', value: object) -> Optional[tuple['Owne
     if isinstance(value, e.LocalRef):
         state = checker.borrow_state.get(value.local)
         return state.borrows_from if state is not None and state.is_lent_iterator else None
+    if isinstance(value, e.Try) and isinstance(value.inner, (e.Call, e.Try)):
+        return lent_owners(checker, value.inner)
     callee = _builtin_of(checker, value)
     if callee is None:
         return None
     if is_producer(checker, value):
         return _producer_owners(checker, value, callee)
     if _is_clone(checker, value):
-        found = lent_owners(checker, callee.recv)
-        return found if found is not None else _viewed_owners(checker, callee.recv)
+        return _read_owners(checker, callee.recv)
     if _is_lazy_adapter(checker, value):
-        return _adapter_owners(checker, value, callee)
+        return _owners_of_each(lent_owners(checker, source)
+                               for source in adapter_inputs(value, callee))
+    if answers_a_payload(checker, value):
+        # A view at a position that takes it has an error of its own.
+        owners_of = lent_owners if callee.method.nom_self else _read_owners
+        return _owners_of_each(owners_of(checker, source)
+                               for source in payload_inputs(checker, value, callee))
     return None
+
+
+def _owners_of_each(inputs: Iterable[Optional[tuple['Owner', ...]]]
+                    ) -> Optional[tuple['Owner', ...]]:
+    """The owners of each lent input, or None with no lent input."""
+    lent = [owners for owners in inputs if owners is not None]
+    return tuple(dict.fromkeys(owner for owners in lent for owner in owners)) if lent else None
+
+
+def _read_owners(checker: 'BorrowChecker',
+                 source: e.ShirExpr) -> Optional[tuple['Owner', ...]]:
+    """The owners of the iterator in `source`, which a call reads and does not take: a lent
+    iterator, or a view of one."""
+    found = lent_owners(checker, source)
+    return found if found is not None else _viewed_owners(checker, source)
 
 
 def _parameter_owners(checker: 'BorrowChecker',
@@ -187,9 +228,10 @@ def _viewed_owners(checker: 'BorrowChecker',
 def _owners_behind(checker: 'BorrowChecker',
                    local: 'Owner') -> Optional[tuple['Owner', ...]]:
     """What the iterator that `local` holds or views borrows, when it can be lent: the owners
-    of a lent iterator, a parameter that is not `nom`, and the same through each view of a
-    whole iterator. An iterator in a container or in a field is owned, so a view of a part
-    gives None."""
+    of a lent iterator, a parameter that is not `nom`, the owners that a binder into a lent
+    temporary freezes, and the same through each view of a whole iterator or of the `Result`
+    that holds it. An iterator in a container or in a field is owned, so a view of a part gives
+    None."""
     state = checker.borrow_state.get(local)
     if state is None or not holds_an_iterator(deref_type(state.var_type)):
         return None
@@ -197,7 +239,7 @@ def _owners_behind(checker: 'BorrowChecker',
         return state.borrows_from
     if state.is_borrow_param:
         return (local,)
-    found = [state.views_lent] if state.views_lent is not None else []
+    found = [state.borrows_from] if state.views_lent else []
     for held in state.places:
         if held.owner == local:     # a rebind to a view of a part of itself
             continue
@@ -205,7 +247,7 @@ def _owners_behind(checker: 'BorrowChecker',
         if behind is not None and (held.place == Place(exact=True)
                                    or _holds_a_result(checker, held.owner)):
             found.append(behind)
-    return tuple(dict.fromkeys(owner for owners in found for owner in owners)) if found else None
+    return _owners_of_each(found)
 
 
 def _holds_a_result(checker: 'BorrowChecker', owner: 'Owner') -> bool:
@@ -219,20 +261,6 @@ def holds_an_iterator(ty: object) -> bool:
     return answers_an_iterator(ty)
 
 
-def _adapter_owners(checker: 'BorrowChecker', node: e.Call,
-                    callee: Builtin) -> Optional[tuple['Owner', ...]]:
-    """The owners of each lent input of a lazy adapter, or None with no lent input."""
-    owners: Optional[tuple[Owner, ...]] = None
-    for source in adapter_inputs(node, callee):
-        found = lent_owners(checker, source)
-        if found is None:
-            found = _viewed_owners(checker, source)
-        if found is not None:
-            owners = (*(owners or ()), *(owner for owner in found
-                                         if owner not in (owners or ())))
-    return owners
-
-
 def item_borrows_iterator(checker: 'BorrowChecker', iterator: e.ShirExpr) -> bool:
     """Does the item of `iterator.next()` borrow the iterator (iteration.md ruling 12)? It
     does when the iterator owns storage: an iterator that is not lent, and a lent iterator
@@ -242,10 +270,10 @@ def item_borrows_iterator(checker: 'BorrowChecker', iterator: e.ShirExpr) -> boo
 
 def _holds_owned_storage(checker: 'BorrowChecker', iterator: e.ShirExpr) -> bool:
     """Is an owned source in the adapter tree of `iterator`? A clone holds what its
-    receiver holds (the place walk crosses it). A lent producer and a parameter that a
-    clone or an adapter reads own no storage of the iterator. A view of a parameter counts
-    as an owned source: the iterator of the caller can own storage."""
-    iterator = walk_place(iterator, Step.CALL,
+    receiver holds, and so does a `??` (the place walk crosses both). A lent producer and a
+    parameter that a clone or an adapter reads own no storage of the iterator. A view of a
+    parameter counts as an owned source: the iterator of the caller can own storage."""
+    iterator = walk_place(iterator, Step.CALL | Step.TRY,
                           crosses_call=lambda call: _is_clone(checker, call)).node
     if lent_owners(checker, iterator) is None:
         return _parameter_owners(checker, iterator) is None
@@ -257,6 +285,9 @@ def _holds_owned_storage(checker: 'BorrowChecker', iterator: e.ShirExpr) -> bool
     if callee is not None and _is_lazy_adapter(checker, iterator):
         return any(_holds_owned_storage(checker, source)
                    for source in adapter_inputs(iterator, callee))
+    if callee is not None and answers_a_payload(checker, iterator):
+        return any(_holds_owned_storage(checker, source)
+                   for source in payload_inputs(checker, iterator, callee))
     return False
 
 
@@ -283,9 +314,10 @@ def settle_iterator_call(checker: 'BorrowChecker', node: e.Call, callee: Builtin
     lent call waits for the end of the body."""
     from .consume import consume
     producer = is_producer(checker, node)
-    if not (producer or _is_clone(checker, node) or _is_lazy_adapter(checker, node)):
-        return
     owners = lent_owners(checker, node)
+    payload = owners is not None and answers_a_payload(checker, node)
+    if not (producer or payload or _is_clone(checker, node) or _is_lazy_adapter(checker, node)):
+        return
     if producer and owners is None:
         consume(checker, callee.recv)
     delimiter = _split_delimiter(checker, node)
@@ -294,7 +326,7 @@ def settle_iterator_call(checker: 'BorrowChecker', node: e.Call, callee: Builtin
     if not checker.discovery_rounds:
         checker.table().record_lent(node.shir_id, owners is not None)
         if owners is not None:
-            checker.lent_calls[node.shir_id] = _is_clone(checker, node)
+            checker.lent_calls[node.shir_id] = payload or _is_clone(checker, node)
 
 
 def settle_borrowed_iterator(checker: 'BorrowChecker', node: e.Call) -> None:
@@ -330,19 +362,23 @@ def lend_to_the_caller(checker: 'BorrowChecker', value: Optional[e.ShirExpr]) ->
         checker.leaving_calls.add(value.shir_id)
         for source in adapter_inputs(value, callee):
             lend_to_the_caller(checker, source)
+    elif answers_a_payload(checker, value):
+        for source in payload_inputs(checker, value, callee):
+            lend_to_the_caller(checker, source)
 
 
 def take_lent_iterator(checker: 'BorrowChecker', callee: object, source: e.ShirExpr, *,
                        lent_position: bool = False) -> bool:
-    """A built-in adapter (#1228) and a `nom Iterator@(T)` parameter or receiver of any
-    callee (`lent_position`) take a lent iterator with `nom`. True when it did: the callee
-    holds it as lent, so the borrow does not leave with it. A `let` that holds the iterator
+    """A built-in adapter (#1228), a `nom self` method of a `Result` (`map_err`) and a
+    `nom Iterator@(T)` parameter or receiver of any callee (`lent_position`) take a lent
+    iterator with `nom`. True when it did: the callee holds it as lent, so the borrow does not leave with it. A `let` that holds the iterator
     is spent, and a lent temporary goes to the callee whole. The call holds the owners of a
     lent position before it takes any operand (`hold_owners_for_the_call`). Any other
     position that takes a lent iterator refuses it (CE2411)."""
     from sushi_lang.semantics.ownership import Provenance, TypeClass
     from .consume import consume_named, decide
-    adapter = isinstance(callee, Builtin) and callee.method.family == ITERATOR_FAMILY
+    adapter = isinstance(callee, Builtin) and (callee.method.family == ITERATOR_FAMILY
+                                               or can_answer_the_payload(callee.method))
     if not (adapter or lent_position) or lent_owners(checker, source) is None:
         return False
     if not adapter:

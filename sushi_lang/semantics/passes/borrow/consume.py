@@ -478,12 +478,14 @@ def _record_lent_binding(checker: 'BorrowChecker', node: s.Assign, dest: BorrowS
 
 def value_owners(checker: 'BorrowChecker', value: e.ShirExpr) -> tuple:
     """The owners that a view of `value` freezes: the owners of the sources of a borrowed
-    call (`borrowed_returns.call_owners`), else the owner of the place and its owners."""
+    call (`borrowed_returns.call_owners`), else the owner of the place and its owners, and the
+    owners of a lent iterator that no name holds."""
     call = borrowed_call(checker, value)
     if call is not None:
         return call_owners(checker, call)[0]
     owner = borrow_owner(checker, value)
-    return () if owner is None else view_owners(checker, owner)
+    return (lent_owners(checker, value) or () if owner is None
+            else view_owners(checker, owner))
 
 
 def held_places(checker: 'BorrowChecker', value: object) -> tuple[HeldPlace, ...]:
