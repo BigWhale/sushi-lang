@@ -1,0 +1,13 @@
+# A `nom` marker on a returned iterator parameter: the marker has no meaning on a `nom`
+# parameter, and a borrowed parameter cannot be taken.
+# EXPECT_ERROR_CODES_EXACT: CE2446, CE2411
+use <collections/iter>
+
+fn taken(nom Iterator@(i32) it) peek Iterator@(i32):
+    return nom it
+
+fn borrowed(Iterator@(i32) it) peek Iterator@(i32):
+    return nom it
+
+fn main() i32:
+    return 0

@@ -201,8 +201,9 @@ def _is_kept_iterator(checker: 'BorrowChecker', value: e.ShirExpr) -> bool:
     `peek` iterator return owns its state, so the return of one is the consuming use of a
     borrow (CE2411). A lent iterator is not one: it leaves whole."""
     from .iterators import lent_owners
-    return (isinstance(deref_type(read_type(checker, value)), IteratorType)
-            and names_an_owner(checker, value) and lent_owners(checker, value) is None)
+    place = value.place if isinstance(value, e.Take) else value
+    return (isinstance(deref_type(read_type(checker, place)), IteratorType)
+            and names_an_owner(checker, place) and lent_owners(checker, place) is None)
 
 
 def _result_variant(checker: 'BorrowChecker', value: e.ShirExpr) -> Optional[str]:
