@@ -1,0 +1,20 @@
+# A binder of a tuple literal views the iterator parameter, so its clone borrows the parameter.
+# EXPECT_ERROR_CODES_EXACT: CE2411
+use <collections/iter>
+
+fn escape(Iterator@(peek string) it) Iterator@(peek string):
+    match (it, 1):
+        (x, _) -> return x.clone()
+
+fn make() Iterator@(peek string):
+    let string text = "alpha beta gamma delta epsilon zeta".concat("")
+    let Iterator@(peek string) words = text.split_whitespace()
+    return escape(words)
+
+fn main() i32:
+    let Iterator@(peek string) bad = make()
+    let string other = "XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX".concat("")
+    foreach(w in bad):
+        println(w)
+    println(other)
+    return 0

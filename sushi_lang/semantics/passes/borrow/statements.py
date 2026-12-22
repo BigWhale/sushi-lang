@@ -73,6 +73,7 @@ from .flow import (
     restore_flow,
     snapshot_flow,
 )
+from .iterators import lent_owners
 from .reads import borrow_owner, changes_what_it_reads, owner_walk, read_type, view_receiver
 from .references import check_let_reference, declare_reference_binders
 from .regions import note_part_view, note_view
@@ -583,6 +584,7 @@ def check_match(checker: 'BorrowChecker', node: s.Match) -> None:
                     reject_take_from_a_borrow(checker, local, root)
         frame: list[tuple[Owner, Owner]] = []
         declare_bare_binders(checker, binders[index] or (), owners, arm.body, frame, places)
+        _note_lent_roots(checker, node, arm.pattern, roots)
         roots_of, parts = _roots_by_binder(node, arm.pattern, roots)
         declare_reference_binders(checker, node, references[index], roots_of, arm.body, frame,
                                   parts)
@@ -639,6 +641,17 @@ def _binder_roots(node: s.Match, pattern: p.ShirPattern, roots: tuple[Part, ...]
               for item, _holder in items] if roots else [(node.scrutinee, pattern)])
     return [(local, root, part) for root, item in found
             for local, part in binder_parts(item) if local in read]
+
+
+def _note_lent_roots(checker: 'BorrowChecker', node: s.Match, pattern: p.ShirPattern,
+                     roots: tuple[Part, ...]) -> None:
+    """A binder into a lent iterator that the match reads (`match view(peek s):`,
+    `match (xs.iter(), 1):`) keeps the owners of that iterator, for a clone of the binder."""
+    for local, root, _part in _binder_roots(node, pattern, roots):
+        lent = lent_owners(checker, root)
+        state = checker.borrow_state.get(local)
+        if lent is not None and state is not None:
+            state.views_lent = tuple(dict.fromkeys((*(state.views_lent or ()), *lent)))
 
 
 def _roots_by_binder(node: s.Match, pattern: p.ShirPattern, roots: tuple[Part, ...]

@@ -1,0 +1,21 @@
+# The argument of `chain` is a clone of a `let` of a parameter, so the answer borrows the
+# parameter.
+# EXPECT_ERROR_CODES_EXACT: CE2411
+use <collections/iter>
+
+fn escape(Iterator@(peek string) it) Iterator@(peek string):
+    let Iterator@(peek string) j = it
+    return "a b".concat("").split_whitespace().chain(nom j.clone())
+
+fn make() Iterator@(peek string):
+    let string text = "alpha beta gamma delta epsilon zeta".concat("")
+    let Iterator@(peek string) words = text.split_whitespace()
+    return escape(words)
+
+fn main() i32:
+    let Iterator@(peek string) bad = make()
+    let string other = "XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX".concat("")
+    foreach(w in bad):
+        println(w)
+    println(other)
+    return 0

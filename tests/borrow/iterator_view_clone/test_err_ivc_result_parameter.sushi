@@ -1,0 +1,24 @@
+# A `Result` parameter can hold a lent iterator, so a clone of its payload borrows the
+# parameter.
+# EXPECT_ERROR_CODES_EXACT: CE2411
+use <collections/iter>
+
+fn view(peek string text) peek Iterator@(peek string) | StdError:
+    return Result.Ok(text.split_whitespace())
+
+fn escape(Result@(Iterator@(peek string), StdError) r) Iterator@(peek string) | StdError:
+    let Iterator@(peek string) j = r??
+    return Result.Ok(j.clone())
+
+fn make() Iterator@(peek string) | StdError:
+    let string text = "alpha beta gamma delta".concat("")
+    let Result@(Iterator@(peek string), StdError) words = view(peek text)
+    return Result.Ok(escape(words)??)
+
+fn main() i32:
+    match make():
+        Result.Ok(a) ->
+            foreach(w in a.clone()):
+                println(w)
+        Result.Err(_) -> println("err")
+    return 0

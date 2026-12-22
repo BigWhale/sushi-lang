@@ -517,7 +517,11 @@ the same owners, and its cursor is a heap copy that its `drop_fn` frees. The clo
 owned iterator deep-copies what its state holds, so the two walk alone. An `Iterator@(T)`
 parameter that is not `nom` can hold a lent iterator of the caller, so its clone, and a lazy
 adapter of that clone, is lent with the parameter as its owner, and it cannot leave through
-an owned return (CE2411, #1371). The clone of an
+an owned return (CE2411, #1371). A view of a whole iterator (a `let`, a `let peek`, a `let
+poke`, a binder of a `match`, or `r??` of a `Result`) does not change what the clone borrows:
+the owners are those of the parameter or of the lent iterator behind each view (#1636). An
+iterator in a field or in a container is owned, so the clone of a view of it is owned. The
+clone of an
 iterator made by `Iterator.new` over a value that holds a resource has no deep copy, and
 the type of the iterator does not show it: the program stops there with
 **[RE2027](../error-catalog.md#re2027)**. Beside `clone()`, an iterator has the adapters of ruling 11.

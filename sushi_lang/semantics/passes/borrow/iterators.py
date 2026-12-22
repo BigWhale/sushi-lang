@@ -33,6 +33,7 @@ from sushi_lang.semantics.typesys import IteratorType, ReferenceType, deref_type
 
 from .borrowed_returns import borrowed_call, call_owners
 from .reads import borrow_owner, field_path, names_an_owner, read_type
+from .state import Place
 
 if TYPE_CHECKING:
     from . import BorrowChecker
@@ -156,7 +157,7 @@ def lent_owners(checker: 'BorrowChecker', value: object) -> Optional[tuple['Owne
         return _producer_owners(checker, value, callee)
     if _is_clone(checker, value):
         found = lent_owners(checker, callee.recv)
-        return found if found is not None else _parameter_owners(checker, callee.recv)
+        return found if found is not None else _viewed_owners(checker, callee.recv)
     if _is_lazy_adapter(checker, value):
         return _adapter_owners(checker, value, callee)
     return None
@@ -175,6 +176,43 @@ def _parameter_owners(checker: 'BorrowChecker',
     return None
 
 
+def _viewed_owners(checker: 'BorrowChecker',
+                   source: e.ShirExpr) -> Optional[tuple['Owner', ...]]:
+    """The owners of a clone or a lazy adapter of `source`, a name that is no lent iterator
+    itself, under each `??`: a parameter, or a view of an iterator that can be lent (#1636)."""
+    root = walk_place(source, Step.TRY).node
+    return _owners_behind(checker, root.local) if isinstance(root, e.LocalRef) else None
+
+
+def _owners_behind(checker: 'BorrowChecker',
+                   local: 'Owner') -> Optional[tuple['Owner', ...]]:
+    """What the iterator that `local` holds or views borrows, when it can be lent: the owners
+    of a lent iterator, a parameter that is not `nom`, and the same through each view of a
+    whole iterator. An iterator in a container or in a field is owned, so a view of a part
+    gives None."""
+    state = checker.borrow_state.get(local)
+    if state is None or not holds_an_iterator(deref_type(state.var_type)):
+        return None
+    if state.is_lent_iterator:
+        return state.borrows_from
+    if state.is_borrow_param:
+        return (local,)
+    found = [state.views_lent] if state.views_lent is not None else []
+    for held in state.places:
+        if held.owner == local:     # a rebind to a view of a part of itself
+            continue
+        behind = _owners_behind(checker, held.owner)
+        if behind is not None and (held.place == Place(exact=True)
+                                   or _holds_a_result(checker, held.owner)):
+            found.append(behind)
+    return tuple(dict.fromkeys(owner for owners in found for owner in owners)) if found else None
+
+
+def _holds_a_result(checker: 'BorrowChecker', owner: 'Owner') -> bool:
+    """Is `owner`, which holds an iterator, a `Result`? Its iterator is then its payload."""
+    return not isinstance(deref_type(checker.borrow_state[owner].var_type), IteratorType)
+
+
 def holds_an_iterator(ty: object) -> bool:
     """Is `ty` an iterator, or a `Result` whose `Ok` is one (`peek Iterator@(T) | E`)?"""
     from sushi_lang.semantics.generics.iterators import answers_an_iterator
@@ -188,7 +226,7 @@ def _adapter_owners(checker: 'BorrowChecker', node: e.Call,
     for source in adapter_inputs(node, callee):
         found = lent_owners(checker, source)
         if found is None:
-            found = _parameter_owners(checker, source)
+            found = _viewed_owners(checker, source)
         if found is not None:
             owners = (*(owners or ()), *(owner for owner in found
                                          if owner not in (owners or ())))
@@ -205,7 +243,8 @@ def item_borrows_iterator(checker: 'BorrowChecker', iterator: e.ShirExpr) -> boo
 def _holds_owned_storage(checker: 'BorrowChecker', iterator: e.ShirExpr) -> bool:
     """Is an owned source in the adapter tree of `iterator`? A clone holds what its
     receiver holds (the place walk crosses it). A lent producer and a parameter that a
-    clone or an adapter reads own no storage of the iterator."""
+    clone or an adapter reads own no storage of the iterator. A view of a parameter counts
+    as an owned source: the iterator of the caller can own storage."""
     iterator = walk_place(iterator, Step.CALL,
                           crosses_call=lambda call: _is_clone(checker, call)).node
     if lent_owners(checker, iterator) is None:
