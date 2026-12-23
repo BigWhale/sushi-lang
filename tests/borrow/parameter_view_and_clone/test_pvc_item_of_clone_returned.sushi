@@ -1,0 +1,25 @@
+# An item of a clone of a `nom` iterator parameter is in the storage of the caller, so a `peek`
+# function can return it out of a walk of the clone.
+# EXPECT_STDOUT_EXACT: "one\ntwo\n-\n"
+# EXPECT_NO_LEAKS
+# EXPECT_NO_OVERREAD
+use <collections/iter>
+
+fn first(nom Iterator@(peek string) it, peek string other) peek string:
+    foreach(w in it.clone()):
+        return w
+    return other
+
+fn second(nom Iterator@(peek string) it, peek string other) peek string:
+    foreach(w in it.clone().skip(1)):
+        return w.trim()
+    return other
+
+fn main() i32:
+    let string text = "one two three".concat("")
+    let string other = "-".concat("")
+    println(first(nom text.split_whitespace(), peek other))
+    println(second(nom text.split_whitespace(), peek other))
+    let string empty = "".concat("")
+    println(first(nom empty.split_whitespace(), peek other))
+    return 0

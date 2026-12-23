@@ -1,0 +1,49 @@
+# A view of an iterator parameter is another name for the parameter: a `peek` function can return
+# a clone of the view, and an adapter over that clone.
+# EXPECT_STDOUT_EXACT: "one\ntwo\nthree\ntwo\nthree\n8\n34\n14\n14\n34\n"
+# EXPECT_NO_LEAKS
+# EXPECT_NO_OVERREAD
+use <collections/iter>
+
+fn owned() Iterator@(peek string):
+    return "alphaalphaalphaalpha beta gamma delta".concat("").split_whitespace()
+
+fn size(nom Iterator@(peek string) it) i32:
+    let i32 n = 0
+    foreach(w in it):
+        n := n + (w.len() as i32)
+    return n
+
+fn twin(peek Iterator@(peek string) it) peek Iterator@(peek string):
+    let peek Iterator@(peek string) y = it
+    let Iterator@(peek string) z = y
+    return z.clone()
+
+fn rest(Iterator@(peek string) it) peek Iterator@(peek string):
+    let Iterator@(peek string) y = it
+    if (size(nom y.clone()) > 0):
+        let Iterator@(peek string) c = y.clone()
+        return c.skip(1)
+    return y.clone()
+
+fn stepped(poke Iterator@(peek string) it) peek Iterator@(peek string):
+    let poke Iterator@(peek string) y = it
+    y.next()
+    return y.clone()
+
+fn main() i32:
+    let string text = "one two three".concat("")
+    let Iterator@(peek string) a = text.split_whitespace()
+    foreach(w in twin(peek a)):
+        println(w)
+    foreach(w in rest(a)):
+        println(w)
+    let Iterator@(peek string) c = stepped(poke a)
+    println(size(nom c))
+    let Iterator@(peek string) b = owned()
+    println(size(nom twin(peek b)))
+    println(size(nom rest(b)))
+    let Iterator@(peek string) d = stepped(poke b)
+    println(size(nom d))
+    println(size(nom owned()))
+    return 0

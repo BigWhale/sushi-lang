@@ -184,6 +184,7 @@ class BorrowState:
     is_argv_view: bool = False          # main's `string[] args`; moving it frees argv
     is_borrowed_binding: bool = False
     is_let_borrow: bool = False
+    is_let_reference: bool = False      # a `let peek` or a `let poke`
     is_borrow_param: bool = False
     is_capture: bool = False            # a capture, in the body of the lambda
     is_method_receiver: bool = False
@@ -203,6 +204,8 @@ class BorrowState:
     temporaries: tuple[TemporaryOwner, ...] = ()
     is_lent_iterator: bool = False            # a `let`-borrow that owns its iterator value
     lent_value: Optional[ShirExpr] = None        # the value a lent iterator `let` was bound to
+    # The parameters that a lent iterator reads only through a clone (`iterators.copied_owners`).
+    copies: frozenset[Owner] = frozenset()
     views_lent: bool = False    # a binder into a lent iterator that the match holds
     dies_with_the_loop: bool = False    # an item in storage that the iterator of a walk owns
     views_storage_of: Optional[ShirExpr] = None  # a direct walk: the container it walks

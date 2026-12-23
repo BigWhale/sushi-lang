@@ -1,0 +1,65 @@
+# A `let` of a part that is read through a `let peek` or `let poke` view of a source is a borrow of
+# the source, through each view.
+# EXPECT_STDOUT_EXACT: "ab\nab\ntext-a\nx-0\nnew-ab\nbox\n4\n"
+# EXPECT_NO_LEAKS
+# EXPECT_NO_OVERREAD
+struct S:
+    string t
+    string[] xs
+
+struct H:
+    string n
+    S s
+
+struct Box@(T):
+    T v
+
+fn field(peek H h) peek string:
+    let peek H p = h
+    let string s = p.n
+    return s
+
+fn of_a_plain(H h) peek string | StdError:
+    let peek H p = h
+    let string s = p.n
+    return Result.Ok(s)
+
+fn chain(peek H h) peek string:
+    let peek H p = h
+    let S q = p.s
+    if (q.xs.len() > 9):
+        let string x = q.xs[0]
+        return x
+    let string s = q.t
+    return s
+
+fn element(peek H h) peek string:
+    let peek S p = h.s
+    let peek string[] q = p.xs
+    let string s = q[0]
+    let string t = s.trim()
+    return t
+
+fn written(poke H h) peek string:
+    let poke H p = h
+    p.n := "new-".concat(p.n)
+    let string s = p.n
+    return s
+
+fn value@(T)(peek Box@(T) b) peek T:
+    let peek Box@(T) p = b
+    let T v = p.v
+    return v
+
+fn main() i32:
+    let H h = H("a".concat("b"), S("text-".concat("a"), from(["x-".concat("0")])))
+    println(field(peek h))
+    println(of_a_plain(h).realise("-"))
+    println(chain(peek h))
+    println(element(peek h))
+    println(written(poke h))
+    let Box@(string) b = Box("bo".concat("x"))
+    println(value(peek b))
+    let Box@(i32) c = Box(4)
+    println(value(peek c))
+    return 0

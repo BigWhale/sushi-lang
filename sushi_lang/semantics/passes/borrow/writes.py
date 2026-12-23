@@ -360,7 +360,7 @@ def _invalidate_bindings(checker: 'BorrowChecker', owner: Owner, change: OwnerCh
         binding = checker.borrow_state.get(name)
         if binding is None:
             continue
-        if name in spared or not reaches(binding):
+        if name in spared or owner in binding.copies or not reaches(binding):
             continue
         if binding.covered_by is not None and binding.covered_by in hit:
             continue
