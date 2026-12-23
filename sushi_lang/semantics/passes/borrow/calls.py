@@ -209,11 +209,11 @@ def _check_call(checker: 'BorrowChecker', node: e.Call, callee: Callee,
     conflicts |= refused
     for arg, convention, mode in zip(node.args, conventions, modes, strict=True):
         if (mode is None and convention is Convention.OWNED
-                and not take_lent_iterator(checker, callee, arg.value,
+                and not take_lent_iterator(checker, callee, arg.value, taken,
                                            lent_position=arg.value.shir_id in lent_taken)):
             consume_once(checker, arg.value, arg.marker is Convention.OWNED, taken)
     if isinstance(callee, Method) and callee.receiver is Convention.OWNED:
-        if not take_lent_iterator(checker, callee, callee.recv,
+        if not take_lent_iterator(checker, callee, callee.recv, taken,
                                   lent_position=callee.recv.shir_id in lent_taken):
             take_receiver(checker, node, callee.recv, _method_name(checker, callee), taken)
     elif isinstance(callee, Builtin) and receiver_convention(callee.method) is Convention.OWNED:
@@ -394,7 +394,7 @@ def _take_builtin_receiver(checker: 'BorrowChecker', node: e.Call, callee: Built
     `REJECT` row is on the receiver, and the call stands only as the operand of a `??`
     (CE2522)."""
     receiver = callee.recv
-    if take_lent_iterator(checker, callee, receiver):
+    if take_lent_iterator(checker, callee, receiver, taken):
         return
     if read_through_receiver(checker, node) is None:
         take_receiver(checker, node, receiver, callee.method.name, taken)

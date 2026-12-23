@@ -140,6 +140,9 @@ All notable changes to Sushi Lang will be documented in this file.
   call of `c.next()`, a walk of `c` and a return of `c` from a `peek` function were the internal
   error CE0158. A `peek` function can also return `r.clone()??` of a `Result` parameter that
   holds an iterator; it was CE2443.
+- **A call that takes the same borrowed iterator two times is CE2405 (#1646).** With
+  `let it = xs.iter()`, `two(nom it, nom it)`, `it.chain(nom it)` and a `nom self` method with
+  `it` as its argument were the internal error CE0158. The error is at each take after the first.
 - **A use of a `nom` iterator parameter that a `let` took is one error (#1638).** After
   `let j = it`, a use of `it` and then of `j` gave CE2405 and CE2412. It is CE2405 only now.
 - **`r??` of a `let` that holds a lent iterator in a `Result` spends the `let` (#1636).** With

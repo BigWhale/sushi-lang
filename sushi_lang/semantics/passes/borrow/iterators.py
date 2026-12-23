@@ -42,6 +42,7 @@ from .state import Place
 
 if TYPE_CHECKING:
     from . import BorrowChecker
+    from .consume import StatementTakes
     from .state import BorrowState, Owner
 
 
@@ -434,8 +435,8 @@ def lend_to_the_caller(checker: 'BorrowChecker', value: Optional[e.ShirExpr]) ->
             lend_to_the_caller(checker, source)
 
 
-def take_lent_iterator(checker: 'BorrowChecker', callee: object, source: e.ShirExpr, *,
-                       lent_position: bool = False) -> bool:
+def take_lent_iterator(checker: 'BorrowChecker', callee: object, source: e.ShirExpr,
+                       taken: 'StatementTakes', *, lent_position: bool = False) -> bool:
     """A built-in adapter (#1228), a `nom self` method of a `Result` (`map_err`) and a
     `nom Iterator@(T)` parameter or receiver of any callee (`lent_position`) take a lent
     iterator with `nom`. True when it did: the callee holds it as lent, so the borrow does
@@ -444,15 +445,19 @@ def take_lent_iterator(checker: 'BorrowChecker', callee: object, source: e.ShirE
     (`hold_owners_for_the_call`). Any other position that takes a lent iterator refuses it
     (CE2411)."""
     from sushi_lang.semantics.ownership import Provenance, TypeClass
-    from .consume import consume_named, decide
+    from .consume import consume_named, decide, record_take, refuse_second_take
     adapter = isinstance(callee, Builtin) and (callee.method.family == ITERATOR_FAMILY
                                                or can_answer_the_payload(callee.method))
     if not (adapter or lent_position) or lent_owners(checker, source) is None:
         return False
+    if (isinstance(source, e.LocalRef)
+            and refuse_second_take(checker, source, None, source.loc, taken)):
+        return True
     if not adapter:
         lend_to_the_caller(checker, source)
     if isinstance(source, e.LocalRef):
         consume_named(checker, source, Provenance.OWNED, source.loc)
+        record_take(checker, source, None, taken)
     else:
         decide(checker, source, Provenance.FRESH, TypeClass.MOVE)
     return True

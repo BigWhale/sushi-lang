@@ -1,0 +1,44 @@
+# A method or an adapter that takes one borrowed iterator as its receiver and as its argument
+# takes the argument first, so the CE2405 is at the receiver (#1646).
+# EXPECT_ERROR_CODES_EXACT: CE2405, CE2405, CE2405, CE2405, CE2405
+# EXPECT_STDERR_CONTAINS: cannot borrow moved variable 'it'
+use <collections/iter>
+
+fn sum(nom Iterator@(i32) it) i32:
+    return it.fold(nom 0, nom |i32 a, i32 b| a + b)
+
+extend Iterator@(i32) pair(nom self, nom Iterator@(i32) b) i32:
+    return sum(nom self) * 100 + sum(nom b)
+
+extend@(T) Iterator@(T) count_both(nom self, nom Iterator@(T) b) i64:
+    let i64 n = 0
+    foreach(_ in self):
+        n := n + 1
+    foreach(_ in b):
+        n := n + 1
+    return n
+
+fn of_method(i32[] xs) ~:
+    let Iterator@(i32) it = xs.iter()
+    println(it.pair(nom it))
+
+fn of_generic_method(i32[] xs) ~:
+    let Iterator@(i32) it = xs.iter()
+    println(it.count_both(nom it))
+
+fn of_chain(i32[] xs) ~:
+    let Iterator@(i32) it = xs.iter()
+    println(sum(nom it.chain(nom it)))
+
+fn of_let_of_chain(i32[] xs) ~:
+    let Iterator@(i32) it = xs.iter()
+    let Iterator@(i32) both = it.chain(nom it)
+    println(sum(nom both))
+
+fn of_zip(i32[] xs) ~:
+    let Iterator@(i32) it = xs.iter()
+    foreach(p in it.zip(nom it)):
+        println(p.0)
+
+fn main() i32:
+    return 0

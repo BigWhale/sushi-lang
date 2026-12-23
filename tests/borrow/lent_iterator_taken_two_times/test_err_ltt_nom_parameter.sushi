@@ -1,0 +1,28 @@
+# A `nom` iterator parameter and a `nom self` receiver can hold a borrowed iterator, so two
+# takes of one in a call are CE2405 too (#1646).
+# EXPECT_ERROR_CODES_EXACT: CE2405, CE2405, CE2405, CE2405
+# EXPECT_STDERR_CONTAINS: cannot borrow moved variable 'it'
+# EXPECT_STDERR_CONTAINS: cannot borrow moved variable 'self'
+use <collections/iter>
+
+fn sum(nom Iterator@(i32) it) i32:
+    return it.fold(nom 0, nom |i32 a, i32 b| a + b)
+
+fn two(nom Iterator@(i32) a, nom Iterator@(i32) b) i32:
+    return sum(nom a) * 100 + sum(nom b)
+
+fn of_function(nom Iterator@(i32) it) i32:
+    return two(nom it, nom it)
+
+fn of_chain(nom Iterator@(i32) it) peek Iterator@(i32):
+    return it.chain(nom it)
+
+fn of_zip(nom Iterator@(i32) it) ~:
+    foreach(p in it.zip(nom it)):
+        println(p.0)
+
+extend Iterator@(i32) of_self(nom self) i32:
+    return two(nom self, nom self)
+
+fn main() i32:
+    return 0

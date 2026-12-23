@@ -504,6 +504,10 @@ fn main() i32:
   An argument that moves an owner (`f(nom xs.iter(), eat(nom xs))`), or that changes it
   through a reference or in the body of a function (a unit `var`), is
   **[CE2412](../error-catalog.md#ce2412)**, as it is for a built-in adapter (#1637).
+  A second take of the same iterator by the call (`two(nom it, nom it)`, `it.chain(nom it)`)
+  is **[CE2405](../error-catalog.md#ce2405)** at the second operand; a `nom self` receiver
+  is taken after the arguments. A clone beside the take (`two(nom it.clone(), nom it)`) is
+  legal in both orders, because the clone reads `it` before the call takes it (#1646).
 - **The callee** can walk the parameter, adapt it, give it on to another lent position, and
   drop it. Every other escape is [CE2411](../error-catalog.md#ce2411), with a help that
   names the parameter: a store in a field, a return as an owned value, a returned clone, a

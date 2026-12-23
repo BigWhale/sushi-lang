@@ -296,17 +296,33 @@ def consume_once(checker: 'BorrowChecker', value: e.ShirExpr, marked: bool,
     part = place.name if root is not None and isinstance(place, e.Field) else None
     if root is None and isinstance(value, e.LocalRef):
         root = value
-    seen = taken.get(root.local) if root is not None else None
-    state = checker.borrow_state.get(root.local) if root is not None else None
-    if seen is not None and state is not None and (part is None or None in seen
-                                                    or part in seen):
-        emit_use_after_move(checker, state.name, value.loc, state)
+    if root is not None and refuse_second_take(checker, root, part, value.loc, taken):
         return
     if marked:
         consume_marked(checker, value)
     else:
         consume(checker, value, use_of_copy)
-    if root is not None and state is not None and state.is_moved:
+    if root is not None:
+        record_take(checker, root, part, taken)
+
+
+def refuse_second_take(checker: 'BorrowChecker', root: e.LocalRef, part: Optional[str],
+                       at: Optional[Span], taken: StatementTakes) -> bool:
+    """CE2405 at `at` when `taken` has `part` of `root`, or the whole of it. True when it
+    refused."""
+    seen = taken.get(root.local)
+    state = checker.borrow_state.get(root.local)
+    if seen is None or state is None or not (part is None or None in seen or part in seen):
+        return False
+    emit_use_after_move(checker, state.name, at, state)
+    return True
+
+
+def record_take(checker: 'BorrowChecker', root: e.LocalRef, part: Optional[str],
+                taken: StatementTakes) -> None:
+    """Keep the take of `part` of `root` in `taken`, when the take moved the local."""
+    state = checker.borrow_state.get(root.local)
+    if state is not None and state.is_moved:
         taken.setdefault(root.local, set()).add(part)
 
 

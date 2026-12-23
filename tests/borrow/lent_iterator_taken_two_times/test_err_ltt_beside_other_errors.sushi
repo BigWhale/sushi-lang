@@ -1,0 +1,27 @@
+# The second take of a borrowed iterator has its CE2405 also when a later line of the body has
+# an error of its own, and when the second position is a generic `nom U` (#1646).
+# EXPECT_ERROR_CODES_EXACT: CE2405, CE2405, CE2405
+# EXPECT_STDERR_CONTAINS: cannot borrow moved variable 'it'
+use <collections/iter>
+
+fn sum(nom Iterator@(i32) it) i32:
+    return it.fold(nom 0, nom |i32 a, i32 b| a + b)
+
+fn two(nom Iterator@(i32) a, nom Iterator@(i32) b) i32:
+    return sum(nom a) * 100 + sum(nom b)
+
+fn mix@(U)(nom Iterator@(i32) a, nom U b) U:
+    println(sum(nom a))
+    return b
+
+fn then_a_use(i32[] xs) ~:
+    let Iterator@(i32) it = xs.iter()
+    println(two(nom it, nom it))
+    println(sum(nom it))
+
+fn of_generic_position(i32[] xs) ~:
+    let Iterator@(i32) it = xs.iter()
+    println(sum(nom mix(nom it, nom it)))
+
+fn main() i32:
+    return 0
