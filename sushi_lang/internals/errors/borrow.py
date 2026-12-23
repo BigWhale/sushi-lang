@@ -371,7 +371,7 @@ _add(ErrorMessage("CE2443", Severity.ERROR,
     "is the root of the place (`walk_place`): `xs[a..b]`, `self.data`, `xs[0]`, a `let` "
     "of such a view, a `let` of a part that is read through a `let peek` or a `let poke` "
     "of a source (#1647), an iterator over a source, and the answer of another borrowed return "
-    "over the sources are legal. Five shapes are refused: a borrow of a LOCAL, which the "
+    "over the sources are legal. Six shapes are refused: a borrow of a LOCAL, which the "
     "function frees at the return; a borrow of a parameter that is NOT A SOURCE (a `nom` "
     "parameter, or a parameter of a plain type); a borrow of a TEMPORARY, which is freed "
     "at the end of the statement; an OWNED value (`from([1])`, a literal, the answer "
@@ -381,7 +381,12 @@ _add(ErrorMessage("CE2443", Severity.ERROR,
     "would borrow the sources and not the iterator, and outlive the owned storage when "
     "the iterator is dropped (iteration.md ruling 12). For that shape, give the owned "
     "source as a source parameter, or drop `peek` and answer an owned iterator (copy the "
-    "source, `xs.clone().iter()`): its item then borrows the iterator. In `peek T | E` the "
+    "source, `xs.clone().iter()`): its item then borrows the iterator. The sixth shape is a "
+    "view of a fixed array that is INLINE in a copy of a source (#1649): a plain parameter, "
+    "a `let`, a bare binder and a temporary hold a copy in the stack frame of the function, "
+    "so a slice of an `i32[4]` field there, or an iterator over it, is dead after the "
+    "return. Take the parameter with `peek`, or bind the name with `peek`. A buffer of a "
+    "`T[]`, a `List@(T)` or a `string` is not in the copy, so a view of one is legal. In `peek T | E` the "
     "rule holds for the payload of `Result.Ok(...)`. Return a view of a source, or drop "
     "`peek` and return an owned value."))
 

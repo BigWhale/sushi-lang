@@ -2528,7 +2528,8 @@ whose owner is a source, else it is [CE2443](../error-catalog.md#ce2443) with a 
 `peek` of the declaration. The owner of a place is its root; a `let` of a view is judged by
 its owners, and the answer of another call with a `peek` return by the owners of its
 sources. The refused shapes are a borrow of a local, of a parameter that is not a source, of
-a temporary, and an owned value. The value gets an `ADOPT` row, and nothing moves.
+a temporary, an owned value, and a view of a fixed array that is inline in a copy of a source in
+the frame (`frame_storage.py`, #1649). The value gets an `ADOPT` row, and nothing moves.
 `Result.Err(...)` is an ordinary return. A monomorphized copy of a template does not judge a
 value that owns nothing: the template check judged it. At a CALL, the answer is a view:
 its provenance is `BORROWED`, a `??` over it reads through, and a position that takes it

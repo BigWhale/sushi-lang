@@ -1,0 +1,88 @@
+# A chain of `let peek` and `let poke` points at the storage of the caller, and a copy views the
+# same heap buffer, so each view is good after the return (#1649).
+# EXPECT_NO_LEAKS
+# EXPECT_STDOUT_EXACT: 1792\n1 2\n2 3\n20 3\n2 3\n1 2\n5 6\n1 2\n2 3\n
+struct R:
+    i32[4] a
+    i32[] b
+
+fn half(peek R r) peek i32[]:
+    return r.a[0..2]
+
+fn direct(peek R r) peek i32[]:
+    let peek R p = r
+    return p.a[0..2]
+
+fn chain(peek R r) peek i32[]:
+    let peek R p = r
+    let peek R q = p
+    let peek i32[4] w = q.a
+    let i32[] v = w[0..3]
+    return v[1..3]
+
+fn written(poke R r) peek i32[]:
+    let poke R p = r
+    let poke i32[4] q = p.a
+    q[1] := 20
+    return q[1..3]
+
+fn peek_of_a_view(peek R r) peek i32[]:
+    let i32[] v = r.a[0..3]
+    let peek i32[] w = v
+    return w[1..3]
+
+fn call(peek R r) peek i32[]:
+    let peek R p = r
+    return half(peek p)
+
+fn heap_of_a_copy(peek R r) peek i32[]:
+    let peek R p = r
+    let R q = p
+    let peek R s = q
+    return s.b[0..2]
+
+fn own_payload(Own@(R) o) peek i32[]:
+    let peek R p = o.get()
+    return half(peek p)
+
+fn element(R[] xs) peek i32[]:
+    let peek R p = xs[0]
+    let i32[] w = p.a[1..3]
+    return w
+
+fn use_stack() i32:
+    let i32[256] z = [7; 256]
+    let i32 sum = 0
+    foreach(i in 0..256):
+        sum := sum + z[i]
+    return sum
+
+fn make() R:
+    return R([1, 2, 3, 4], from([5, 6, 7]))
+
+fn show(i32[] v) ~:
+    println("{v[0]} {v[1]}")
+
+fn main() i32:
+    let R r = make()
+    let R changed = make()
+    let Own@(R) boxed = Own.alloc(make())
+    let R[] rs = from([make()])
+    let i32[] v1 = direct(peek r)
+    let i32[] v2 = chain(peek r)
+    let i32[] v3 = written(poke changed)
+    let i32[] v4 = peek_of_a_view(peek r)
+    let i32[] v5 = call(peek r)
+    let i32[] v6 = heap_of_a_copy(peek r)
+    let i32[] v7 = own_payload(boxed)
+    let i32[] v8 = element(rs)
+    println(use_stack())
+    show(v1)
+    show(v2)
+    show(v3)
+    show(v4)
+    show(v5)
+    show(v6)
+    show(v7)
+    show(v8)
+    return 0

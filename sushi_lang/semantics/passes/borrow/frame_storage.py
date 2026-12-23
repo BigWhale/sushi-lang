@@ -24,7 +24,7 @@ is: the answer can view each inline array of its element type in a source that g
 """
 
 from __future__ import annotations
-from typing import TYPE_CHECKING, Iterable, Optional
+from typing import TYPE_CHECKING, Iterable, Optional, cast
 
 from sushi_lang.semantics.borrowed_return import RECEIVER_POSITION, call_sources, ok_payload
 from sushi_lang.semantics.method_effects import can_answer_the_payload
@@ -58,7 +58,7 @@ def frame_place(checker: 'BorrowChecker', place: e.ShirExpr, *,
         # The outermost step that goes through a pointer says where the place is.
         if isinstance(step, e.Index) and not isinstance(_type_of(checker, step.base), ArrayType):
             return frame_element(checker, step.base, by_reference=by_reference)
-    root = walked.node
+    root = cast(e.ShirExpr, walked.node)
     if isinstance(root, e.LocalRef):
         state = checker.borrow_state.get(root.local)
         if state is None:
@@ -88,7 +88,7 @@ def frame_view(checker: 'BorrowChecker', value: e.ShirExpr, *,
     and an element hold none, because no slice goes into a container (CE2411)."""
     if _item_of(checker, _type_of(checker, value)) is None:
         return None
-    value = walk_place(_unmarked(value), Step.TRY).node
+    value = cast(e.ShirExpr, walk_place(_unmarked(value), Step.TRY).node)
     if isinstance(value, e.LocalRef):
         state = checker.borrow_state.get(value.local)
         return None if state is None else state.frame_view

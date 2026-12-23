@@ -1,0 +1,60 @@
+# A `let` with no `peek` anywhere in a chain of names is a copy, and each view through it is a
+# view of the frame. A `let peek` or a `let poke` alone is no copy (#1649).
+# EXPECT_ERROR_CODES_EXACT: CE2443, CE2443, CE2443, CE2443, CE2443, CE2443, CE2443, CE2443
+# EXPECT_STDERR_CONTAINS: it views 'q', which holds a copy in the stack frame of the function
+use <collections/iter>
+
+struct R:
+    i32[4] a
+    string n
+
+fn half(peek R r) peek i32[]:
+    return r.a[0..2]
+
+fn copy_of_a_peek(peek R r) peek i32[]:
+    let peek R p = r
+    let R q = p
+    return q.a[0..2]
+
+fn peek_of_the_copy(peek R r) peek i32[]:
+    let peek R p = r
+    let R q = p
+    let peek R s = q
+    let peek i32[4] t = s.a
+    let i32[] u = t[0..3]
+    return u[1..3]
+
+fn call_over_the_copy(peek R r) peek i32[]:
+    let peek R p = r
+    let R q = p
+    let peek R t = q
+    return half(peek t)
+
+fn walk_of_the_copy(peek R r) peek Iterator@(i32):
+    let peek R p = r
+    let R q = p
+    return q.a.iter()
+
+fn copy_of_a_poke(poke R r) peek i32[]:
+    let poke R p = r
+    let R q = p
+    return q.a[0..2]
+
+fn peek_of_a_view(R r) peek i32[]:
+    let i32[] v = r.a[0..3]
+    let peek i32[] w = v
+    return w[0..2]
+
+fn copy_of_a_payload(Own@(R) o) peek i32[]:
+    let peek R p = o.get()
+    let R q = p
+    return q.a[0..2]
+
+fn copy_of_an_item(R[] xs) peek i32[]:
+    let peek R p = xs[0]
+    let R q = p
+    let i32[] w = q.a[0..2]
+    return w
+
+fn main() i32:
+    return 0

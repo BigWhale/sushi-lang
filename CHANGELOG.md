@@ -106,6 +106,12 @@ All notable changes to Sushi Lang will be documented in this file.
 
 ### Fixed
 
+- **A `peek` return cannot view the stack frame of its function (#1649).** A fixed array is inline
+  in its value, so with `struct R` and its field `i32[4] a`, `fn f(R r) peek i32[]` with
+  `return r.a[0..2]` compiled and gave a view of a dead copy. So did a `let` copy, a bare binder, a
+  temporary, a plain `self`, a call over such a copy, and an iterator (`r.a.iter()`). Each one is
+  CE2443 now. Write `peek R r`, `let peek` or `peek self`. A view of a `T[]`, a `List@(T)` or a
+  `string` in a copy stays legal.
 - **A view or a clone of a parameter is legal in more safe programs (#1647).** A clone of an
   iterator parameter does not freeze the parameter: a move, a `next()` or a rebind of `it` while
   `let c = it.clone()` lives was CE2412. A `peek` function can return a clone of a view of its

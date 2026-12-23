@@ -784,6 +784,50 @@ an owned source in its adapter tree (`xs.iter().chain(nom make().iter())`, #1439
 [CE2443](../error-catalog.md#ce2443). The return consumes nothing: the value goes to the
 caller as it is. `Result.Err(...)` is an ordinary return.
 
+**A copy in the frame.** The storage that the answer points at must live after the return, so an
+owner that is a source is not enough (#1649). The buffer of a `T[]`, a `List@(T)`, an `Own@(T)` or
+a `string` is behind a pointer, and each copy of the value views the same buffer. A `T[N]` is
+INLINE in its value, so a copy of the value has a copy of the elements, in the stack frame of the
+function. A name with no `peek` and no `poke` holds such a copy: a plain parameter (a plain `self`
+too), a `let`, a bare binder of a `match`, a `foreach` or a destructure. So does a temporary: the
+answer of a `peek T[N]` or a `peek` struct function, `o.get()` in a value. A slice of a `T[N]`
+there, and an iterator over it, point at the frame, which is dead after the return. That is
+[CE2443](../error-catalog.md#ce2443):
+
+```sushi
+struct R:
+    i32[4] a
+    i32[] b
+
+fn heap(R r) peek i32[]:
+    return r.b[0..2]                    # legal: the buffer of `r.b` is the caller's
+
+fn inline(peek R r) peek i32[]:
+    return r.a[0..2]                    # legal: `r` points at the value of the caller
+
+fn main() i32:
+    let R r = R([1, 2, 3, 4], from([5, 6]))
+    println(heap(r)[0])
+    println(inline(peek r)[0])
+    return 0
+```
+
+With a plain `R r`, `return r.a[0..2]` is refused, and so is `let R p = r` / `return p.a[0..2]`
+for a `peek R r`. The escape is a `peek` at the name: `peek R r`, `let peek R p = r`,
+`foreach(peek r in ...)`, `peek self`. A chain of `let peek` and `let poke` points at the first
+place; one plain `let` in the chain is a copy. A return of an inline value itself (`return r`,
+`return r.a` from a `peek i32[4]`) is legal, because the caller gets the value and no address of it.
+
+The rule is by the STORAGE, not by the form (`passes/borrow/frame_storage.py`): `frame_place`
+answers whether a place is in the frame, and `frame_view` whether a value holds an address of it.
+A `let`, a rebind, a binder and each path of a branch or a loop keep the answer. A call is judged
+from its SIGNATURE, as the source set is, because a change in the body of a function must not
+change which programs that call it are legal. So `f(peek p)` over a copy `p` is refused when the
+answer is a `T[]` and `p` holds an inline `T[N]`, or when the answer is an iterator and `p` holds
+any inline array, also when `f` answers a view of a heap field. This is a conservative
+over-refusal, with the same escape. A template is judged where it is written, and its copies are
+not judged again: a `T` that happens to be the element type of an inline array changes nothing.
+
 **The call.** The answer is a let-borrow (§10f) of the owners of EVERY argument in the source
 set. Each owner is frozen while the answer lives ([CE2412](../error-catalog.md#ce2412)); a
 consuming use, a store, a return and a `nom` of the answer are the consuming use of a borrow
