@@ -1,0 +1,42 @@
+# A `let` of the iterator that a method of a `Result`, a `??` or a call gives out of a temporary.
+# EXPECT_ERROR_CODES_EXACT: CE2444, CE2444, CE2444, CE2444, CE2444, CE2444, CE2444
+use <collections/iter>
+
+fn text() string:
+    return "alphaalphaalphaalpha beta gamma".concat("")
+
+fn words(string a) peek Iterator@(peek string):
+    return a.split_whitespace()
+
+fn tried(string a) peek Iterator@(peek string) | StdError:
+    return Result.Ok(a.split_whitespace())
+
+fn rest(nom Iterator@(peek string) it) peek Iterator@(peek string):
+    return it.skip(1)
+
+fn run(string held) i32 | StdError:
+    let Iterator@(peek string) v0 = tried(text())??.skip(1)
+    foreach(_ in v0):
+        println("0")
+    let Iterator@(peek string) v1 = tried(text())??.clone()
+    foreach(_ in v1):
+        println("1")
+    let Iterator@(peek string) v2 = tried(text()).clone()??
+    foreach(_ in v2):
+        println("2")
+    let Iterator@(peek string) v3 = tried(text()).realise(words(held))
+    foreach(_ in v3):
+        println("3")
+    let Iterator@(peek string) v4 = tried(held).realise(words(text()))
+    foreach(_ in v4):
+        println("4")
+    let Iterator@(peek string) v5 = tried(text()).expect("m")
+    foreach(_ in v5):
+        println("5")
+    let Iterator@(peek string) v6 = rest(nom words(text()).clone())
+    foreach(_ in v6):
+        println("6")
+    return Result.Ok(0)
+
+fn main() i32:
+    return run(text()).realise(1)

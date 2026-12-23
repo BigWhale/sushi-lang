@@ -692,7 +692,9 @@ a LENT iterator as its receiver, and `zip` and `chain` accept one as their argum
 (`take_lent_iterator`, `semantics/passes/borrow/iterators.py`): a `let` that held it is
 spent, as `f(nom it)` spends a local. The result borrows the owners of each lent input, so
 `zip` or `chain` of two lent iterators borrows both: a change of the owner of the second
-side while the result lives is [CE2412](../error-catalog.md#ce2412). A user function takes
+side while the result lives is [CE2412](../error-catalog.md#ce2412). The result borrows the
+temporaries of its inputs too: a `let` of `words(make()).skip(1)` is
+[CE2444](../error-catalog.md#ce2444) (#1645, `borrow-model.md` §10h). A user function takes
 a lent iterator at a `nom Iterator@(...)` parameter (ruling 10, "A lent iterator
 parameter"), and it can adapt it there with these adapters. A `foreach` over a lent value
 that a `let` does not hold (an adapter chain, `it.clone()`) freezes its owners for the

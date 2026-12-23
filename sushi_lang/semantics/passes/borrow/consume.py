@@ -33,9 +33,9 @@ from .diagnostics import (
     refuses_clone,
 )
 from .reads import (
-    borrow_owner, owner_walk, place_under_owner, read_through_call, read_type, string_byte_view_receiver,
-    string_view_receiver, unknown, view_receiver)
-from .state import BorrowState, HeldPlace, Place, record_owners
+    borrow_owner, names_an_owner, owner_walk, place_under_owner, read_through_call, read_type,
+    string_byte_view_receiver, string_view_receiver, unknown, view_receiver)
+from .state import BorrowState, HeldPlace, Place, TemporaryOwner, record_owners
 from .takes import field_take, take
 from .writes import check_owner_not_borrowed
 
@@ -498,6 +498,17 @@ def value_owners(checker: 'BorrowChecker', value: e.ShirExpr) -> tuple:
             else view_owners(checker, owner))
 
 
+def owners_of_root(checker: 'BorrowChecker', root: e.ShirExpr) -> tuple:
+    """The owners of what a binder reads out of `root`, a root of a `match`: a root that is a
+    temporary owns it. A view of a literal, and an iterator over one, has no owner."""
+    owners = value_owners(checker, root)
+    if (owners or names_an_owner(checker, root) or borrowed_call(checker, root) is not None
+            or lent_owners(checker, root) is not None
+            or isinstance(owner_walk(checker, root).node, e.Lit)):
+        return owners
+    return (TemporaryOwner(root.shir_id, root),)
+
+
 def held_places(checker: 'BorrowChecker', value: object) -> tuple[HeldPlace, ...]:
     """The places that a view of `value` reads out of. The answer of a call (a borrowed
     return, a lent iterator) can read any part of what its receiver and its arguments name.
@@ -541,7 +552,9 @@ def owners_of_owner(checker: 'BorrowChecker', owner) -> tuple:
     root (`view_owners`), else none. A change behind a binder or a reference reaches the
     views out of it through the binder or the reference (`writes._end_the_views_of`)."""
     state = checker.borrow_state.get(owner)
-    return state.borrows_from if state is not None and state.lends_its_owners else ()
+    if state is None:
+        return ()
+    return (*(state.borrows_from if state.lends_its_owners else ()), *state.temporaries)
 
 
 def reject_part_of_temporary(checker: 'BorrowChecker', value: e.ShirExpr) -> bool:

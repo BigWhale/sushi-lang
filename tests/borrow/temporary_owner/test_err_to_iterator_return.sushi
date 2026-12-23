@@ -1,0 +1,53 @@
+# A `peek` return of an iterator that walks a source and a temporary of the function.
+# EXPECT_ERROR_CODES_EXACT: CE2443, CE2443, CE2443, CE2443, CE2443, CE2443, CE2443
+use <collections/iter>
+
+fn text() string:
+    return "alphaalphaalphaalpha beta gamma".concat("")
+
+fn words(string a) peek Iterator@(peek string):
+    return a.split_whitespace()
+
+fn tried(string a) peek Iterator@(peek string) | StdError:
+    return Result.Ok(a.split_whitespace())
+
+fn chained(string a) peek Iterator@(peek string):
+    return words(a).chain(nom words(text()))
+
+fn chained_first(string a) peek Iterator@(peek string):
+    return words(text()).chain(nom words(a))
+
+fn cloned(string a) peek Iterator@(peek string):
+    return words(a).chain(nom words(text())).clone()
+
+fn zipped(string a) peek Iterator@((peek string, peek string)):
+    return words(a).zip(nom words(text()))
+
+fn defaulted(string a) peek Iterator@(peek string):
+    return tried(a).realise(words(text()))
+
+fn ok(string a) peek Iterator@(peek string) | StdError:
+    return Result.Ok(words(a).chain(nom words(text())))
+
+fn bound(string a) peek Iterator@(peek string):
+    match tried(text()).clone():
+        Result.Ok(nom j) -> return words(a).chain(nom j)
+        Result.Err(_) -> return words(a)
+
+fn main() i32:
+    let string held = text()
+    foreach(_ in chained(held)):
+        println("chained")
+    foreach(_ in chained_first(held)):
+        println("chained_first")
+    foreach(_ in cloned(held)):
+        println("cloned")
+    foreach(_ in zipped(held)):
+        println("zipped")
+    foreach(_ in defaulted(held)):
+        println("defaulted")
+    foreach(_ in ok(held).realise(words(held))):
+        println("ok")
+    foreach(_ in bound(held)):
+        println("bound")
+    return 0

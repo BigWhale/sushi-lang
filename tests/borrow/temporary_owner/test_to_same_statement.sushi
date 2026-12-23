@@ -1,0 +1,49 @@
+# An adapter over an iterator that walks a temporary is legal in the statement of the temporary,
+# and in the body of the `match` or the `foreach` that holds it.
+# EXPECT_STDOUT_EXACT: "beta\nta\ngamma\nmm\n[beta][gamma]\nyes\n2\nbeta\ngamma\n1 beta\nbeta\ngamma\n"
+# EXPECT_NO_LEAKS: true
+use <collections/iter>
+
+fn text() string:
+    return "alphaalphaalphaalpha beta gamma".concat("")
+
+fn words(string a) peek Iterator@(peek string):
+    return a.split_whitespace()
+
+fn tried(string a) peek Iterator@(peek string) | StdError:
+    return Result.Ok(a.split_whitespace())
+
+fn rest(nom Iterator@(peek string) it) peek Iterator@(peek string):
+    return it.skip(1)
+
+fn joined(nom Iterator@(peek string) it) string:
+    let string out = ""
+    foreach(w in it):
+        out := "{out}[{w}]"
+    return out
+
+fn main() i32:
+    let string held = text()
+    foreach(w in words(text()).skip(1)):
+        let string kept = w
+        println(kept)
+        let string tail = w[0..4]
+        while (tail.len() > 2):
+            tail := tail[1..tail.len()]
+        println(tail)
+    println(joined(nom words(text()).skip(1)))
+    if (joined(nom words(text()).take(1)).len() == 22):
+        println("yes")
+    let List@(string) copies = words(text()).skip(1).clone_each().collect()
+    println(copies.len())
+    foreach(w in rest(nom words(text()).clone())):
+        println(w)
+    foreach((i, w) in words(text()).enumerate().skip(1).take(1)):
+        println("{i} {w}")
+    match tried(text()).clone():
+        Result.Ok(nom j) ->
+            let Iterator@(peek string) k = words(held).skip(9).chain(nom j.skip(1))
+            foreach(w in k):
+                println(w)
+        Result.Err(_) -> println("no")
+    return 0

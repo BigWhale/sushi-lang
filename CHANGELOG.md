@@ -106,6 +106,11 @@ All notable changes to Sushi Lang will be documented in this file.
 
 ### Fixed
 
+- **A view of a temporary cannot outlive the temporary through an adapter or a clone (#1645).**
+  `let j = words(make()).skip(1)` compiled, and the program read freed memory. So did a `let` of
+  each lazy adapter, of a `.clone()`, and of the payload that `??`, `realise` or `expect` gives.
+  Each one is CE2444 now. A `peek` return of a value that borrows a source and a temporary
+  (`return words(a).chain(nom words(make()))`, an item of it, or a binder of a `match`) is CE2443.
 - **A function can return an item of its `nom` iterator parameter (#1644).** With
   `fn first(nom Iterator@(peek string) it) peek string`, most uses of `first(nom t.split(" "))`
   were the internal error CE0158. The answer borrows `t` now, and a change of `t` while the answer

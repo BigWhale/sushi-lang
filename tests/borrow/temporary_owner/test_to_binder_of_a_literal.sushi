@@ -1,0 +1,29 @@
+# A view of a string literal is a view of storage that the program keeps, so a binder that reads
+# a source or a literal can leave through a `peek` return.
+# EXPECT_STDOUT_EXACT: "p\np\nzz\n"
+# EXPECT_NO_LEAKS: true
+
+fn whole(string a) peek string:
+    return a
+
+fn answer(string a) peek string:
+    match (a.split_once(" "), whole("p q").split_once(" ")):
+        (Maybe.Some((x, _)), Maybe.None) | (Maybe.None, Maybe.Some((x, _))) -> return x
+        (_, _) -> return a
+
+fn part(string a) peek string:
+    match (a.split_once(" "), "p q".split_once(" ")):
+        (Maybe.Some((x, _)), Maybe.None) | (Maybe.None, Maybe.Some((x, _))) -> return x
+        (_, _) -> return a
+
+fn two_sources(string a, string b) peek string:
+    match (a, b):
+        (peek x, "k") | ("k", peek x) -> return x
+        (_, _) -> return a
+
+fn main() i32:
+    let string held = "zz".concat("")
+    println(answer(held))
+    println(part(held))
+    println(two_sources("k", held))
+    return 0

@@ -39,6 +39,15 @@ from sushi_lang.semantics.typesys import ReferenceType, Type
 from sushi_lang.internals.report import Span
 from sushi_lang.semantics.generics.monomorphize.unroll import WrittenLet
 
+
+@dataclass(frozen=True)
+class TemporaryOwner:
+    """A temporary that a view reads out of. It has no state and no name: it is freed at the
+    end of its statement, so no source of a function and no owner of a `let` is one."""
+    shir_id: ShirId
+    value: ShirExpr = field(compare=False, repr=False)
+
+
 if TYPE_CHECKING:
     from typing import TypeAlias
 
@@ -47,8 +56,9 @@ if TYPE_CHECKING:
 
     from .calls import ChangedRead
 
-    #: The key of a state: a local, or the symbol of the global of a `var`.
-    Owner: TypeAlias = LocalId | str
+    #: The key of a state: a local, or the symbol of the global of a `var`. A temporary
+    #: owns what a view reads too, and it has no state.
+    Owner: TypeAlias = LocalId | str | TemporaryOwner
 
 
 def places_overlap(one: tuple[str, ...], other: tuple[str, ...]) -> bool:
@@ -189,6 +199,8 @@ class BorrowState:
     # Of a `poke` reference: the bindings that a write through it does not reach.
     spares: frozenset[Owner] = frozenset()
     extra_owners: tuple[Owner, ...] = ()      # of a reference: the owners of the owner of its place
+    # The temporaries that this binding reads out of, itself or through an owner.
+    temporaries: tuple[TemporaryOwner, ...] = ()
     is_lent_iterator: bool = False            # a `let`-borrow that owns its iterator value
     lent_value: Optional[ShirExpr] = None        # the value a lent iterator `let` was bound to
     views_lent: bool = False    # a binder into a lent iterator that the match holds
@@ -237,14 +249,25 @@ def is_poke_reference(state: Optional[BorrowState]) -> bool:
             and state.var_type.is_poke())
 
 
+def fresh_temporary(borrow_state: dict[Owner, BorrowState],
+                    owners: Iterable[Owner]) -> Optional[ShirExpr]:
+    """The first temporary of `owners` that this statement makes, or None. A temporary that a
+    binding holds (the binder of a `match`, the item of a `foreach`) lives as long as the
+    binding does."""
+    return next((owner.value for owner in owners if isinstance(owner, TemporaryOwner)
+                 and not any(owner in state.temporaries for state in borrow_state.values())),
+                None)
+
+
 def record_owners(borrow_state: dict[Owner, BorrowState], binding: BorrowState,
                   owners: Iterable[Owner], span: Optional[Span],
                   frame: list[tuple[Owner, Owner]],
                   places: Iterable[HeldPlace] = ()) -> None:
     """Freeze each owner that `binding` reads out of, until `frame` is released.
 
-    The one writer of `borrows_from` and of the owner's `binding_borrows`. An owner
-    with no state is not recorded. `places` are the known places under the owners; an owner
+    The one writer of `borrows_from`, of `temporaries` and of the owner's `binding_borrows`.
+    A temporary and the temporaries of an owner go to `temporaries`: SLIR makes no region from
+    them. Any other owner with no state is not recorded. `places` are the known places under the owners; an owner
     with none there is read as a whole.
     """
     if binding.local is None:
@@ -252,6 +275,9 @@ def record_owners(borrow_state: dict[Owner, BorrowState], binding: BorrowState,
     places = tuple(places)
     for owner in owners:
         owner_state = borrow_state.get(owner)
+        found = ((owner,) if isinstance(owner, TemporaryOwner)
+                 else () if owner_state is None else owner_state.temporaries)
+        binding.temporaries = tuple(dict.fromkeys((*binding.temporaries, *found)))
         if owner_state is None:
             continue
         known = tuple(held for held in places if held.owner == owner)
