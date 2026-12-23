@@ -205,6 +205,10 @@ class BorrowState:
     lent_value: Optional[ShirExpr] = None        # the value a lent iterator `let` was bound to
     views_lent: bool = False    # a binder into a lent iterator that the match holds
     dies_with_the_loop: bool = False    # an item in storage that the iterator of a walk owns
+    # Storage in the frame of the function (`frame_storage.py`): the storage that a reference
+    # points at, and the storage that the value of the name holds an address of.
+    frame_place: Optional[Owner] = None
+    frame_view: Optional[Owner] = None
     views_storage_of: Optional[ShirExpr] = None  # a direct walk: the container it walks
     # A bare foreach item: the owner of its container and the field place under it.
     held_place: Optional[tuple[Owner, tuple[str, ...]]] = None

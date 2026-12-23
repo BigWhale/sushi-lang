@@ -31,7 +31,7 @@ from sushi_lang.semantics.shir import stmts as s
 from sushi_lang.semantics.shir.callee import Builtin
 from sushi_lang.semantics.typesys import BorrowMode, BuiltinType, ReferenceType
 
-from . import arms
+from . import arms, frame_storage
 from .borrows import borrow_of_constant
 from .consume import owners_of_owner, owners_of_root, places_through, view_owners
 from .diagnostics import spelled
@@ -64,6 +64,7 @@ def check_let_reference(checker: 'BorrowChecker', node: s.Assign, local: LocalId
                         bound_at_span=node.loc, declared_at_span=node.loc)
     if isinstance(value, e.Borrow):
         arms.check(checker, value.place)
+        frame_storage.note_reference(checker, state, value.place)
     checker.declare(state)
     checker.block_locals[-1].append(local)
     if not isinstance(value, e.Borrow) or borrow_of_constant(checker, value.place, mode):

@@ -49,7 +49,7 @@ from sushi_lang.semantics.shir.tuple_scrutinee import (
 from sushi_lang.semantics.shir.walk import walk
 from sushi_lang.semantics.typesys import ReferenceType
 
-from . import arms
+from . import arms, frame_storage
 from .bindings import (
     bare_binders, binder_parts, declare_bare_binders, reference_binders, release_binding_borrow)
 from .pattern_takes import (
@@ -155,6 +155,7 @@ def _check_let(checker: 'BorrowChecker', node: s.Assign, local: LocalId) -> None
     checker.declare(state)
     arms.check(checker, node.value)
     bind(checker, node, state)
+    frame_storage.note_value(checker, state, node.value)
     settle_function_value(checker, state, node.value)
     note_view(checker, node, state)
     # The local is in its scope from here: an exit in its value comes before it.
@@ -186,6 +187,8 @@ def _check_rebind(checker: 'BorrowChecker', node: s.Assign, local: LocalId) -> N
     state = checker.borrow_state.get(local)
     if state is not None:
         settle_rebound_function_value(checker, state, node.value)
+        if not isinstance(state.var_type, ReferenceType):
+            frame_storage.note_value(checker, state, node.value)
     if smaller and checker.err.errors == errors:
         _keep_the_change_of_the_value(checker, node, local)
 
@@ -591,7 +594,11 @@ def check_match(checker: 'BorrowChecker', node: s.Match) -> None:
         declare_reference_binders(checker, node, references[index], roots_of, arm.body, frame,
                                   parts)
         taken = declare_taken_binders(checker, taken_binders(arm.pattern))
+        for local, root, _part in _binder_roots(node, arm.pattern, roots):
+            frame_storage.note_binder(checker, local, root)
         for root, item in _positions(node, arm.pattern, roots):
+            for local in taken_binders(item):
+                frame_storage.note_binder(checker, local, root)
             lent = _lent_in_match(checker, node, root)
             if lent is not None and owns_scrutinee(checker, node, root):
                 hold_lent_payload(checker, taken_binders(item), root, lent, frame)

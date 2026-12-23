@@ -32,7 +32,7 @@ from sushi_lang.semantics.shir.callee import Builtin, Method
 from sushi_lang.semantics.shir.loop_kind import Protocol
 from sushi_lang.semantics.typesys import BorrowMode, ReferenceType
 
-from . import arms
+from . import arms, frame_storage
 from .bindings import declare_bare_binders, release_binding_borrow
 from .borrows import clear_borrows
 from .consume import consume, decide, held_places, source_class, value_owners
@@ -238,6 +238,7 @@ def _declare_item(checker: 'BorrowChecker', node: s.Loop, source: s.Items,
                         var_type=None if ty is None else ReferenceType(ty, source.by.mode),
                         bound_at_span=at, declared_at_span=written)
     checker.declare(state)
+    frame_storage.note_item(checker, state, receiver)
     if not _refuses_a_poke_item(checker, source, receiver, written, temporary) and not temporary:
         freeze_reference(checker, state, receiver, written, is_item=True, frame=frame,
                          writes=_item_can_free(checker, ty, receiver), bound_at=at,

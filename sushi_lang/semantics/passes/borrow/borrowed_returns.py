@@ -301,6 +301,8 @@ def check_borrowed_return(checker: 'BorrowChecker', value: e.ShirExpr) -> None:
         reason = _why_not_a_view(checker, returned, value)
         if reason is not None and not (returned.template_copy and _owns_nothing(checker, value)):
             _emit_not_a_view(checker, returned, value, reason)
+        if reason is None:
+            _reject_view_of_the_frame(checker, returned, value)
         if reason is None and _is_kept_iterator(checker, value):
             consume(checker, value)
             return
@@ -414,11 +416,36 @@ def _is_a_view(checker: 'BorrowChecker', owner: Owner) -> bool:
             and bool(state.borrows_from))
 
 
+def _reject_view_of_the_frame(checker: 'BorrowChecker', returned: BodyReturn,
+                              value: e.ShirExpr) -> None:
+    """CE2443 for a view of a source that points at a copy of it in the frame of the function
+    (`frame_storage.py`). The template answers for each copy of it: its types are the types
+    that the callee and the slices are written with."""
+    from .frame_storage import frame_view
+    storage = frame_view(checker, value)
+    if storage is None or checker.reporter.instance_only:
+        return
+    if isinstance(storage, TemporaryOwner):
+        _emit_not_a_view(checker, returned, value,
+                         "it views a temporary copy in the stack frame of the function")
+        return
+    name = checker.name_of(storage)
+    marked = ("take the receiver as `peek self`" if name == "self"
+              else f"take '{name}' with `peek`" if storage in returned.params
+              else f"bind '{name}' with `peek`")
+    _emit_not_a_view(
+        checker, returned, value,
+        f"it views '{name}', which holds a copy in the stack frame of the function",
+        help_text=f"{marked}, so that it is no copy, or drop `peek` from the return and "
+                  "return an owned value")
+
+
 def _emit_not_a_view(checker: 'BorrowChecker', returned: BodyReturn, value: e.ShirExpr,
-                     reason: str) -> None:
+                     reason: str, help_text: Optional[str] = None) -> None:
     sources = ", ".join(f"'{source}'" for source in returned.sources) or "nothing"
     checker.err.emit_with(er.ERR.CE2443, value.loc,
                           value=read_spelled(checker, value), reason=reason) \
         .note_at(f"the answer is declared a borrow of {sources} here", returned.record.span) \
-        .help(f"return a view of {sources}, or drop `peek` and return an owned value") \
+        .help(help_text or f"return a view of {sources}, or drop `peek` and return an owned "
+                           "value") \
         .emit()

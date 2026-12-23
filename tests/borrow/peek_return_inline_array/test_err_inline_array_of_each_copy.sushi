@@ -1,0 +1,132 @@
+# Each name that holds a value has a copy of the inline array in the frame: a plain parameter,
+# `self`, a `let`, a bare binder. A `peek` binder into such a copy points at the frame (#1649).
+# EXPECT_ERROR_CODES_EXACT: CE2443, CE2443, CE2443, CE2443, CE2443, CE2443, CE2443, CE2443, CE2443, CE2443, CE2443, CE2443, CE2443, CE2443, CE2443, CE2443, CE2443, CE2443, CE2443, CE2443, CE2443, CE2443
+# EXPECT_STDERR_CONTAINS: take the receiver as `peek self`
+use <collections/hashmap>
+use <collections/iter>
+
+struct R:
+    i32[4] a
+    i32[] b
+    string n
+
+struct Outer:
+    R r
+    string m
+
+struct Grid:
+    i32[4][3] rows
+    string n
+
+struct Pair:
+    R[2] rs
+
+enum Slot:
+    Has(R)
+    Also(R)
+    Empty
+
+struct Box@(T):
+    T[4] a
+    string n
+
+fn nested(Outer o) peek i32[]:
+    return o.r.a[1..3]
+
+fn nested_let(peek Outer o) peek i32[]:
+    let R q = o.r
+    return q.a[1..3]
+
+fn tuple_part((i32[4], string) t) peek i32[]:
+    return t.0[1..3]
+
+fn destructured(peek (R, string) t) peek i32[]:
+    let (p, _) = t
+    return p.a[1..3]
+
+fn row(Grid g) peek i32[]:
+    return g.rows[1][0..2]
+
+fn row_of_a_view(Grid g) peek i32[]:
+    let i32[4][] w = g.rows[0..2]
+    return w[1][0..2]
+
+fn strings(string[4] s) peek string[]:
+    return s[0..2]
+
+fn item(R[] xs) peek i32[]:
+    foreach(r in xs.iter()):
+        return r.a[1..3]
+    return xs[0].a[1..3]
+
+fn peek_item(Pair p) peek i32[]:
+    foreach(peek r in p.rs.iter()):
+        return r.a[1..3]
+    return p.rs[0].b[1..3]
+
+fn peek_item_of_a_view(Pair p) peek i32[]:
+    let R[] w = p.rs[0..2]
+    foreach(peek r in w.iter()):
+        return r.a[1..3]
+    return w[0].b[1..3]
+
+fn value_item(nom Iterator@(peek R) it, i32[] d) peek i32[]:
+    foreach(r in it):
+        return r.a[1..3]
+    return d
+
+fn payload(peek Slot s, i32[] d) peek i32[]:
+    match s:
+        Slot.Has(r) ->
+            return r.a[1..3]
+        _ ->
+            return d
+
+fn peek_payload(Slot s, i32[] d) peek i32[]:
+    match s:
+        Slot.Has(peek r) | Slot.Also(peek r) ->
+            return r.a[1..3]
+        Slot.Empty ->
+            return d
+
+fn peek_slot(Pair p, i32[] d) peek i32[]:
+    match p.rs.get(1):
+        Maybe.Some(peek r) ->
+            return r.a[1..3]
+        Maybe.None ->
+            return d
+
+fn map_slot(HashMap@(i32, R) m, i32[] d) peek i32[]:
+    match m.get(1):
+        Maybe.Some(r) ->
+            return r.a[1..3]
+        Maybe.None ->
+            return d
+
+fn own_payload(Own@(R) o) peek i32[]:
+    return o.get().a[1..3]
+
+fn reference(R r) peek i32[]:
+    let peek i32[4] a = r.a
+    return a[0..2]
+
+extend R middle() peek i32[]:
+    return self.a[1..3]
+
+extend R static head(R r) peek i32[]:
+    return r.a[0..1]
+
+fn channel(R r) peek i32[] | StdError:
+    return Result.Ok(r.a[0..2])
+
+fn generic@(T)(Box@(T) b) peek T[]:
+    return b.a[0..2]
+
+extend@(T) Box@(T) first() peek T[]:
+    return self.a[0..1]
+
+fn main() i32:
+    let Box@(i32) b = Box([1, 2, 3, 4], "b")
+    println(generic(b)[0])
+    println(b.first()[0])
+    return 0

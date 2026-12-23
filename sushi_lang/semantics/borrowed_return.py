@@ -136,7 +136,7 @@ def borrowed_return_of(decl: Any) -> Optional[BorrowedReturn]:
     return getattr(decl, "borrowed_return", None)
 
 
-def _ok_payload(ty: Optional[Type]) -> Optional[Type]:
+def ok_payload(ty: Optional[Type]) -> Optional[Type]:
     """The `Ok` type of a `Result`, interned or written (`GenericTypeRef`); any other type
     is its own answer."""
     from sushi_lang.semantics.generics.results import is_result_enum, result_ok_err
@@ -155,7 +155,7 @@ def answer_parameters(record: Optional[BorrowedReturn], ret: Optional[Type],
     from sushi_lang.semantics.generics.types import TypeParameter
     if record is None or record.refused:
         return {}
-    answer = _ok_payload(ret)
+    answer = ok_payload(ret)
     if (isinstance(answer, (TypeParameter, UnknownType)) and answer.name in names
             and getattr(answer, "namespace", None) is None):
         return {answer.name: record.span}
@@ -165,7 +165,7 @@ def answer_parameters(record: Optional[BorrowedReturn], ret: Optional[Type],
 def owns_iterator_state(ty: Type) -> bool:
     """Is `ty`, a type argument, an iterator or a `Result` of one? No `peek T` answers it:
     the answer owns the state, and the caller keeps the state of the source."""
-    return isinstance(_ok_payload(ty), IteratorType)
+    return isinstance(ok_payload(ty), IteratorType)
 
 
 def reject_iterator_answer(reporter: Reporter, name: str, ty: Type, span: Optional[Span],

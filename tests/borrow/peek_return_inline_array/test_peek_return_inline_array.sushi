@@ -1,0 +1,232 @@
+# A view of storage that lives after the return stays legal: an inline array of the caller
+# behind a `peek` or a `poke`, a heap buffer behind any copy, and a constant (#1649).
+# EXPECT_NO_LEAKS
+# EXPECT_STDOUT_EXACT: 1792\n1 2\n20 3\n11 12\n12 13\n3 4\n2 3\n11 12\n11 4 3\n2 3\n5 6\nbc\n2 3\n12 13\n2 3\n3 4\n31 32\n2 3\nxyz\n41 42\n0 0\n2 3\n3 4\n1 2\n2\n3\n3\n4\n11\n12\n13\n
+use <collections/hashmap>
+use <collections/iter>
+
+struct R:
+    i32[4] a
+    i32[] b
+    string n
+
+struct Outer:
+    R r
+    string m
+
+struct Grid:
+    i32[4][3] rows
+    string n
+
+struct Pair:
+    R[2] rs
+
+enum Slot:
+    Has(R)
+    Also(R)
+    Empty
+
+const i32[4] FIXED = [31, 32, 33, 34]
+
+struct Box@(T):
+    T[4] a
+    T[] b
+
+fn marked(peek R r) peek i32[]:
+    return r.a[0..2]
+
+fn written(poke R r) peek i32[]:
+    r.a[1] := 20
+    return r.a[1..3]
+
+fn heap_field(R r) peek i32[]:
+    return r.b[0..2]
+
+fn heap_field_of_a_copy(peek R r) peek i32[]:
+    let R p = r
+    return p.b[1..3]
+
+fn reference(peek R r) peek i32[]:
+    let peek R p = r
+    return p.a[2..4]
+
+fn view_of_a_view(peek R r) peek i32[]:
+    let i32[] v = r.a[0..3]
+    v := v[1..3]
+    return v
+
+fn rebound_to_the_heap(R r) peek i32[]:
+    let i32[] v = r.a[0..1]
+    v := r.b[0..2]
+    return v
+
+fn whole(R r) peek R:
+    return r
+
+fn row(R r) peek i32[4]:
+    return r.a
+
+fn nested(peek Outer o) peek i32[]:
+    return o.r.a[1..3]
+
+fn grid(peek Grid g) peek i32[]:
+    let i32[4][] w = g.rows[0..2]
+    return w[1][0..2]
+
+fn string_of_an_array(string[4] s) peek string:
+    let string[] v = s[0..2]
+    return v[0][1..3]
+
+fn item(R[] xs) peek i32[]:
+    foreach(peek r in xs.iter()):
+        return r.a[1..3]
+    return xs[0].a[1..3]
+
+fn heap_field_of_an_item(R[] xs) peek i32[]:
+    foreach(r in xs.iter()):
+        return r.b[1..3]
+    return xs[0].b[1..3]
+
+fn payload(peek Slot s, i32[] d) peek i32[]:
+    match s:
+        Slot.Has(peek r) | Slot.Also(peek r) ->
+            return r.a[1..3]
+        Slot.Empty ->
+            return d
+
+fn slot(HashMap@(i32, R) m, i32[] d) peek i32[]:
+    match m.get(1):
+        Maybe.Some(peek r) ->
+            return r.a[2..4]
+        Maybe.None ->
+            return d
+
+fn walk_own(Own@(R) o) peek Iterator@(i32):
+    return o.get().a[1..3].iter()
+
+fn constant(peek R r) peek i32[]:
+    if (r.b.len() > 100):
+        return r.b
+    return FIXED[0..2]
+
+extend R middle(peek self) peek i32[]:
+    return self.a[1..3]
+
+fn by_a_method(peek R r) peek i32[]:
+    return r.middle()
+
+fn by_a_try(peek R r) peek i32[] | StdError:
+    return Result.Ok(try_half(peek r)??)
+
+fn try_half(peek R r) peek i32[] | StdError:
+    return Result.Ok(r.a[0..2])
+
+fn name(peek R r) peek string:
+    return r.n
+
+fn name_of_a_copy(R r) peek string:
+    return name(peek r)
+
+fn walk(peek R r) peek Iterator@(i32):
+    return r.a.iter().skip(2)
+
+fn heap_walk(R r) peek Iterator@(i32):
+    return r.b.iter()
+
+extend@(T) Box@(T) front(peek self) peek T[]:
+    return self.a[0..2]
+
+fn front_of@(T)(peek Box@(T) b) peek T[]:
+    return b.front()
+
+fn other@(T)(peek Box@(T) x, i32[] d) peek i32[]:
+    return d[0..x.b.len()]
+
+fn through_a_copy@(T)(Box@(T) x, i32[] d) peek i32[]:
+    return other(peek x, d)
+
+fn use_stack() i32:
+    let i32[256] z = [7; 256]
+    let i32 sum = 0
+    foreach(i in 0..256):
+        sum := sum + z[i]
+    return sum
+
+fn make() R:
+    return R([1, 2, 3, 4], from([11, 12, 13]), "x".concat("yz"))
+
+fn show(i32[] v) ~:
+    println("{v[0]} {v[1]}")
+
+fn main() i32:
+    let R changed = make()
+    let i32[] v2 = written(poke changed)
+    let R r = make()
+    let i32[] v1 = marked(peek r)
+    let i32[] v3 = heap_field(r)
+    let i32[] v4 = heap_field_of_a_copy(peek r)
+    let i32[] v5 = reference(peek r)
+    let i32[] v6 = view_of_a_view(peek r)
+    let i32[] v7 = rebound_to_the_heap(r)
+    let R v8 = whole(r)
+    let i32[4] v9 = row(r)
+    let Outer o = Outer(make(), "o")
+    let i32[] v10 = nested(peek o)
+    let Grid g = Grid([[1, 2, 3, 4], [5, 6, 7, 8], [9, 9, 9, 9]], "g")
+    let i32[] v11 = grid(peek g)
+    let string[4] texts = ["ab".concat("cd"), "e", "f", "g"]
+    let string v12 = string_of_an_array(texts)
+    let R[] rs = from([make()])
+    let i32[] v13 = item(rs)
+    let i32[] v14 = heap_field_of_an_item(rs)
+    let Slot s = Slot.Also(make())
+    let i32[] none = from([0, 0])
+    let i32[] v15 = payload(peek s, none)
+    let HashMap@(i32, R) m = HashMap.new()
+    m.insert(1, make())
+    let i32[] v16 = slot(m, none)
+    let Own@(R) boxed = Own.alloc(make())
+    let Iterator@(i32) w1 = walk_own(boxed)
+    let i32[] v17 = constant(peek r)
+    let i32[] v18 = by_a_method(peek r)
+    let string v19 = name_of_a_copy(r)
+    let Iterator@(i32) w2 = walk(peek r)
+    let Iterator@(i32) w3 = heap_walk(r)
+    let Box@(i32) b = Box([41, 42, 43, 44], from([1, 2]))
+    let i32[] v20 = front_of(peek b)
+    let i32[] v21 = through_a_copy(b, none)
+    let i32[] v23 = row(r)[1..3]
+    let i32[] v24 = whole(r).a[2..4]
+    println(use_stack())
+    show(v1)
+    show(v2)
+    show(v3)
+    show(v4)
+    show(v5)
+    show(v6)
+    show(v7)
+    println("{v8.b[0]} {v8.a[3]} {v9[2]}")
+    show(v10)
+    show(v11)
+    println(v12)
+    show(v13)
+    show(v14)
+    show(v15)
+    show(v16)
+    show(v17)
+    show(v18)
+    println(v19)
+    show(v20)
+    show(v21)
+    show(v23)
+    show(v24)
+    match by_a_try(peek r):
+        Result.Ok(v) -> show(v)
+        Result.Err(_) -> println("error")
+    foreach(x in w1):
+        println(x)
+    foreach(x in w2):
+        println(x)
+    foreach(x in w3):
+        println(x)
+    return 0
