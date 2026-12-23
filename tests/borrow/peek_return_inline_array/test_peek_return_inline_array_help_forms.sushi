@@ -1,0 +1,58 @@
+# Each form that the help of CE2443 names for a copy in the stack frame compiles, and its answer
+# views the storage of the caller (#1649).
+# EXPECT_STDOUT_EXACT: "7\n1 2\n1 2\n5 6\n9 8\n"
+# EXPECT_NO_LEAKS
+struct R:
+    i32[4] a
+    string n
+
+enum Slot:
+    Has(R)
+    Empty
+
+struct H:
+    R r
+    Slot s
+    R[] xs
+
+fn of_a_param(peek R param) peek i32[]:
+    let peek R one = param
+    return one.a[0..2]
+
+extend R front(peek self) peek i32[]:
+    let peek R two = self
+    return two.a[0..2]
+
+fn of_a_payload(peek H h) peek i32[]:
+    match h.s:
+        Slot.Has(peek payload) ->
+            return payload.a[0..2]
+        Slot.Empty ->
+            return h.r.a[0..2]
+
+fn of_an_item(peek H h) peek i32[]:
+    foreach(peek item in h.xs.iter()):
+        return item.a[0..2]
+    return h.r.a[0..2]
+
+fn use_stack() i32:
+    let i32[64] z = [7; 64]
+    return z[3]
+
+fn show(i32[] v) ~:
+    println("{v[0]} {v[1]}")
+
+fn main() i32:
+    let R p = R([5, 6, 7, 8], "p".concat("q"))
+    let R x = R([9, 8, 7, 6], "x".concat("y"))
+    let H h = H(R([1, 2, 3, 4], "r".concat("s")), Slot.Has(p), from([x]))
+    let i32[] a = of_a_param(peek h.r)
+    let i32[] b = h.r.front()
+    let i32[] c = of_a_payload(peek h)
+    let i32[] d = of_an_item(peek h)
+    println(use_stack())
+    show(a)
+    show(b)
+    show(c)
+    show(d)
+    return 0

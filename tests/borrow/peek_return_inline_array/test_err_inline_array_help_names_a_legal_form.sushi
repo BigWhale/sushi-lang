@@ -1,0 +1,108 @@
+# The help of CE2443 for a copy in the stack frame names a `peek` only where it compiles, one for
+# each name of the chain (`test_peek_return_inline_array_help_forms.sushi` has the same forms with
+# the help applied). The answer of a call or of a `??`, a rebound name, a binder of a destructure,
+# of a nested pattern or of a match over a temporary, and an item of an adapter take no `peek`, so
+# the help is the default one (#1649).
+# EXPECT_ERROR_CODES_EXACT: CE2443, CE2443, CE2443, CE2443, CE2443, CE2443, CE2443, CE2443, CE2443, CE2443, CE2443, CE2443
+# EXPECT_STDERR_CONTAINS: help: return a view of 'answer', or drop `peek` and return an owned value
+# EXPECT_STDERR_CONTAINS: help: return a view of 'chained', or drop `peek` and return an owned value
+# EXPECT_STDERR_CONTAINS: help: return a view of 'tried', or drop `peek` and return an owned value
+# EXPECT_STDERR_CONTAINS: help: return a view of 'rebound', or drop `peek` and return an owned value
+# EXPECT_STDERR_CONTAINS: help: return a view of 'parted', or drop `peek` and return an owned value
+# EXPECT_STDERR_CONTAINS: help: return a view of 'nested', or drop `peek` and return an owned value
+# EXPECT_STDERR_CONTAINS: help: return a view of 'matched', or drop `peek` and return an owned value
+# EXPECT_STDERR_CONTAINS: help: return a view of 'adapted', or drop `peek` and return an owned value
+# EXPECT_STDERR_CONTAINS: help: bind 'one' with `peek` and take 'param' with `peek`, so that the answer views no copy, or drop `peek` from the return and return an owned value
+# EXPECT_STDERR_CONTAINS: help: bind 'two' with `peek` and take the receiver as `peek self`, so that the answer views no copy
+# EXPECT_STDERR_CONTAINS: help: bind 'payload' with `peek`, so that the answer views no copy
+# EXPECT_STDERR_CONTAINS: help: bind 'item' with `peek`, so that the answer views no copy
+# EXPECT_STDERR_LACKS: bind 'r' with
+# EXPECT_STDERR_LACKS: bind 'q' with
+use <collections/iter>
+
+struct R:
+    i32[4] a
+    string n
+
+enum Slot:
+    Has(R)
+    Empty
+
+struct H:
+    R r
+    Slot s
+    (R, i32) pair
+    R[] xs
+
+fn row(peek H h) peek R:
+    return h.r
+
+fn slot(peek H h) peek Slot:
+    return h.s
+
+fn try_row(peek H h) peek R | StdError:
+    return Result.Ok(h.r)
+
+fn of_an_answer(peek H answer) peek i32[]:
+    let R r = row(peek answer)
+    return r.a[0..2]
+
+fn of_a_let_of_an_answer(peek H chained) peek i32[]:
+    let R q = row(peek chained)
+    let R r = q
+    return r.a[0..2]
+
+fn of_a_try(peek H tried) peek i32[] | StdError:
+    let R r = try_row(peek tried)??
+    return Result.Ok(r.a[0..2])
+
+fn of_a_rebound_name(peek H rebound) peek i32[]:
+    let R r = rebound.r
+    r := row(peek rebound)
+    return r.a[0..2]
+
+fn of_a_destructure(peek H parted) peek i32[]:
+    let (r, _) = parted.pair
+    return r.a[0..2]
+
+fn of_a_nested_pattern(peek H nested) peek i32[]:
+    match (nested.s, 1):
+        (Slot.Has(r), _) ->
+            return r.a[0..2]
+        _ ->
+            return nested.r.a[0..2]
+
+fn of_a_temporary_scrutinee(peek H matched) peek i32[]:
+    match slot(peek matched):
+        Slot.Has(r) ->
+            return r.a[0..2]
+        Slot.Empty ->
+            return matched.r.a[0..2]
+
+fn of_an_adapter(peek H adapted) peek i32[]:
+    foreach(r in adapted.xs.iter().take(1)):
+        return r.a[0..2]
+    return adapted.r.a[0..2]
+
+fn of_a_param(R param) peek i32[]:
+    let R one = param
+    return one.a[0..2]
+
+extend R front() peek i32[]:
+    let R two = self
+    return two.a[0..2]
+
+fn of_a_payload(peek H h) peek i32[]:
+    match h.s:
+        Slot.Has(payload) ->
+            return payload.a[0..2]
+        Slot.Empty ->
+            return h.r.a[0..2]
+
+fn of_an_item(peek H h) peek i32[]:
+    foreach(item in h.xs.iter()):
+        return item.a[0..2]
+    return h.r.a[0..2]
+
+fn main() i32:
+    return 0

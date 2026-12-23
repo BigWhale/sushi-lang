@@ -33,6 +33,7 @@ from sushi_lang.semantics.ownership import is_own_type
 from sushi_lang.semantics.shir import exprs as e
 from sushi_lang.semantics.shir.callee import Builtin
 from sushi_lang.semantics.shir.ids import LocalId
+from sushi_lang.semantics.shir.loop_kind import Cursor, HashMapCursor, LoopKind
 from sushi_lang.semantics.shir.nodes import Hole, ShirNode
 from sushi_lang.semantics.type_predicates import is_instance_of
 from sushi_lang.semantics.typesys import Type, deref_type
@@ -166,6 +167,17 @@ def _reference_walk(expr: e.ShirExpr) -> Walked:
 def _keeps_the_place(method: str, receiver: Optional[Type]) -> bool:
     return (is_instance_of(receiver, "HashMap") if method == "get_or_insert"
             else is_own_type(receiver))
+
+
+#: The producers whose item has storage in the container.
+_ADDRESSABLE = frozenset({"iter", "keys", "values"})
+
+
+def walks_places(kind: Optional[LoopKind], iterable: e.ShirExpr) -> bool:
+    """Whether the item of a walk of `iterable` has storage in a container, so that a `peek` or
+    a `poke` binder can point into it (CE2423)."""
+    return (isinstance(kind, (Cursor, HashMapCursor)) and isinstance(iterable, e.Call)
+            and isinstance(iterable.target, e.Dotted) and iterable.target.name in _ADDRESSABLE)
 
 
 def is_a_place(expr: e.ShirExpr) -> bool:

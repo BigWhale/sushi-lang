@@ -433,7 +433,8 @@ def _reject_view_of_the_frame(checker: 'BorrowChecker', returned: BodyReturn,
     """CE2443 for a view of a source that points at a copy of it in the frame of the function
     (`frame_storage.py`). The template answers for each copy of it: its types are the types
     that the callee and the slices are written with."""
-    from .frame_storage import frame_view, slot_of
+    from .frame_escapes import peek_steps, slot_of
+    from .frame_storage import frame_view
     storage = frame_view(checker, value)
     if storage is None or checker.reporter.instance_only:
         return
@@ -448,14 +449,13 @@ def _reject_view_of_the_frame(checker: 'BorrowChecker', returned: BodyReturn,
             "from the return and return an owned value")
         return
     name = checker.name_of(storage)
-    marked = ("take the receiver as `peek self`" if name == "self"
-              else f"take '{name}' with `peek`" if storage in returned.params
-              else f"bind '{name}' with `peek`")
+    steps = peek_steps(checker, storage)
     _emit_not_a_view(
         checker, returned, value,
         f"it views '{name}', which holds a copy in the stack frame of the function",
-        help_text=f"{marked}, so that it is no copy, or drop `peek` from the return and "
-                  "return an owned value")
+        help_text=None if steps is None else
+        f"{' and '.join(steps)}, so that the answer views no copy, or drop `peek` from the "
+        "return and return an owned value")
 
 
 def _emit_not_a_view(checker: 'BorrowChecker', returned: BodyReturn, value: e.ShirExpr,

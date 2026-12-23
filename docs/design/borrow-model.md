@@ -815,8 +815,11 @@ fn main() i32:
 With a plain `R r`, `return r.a[0..2]` is refused, and so is `let R p = r` / `return p.a[0..2]`
 for a `peek R r`. The escape is a `peek` at the name: `peek R r`, `let peek R p = r`,
 `foreach(peek r in ...)`, `peek self`. For a copy that a value reads out of a slot (`o.get()`,
-`m.get_or_insert(k, v)`), it is a `let peek R p = o.get()`; the answer of a `peek R` function has no
-slot, and it is refused with no such help. A chain of `let peek` and `let poke` points at the first
+`m.get_or_insert(k, v)`), it is a `let peek R p = o.get()`. The help names a `peek` only
+where it compiles, for each name of the chain (`passes/borrow/frame_escapes.py`): the answer of a
+call or of a `??` is no place (CE2404), a binder of a destructure or of a nested pattern takes no
+mode, and a rebound name is no reference. For these the help is the default one: return another
+view of the source, or an owned value. A chain of `let peek` and `let poke` points at the first
 place; one plain `let` in the chain is a copy. A return of an inline value itself (`return r`,
 `return r.a` from a `peek i32[4]`) is legal, because the caller gets the value and no address of it.
 

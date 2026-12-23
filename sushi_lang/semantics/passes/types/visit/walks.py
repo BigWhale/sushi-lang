@@ -30,6 +30,7 @@ from sushi_lang.semantics.passes.types.resolution import resolve_variable_type
 from sushi_lang.semantics.passes.types.statements import protocol_item_type
 from sushi_lang.semantics.passes.types.utils import validate_type_name
 from sushi_lang.semantics.passes.types.visit.iterator_methods import next_call
+from sushi_lang.semantics.places import walks_places
 from sushi_lang.semantics.shir import exprs as e
 from sushi_lang.semantics.shir import stmts as s
 from sushi_lang.semantics.shir.callee import Builtin
@@ -40,10 +41,6 @@ from sushi_lang.semantics.typesys import IteratorType, Type, deref_type
 
 if TYPE_CHECKING:
     from sushi_lang.semantics.passes.types import TypeValidator
-
-#: The producers whose item has storage in the container.
-_ADDRESSABLE = frozenset({"iter", "keys", "values"})
-
 
 def check_iterator_walk(validator: TypeValidator, node: s.Loop, source: s.Items) -> bool:
     """The iterable, the binder and the kind of a walk. True when the pass goes on with the
@@ -70,7 +67,7 @@ def check_iterator_walk(validator: TypeValidator, node: s.Loop, source: s.Items)
         marker = Span(end.end_line, end.end_col - len("??"), end.end_line, end.end_col)
         er.emit(validator.reporter, er.ERR.CE2517, marker, ty=display_type(item))
         return False
-    if isinstance(source.by, s.Ref) and not _addressable(iterable, kind):
+    if isinstance(source.by, s.Ref) and not walks_places(kind, iterable):
         er.emit(validator.reporter, er.ERR.CE2423, source.by.loc or node.loc)
         return False
     answers = validator.body_answers()
@@ -87,12 +84,6 @@ def unwraps_a_try_binder(validator: TypeValidator, node: s.Assign) -> bool:
     value = node.value
     return (isinstance(value, e.Try) and isinstance(value.inner, e.LocalRef)
             and validator.body_locals[value.inner.local].name is None)
-
-
-def _addressable(iterable: e.ShirExpr, kind: LoopKind) -> bool:
-    """Whether the item of the walk has storage in a container."""
-    return (isinstance(kind, (Cursor, HashMapCursor)) and isinstance(iterable, e.Call)
-            and isinstance(iterable.target, e.Dotted) and iterable.target.name in _ADDRESSABLE)
 
 
 def _protocol(validator: TypeValidator, iterable: e.ShirExpr,

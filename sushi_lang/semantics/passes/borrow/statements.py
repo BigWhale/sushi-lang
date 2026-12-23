@@ -688,6 +688,13 @@ def _binder_roots(node: s.Match, pattern: p.ShirPattern, roots: tuple[Part, ...]
             for local, part in binder_parts(item) if local in read]
 
 
+def roots_of_binder(node: s.Match, pattern: p.ShirPattern, local: LocalId
+                    ) -> tuple[e.ShirExpr, ...]:
+    """Each root of the match `node` that the binder `local` of an arm views."""
+    return tuple(root for binder, root, _part
+                 in _binder_roots(node, pattern, in_place_parts(node)) if binder == local)
+
+
 def _note_lent_roots(checker: 'BorrowChecker', node: s.Match, pattern: p.ShirPattern,
                      roots: tuple[Part, ...]) -> None:
     """A binder into a lent iterator that the match holds (`match view(peek s):`,
