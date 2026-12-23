@@ -1,0 +1,35 @@
+# A `poke` iterator parameter that only steps its cursor stays legal, over a borrowed and over
+# an owned iterator, and an item of the caller stays alive over the call.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_NO_LEAKS: true
+# EXPECT_STDOUT_EXACT: "one\ntwo\nthree\none\nalpha\nbeta\ngamma\n"
+use <collections/iter>
+
+fn owned() Iterator@(peek string):
+    return "alpha beta gamma".concat("").split_whitespace()
+
+fn step(poke Iterator@(peek string) it) ~:
+    match it.next():
+        Maybe.Some(s) -> println(s)
+        Maybe.None -> println("none")
+
+fn walk(poke Iterator@(peek string) it) ~:
+    foreach(s in it):
+        println(s)
+        break
+
+fn main() i32:
+    let string text = "one two three".concat("")
+    let Iterator@(peek string) c = text.split_whitespace()
+    match c.next():
+        Maybe.Some(first) ->
+            println(first)
+            step(poke c)
+            walk(poke c)
+            println(first)
+        Maybe.None -> println("none")
+    let Iterator@(peek string) o = owned()
+    step(poke o)
+    walk(poke o)
+    step(poke o)
+    return 0

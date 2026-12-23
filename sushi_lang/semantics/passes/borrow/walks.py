@@ -39,8 +39,8 @@ from .consume import consume, decide, held_places, source_class, value_owners
 from .diagnostics import emit_change_under_iterator, spelled
 from .expressions import reject_a_use_after_the_change
 from .iterators import (
-    holds_owned_storage, is_lent_iterator_param, is_producer, lent_owners, owns_its_items,
-    walks_in_place)
+    copied_owners, holds_owned_storage, is_lent_iterator_param, is_producer, lent_owners,
+    owns_its_items, walks_in_place)
 from .reads import (
     borrow_owner, field_path, names_an_owner, read_type, readonly_view_on_path,
     reads_a_refused_write)
@@ -110,14 +110,19 @@ def check_value_walk(checker: 'BorrowChecker', node: s.Loop, source: s.Items) ->
     else:
         decide(checker, iterable, Provenance.FRESH, source_class(checker, iterable))
     clear_borrows(checker)
+    copied = copied_owners(checker, iterable, owners or ())
+    frozen = tuple(owner for owner in owners or () if owner not in copied)
     frame: list[tuple[Owner, Owner]] = []
-    walk = _freeze_owners(checker, node, iterable, owners or (), frame)
+    walk = _freeze_owners(checker, node, iterable, frozen, frame)
     item = () if isinstance(source.binder, s.Discard) else (source.binder,)
     if item:
         walked = borrow_owner(checker, iterable) if in_place else None
+        dies = not in_place and _dies_with_the_loop(checker, iterable)
+        # An item that leaves the function is in the storage of a `nom` parameter.
+        lent = (owners or () if checker.borrowed_return is not None and not in_place and not dies
+                else frozen)
         _declare_value_item(checker, node, source,
-                            owners if walked is None else (*(owners or ()), walked), frame,
-                            in_place)
+                            lent if walked is None else (*lent, walked), frame, dies)
         if walk is not None:
             checker.borrow_state[source.binder].covered_by = walk.local
 
@@ -167,8 +172,8 @@ def _freeze_owners(checker: 'BorrowChecker', node: s.Loop, iterable: e.ShirExpr,
 
 
 def _declare_value_item(checker: 'BorrowChecker', node: s.Loop, source: s.Items,
-                        owners: Optional[tuple['Owner', ...]],
-                        frame: list[tuple['Owner', 'Owner']], in_place: bool) -> None:
+                        owners: tuple['Owner', ...],
+                        frame: list[tuple['Owner', 'Owner']], dies: bool) -> None:
     """The binder of a value walk: a read-only view of a lent item, else an owned local of
     the body. The answer of a `next()` is owned. The item of a walk in place borrows the
     walked iterator too: a write of it in the body (`it.next()`, a rebind) changes it."""
@@ -180,15 +185,19 @@ def _declare_value_item(checker: 'BorrowChecker', node: s.Loop, source: s.Items,
                                     var_type=checker.local_type(source.binder),
                                     declared_at_span=at))
         return
-    declare_bare_binders(checker, [(source.binder, at)], {source.binder: owners or ()},
+    declare_bare_binders(checker, [(source.binder, at)], {source.binder: owners},
                          node.body, frame, {source.binder: held_places(checker, source.iterable)})
+    checker.borrow_state[source.binder].dies_with_the_loop = dies
+
+
+def _dies_with_the_loop(checker: 'BorrowChecker', iterable: e.ShirExpr) -> bool:
+    """Can an item of a walk that takes `iterable`, in a body with a `peek` return, be in
+    storage that the loop frees? The caller answers for the storage that it gave to a `nom`
+    parameter."""
     returned = checker.borrowed_return
-    if returned is not None and not in_place:
-        # The caller answers for the storage that it gave to a `nom` parameter.
-        given = frozenset(param for param in returned.params
-                          if is_lent_iterator_param(checker, param))
-        checker.borrow_state[source.binder].dies_with_the_loop = holds_owned_storage(
-            checker, source.iterable, given)
+    return returned is not None and holds_owned_storage(
+        checker, iterable, frozenset(param for param in returned.params
+                                     if is_lent_iterator_param(checker, param)))
 
 
 def _receiver(checker: 'BorrowChecker', iterable: e.Call) -> e.ShirExpr:

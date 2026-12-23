@@ -4,7 +4,7 @@ The row holds the argument index of each parameter of the callee that takes a le
 iterator (docs/design/ir.md 7.3). The rule is `semantics/lent_iterator_params.py`'s, and
 it reads the parameters as written. A copy of a generic template has the substituted
 types, so the row of a call of a copy reads the parameters of its template: an extension
-template or a generic perk implementation.
+template or a generic perk implementation. The opaque poke row compares the two.
 """
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING, Any, Optional
 
 from sushi_lang.semantics.generics.extension_targets import perk_template_id
 from sushi_lang.semantics.lent_iterator_params import (
-    holds_lent_iterator, lent_iterator_positions)
+    holds_lent_iterator, lent_iterator_positions, opaque_poke_positions, written_type_of)
 from sushi_lang.semantics.passes.collect.functions import ExtensionMethod
 from sushi_lang.semantics.typesys import FunctionType
 
@@ -37,6 +37,16 @@ def record_value_lent_positions(validator: 'TypeValidator', call: Any,
                                                      strict=True))
         if holds_lent_iterator(ty, mode.consumes))
     validator.body_answers().record_lent_positions(call.shir_id, positions)
+
+
+def record_call_opaque_pokes(validator: 'TypeValidator', call: Any, callee: Any) -> None:
+    """The opaque poke row of the SHIR `call` of `callee`, a declaration or an instance: a
+    parameter of a copy of a function has its written type, and a parameter of a copy of a
+    method has the type of its template."""
+    params = getattr(callee, "params", None) or ()
+    declared = getattr(_written_callee(validator, callee), "params", None) or ()
+    positions = opaque_poke_positions(params, [written_type_of(param) for param in declared])
+    validator.body_answers().record_opaque_pokes(call.shir_id, positions)
 
 
 def _written_callee(validator: 'TypeValidator', callee: Any) -> Any:

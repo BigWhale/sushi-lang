@@ -23,7 +23,7 @@ from sushi_lang.semantics.typesys import BuiltinType, FunctionType, ReferenceTyp
 
 from .borrowed_returns import (
     binds_the_answer, borrowed_call, call_owners, reject_view_of_temporary)
-from .iterators import lent_owners
+from .iterators import copied_owners, lent_owners
 from .diagnostics import (
     CopyUse,
     emit_consume_of_borrow,
@@ -500,6 +500,7 @@ def record_lent_binding(checker: 'BorrowChecker', dest: BorrowState, owners: tup
     record_owners(checker.borrow_state, dest, owners, at,
                   checker._scope_binding_borrows[-1] if frame is None else frame,
                   held_places(checker, value))
+    dest.copies = copied_owners(checker, value, owners)
 
 
 def value_owners(checker: 'BorrowChecker', value: e.ShirExpr) -> tuple:

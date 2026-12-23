@@ -1,0 +1,17 @@
+# A function value with a `poke Iterator@(...)` parameter cannot be a copy of a function that
+# writes `poke T` there: the caller of the value cannot see that it can store any `T`.
+# EXPECT_ERROR_CODES_EXACT: CE2093
+use <collections/iter>
+
+fn set@(T)(poke T a, fn() -> T make) ~:
+    a := make()
+
+fn owned() Iterator@(peek string):
+    return "alpha beta gamma".concat("").split_whitespace()
+
+fn main() i32:
+    let fn(poke Iterator@(peek string), fn() -> Iterator@(peek string)) -> ~ f = set
+    let string text = "one two".concat("")
+    let Iterator@(peek string) c = text.split_whitespace()
+    f(poke c, owned)
+    return 0

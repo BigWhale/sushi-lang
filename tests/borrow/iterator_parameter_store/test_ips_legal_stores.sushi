@@ -1,0 +1,76 @@
+# The stores that stay legal: an iterator whose text is a literal, an iterator that lends no
+# part of an item, a store in a `let` that owns its iterator or through a view of it, a part of
+# a container or of a struct, an `Err`, and a generic `poke T` over an owned iterator.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_NO_LEAKS: true
+# EXPECT_STDOUT_EXACT: "red\nblue\n5\n6\nalpha\nbeta\ngamma\nalpha\nalpha\nalpha\nalpha\nerr\nalpha\n"
+use <collections/iter>
+
+struct Holder:
+    Iterator@(peek string) it
+
+fn owned() Iterator@(peek string):
+    return "alpha beta gamma".concat("").split_whitespace()
+
+fn view(peek string s) peek Iterator@(peek string) | StdError:
+    return Result.Ok(s.split_whitespace())
+
+fn literal(poke Iterator@(peek string) it) ~:
+    it := "blue green".split_whitespace()
+
+fn numbers(poke Iterator@(i32) it) ~:
+    it := 5..7
+
+fn of_a_field(poke Holder h) ~:
+    h.it := owned()
+
+fn of_a_payload(poke Maybe@(Iterator@(peek string)) m) ~:
+    match m:
+        Maybe.Some(poke j) -> j := owned()
+        Maybe.None -> println("none")
+
+fn failed(poke Result@(Iterator@(peek string), StdError) r) ~:
+    r := Result.Err(StdError.Error)
+
+fn set@(T)(poke T a, nom T b) ~:
+    a := b
+
+fn main() i32:
+    let string text = "red two three".concat("")
+    let Iterator@(peek string) c = text.split_whitespace()
+    println(c.next().realise("-"))
+    literal(poke c)
+    println(c.next().realise("-"))
+    let i32[] xs = from([1, 2])
+    let Iterator@(i32) n = xs.iter()
+    numbers(poke n)
+    foreach(x in n):
+        println(x)
+    let Iterator@(peek string) o = owned()
+    let poke Iterator@(peek string) j = o
+    j := owned()
+    foreach(s in j):
+        println(s)
+    o := owned()
+    println(o.next().realise("-"))
+    let Holder h = Holder(owned())
+    of_a_field(poke h)
+    println(h.it.next().realise("-"))
+    let Iterator@(peek string)[] list = from([owned()])
+    foreach(poke k in list.iter()):
+        k := owned()
+        println(k.next().realise("-"))
+    let Maybe@(Iterator@(peek string)) m = Maybe.Some(owned())
+    of_a_payload(poke m)
+    match m:
+        Maybe.Some(poke k) -> println(k.next().realise("-"))
+        Maybe.None -> println("none")
+    let Result@(Iterator@(peek string), StdError) r = view(peek text)
+    failed(poke r)
+    match r:
+        Result.Ok(_) -> println("ok")
+        Result.Err(_) -> println("err")
+    let Iterator@(peek string) g = owned()
+    set(poke g, nom owned())
+    println(g.next().realise("-"))
+    return 0

@@ -128,13 +128,14 @@ def call_owners(checker: 'BorrowChecker',
     call makes over a temporary (`words(make())`) gives that temporary. The item of
     `it.next()` is in the storage that the iterator walks: it views the owners of a lent
     iterator, and it views the iterator too when the iterator owns storage
-    (`item_borrows_iterator`). A source that is the answer of a borrowed call views the
+    (`item_borrows_iterator`), and then not what the iterator only copies
+    (`copied_owners`). A source that is the answer of a borrowed call views the
     owners of that call. A literal is storage that the program keeps: it has no owner. A
     place views its root and the owners of the root (`view_owners`). Any other source is a
     temporary, which is an owner too (`TemporaryOwner`).
     """
     from .consume import view_owners
-    from .iterators import item_borrows_iterator, lent_owners
+    from .iterators import copied_owners, item_borrows_iterator, lent_owners
     lent_positions = checker.answers().lent_positions_of(call.shir_id)
     owners: tuple[Owner, ...] = ()
     for position, source in call_sources(checker.answers(), call):
@@ -148,7 +149,9 @@ def call_owners(checker: 'BorrowChecker',
             found = walked
             if item_borrows_iterator(checker, source) and names_an_owner(checker, source):
                 owner = borrow_owner(checker, source)
-                found = (*found, *(view_owners(checker, owner) if owner is not None else ()))
+                copied = copied_owners(checker, source, found)
+                found = (*(each for each in found if each not in copied),
+                         *(view_owners(checker, owner) if owner is not None else ()))
         elif inner is not None:
             found = call_owners(checker, inner)[0]
         elif names_an_owner(checker, source):
@@ -400,7 +403,13 @@ def _outside(checker: 'BorrowChecker', returned: BodyReturn,
     if any(isinstance(owner, TemporaryOwner) for owner in owners):
         return _TEMPORARY
     for owner in owners:
-        if owner in returned.source_locals or _is_a_view(checker, owner):
+        if owner in returned.source_locals:
+            continue
+        if _is_a_view(checker, owner):
+            view = checker.borrow_state[owner]
+            reason = _outside(checker, returned, (*view.borrows_from, *view.temporaries))
+            if reason is not None:
+                return reason
             continue
         name = checker.name_of(owner)
         if owner in returned.params:
@@ -410,10 +419,12 @@ def _outside(checker: 'BorrowChecker', returned: BodyReturn,
 
 
 def _is_a_view(checker: 'BorrowChecker', owner: Owner) -> bool:
-    """Is `owner` a `let` of a view whose owners are known? Its owners are judged instead."""
+    """Is `owner` a `let` of a view, or a `let` reference, whose owners are known? Its owners
+    are judged instead. A binder and a loop item are not one, and nor is a plain copy of an
+    answer, which has owners too."""
     state = checker.borrow_state.get(owner)
-    return (state is not None and state.is_let_borrow and not state.is_lent_iterator
-            and bool(state.borrows_from))
+    return (state is not None and (state.is_let_borrow or state.is_let_reference)
+            and not state.is_lent_iterator and bool(state.borrows_from))
 
 
 def _reject_view_of_the_frame(checker: 'BorrowChecker', returned: BodyReturn,

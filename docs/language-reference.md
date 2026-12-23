@@ -1646,14 +1646,19 @@ fn main() i32:
 
 A borrowed iterator is still destroyed at the end of its scope, because it owns its own
 state. A callee walks an iterator through `poke`, and a `foreach` over a `let` that
-borrows walks it in place. A `nom` parameter whose written type is `Iterator@(...)` takes a
+borrows walks it in place. The callee cannot store an iterator that can own its storage in a
+parameter that is not `nom` (`it := make()`), because the caller does not see the store: this is
+[CE2426](error-catalog.md#ce2426). Return the new iterator, or step this one with `next()`. A
+generic `poke T` does not take a borrowed iterator. A `nom` parameter whose written type is `Iterator@(...)` takes a
 borrowed iterator: the caller gives it with `nom` (a `let` that held it is spent), and the
 callee can walk it, adapt it, give it on and drop it. The callee cannot keep it: a store, an
 owned return, a push and a capture are [CE2411](error-catalog.md#ce2411). A `peek` return can
 give it back, or an adapter over it, and the answer borrows the owner of the caller's
 argument. A generic `nom T` does not take a borrowed iterator, also when `T` is an
 iterator. `it.clone()` copies the cursor and not the container; the
-clone of a borrowed iterator borrows the same owner. `Iterator.new` names the type, so it
+clone of a borrowed iterator borrows the same owner. A clone of an iterator parameter does not
+freeze the parameter, so a function can look ahead with a clone and then step the parameter.
+`Iterator.new` names the type, so it
 needs `use <collections/iter>`. There is no implicit conversion from a type with `next()`.
 
 A `foreach` over `xs.iter()`, `m.keys()` or a range written as the iterable walks the

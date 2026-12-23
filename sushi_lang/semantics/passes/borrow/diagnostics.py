@@ -503,6 +503,34 @@ def emit_consume_of_borrow(checker: 'BorrowChecker', name: str,
     diag.emit()
 
 
+def _emit_owned_store(checker: 'BorrowChecker', local: 'Owner', span: Optional[Span]):
+    """CE2426 for a name that can view a lent iterator, with a note at the name."""
+    state = checker.borrow_state[local]
+    diag = checker.err.emit_with(er.ERR.CE2426, span, name=state.name)
+    declared = state.declared_at_span or state.bound_at_span
+    if declared is not None:
+        diag.note_at(f"'{state.name}' can hold an iterator that another name reads as a "
+                     "borrowed one", declared)
+    return diag
+
+
+def emit_owned_store(checker: 'BorrowChecker', local: 'Owner', span: Optional[Span],
+                     value: e.ShirExpr) -> None:
+    """A store of an iterator that can own its storage where a lent one can be (#1643)."""
+    _emit_owned_store(checker, local, span) \
+        .note_at("this iterator can own the storage of its items", value.loc) \
+        .help("no other name sees the store, so an item can outlive its storage; return the "
+              "new iterator, or step this one with `next()`").emit()
+
+
+def emit_opaque_store(checker: 'BorrowChecker', local: 'Owner', span: Optional[Span]) -> None:
+    """A lent iterator at a `poke T` parameter, which can store any `T` (#1643)."""
+    _emit_owned_store(checker, local, span) \
+        .help("the parameter is a `poke` of a type parameter, so the callee can store an "
+              "iterator that owns its storage there; give it an iterator that owns its "
+              "storage, or write `poke Iterator@(...)` in the declaration").emit()
+
+
 def _note_opaque_mover(checker: 'BorrowChecker', diag, ty) -> None:
     """A note at the type parameter whose value moves, when it does not promise `Clone`."""
     param = opaque_without_clone(checker, ty)

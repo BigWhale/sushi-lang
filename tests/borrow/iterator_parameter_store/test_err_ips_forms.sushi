@@ -1,0 +1,70 @@
+# A store of an iterator that can own storage in an iterator parameter is refused: the caller
+# can hold the iterator as a borrowed one, and it cannot see the store. Each form of a store
+# through a parameter, or through a view of one, has one error.
+# EXPECT_ERROR_CODES_EXACT: CE2426, CE2426, CE2426, CE2426, CE2426, CE2426, CE2426, CE2426, CE2426, CE2426, CE2426, CE2426, CE2426, CE2426
+use <collections/iter>
+
+fn owned() Iterator@(peek string):
+    return "alpha beta gamma".concat("").split_whitespace()
+
+fn pair() (Iterator@(peek string), i32):
+    return (owned(), 1)
+
+fn by_poke(poke Iterator@(peek string) it) ~:
+    it := owned()
+
+fn plain(Iterator@(peek string) it) peek Iterator@(peek string):
+    it := owned()
+    return it.clone()
+
+fn in_a_branch(poke Iterator@(peek string) it, bool b) ~:
+    if (b):
+        it := owned()
+
+fn in_a_loop(poke Iterator@(peek string) it) ~:
+    foreach(_ in 0..2):
+        it := from(["a".concat("b")]).iter()
+
+fn of_a_local(poke Iterator@(peek string) it) ~:
+    let Iterator@(peek string) o = owned()
+    it := o
+
+fn destructured(poke Iterator@(peek string) it) ~:
+    let i32 n = 0
+    (it, n) := pair()
+    println(n)
+
+fn destructured_literal(poke Iterator@(peek string) it) ~:
+    let i32 n = 0
+    (it, n) := (owned(), 1)
+    println(n)
+
+fn through_a_view(poke Iterator@(peek string) it) ~:
+    let poke Iterator@(peek string) j = it
+    j := owned()
+
+fn through_a_binder(poke Iterator@(peek string) it) ~:
+    match (it, 1):
+        (poke j, _) -> j := owned()
+
+fn a_result(poke Result@(Iterator@(peek string), StdError) r) ~:
+    r := Result.Ok(owned())
+
+fn a_payload(poke Result@(Iterator@(peek string), StdError) r) ~:
+    match r:
+        Result.Ok(poke j) -> j := owned()
+        Result.Err(_) -> println("err")
+
+fn a_tuple_item(poke Iterator@((i64, peek string)) it) ~:
+    it := from(["a".concat("b")]).iter().enumerate()
+
+extend Iterator@(peek string) reset(poke self) ~:
+    self := owned()
+
+fn main() i32:
+    let fn(poke Iterator@(peek string)) -> ~ f = |poke Iterator@(peek string) it|:
+        it := owned()
+    let string text = "one two".concat("")
+    let Iterator@(peek string) c = text.split_whitespace()
+    f(poke c)
+    return 0

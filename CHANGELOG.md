@@ -106,6 +106,11 @@ All notable changes to Sushi Lang will be documented in this file.
 
 ### Fixed
 
+- **A view or a clone of a parameter is legal in more safe programs (#1647).** A clone of an
+  iterator parameter does not freeze the parameter: a move, a `next()` or a rebind of `it` while
+  `let c = it.clone()` lives was CE2412. A `peek` function can return a clone of a view of its
+  iterator parameter (`let peek y = it`, `return y.clone()`), and a `let` of a part that it reads
+  through a `let peek` or `let poke` view of a parameter. The two were CE2443.
 - **A view of a temporary cannot outlive the temporary through an adapter or a clone (#1645).**
   `let j = words(make()).skip(1)` compiled, and the program read freed memory. So did a `let` of
   each lazy adapter, of a `.clone()`, and of the payload that `??`, `realise` or `expect` gives.
@@ -115,6 +120,12 @@ All notable changes to Sushi Lang will be documented in this file.
   `fn same@(T)(T a) peek T:`, `same(words)` with an iterator was the internal error CE0149, and
   with a `Result` of an iterator CE0158. The error is at the call, for a function, a method and a
   static. A `T` that holds an iterator in a struct, a tuple, a `Maybe` or an array is legal.
+- **A store of an iterator that can own its storage in an iterator parameter is refused (#1643).**
+  With `fn rebind(poke Iterator@(peek string) it)`, the store `it := make()` compiled, and an item
+  that the caller held read freed memory. It is CE2426 now, also through a view of the parameter
+  and through a `poke` view of a `let` that holds a borrowed iterator. Return the new iterator, or
+  step this one with `next()`. A generic `poke T` parameter does not take a borrowed iterator
+  (CE2426 at the call, CE2093 for a function value).
 - **A function can return an item of its `nom` iterator parameter (#1644).** With
   `fn first(nom Iterator@(peek string) it) peek string`, most uses of `first(nom t.split(" "))`
   were the internal error CE0158. The answer borrows `t` now, and a change of `t` while the answer

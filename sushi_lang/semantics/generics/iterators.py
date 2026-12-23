@@ -16,7 +16,7 @@ from types import MappingProxyType
 from typing import AbstractSet, Any, Callable, Dict, Mapping, Optional, Tuple, cast
 
 from sushi_lang.semantics.generics.tuples import is_tuple_type, tuple_elements, tuple_ref
-from sushi_lang.semantics.typesys import BorrowMode, IteratorType, ReferenceType, Type
+from sushi_lang.semantics.typesys import BorrowMode, IteratorType, ReferenceType, Type, deref_type
 
 ITERATOR_BASE = "Iterator"
 
@@ -161,6 +161,16 @@ def answers_an_iterator(ty: Any) -> bool:
     from sushi_lang.semantics.type_predicates import is_instance_of
     return isinstance(ty, IteratorType) or (is_instance_of(ty, "Result")
                                             and isinstance(result_ok_err(ty)[0], IteratorType))
+
+
+def lends_items(ty: Any) -> bool:
+    """Is `ty`, under a reference, an iterator that lends a part of an item, or a `Result` of
+    such an iterator?"""
+    from sushi_lang.semantics.generics.results import result_ok_err
+    held = deref_type(ty)
+    if not answers_an_iterator(held):
+        return False
+    return lends_a_part(held if isinstance(held, IteratorType) else result_ok_err(held)[0])
 
 
 def lent_whole(iterator: IteratorType) -> Optional[bool]:

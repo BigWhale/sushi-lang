@@ -1,0 +1,28 @@
+# A store that has an error of its own gets no second one: a `peek` and a `nom` parameter, and
+# a value that is borrowed.
+# EXPECT_ERROR_CODES_EXACT: CE2408, CE2426, CE2411, CE2411, CE2411, CE2411, CE2411
+use <collections/iter>
+
+fn owned() Iterator@(peek string):
+    return "alpha beta gamma".concat("").split_whitespace()
+
+fn by_peek(peek Iterator@(peek string) it) ~:
+    it := owned()
+
+fn by_nom(nom Iterator@(peek string) it) ~:
+    it := owned()
+
+fn a_lent_value(poke Iterator@(peek string) it, string s) ~:
+    it := s.split_whitespace()
+
+fn a_mixed_value(poke Iterator@(peek string) it, string s) ~:
+    it := s.split_whitespace().chain(nom owned())
+
+fn its_own_clone(poke Iterator@(peek string) it) ~:
+    it := it.clone()
+
+fn swapped(poke Iterator@(peek string) a, poke Iterator@(peek string) b) ~:
+    (a, b) := (b, a)
+
+fn main() i32:
+    return 0

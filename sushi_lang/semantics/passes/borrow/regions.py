@@ -80,7 +80,8 @@ def note_binder(checker: 'BorrowChecker', state: 'BorrowState', body: ShirBlock)
 
 def _keep(checker: 'BorrowChecker', state: 'BorrowState', block: ShirBlock, index: int) -> None:
     from .iterators import went_on
-    owners = tuple(owner for owner in state.borrows_from if not went_on(checker, owner))
+    owners = tuple(owner for owner in state.borrows_from
+                   if owner not in state.copies and not went_on(checker, owner))
     checker.views.setdefault(state.local, View(owners, state.extra_owners, block, index))
 
 
