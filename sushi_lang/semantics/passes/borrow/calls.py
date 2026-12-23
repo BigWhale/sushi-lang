@@ -38,13 +38,14 @@ from .borrows import (
     register_implicit_borrow)
 from .iterators import (
     can_be_lent, hold_owners_for_the_call, is_lent_name, iterator_inputs, lent_owners,
-    settle_borrowed_iterator, settle_iterator_call, take_lent_iterator)
+    reads_lent_iterator, settle_borrowed_iterator, settle_iterator_call, take_lent_iterator)
 from .consume import (
     StatementTakes, consume, consume_once, decide, held_places, read_through_receiver,
     source_class, source_provenance, value_owners)
 from .diagnostics import (
     CopyUse, ReadFault, change_during_the_call_fault, changed_place_fault, emit_change,
-    emit_opaque_store, ended_borrow_fault, report_of, settle_ended_binding, spelled)
+    emit_lent_at_cloned_param, emit_opaque_store, ended_borrow_fault, report_of,
+    settle_ended_binding, spelled)
 from .reads import (borrow_owner, field_path, owner_walk, read_type,
                     string_view_receiver, unknown, view_receiver)
 from .writes import check_owner_not_borrowed, reject_readonly_write
@@ -171,8 +172,11 @@ def _check_call(checker: 'BorrowChecker', node: e.Call, callee: Callee,
              for arg, convention in zip(node.args, conventions, strict=True)]
     own: set[int] = set()
     opaque_pokes = checker.answers().opaque_pokes_of(node.shir_id)
+    cloned = {param.position: param
+              for param in checker.answers().cloned_params_of(node.shir_id)}
     for position, (arg, convention, mode) in enumerate(
             zip(node.args, conventions, modes, strict=True)):
+        errors = checker.err.errors
         if mode is None:
             arms.check(checker, arg.value)
             if convention is not None and convention.read_only:
@@ -182,12 +186,14 @@ def _check_call(checker: 'BorrowChecker', node: e.Call, callee: Callee,
                 parts.add(_taken_operand(checker, arg.value, len(changes), lent_taken))
         else:
             first = len(changes)
-            errors = checker.err.errors
             check_borrow(checker, arg.value, mode, arg.marker_loc or arg.value.loc,
                          node.shir_id)
             if position in opaque_pokes and checker.err.errors == errors:
                 _reject_lent_at_opaque_poke(checker, arg)
             own.update(id(change) for change in changes[first:])
+        if (position in cloned and checker.err.errors == errors
+                and reads_lent_iterator(checker, arg.value)):
+            emit_lent_at_cloned_param(checker, arg.value, cloned[position])
     end = len(changes)
     for arg, mode in zip(node.args, modes, strict=True):
         if mode is BorrowMode.PEEK and not copied_at_its_position(checker, arg.value):

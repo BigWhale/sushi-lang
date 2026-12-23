@@ -1660,7 +1660,9 @@ argument. A generic `nom T` does not take a borrowed iterator, also when `T` is 
 iterator. `it.clone()` copies the cursor and not the container; the
 clone of a borrowed iterator borrows the same owner. A clone of an iterator parameter does not
 freeze the parameter, so a function can look ahead with a clone and then step the parameter.
-`Iterator.new` names the type, so it
+A generic parameter `T a` with `T: Clone` that is not `nom` does not take a borrowed iterator,
+because its function can keep a clone: this is [CE2448](error-catalog.md#ce2448). An iterator
+that owns its storage is legal. `Iterator.new` names the type, so it
 needs `use <collections/iter>`. There is no implicit conversion from a type with `next()`.
 
 A `foreach` over `xs.iter()`, `m.keys()` or a range written as the iterable walks the

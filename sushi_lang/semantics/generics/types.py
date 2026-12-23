@@ -70,6 +70,12 @@ class TypeParameter:
     # A bare parameter is never a pack; `BoundedTypeParam` carries the field that can be.
     is_pack: ClassVar[bool] = False
 
+    @classmethod
+    def stored(cls, bound) -> 'TypeParameter':
+        """The parameter with no owner of `bound`, a `BoundedTypeParam`, with its constraints:
+        a copy keeps it as the written type of a parameter."""
+        return cls(bound.name, constraints=tuple(bound.constraints or ()))
+
     @property
     def is_opaque(self) -> bool:
         return self.owner is not None
@@ -105,6 +111,8 @@ class TypeParameter:
 class TypePack:
     """A type-parameter bound to an ordered, variable-length pack of types."""
     types: Tuple[Type, ...]  # Ordered concrete types absorbed by the pack (zero or more)
+    # The parameter that the declaration writes, with its constraints. Not identity.
+    bound: Optional['BoundedTypeParam'] = field(default=None, compare=False)
 
     def __str__(self) -> str:
         inner = ", ".join(str(t) for t in self.types)
@@ -282,7 +290,7 @@ def type_param_substitution(generic_func, type_args
     substitution: dict[str, Union[Type, TypePack]] = {
         _param_name(tp): arg for tp, arg in zip(params, args, strict=False)}
     if pack is not None:
-        substitution[_param_name(pack)] = TypePack(args[len(params):])
+        substitution[_param_name(pack)] = TypePack(args[len(params):], bound=pack)
     return substitution
 
 

@@ -96,7 +96,7 @@ from sushi_lang.semantics.passes.types.calls.structs import template_shape
 from sushi_lang.semantics.passes.types.borrowed_returns import record_call_sources
 from sushi_lang.semantics.passes.types.calls.user_defined import own_concrete_function
 from sushi_lang.semantics.passes.types.lent_iterators import (
-    record_call_lent_positions, record_call_opaque_pokes)
+    record_call_cloned_params, record_call_lent_positions, record_call_opaque_pokes)
 from sushi_lang.semantics.passes.types.method_registry import (
     METHOD_TYPE_REGISTRY, MethodFamily, string_method_return_type)
 from sushi_lang.semantics.passes.types.expressions import (
@@ -252,16 +252,17 @@ def _check_function_call(validator: TypeValidator, node: e.Call, ref: e.GlobalRe
                          written: str, decl: DeclId, type_args: tuple[Type, ...] = (),
                          typed: Mapping[int, Optional[Type]] = NOTHING_TYPED, *,
                          template: Optional[GenericFuncDef] = None) -> Optional[Type]:
-    """The callee row, the source row of a `peek` return, the lent and the opaque poke
-    row, the type of the reference, and the arguments through the one argument check. The
-    call yields what the function yields. The arguments after the fixed prefix of a variadic function are its
-    tail. The lent row of a call of a generic function reads its `template`."""
+    """The callee row, the source row of a `peek` return, the lent, the opaque poke
+    and the cloned row, the type of the reference, and the arguments through the one argument
+    check. The call yields what the function yields. The arguments after the fixed prefix of a
+    variadic function are its tail. The lent row of a call of a generic function reads its `template`."""
     tail = variadic_tail(validator, sig.params)
     answers = validator.body_answers()
     answers.record_callee(node.shir_id, user_callee(Free(decl), sig, type_args, tail))
     record_call_sources(validator, node, sig)
     record_call_lent_positions(validator, node, template or sig)
     record_call_opaque_pokes(validator, node, sig)
+    record_call_cloned_params(validator, node, sig, template or sig)
     function_type = function_type_of_sig(sig)
     if function_type is not None:
         visit.answer(validator, ref, function_type)
@@ -583,6 +584,7 @@ def check_method_arguments(validator: TypeValidator, node: e.Call, owner: Type, 
     record_call_sources(validator, node, method)
     record_call_lent_positions(validator, node, method)
     record_call_opaque_pokes(validator, node, method)
+    record_call_cloned_params(validator, node, method, method)
     params = [_parameter_type(validator, param) for param in method.params]
     kind = CalleeKind.STATIC_METHOD if isinstance(callee, Static) else CalleeKind.METHOD
     declared = Parameters(node.shir_id, modes_for(method.params, kind),

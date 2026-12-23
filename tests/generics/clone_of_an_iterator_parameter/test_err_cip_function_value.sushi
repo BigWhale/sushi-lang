@@ -1,0 +1,23 @@
+# A function value has no call where a borrowed iterator can be refused, so a copy that can keep
+# a clone of an iterator is no function value.
+# EXPECT_ERROR_CODES_EXACT: CE2093, CE2093, CE2093
+use <collections/iter>
+
+struct Holder:
+    fn(Iterator@(peek string)) -> Iterator@(peek string) make
+
+fn dup@(T: Clone)(T a) T:
+    return a.clone()
+
+fn seen@(T: Clone)(peek T a) T:
+    return a.clone()
+
+fn main() i32:
+    let fn(Iterator@(i32)) -> Iterator@(i32) f = dup
+    let fn(peek Iterator@(i32)) -> Iterator@(i32) g = seen
+    let Holder h = Holder(dup)
+    let Iterator@(i32) range = 0..3
+    f(range)
+    g(peek range)
+    h.make("a b".split(" "))
+    return 0

@@ -36,7 +36,8 @@ from sushi_lang.semantics.typesys import (
     Type,
     UnknownType,
 )
-from sushi_lang.semantics.generics.types import GenericTypeRef, TemplateId, TypeParameter
+from sushi_lang.semantics.generics.types import (
+    GenericTypeRef, TemplateId, TypeParameter, substitute_type_params)
 
 
 # A target the concrete extension table can key on. A named type is nominal, so the
@@ -618,6 +619,26 @@ def receiver_bounds(template: Any, generic_structs: Any,
             constraint_namespaces=namespaces, constraint_spans=spans,
             constraint_files=files, inherited=inherited))
     return tuple(bounds)
+
+
+def settle_parameter_bounds(tables: Any) -> None:
+    """Give each type parameter in the parameter types of an extension template and of a method
+    of a perk template its constraints: those of `receiver_bounds`, and those of the method. A
+    bound of the base can be in a later unit, so this runs one time, after each unit is
+    collected."""
+    def settle(template: Any, bounds: Sequence[BoundedTypeParam], params: Sequence[Any]) -> None:
+        receiver = receiver_bounds(template, tables.generic_structs, tables.generic_enums)
+        stored = {bound.name: TypeParameter.stored(bound) for bound in (*receiver, *bounds)}
+        for param in params:
+            if param.ty is not None:
+                param.ty = substitute_type_params(param.ty, stored)
+
+    for templates in tables.generic_extensions.by_type.values():
+        for template in templates.values():
+            settle(template, template.method_type_params, template.params)
+    for template in tables.generic_perk_impls.held():
+        for method in tables.generic_perk_impls.template_methods(template):
+            settle(template, (), method.params)
 
 
 def implied_bound_note(base: str, param: str, perk: str) -> str:

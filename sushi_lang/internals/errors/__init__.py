@@ -43,6 +43,7 @@ PER_INSTANCE_CODES = frozenset({
     "CE2084",  # R8: E3 at a type argument in an error position is decided per instance.
     "CE2094",  # R7: a lambda parameter of a type parameter owns for some type arguments.
     "CE2447",  # A `peek T` return: `T` is no iterator, judged at each call (#1639).
+    "CE2448",  # A lambda with a `peek T` or a `poke T` parameter calls a clone taker (#1650).
 })
 
 __all__ = [

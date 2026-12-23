@@ -454,3 +454,17 @@ _add(ErrorMessage("CE2447", Severity.ERROR,
     "an array that holds an iterator is legal: the answer is a view. A clone in the body "
     "does not help, because a clone is an owned value and no borrow of a source (CE2443). "
     "Use the iterator in place, or give the function the container that the iterator walks."))
+
+_add(ErrorMessage("CE2448", Severity.ERROR,
+    "'{name}' is a borrowed iterator, and the parameter '{param}' can keep a clone of it",
+    Category.BORROW,
+    "A clone of an iterator has its own position, but it borrows what the iterator borrows "
+    "(docs/design/iteration.md, ruling 10). A generic function with `T: Clone` can keep or "
+    "return a clone of its parameter `T a`, and its template is legal for each `T`, so the "
+    "call answers for a borrowed iterator: the clone could live longer than the storage that "
+    "it reads (#1650). The rule is for a parameter that is not `nom`, with the written type `T` "
+    "or `Result@(T, E)`, `peek` and `poke` included, also when the body only walks the clone. "
+    "An iterator that owns its storage is legal there, and its clone is an independent value. "
+    "Clone the container first; a function that only walks its clone can write "
+    "`Iterator@(...)` as the type of the parameter. A function value of such a function at "
+    "an iterator type is CE2093."))

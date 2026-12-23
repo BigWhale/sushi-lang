@@ -1,0 +1,16 @@
+# The error is at the argument, and a note is at the parameter of the template.
+# EXPECT_ERROR_CODES_EXACT: CE2448
+# EXPECT_STDERR_CONTAINS: test_err_cip_message.sushi:14:22: error [CE2448]: 'words' is a borrowed iterator, and the parameter 'a' can keep a clone of it
+# EXPECT_STDERR_CONTAINS: 'T' has the constraint 'Clone', so the callee can keep a clone of 'a'
+# EXPECT_STDERR_CONTAINS: test_err_cip_message.sushi:8:21
+use <collections/iter>
+
+fn dup@(T: Clone)(T a) T:
+    return a.clone()
+
+fn main() i32:
+    let string text = "a b c".concat("")
+    let Iterator@(peek string) words = text.split_whitespace()
+    foreach(w in dup(words)):
+        println(w)
+    return 0

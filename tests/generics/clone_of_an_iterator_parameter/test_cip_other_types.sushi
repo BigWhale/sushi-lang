@@ -1,0 +1,75 @@
+# The rule of a clone of a borrowed iterator does not touch a type that is no iterator, a `nom T`
+# parameter, an iterator in a container, and a function that clones nothing.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_NO_LEAKS: true
+# EXPECT_STDOUT_EXACT: "text\n2\n3\nnom: a b\ndropped 1\nmoved: a b\nfirst: a b\nfield: a b\nelement: a b\nmaybe: a b\nseen\nx\ny\n"
+use <collections/iter>
+
+struct Box@(T):
+    T v
+
+struct Holder:
+    Iterator@(peek string) words
+
+fn dup@(T: Clone)(T a) T:
+    return a.clone()
+
+fn dup_nom@(T: Clone)(nom T a) T:
+    return a.clone()
+
+fn drop_it@(T)(nom T a) ~:
+    let T[] kept = from([a])
+    println("dropped {kept.len()}")
+
+fn move_first@(T: Clone)(nom T a) T:
+    let T c = a.clone()
+    drop_it(nom a)
+    return c
+
+fn first@(T: Clone)(T[] xs) T:
+    return xs[0].clone()
+
+extend@(T: Clone) Box@(T) copy() T:
+    return self.v.clone()
+
+extend@(T: Clone) T[] first_of() T:
+    return self[0].clone()
+
+fn see@(T)(T a) ~:
+    match (a, "seen"):
+        (_, name) -> println(name)
+
+fn owned() Iterator@(peek string):
+    return "a b".concat("").split_whitespace()
+
+fn show(string name, nom Iterator@(peek string) words) ~:
+    print("{name}:")
+    foreach(w in words):
+        print(" {w}")
+    println("")
+
+fn main() i32:
+    println(dup("te".concat("xt")))
+    let i32[] numbers = from([1, 2])
+    println(dup(numbers).len())
+    let Holder holder = Holder(owned())
+    let Holder copy = dup(holder)
+    let i64 letters = 1
+    foreach(w in copy.words.clone()):
+        letters := letters + w.len()
+    println(letters)
+    show("nom", nom dup_nom(nom owned()))
+    show("moved", nom move_first(nom owned()))
+    let Iterator@(peek string)[] all = from([owned()])
+    show("first", nom first(all))
+    let Box@(Iterator@(peek string)) box = Box(owned())
+    show("field", nom box.copy())
+    show("element", nom all.first_of())
+    let Maybe@(Iterator@(peek string)) some = Maybe.Some(owned())
+    show("maybe", nom dup(some).realise(owned()))
+    let string text = "x y".concat("")
+    let Iterator@(peek string) lent = text.split_whitespace()
+    see(lent)
+    foreach(w in lent):
+        println(w)
+    return 0
