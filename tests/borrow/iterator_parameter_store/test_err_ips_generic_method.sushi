@@ -1,0 +1,32 @@
+# A `poke T` of a method with a type parameter of its own, and of a static of a generic type,
+# refuses a borrowed iterator at the call. The iterator of `poke Iterator@(peek T)` is written,
+# so its template has the error of the store.
+# EXPECT_ERROR_CODES_EXACT: CE2426, CE2426, CE2426
+use <collections/iter>
+
+struct Setter:
+    i32 x
+
+struct Box@(T):
+    T v
+
+extend Setter set@(T)(poke T a, nom T b) ~:
+    a := b
+
+extend@(T) Box@(T) static put(poke T a, nom T b) ~:
+    a := b
+
+fn written@(T: Clone)(poke Iterator@(peek T) it, T item) ~:
+    it := from([item.clone()]).iter()
+
+fn owned() Iterator@(peek string):
+    return "alpha beta gamma".concat("").split_whitespace()
+
+fn main() i32:
+    let Setter s = Setter(1)
+    let string text = "one two three".concat("")
+    let Iterator@(peek string) c = text.split_whitespace()
+    s.set(poke c, nom owned())
+    Box.put(poke c, nom owned())
+    written(poke c, text)
+    return 0

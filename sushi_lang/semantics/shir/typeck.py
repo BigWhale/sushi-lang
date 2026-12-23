@@ -20,8 +20,10 @@ row holds the symbol of the global of the `var` that a `StorageRef` names. The s
 of a call of a callable with a `peek` return holds the position of each argument in the
 source set of the declaration, and -1 for the receiver (`RECEIVER_POSITION`). The lent row
 of a call holds the argument index of each parameter that takes a lent iterator
-(`semantics/lent_iterator_params.py`); a call with no such parameter has no row. The lend
-row holds each node whose `List@(T)` value is lent as a `T[]` (`semantics/list_lend.py`).
+(`semantics/lent_iterator_params.py`); a call with no such parameter has no row. The
+opaque poke row holds the index of each `poke` parameter whose written type does not name
+the iterator that it holds. The lend row holds each node whose `List@(T)` value is lent as
+a `T[]` (`semantics/list_lend.py`).
 """
 from __future__ import annotations
 
@@ -120,6 +122,7 @@ class TypeckResults(SideTable):
     _globals: dict[ShirId, str] = row_table()
     _source_rows: dict[ShirId, tuple[int, ...]] = row_table()
     _lent_rows: dict[ShirId, frozenset[int]] = row_table()
+    _opaque_poke_rows: dict[ShirId, frozenset[int]] = row_table()
     _iterator_nexts: dict[ShirId, ResolvedCall] = row_table()
     _index_positions: dict[ShirId, None] = row_table()
     _list_lends: dict[ShirId, None] = row_table()
@@ -210,6 +213,11 @@ class TypeckResults(SideTable):
         (`nom Iterator@(T)` as written). Empty for any other call."""
         return self._lent_rows.get(call, frozenset())
 
+    def opaque_pokes_of(self, call: ShirId) -> frozenset[int]:
+        """The argument index of each `poke` parameter of the callee that holds an iterator
+        which its written type does not name (`poke T`). Empty for any other call."""
+        return self._opaque_poke_rows.get(call, frozenset())
+
     def iterator_next_of(self, call: ShirId) -> Optional[ResolvedCall]:
         """The `next()` that the state of an `Iterator.new` calls."""
         return self._iterator_nexts.get(call)
@@ -279,3 +287,7 @@ class TypeckResults(SideTable):
     def record_lent_positions(self, call: ShirId, positions: frozenset[int]) -> None:
         if positions:
             write_once(self._lent_rows, call, positions, "typecheck", "lent positions")
+
+    def record_opaque_pokes(self, call: ShirId, positions: frozenset[int]) -> None:
+        if positions:
+            write_once(self._opaque_poke_rows, call, positions, "typecheck", "opaque pokes")

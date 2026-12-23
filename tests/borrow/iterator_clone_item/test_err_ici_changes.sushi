@@ -13,7 +13,7 @@ fn owned() Iterator@(peek string):
     return "alphaalphaalphaalpha beta gamma delta".concat("").split_whitespace()
 
 fn rebind(poke Iterator@(peek string) it) ~:
-    it := owned()
+    it := "x y".split_whitespace()
 
 fn later(Iterator@(peek string) it) ~:
     let Iterator@(peek string) c = it.clone()

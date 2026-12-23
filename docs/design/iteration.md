@@ -523,6 +523,26 @@ fn main() i32:
   not hold a lent iterator (a generic `nom T` at `T = Iterator@(...)`) cannot become such a
   value: [CE2093](../error-catalog.md#ce2093).
 
+**A store in an iterator parameter** (#1643). The caller reads the iterator that it gave as
+the value that its `let` was bound to, and it cannot see a store in the callee. So a store of an
+iterator that can own storage (ruling 12) is **[CE2426](../error-catalog.md#ce2426)** in a
+parameter that is not `nom`: `it := owned()`. The rule is the same for a destructure place, for a
+`Result` that holds the iterator (`r := Result.Ok(owned())`), for `poke self`, for a lambda
+parameter, and for a view of the parameter (`let poke`, or a `poke` binder of a `match`). A `poke`
+view of a `let` that holds a lent iterator refuses the store too, as the `let` itself does. These
+stay legal: a step of the cursor (`next()`, a `foreach` in place), a store in a view of an owned
+`let`, a store in a part of a container or of a struct (that part is owned), an iterator over a
+string literal, and an iterator that lends no part of an item (`it := 5..7`), because its item
+views nothing. The escape is a function that returns the new iterator. The checks are
+`can_be_lent` and `adds_owned_storage`, `semantics/passes/borrow/iterators.py`.
+
+A generic `poke T` parameter can store any `T`, and the template is legal for other types. So the
+call answers for it: a lent iterator at a `poke T` parameter is CE2426, also when the body stores
+nothing, and an owned iterator is legal. A function value of such a function at an iterator type
+that lends its items is **[CE2093](../error-catalog.md#ce2093)**, because the function type does
+not show that the parameter is a `T`. A `poke Iterator@(...)` parameter as written takes a lent
+iterator.
+
 **`.clone()` copies the cursor, not the container.** The clone of a lent iterator borrows
 the same owners, and its cursor is a heap copy that its `drop_fn` frees. The clone of an
 owned iterator deep-copies what its state holds, so the two walk alone. An `Iterator@(T)`
@@ -814,6 +834,10 @@ see it. So these iterators can own storage, and an item of them borrows them (#1
 A clone of an iterator that the function made over storage that it only borrows
 (`text.split_whitespace().clone()`) owns no storage, so its item borrows the owners only. To keep
 an item after its iterator, use `s.clone()`.
+
+For a `let`, the pass reads the value that the `let` was bound to. No store changes that answer:
+a rebind of a lent `let`, a store through a view of it, and a store in the callee of
+`rebind(poke c)` refuse an iterator that can own storage (CE2426, ruling 10).
 
 One predicate decides between the two cases (`item_borrows_iterator`,
 `semantics/passes/borrow/iterators.py`). The borrow pass writes its answer for each call

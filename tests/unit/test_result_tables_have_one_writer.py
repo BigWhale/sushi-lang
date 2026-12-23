@@ -40,7 +40,8 @@ TYPECK = SideTable(
         "type_of", "local_type", "capture_type", "callee_of", "convention_of", "instance_of",
         "field_index_of", "loop_kind_of", "range_value_of", "conversion_of", "try_facts_of",
         "display_type_of", "match_facts_of", "element_type_of", "value_of", "global_of", "global_type",
-        "iterator_next_of", "sources_of", "lent_positions_of", "is_index_position",
+        "iterator_next_of", "sources_of", "lent_positions_of", "opaque_pokes_of",
+        "is_index_position",
         "is_list_lend",
     }),
     write_api=frozenset({
@@ -48,14 +49,14 @@ TYPECK = SideTable(
         "record_instance", "record_field_index", "record_loop_kind", "record_range_value",
         "record_conversion", "record_try", "record_display", "record_match", "record_element",
         "record_value", "record_global", "record_iterator_next", "record_sources",
-        "record_lent_positions",
+        "record_lent_positions", "record_opaque_pokes",
         "record_index_position", "record_list_lend",
     }),
     tables=frozenset({
         "_node_types", "_local_types", "_capture_types", "_callees", "_arg_conventions",
         "_instance_types", "_field_indices", "_loop_kinds", "_range_values", "_conversions",
         "_try_facts", "_display_types", "_match_facts", "_element_types", "_values", "_globals",
-        "_source_rows", "_lent_rows", "_index_positions", "_list_lends",
+        "_source_rows", "_lent_rows", "_opaque_poke_rows", "_index_positions", "_list_lends",
     }),
 )
 

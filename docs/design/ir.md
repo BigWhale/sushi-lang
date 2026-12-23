@@ -688,6 +688,7 @@ the value of a pattern (7.8). That covers more than types:
 | the symbol of the global of the `var` that a `StorageRef` names (`global_symbol`) | the `StorageRef`'s `shir_id` |
 | the source positions of a call of a function or a method with a `peek` return: the arguments whose owners the answer borrows (`sources_of`) | the call's `shir_id` |
 | the lent positions of a call: the argument index of each parameter that takes a lent iterator, `nom Iterator@(T)` as written (`lent_positions_of`) | the call's `shir_id` |
+| the opaque `poke` positions of a call: the argument index of each `poke` parameter that holds an iterator which its written type does not name, `poke T` (`opaque_pokes_of`) | the call's `shir_id` |
 | whether a `List@(T)` value is lent as a `T[]` at a plain or a `peek` parameter or receiver (`is_list_lend`); SLIR lowering makes the whole-list view of it | the lent node's `shir_id` |
 
 A pattern value is not a row: a `Literal` or an `IntRange` has no row of its own (7.8).
@@ -748,6 +749,10 @@ copy of a template reads the parameters of the template, never the substituted o
 call of a function value reads the declared modes and the parameter types of its function
 type. A call with no such parameter has no row, and `lent_positions_of` answers the empty
 set. The writer is `passes/types/lent_iterators.py`.
+The opaque poke row of a call has the opposite question: a `poke` parameter that holds an
+iterator, or a `Result` of one, which its WRITTEN type does not name (`opaque_poke_positions`, the
+same two modules). `borrow` refuses a lent iterator there
+([CE2426](../error-catalog.md#ce2426)).
 
 The completeness check is `check_answers` in `semantics/shir/typeck_check.py`. It walks the
 body through the one walk of the SHIR tree (`semantics/shir/walk.py`). A missing answer is

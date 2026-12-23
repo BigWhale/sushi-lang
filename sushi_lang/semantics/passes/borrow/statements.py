@@ -63,7 +63,7 @@ from .consume import (
     bind, binds_a_bare_literal_string, consume, consume_named, decide, held_places,
     reject_part_of_temporary, settle_function_value, settle_rebound_function_value,
     source_provenance, value_owners)
-from .diagnostics import emit_consume_of_borrow, spelled
+from .diagnostics import emit_consume_of_borrow, emit_owned_store, spelled
 from .expressions import reject_a_use_after_the_change
 from .flow import (
     FlowFacts,
@@ -74,7 +74,7 @@ from .flow import (
     restore_flow,
     snapshot_flow,
 )
-from .iterators import is_lent_name, lent_owners
+from .iterators import adds_owned_storage, can_be_lent, is_lent_name, lent_owners
 from .reads import borrow_owner, changes_what_it_reads, owner_walk, read_type, view_receiver
 from .references import check_let_reference, declare_reference_binders
 from .regions import note_part_view, note_view
@@ -166,6 +166,7 @@ def _check_rebind(checker: 'BorrowChecker', node: s.Assign, local: LocalId) -> N
     # No "rebind while borrowed" check here, deliberately: this runs BEFORE the value
     # walk, and moving it after would reject `x := f(peek x)`. CE2401 lives at the
     # consuming use instead.
+    offered = checker.err.errors
     smaller = takes_a_smaller_view(checker, local, node.value)
     if _reject_readonly_rebind(checker, node.target, node.loc, node.value, smaller=smaller):
         return
@@ -181,6 +182,7 @@ def _check_rebind(checker: 'BorrowChecker', node: s.Assign, local: LocalId) -> N
         checker.borrow_state[local].places += held_places(checker, node.value)
     else:
         consume(checker, node.value)
+        _reject_owned_store(checker, node.target, node.loc, node.value, offered)
     _drop_the_old_value(checker, node, local)
     _reinitialize(checker, local)
     state = checker.borrow_state.get(local)
@@ -188,6 +190,18 @@ def _check_rebind(checker: 'BorrowChecker', node: s.Assign, local: LocalId) -> N
         settle_rebound_function_value(checker, state, node.value)
     if smaller and checker.err.errors == errors:
         _keep_the_change_of_the_value(checker, node, local)
+
+
+def _reject_owned_store(checker: 'BorrowChecker', target: e.LocalRef, span: Optional[Span],
+                        value: e.ShirExpr, offered: int) -> None:
+    """CE2426 for a store of an iterator that can own storage in a name that can view a lent
+    one: a parameter, or a view of a lent `let` (iteration.md ruling 10). `offered` is the
+    count of errors before the statement: one that has an error gets no second one."""
+    state = checker.borrow_state.get(target.local)
+    if (state is not None and checker.err.errors == offered
+            and can_be_lent(checker, target.local)
+            and adds_owned_storage(checker, state.var_type, value)):
+        emit_owned_store(checker, target.local, span, value)
 
 
 def _keep_the_change_of_the_value(checker: 'BorrowChecker', node: s.Assign,
@@ -355,6 +369,7 @@ def check_destructure(checker: 'BorrowChecker', node: s.Destructure) -> None:
     `let` of the parts of a temporary string is CE2437 (`reject_part_of_temporary`), and of
     the answer of a borrowed return over a temporary CE2444 (`reject_view_of_temporary`).
     """
+    offered = checker.err.errors
     arms.check(checker, node.value)
     targets = _targets(node.targets)
     owns = checker.types.type_class(read_type(checker, node.value)) is TypeClass.MOVE
@@ -376,6 +391,9 @@ def check_destructure(checker: 'BorrowChecker', node: s.Destructure) -> None:
             _rebind_place(checker, target.target)
             if borrowed:
                 _reject_take_of_a_part(checker, node, path, target.target)
+            if isinstance(target.target, e.LocalRef):
+                _reject_owned_store(checker, target.target, target.target.loc,
+                                    _written_part(node.value, path), offered)
     owners = view_owners_of_value(checker, node.value) if borrowed else None
     places = held_places(checker, node.value) if borrowed else ()
     for path, target in targets:
@@ -387,6 +405,15 @@ def check_destructure(checker: 'BorrowChecker', node: s.Destructure) -> None:
         change_by_a_drop(checker, read_type(checker, node.value), node.loc,
                          "drop the part that `_` stands for")
     clear_borrows(checker)
+
+
+def _written_part(value: e.ShirExpr, path: tuple[int, ...]) -> e.ShirExpr:
+    """The part of a tuple literal at `path`, or the deepest value that holds it."""
+    for index in path:
+        if not isinstance(value, e.TupleInit):
+            break
+        value = value.parts[index]
+    return value
 
 
 def _holds_a_discard(targets: Sequence[s.DestructureTarget]) -> bool:
