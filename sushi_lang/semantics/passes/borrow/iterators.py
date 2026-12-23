@@ -38,7 +38,7 @@ from sushi_lang.semantics.typesys import IteratorType, ReferenceType, deref_type
 
 from .borrowed_returns import borrowed_call, call_owners
 from .reads import borrow_owner, field_path, names_an_owner, read_type
-from .state import Place
+from .state import Place, TemporaryOwner
 
 if TYPE_CHECKING:
     from . import BorrowChecker
@@ -173,7 +173,8 @@ def lent_owners(checker: 'BorrowChecker', value: object) -> Optional[tuple['Owne
                 else None)
     if isinstance(value, e.LocalRef):
         state = checker.borrow_state.get(value.local)
-        return state.borrows_from if state is not None and state.is_lent_iterator else None
+        return ((*state.borrows_from, *state.temporaries)
+                if state is not None and state.is_lent_iterator else None)
     if isinstance(value, e.Try):
         return lent_owners(checker, value.inner)
     callee = _builtin_of(checker, value)
@@ -228,12 +229,12 @@ def _owners_behind(checker: 'BorrowChecker',
     if state is None or not holds_an_iterator(deref_type(state.var_type)):
         return None
     if state.is_lent_iterator:
-        return state.borrows_from
+        return (*state.borrows_from, *state.temporaries)
     if state.is_capture:    # the capture of a lent iterator is refused, so it is owned
         return None
     if state.is_borrow_param:
         return (local,)
-    found = [state.borrows_from] if state.views_lent else []
+    found = [(*state.borrows_from, *state.temporaries)] if state.views_lent else []
     for held in state.places:
         if held.owner == local:     # a rebind to a view of a part of itself
             continue
@@ -300,16 +301,6 @@ def _owns_the_storage(checker: 'BorrowChecker', iterator: e.ShirExpr,
                                   and isinstance(callee.recv, e.Lit))
 
 
-def temporary_under(checker: 'BorrowChecker', iterator: e.ShirExpr) -> Optional[e.ShirExpr]:
-    """The temporary that a lent iterator walks, through each adapter: a source of a call with a
-    `peek` return, which lives to the end of the statement. None with no such source."""
-    call = borrowed_call(checker, iterator)
-    if call is not None:
-        return call_owners(checker, call)[1]
-    return next((found for source in _held_iterators(checker, iterator)
-                 if (found := temporary_under(checker, source)) is not None), None)
-
-
 def _views_one_of(checker: 'BorrowChecker', local: 'Owner', params: AbstractSet['Owner']) -> bool:
     """Is `local` one of `params`, or a view of the whole of one, through each view?"""
     if local in params:
@@ -362,7 +353,7 @@ def owners_through(checker: 'BorrowChecker', owner: Optional['Owner']) -> tuple[
         return ()
     state = checker.borrow_state.get(owner)
     if state is not None and state.is_lent_iterator:
-        return state.borrows_from
+        return (*state.borrows_from, *state.temporaries)
     return view_owners(checker, owner)
 
 
@@ -551,6 +542,7 @@ def lent_iterator_help(checker: 'BorrowChecker', owners: tuple['Owner', ...]) ->
     """The help of CE2411 for a lent iterator: its escape is an owned source, or, when its
     only owner is a `nom` parameter, a `peek` return. A `nom self` receiver has no `peek`
     return (CE2440), so its help names no return."""
+    owners = tuple(owner for owner in owners if not isinstance(owner, TemporaryOwner))
     if len(owners) == 1 and is_lent_iterator_param(checker, owners[0]):
         name = checker.name_of(owners[0])
         if name == "self":

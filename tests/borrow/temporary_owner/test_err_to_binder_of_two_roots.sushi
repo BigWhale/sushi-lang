@@ -1,0 +1,46 @@
+# A `peek` return of a binder whose `|` pattern reads a source or a temporary, in each mode, and
+# a `let` over a temporary in a loop, which has one error.
+# EXPECT_ERROR_CODES_EXACT: CE2443, CE2443, CE2443, CE2443, CE2444
+use <collections/iter>
+
+fn text() string:
+    return "alphaalphaalphaalpha beta gamma".concat("")
+
+fn words(string a) peek Iterator@(peek string):
+    return a.split_whitespace()
+
+fn bare(string a) peek string:
+    match (a, text()):
+        (x, "zz") | ("zz", x) -> return x
+        (_, _) -> return a
+
+fn reference(string a) peek string:
+    match (a, text()):
+        (peek x, "zz") | ("zz", peek x) -> return x
+        (_, _) -> return a
+
+fn kept(string a) peek string:
+    match (a, text()):
+        (x, "zz") | ("zz", x) ->
+            let string z = x[0..2]
+            return z
+        (_, _) -> return a
+
+fn part(string a) peek string:
+    match (a.split_once(" "), text().split_once(" ")):
+        (Maybe.Some((x, _)), Maybe.None) | (Maybe.None, Maybe.Some((x, _))) -> return x
+        (_, _) -> return a
+
+fn main() i32:
+    let string held = "zz".concat("")
+    println(bare(held))
+    println(reference(held))
+    println(kept(held))
+    println(part(held))
+    let i32 n = 0
+    while (n < 2):
+        n := n + 1
+        let Iterator@(peek string) j = words(text()).skip(1)
+        foreach(_ in j):
+            println("j")
+    return 0

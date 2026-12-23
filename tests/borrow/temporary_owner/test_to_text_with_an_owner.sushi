@@ -1,0 +1,42 @@
+# A `let` and a `peek` return of an adapter over a text that a name or the program keeps.
+# EXPECT_STDOUT_EXACT: "beta\ngamma\nq\nbeta\ngamma\np\nq\nbeta\ngamma\nbeta\n"
+# EXPECT_NO_LEAKS: true
+use <collections/iter>
+
+fn text() string:
+    return "alphaalphaalphaalpha beta gamma".concat("")
+
+fn words(string a) peek Iterator@(peek string):
+    return a.split_whitespace()
+
+fn tried(string a) peek Iterator@(peek string) | StdError:
+    return Result.Ok(a.split_whitespace())
+
+fn tail(string a) peek Iterator@(peek string):
+    return words(a).skip(1).chain(nom words("p q"))
+
+fn bound(string a) peek Iterator@(peek string):
+    match tried(a).clone():
+        Result.Ok(nom j) -> return words(a).skip(9).chain(nom j.skip(1))
+        Result.Err(_) -> return words(a)
+
+fn second(string a) peek string:
+    foreach(w in words(a).skip(1).chain(nom words(a))):
+        return w
+    return a
+
+fn main() i32:
+    let string held = text()
+    let Iterator@(peek string) j = words(held).skip(1)
+    foreach(w in j):
+        println(w)
+    let Iterator@(peek string) lit = words("p q").skip(1)
+    foreach(w in lit):
+        println(w)
+    let Iterator@(peek string) t = tail(held)
+    foreach(w in t):
+        println(w)
+    foreach(w in bound(held)):
+        println(w)
+    println(second(held))
+    return 0

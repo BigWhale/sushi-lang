@@ -798,7 +798,15 @@ writes where the sources stand in the call (the source row of `TypeckResults`,
 call result, a `from([...])`), the answer is legal inside that one statement: an argument, the iterable of a
 `foreach`. A `let` of it is [CE2444](../error-catalog.md#ce2444), because the temporary is
 freed at the end of the statement. A string literal is not a temporary: it is storage the
-program keeps.
+program keeps. The rule holds through each lazy adapter, each `.clone()` of a lent iterator and
+each payload (`??`, `realise`, `expect`), because each one borrows the same temporary:
+`let j = words(make()).skip(1)` is CE2444, and a clone is no escape for an iterator. A
+temporary in the scrutinee of a `match` or in the iterable of a `foreach` lives to the end of
+that statement, so a `let` in the body can hold a view of it. A `peek` return of a value that
+borrows a source AND a temporary (`return words(a).chain(nom words(make()))`, an item of that
+iterator, or a binder of a `|` pattern that reads one or the other) is
+[CE2443](../error-catalog.md#ce2443) (#1645). In the borrow pass a temporary is an owner
+(`TemporaryOwner`, `passes/borrow/state.py`), so each view of a view keeps it.
 
 **A lent iterator parameter as a source.** A `peek` return can give back a lent iterator
 parameter, or a lazy adapter over it (`return w.filter(...)`). At the call, the answer

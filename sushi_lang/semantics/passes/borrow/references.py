@@ -33,7 +33,7 @@ from sushi_lang.semantics.typesys import BorrowMode, BuiltinType, ReferenceType
 
 from . import arms
 from .borrows import borrow_of_constant
-from .consume import owners_of_owner, places_through, view_owners
+from .consume import owners_of_owner, owners_of_root, places_through, view_owners
 from .diagnostics import spelled
 from .pattern_takes import owns_scrutinee
 from .reads import (
@@ -41,7 +41,7 @@ from .reads import (
     view_receiver)
 from .regions import note_binder, note_part_view
 from .state import (
-    ANY_SLOT, BorrowState, HeldPlace, Place, places_overlap, record_owners)
+    ANY_SLOT, BorrowState, HeldPlace, Place, TemporaryOwner, places_overlap, record_owners)
 from .writes import check_owner_not_borrowed, check_place_not_borrowed, reject_readonly_write
 
 if TYPE_CHECKING:
@@ -163,7 +163,7 @@ def declare_reference_binders(checker: 'BorrowChecker', node: s.Match,
     the type of the payload. A match that only borrows its root needs a place there
     (CE2404): a name, a field or an element chain off one, or a get-out of a slot on one
     that is the whole scrutinee (`slot_receiver`); and a `poke` binder writes it. A match
-    that owns its root freezes a local that it takes, and nothing for a temporary. An owner
+    that owns its root freezes a local that it takes, and records a temporary. An owner
     that refuses one binder of the pattern is reported once. `parts` has the places of each
     binder under each root, by the identity of the root."""
     refused: set[Optional[Owner]] = set()
@@ -189,6 +189,10 @@ def declare_reference_binders(checker: 'BorrowChecker', node: s.Match,
                         rebind=_is_a_primitive_name(checker, root), frame=frame,
                         parts=_parts_in_the_slot(checker, root, parts[local, id(root)])):
                     refused.add(owner)
+            else:
+                record_owners(checker.borrow_state, state,
+                              (owner for owner in owners_of_root(checker, root)
+                               if isinstance(owner, TemporaryOwner)), at, frame)
         note_binder(checker, state, body)
 
 

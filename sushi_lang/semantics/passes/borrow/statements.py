@@ -61,7 +61,7 @@ from .borrows import clear_borrows
 from .calls import read_in_order
 from .consume import (
     bind, binds_a_bare_literal_string, consume, consume_named, decide, held_places,
-    reject_part_of_temporary, settle_function_value, settle_rebound_function_value,
+    owners_of_root, reject_part_of_temporary, settle_function_value, settle_rebound_function_value,
     source_provenance, value_owners)
 from .diagnostics import emit_consume_of_borrow, spelled
 from .expressions import reject_a_use_after_the_change
@@ -244,7 +244,7 @@ def takes_a_smaller_view(checker: 'BorrowChecker', local: LocalId,
     if call is not None and not _answers_a_part(checker, value, call):
         return False
     owners = set(value_owners(checker, value))
-    return bool(owners) and owners - {local} <= set(state.borrows_from)
+    return bool(owners) and owners - {local} <= {*state.borrows_from, *state.temporaries}
 
 
 def _answers_a_part(checker: 'BorrowChecker', value: e.ShirExpr, call: e.Call) -> bool:
@@ -693,7 +693,7 @@ def _view_owners_of(checker: 'BorrowChecker', node: s.Match, root: e.ShirExpr) -
     iterator in it."""
     if node.consumes:
         return _lent_in_match(checker, node, root) or ()
-    return value_owners(checker, root)
+    return owners_of_root(checker, root)
 
 
 def check_loop(checker: 'BorrowChecker', node: s.Loop) -> None:

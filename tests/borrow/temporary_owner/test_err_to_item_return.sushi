@@ -1,0 +1,76 @@
+# A `peek` return of an item, or of a part that a binder holds, in storage of a temporary.
+# EXPECT_ERROR_CODES_EXACT: CE2443, CE2443, CE2443, CE2443, CE2443, CE2443, CE2443
+use <collections/iter>
+
+enum One:
+    Text(string)
+    Empty
+
+fn text() string:
+    return "alphaalphaalphaalpha beta gamma".concat("")
+
+fn words(string a) peek Iterator@(peek string):
+    return a.split_whitespace()
+
+fn tried(string a) peek Iterator@(peek string) | StdError:
+    return Result.Ok(a.split_whitespace())
+
+fn second(string a, string b) peek string:
+    if (a.len() == 0):
+        return a
+    return b
+
+fn later(One o, string a) peek One:
+    if (a.len() == 0):
+        return o
+    return o
+
+fn item(string a) peek string:
+    foreach(w in words(a).skip(9).chain(nom words(text()))):
+        return w
+    return a
+
+fn item_slice(string a) peek string:
+    foreach(w in words(a).skip(9).chain(nom words(text()))):
+        return w[0..2]
+    return a
+
+fn item_part(string a) peek string:
+    foreach(p in words(a).skip(9).chain(nom words(text())).enumerate()):
+        return p.1
+    return a
+
+fn next_item(string a) peek string:
+    match tried(text()).clone():
+        Result.Ok(nom j) ->
+            let Iterator@(peek string) k = words(a).skip(9).chain(nom j)
+            match k.next():
+                Maybe.Some(w) -> return w
+                Maybe.None -> return a
+        Result.Err(_) -> return a
+
+fn text_part(string a) peek string:
+    match second(a, text()).split_once(" "):
+        Maybe.Some((x, _)) -> return x
+        Maybe.None -> return a
+
+fn payload(string a) peek string:
+    match later(One.Text(text()), a):
+        One.Text(x) -> return x
+        One.Empty -> return a
+
+fn either(One o, string a) peek string:
+    match (o, One.Text(text())):
+        (One.Text(x), One.Empty) | (One.Empty, One.Text(x)) -> return x
+        (_, _) -> return a
+
+fn main() i32:
+    let string held = text()
+    println(item(held))
+    println(item_slice(held))
+    println(item_part(held))
+    println(next_item(held))
+    println(text_part(held))
+    println(payload(held))
+    println(either(One.Empty, held))
+    return 0
