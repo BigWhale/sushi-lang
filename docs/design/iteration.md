@@ -561,6 +561,20 @@ receiver holds or views one, or when the default of `realise` is one. A binder o
 a lent iterator that no name holds (`match (xs.iter(), 1):`) freezes the owners of the iterator to
 its last use, as a `let` does (**[CE2412](../error-catalog.md#ce2412)**).
 
+**A generic parameter with the bound `Clone`** (#1650). `fn dup@(T: Clone)(T a) T` can return
+`a.clone()`, and the template is legal for other types. So the call answers for it: a lent
+iterator at a parameter that is not `nom`, with the written type `T` or `Result@(T, E)`, is
+**[CE2448](../error-catalog.md#ce2448)**, also with `peek` or `poke`, and also when the body only
+walks the clone (the `init` of the two `fold` forms of `<collections/iter>` is such a parameter).
+The iterator that a call gives there is thus an owned one, and in the copy the clone has no
+owner: it can leave, and it can live after a change of the parameter. This rule has no exception
+for an iterator that lends no part of an item: a clone of an `Iterator@(i32)` over an `i32[]`
+reads that array. A parameter with no bound `Clone` can hold a lent iterator, and its body cannot
+clone it or give it to a parameter with the bound. A function value of such a function at an
+iterator type is **[CE2093](../error-catalog.md#ce2093)**. The parameters of a call are its cloned
+row (`cloned_params`, `semantics/lent_iterator_params.py`). When a `poke T` parameter breaks this
+rule and the rule of a store, CE2426 is the one error.
+
 A `let` of a `Result` that holds a lent iterator owns the state of the iterator, as a `let` of
 the iterator does, and it borrows the storage of the owners. The two facts give two rules:
 

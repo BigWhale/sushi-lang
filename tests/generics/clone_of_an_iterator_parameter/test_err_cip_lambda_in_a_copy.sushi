@@ -1,0 +1,17 @@
+# A lambda is a function value, so its `peek T` parameter can hold a borrowed iterator in a copy
+# of a template with no fault. The copy reports the call in the lambda.
+# EXPECT_ERROR_CODES_EXACT: CE2448
+use <collections/iter>
+
+fn dup@(T: Clone)(T a) T:
+    return a.clone()
+
+fn through_a_lambda@(T: Clone)(peek T a) T:
+    let fn(peek T) -> T f = |peek T x| dup(x)
+    return f(peek a)
+
+fn main() i32:
+    let Iterator@(i32) r = 0..3
+    foreach(n in through_a_lambda(peek r)):
+        println(n)
+    return 0

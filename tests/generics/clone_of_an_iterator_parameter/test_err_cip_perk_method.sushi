@@ -1,0 +1,21 @@
+# A method of a generic perk implementation cannot write `T` for the iterator of the contract.
+# The clone in its body adds no internal error.
+# EXPECT_ERROR_CODES_EXACT: CE4004
+use <collections/iter>
+
+struct Box@(T):
+    T v
+
+perk Pick:
+    fn pick(Iterator@(peek string) a) i32
+
+extend@(T: Clone) Box@(T) with Pick:
+    fn pick(T a) i32:
+        let T[] kept = from([a.clone()])
+        return kept.len() as i32
+
+fn main() i32:
+    let string text = "a b c".concat("")
+    let Box@(Iterator@(peek string)) box = Box("x y".concat("").split_whitespace())
+    println(box.pick(text.split_whitespace()))
+    return 0

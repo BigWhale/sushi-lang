@@ -73,7 +73,7 @@ def fan_out_pack_param(param, pack: TypePack) -> List['Param']:
             is_pack=True,
             is_nom=getattr(param, 'is_nom', False),
             nom_span=getattr(param, 'nom_span', None),
-            written_ty=param.ty,
+            written_ty=param.ty if pack.bound is None else TypeParameter.stored(pack.bound),
         )
         for i, element_type in enumerate(pack.types)
     ]

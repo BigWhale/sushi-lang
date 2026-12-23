@@ -29,7 +29,7 @@ from sushi_lang.semantics.borrowed_return import call_sources
 from sushi_lang.semantics.generics.iterators import (
     SPLIT, TWO_SOURCE_ADAPTERS, is_lazy_adapter, lends_items, produces_an_iterator,
     produces_from_a_text)
-from sushi_lang.semantics.lent_iterator_params import is_opaque_iterator
+from sushi_lang.semantics.lent_iterator_params import is_cloned_iterator, is_opaque_iterator
 from sushi_lang.semantics.method_effects import ITERATOR_FAMILY, can_answer_the_payload
 from sushi_lang.semantics.places import Step, walk_place
 from sushi_lang.semantics.shir import exprs as e
@@ -223,10 +223,10 @@ def _viewed_owners(checker: 'BorrowChecker',
 def _owners_behind(checker: 'BorrowChecker',
                    local: 'Owner') -> Optional[tuple['Owner', ...]]:
     """What the iterator that `local` holds or views borrows, when it can be lent: the owners
-    of a lent iterator, a parameter that is not `nom`, the owners that a binder into a lent
-    temporary freezes, and the same through each view of a whole iterator or of the `Result`
-    that holds it. An iterator in a container or in a field is owned, so a view of a part gives
-    None."""
+    of a lent iterator, a parameter that is not `nom` (but `_is_cloned_param`), the owners that
+    a binder into a lent temporary freezes, and the same through each view of a whole iterator
+    or of the `Result` that holds it. An iterator in a container or in a field is owned, so a
+    view of a part gives None."""
     state = checker.borrow_state.get(local)
     if state is None or not holds_an_iterator(deref_type(state.var_type)):
         return None
@@ -235,7 +235,7 @@ def _owners_behind(checker: 'BorrowChecker',
     if state.is_capture:    # the capture of a lent iterator is refused, so it is owned
         return None
     if state.is_borrow_param and state.bound_at_span is None:   # a binder of a match has a span
-        return (local,)
+        return None if _is_cloned_param(checker, state) else (local,)
     found = [(*state.borrows_from, *state.temporaries)] if state.views_lent else []
     for held in state.places:
         if held.owner == local:     # a rebind to a view of a part of itself
@@ -245,6 +245,18 @@ def _owners_behind(checker: 'BorrowChecker',
                                    or _holds_a_result(checker, held.owner)):
             found.append(behind)
     return _owners_of_each(found)
+
+
+def _is_cloned_param(checker: 'BorrowChecker', state: 'BorrowState') -> bool:
+    """Is `state` the parameter of a copy that a call gives no lent iterator, because the body
+    can keep a clone of it (`TypeckResults.cloned_params_of`)?"""
+    param = checker.locals.get(state.local)
+    return param is not None and is_cloned_iterator(state.var_type, param.declared)
+
+
+def reads_lent_iterator(checker: 'BorrowChecker', value: e.ShirExpr) -> bool:
+    """Can `value`, which a call reads and does not take, be a lent iterator or a view of one?"""
+    return _read_owners(checker, value) is not None
 
 
 def _holds_a_result(checker: 'BorrowChecker', owner: 'Owner') -> bool:

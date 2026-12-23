@@ -176,6 +176,7 @@ resource. A list of handles has no `filter`, and a call on one is CE4006.
 
 On `T[]`, and on a `List@(T)` through the lend. Reduces from left to right, and gives
 the accumulator to `f` at each step. `init` is cloned once, so the accumulator type must be `Clone`.
+A borrowed iterator cannot be `init` ([CE2448](../../error-catalog.md#ce2448)), because its clone would borrow too.
 
 ### Chaining
 

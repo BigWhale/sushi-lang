@@ -1,0 +1,65 @@
+# A generic function with `T: Clone` can keep a clone of its parameter, and a clone of an
+# iterator borrows what the iterator borrows. So the call refuses a borrowed iterator, in each
+# form of the body. The fault is at the call, never in the copy.
+# EXPECT_ERROR_CODES_EXACT: CE2448, CE2448, CE2448, CE2448, CE2448, CE2448, CE2448, CE2448, CE2448, CE2448, CE2448, CE2448
+use <collections/iter>
+
+struct Tag:
+    i32 x
+
+struct Box@(T):
+    T v
+
+fn dup@(T: Clone)(T a) T:
+    return a.clone()
+
+fn dup_let@(T: Clone)(T a) T:
+    let T c = a.clone()
+    return c
+
+fn dup_ok@(T: Clone)(T a) T | StdError:
+    return Result.Ok(a.clone())
+
+fn boxed@(T: Clone)(T a) Box@(T):
+    return Box(a.clone())
+
+fn listed@(T: Clone)(T a) T[]:
+    let T[] xs = from([])
+    xs.push(a.clone())
+    return xs
+
+extend Tag dup@(U: Clone)(U a) U:
+    return a.clone()
+
+fn outer@(T: Clone)(T a) T:
+    return dup(a)
+
+fn swap@(T: Clone)(poke T a, nom T b) T:
+    let T c = a.clone()
+    a := b
+    return c
+
+fn walks@(T: Clone)(T a) i32:
+    let T c = a.clone()
+    c
+    return 1
+
+fn main() i32:
+    let string text = "a b c".concat("")
+    let i32[] numbers = from([1, 2])
+    let Iterator@(peek string) words = text.split_whitespace()
+    let Iterator@(peek i32) lent = numbers.iter()
+    let Tag tag = Tag(1)
+    dup(words)
+    dup_let(words)
+    println(dup_ok(words).is_ok())
+    boxed(words)
+    listed(words)
+    tag.dup(words)
+    outer(words)
+    walks(words)
+    dup(lent)
+    dup_let(lent)
+    outer(lent)
+    swap(poke lent, nom from([3]).iter())
+    return 0

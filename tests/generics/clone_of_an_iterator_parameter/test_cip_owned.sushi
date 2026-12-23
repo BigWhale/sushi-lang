@@ -1,0 +1,192 @@
+# An iterator that owns its storage is legal at a parameter with `T: Clone`, and the clone that
+# the copy keeps is independent: the last use of each clone is after its source is gone.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_NO_LEAKS: true
+# EXPECT_STDOUT_EXACT: "dup: alpha beta\nlet: alpha beta\nok: alpha beta\nbox: alpha beta\nlist: alpha beta\nmethod: alpha beta\nouter: alpha beta\nswap: alpha beta\nafter: one two\npeek: alpha beta\npoke: alpha beta\ntarget: alpha beta\nstatic: alpha beta\nbase: alpha beta\narray: alpha beta\ntuple: alpha beta\nbinder: alpha beta\nview: alpha beta\ncapture: alpha beta\nresult: alpha beta\npayload: alpha beta\nfold: one two\nempty: alpha beta\nadapter: beta\npack: 1\npack: 1\nrange: 3\n"
+use <collections/iter>
+
+struct Tag:
+    i32 x
+
+struct Box@(T):
+    T v
+
+struct Held@(T: Clone):
+    T v
+
+fn dup@(T: Clone)(T a) T:
+    return a.clone()
+
+fn dup_let@(T: Clone)(T a) T:
+    let T c = a.clone()
+    return c
+
+fn dup_ok@(T: Clone)(T a) T | StdError:
+    return Result.Ok(a.clone())
+
+fn boxed@(T: Clone)(T a) Box@(T):
+    return Box(a.clone())
+
+fn listed@(T: Clone)(T a) T[]:
+    let T[] xs = from([])
+    xs.push(a.clone())
+    return xs
+
+extend Tag dup@(U: Clone)(U a) U:
+    return a.clone()
+
+fn outer@(T: Clone)(T a) T:
+    return dup(a)
+
+fn swap@(T: Clone)(poke T a, nom T b) T:
+    let T c = a.clone()
+    a := b
+    return c
+
+fn seen@(T: Clone)(peek T a) T:
+    return a.clone()
+
+fn poked@(T: Clone)(poke T a) T:
+    return a.clone()
+
+extend@(T: Clone) Box@(T) pick(T a) T:
+    return a.clone()
+
+extend@(T: Clone) Box@(T) static make(T a) T:
+    return a.clone()
+
+extend@(T) Held@(T) pick(T a) T:
+    return a.clone()
+
+extend@(T: Clone) T[] pick(T a) T:
+    return a.clone()
+
+fn paired@(T: Clone)(T a) (T, i32):
+    return (a.clone(), 1)
+
+fn bound@(T: Clone)(T a) T:
+    match (a, 1):
+        (x, _) -> return x.clone()
+
+fn viewed@(T: Clone)(T a) T:
+    let peek T b = a
+    let T c = b.clone().clone()
+    return c
+
+fn captured@(T: Clone)(T a) T:
+    let T c = a.clone()
+    let fn() -> T f = |~| c.clone()
+    return f()
+
+fn payload@(T: Clone)(Result@(T, StdError) a) T | StdError:
+    match a:
+        Result.Ok(x) -> return Result.Ok(x.clone())
+        Result.Err(_) -> return Result.Err(StdError.Error)
+
+fn keep@(T)(nom T a) ~:
+    let T[] kept = from([a])
+    println("pack: {kept.len()}")
+
+fn every@(...Ts: Clone)(...Ts xs) ~:
+    expand(x in xs):
+        keep(nom x.clone())
+
+fn step(Iterator@(peek string) so_far, i32 n) Iterator@(peek string):
+    let i32 seen = n
+    foreach(_ in so_far.clone()):
+        seen := seen + 1
+    if (seen == 0):
+        return failed()
+    return "one two".concat("").split_whitespace()
+
+fn owned() Iterator@(peek string):
+    return "alpha beta".concat("").split_whitespace()
+
+fn failed() Iterator@(peek string):
+    return "failed".concat("").split_whitespace()
+
+fn show(string name, nom Iterator@(peek string) words) ~:
+    print("{name}:")
+    foreach(w in words):
+        print(" {w}")
+    println("")
+
+# The source of each clone dies at the end of its function.
+fn from_a_let() Iterator@(peek string):
+    let Iterator@(peek string) r = owned()
+    return dup(r)
+
+fn from_an_ok() Iterator@(peek string):
+    let Iterator@(peek string) r = owned()
+    return dup_ok(r).realise(failed())
+
+fn from_a_box() Iterator@(peek string):
+    let Iterator@(peek string) r = owned()
+    let Box@(Iterator@(peek string)) b = boxed(r)
+    return b.v.clone()
+
+fn from_a_list() Iterator@(peek string):
+    let Iterator@(peek string) r = owned()
+    let Iterator@(peek string)[] xs = listed(r)
+    return xs[0].clone()
+
+fn from_a_method() Iterator@(peek string):
+    let Tag tag = Tag(1)
+    let Iterator@(peek string) r = owned()
+    return tag.dup(r)
+
+fn from_a_result() Iterator@(peek string):
+    let Result@(Iterator@(peek string), StdError) r = Result.Ok(owned())
+    return dup(r).realise(failed())
+
+fn from_a_payload() Iterator@(peek string):
+    let Result@(Iterator@(peek string), StdError) r = Result.Ok(owned())
+    return payload(r).realise(failed())
+
+fn from_a_fold(nom i32[] numbers) Iterator@(peek string):
+    let Iterator@(peek string) r = owned()
+    return numbers.fold(r, step)
+
+fn from_an_adapter() Iterator@(peek string):
+    let Iterator@(peek string) r = owned().skip(1)
+    return dup(r)
+
+fn main() i32:
+    show("dup", nom from_a_let())
+    show("let", nom dup_let(owned()))
+    show("ok", nom from_an_ok())
+    show("box", nom from_a_box())
+    show("list", nom from_a_list())
+    show("method", nom from_a_method())
+    show("outer", nom outer(owned()))
+    let Iterator@(peek string) place = owned()
+    let Iterator@(peek string) before = swap(poke place, nom "one two".concat("").split_whitespace())
+    show("swap", nom before)
+    show("after", nom place)
+    let Iterator@(peek string) r = owned()
+    show("peek", nom seen(peek r))
+    show("poke", nom poked(poke r))
+    let Box@(Iterator@(peek string)) box = Box(owned())
+    show("target", nom box.pick(r))
+    show("static", nom Box.make(r))
+    let Held@(Iterator@(peek string)) held = Held(owned())
+    show("base", nom held.pick(r))
+    let Iterator@(peek string)[] all = from([owned()])
+    show("array", nom all.pick(r))
+    let (Iterator@(peek string) first, _) = paired(r)
+    show("tuple", nom first)
+    show("binder", nom bound(r))
+    show("view", nom viewed(r))
+    show("capture", nom captured(r))
+    show("result", nom from_a_result())
+    show("payload", nom from_a_payload())
+    show("fold", nom from_a_fold(nom from([1, 2])))
+    show("empty", nom from_a_fold(nom from([])))
+    show("adapter", nom from_an_adapter())
+    every(r, 1)
+    let Iterator@(i32) range = 0..3
+    let i32 n = 0
+    foreach(_ in dup(range)):
+        n := n + 1
+    println("range: {n}")
+    return 0

@@ -115,6 +115,12 @@ All notable changes to Sushi Lang will be documented in this file.
   `fn same@(T)(T a) peek T:`, `same(words)` with an iterator was the internal error CE0149, and
   with a `Result` of an iterator CE0158. The error is at the call, for a function, a method and a
   static. A `T` that holds an iterator in a struct, a tuple, a `Maybe` or an array is legal.
+- **A generic function can keep a clone of an iterator that owns its storage (#1650).** With
+  `fn dup@(T: Clone)(T a) T:` and `return a.clone()`, each call with an iterator was the internal
+  error CE0149. An owned iterator is legal now, and its clone is independent. A borrowed iterator
+  at such a parameter is the new error CE2448 at the call, and a function value of the function at
+  an iterator type is CE2093. `xs.fold(init, f)` with a borrowed iterator as `init` compiled, and
+  its answer read freed memory; it is CE2448 too.
 - **A store of an iterator that can own its storage in an iterator parameter is refused (#1643).**
   With `fn rebind(poke Iterator@(peek string) it)`, the store `it := make()` compiled, and an item
   that the caller held read freed memory. It is CE2426 now, also through a view of the parameter

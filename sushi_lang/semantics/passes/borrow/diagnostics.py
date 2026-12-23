@@ -23,6 +23,8 @@ from .state import BorrowState, ChangeReport, OwnerChange
 if TYPE_CHECKING:
     from sushi_lang.internals.errors.registry import ErrorMessage
 
+    from sushi_lang.semantics.lent_iterator_params import ClonedParam
+
     from . import BorrowChecker
     from .state import Owner
 
@@ -529,6 +531,19 @@ def emit_opaque_store(checker: 'BorrowChecker', local: 'Owner', span: Optional[S
         .help("the parameter is a `poke` of a type parameter, so the callee can store an "
               "iterator that owns its storage there; give it an iterator that owns its "
               "storage, or write `poke Iterator@(...)` in the declaration").emit()
+
+
+def emit_lent_at_cloned_param(checker: 'BorrowChecker', value: e.ShirExpr,
+                              param: 'ClonedParam') -> None:
+    """CE2448: a lent iterator at a parameter `T: Clone` that is not `nom` (#1650)."""
+    diag = checker.err.emit_with(er.ERR.CE2448, value.loc, name=read_spelled(checker, value),
+                                 param=param.name)
+    if param.span is not None:
+        diag = diag.note_at(f"'{param.type_param}' has the constraint 'Clone', so the callee "
+                            f"can keep a clone of '{param.name}'", param.span, param.filename)
+    diag.help("clone the container first, so that the iterator owns the copy it walks; a callee "
+              "that only walks its clone can write `Iterator@(...)` as the type of the "
+              "parameter").emit()
 
 
 def _note_opaque_mover(checker: 'BorrowChecker', diag, ty) -> None:

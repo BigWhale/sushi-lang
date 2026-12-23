@@ -1,0 +1,91 @@
+# Each way to call a function whose copy can keep a clone of a borrowed iterator.
+# EXPECT_ERROR_CODES_EXACT: CE2448, CE2448, CE2448, CE2448, CE2448, CE2448, CE2448, CE2448, CE2448, CE2448, CE2448, CE2448, CE2448, CE2448, CE2448, CE2448, CE2448, CE2448
+use <collections/iter>
+use <collections/iter> as it
+
+struct Tag:
+    i32 x
+
+struct Box@(T):
+    T v
+
+struct Held@(T: Clone):
+    T v
+
+fn owned() Iterator@(peek string):
+    return "x y".concat("").split_whitespace()
+
+fn dup@(T: Clone)(T a) T:
+    return a.clone()
+
+fn seen@(T: Clone)(peek T a) T:
+    return a.clone()
+
+fn second@(T: Clone, U: Clone)(T a, U b) U:
+    a
+    return b.clone()
+
+fn every@(...Ts: Clone)(...Ts xs) ~:
+    expand(x in xs):
+        x
+
+fn count(nom Iterator@(peek string) words) i32:
+    let i32 n = 0
+    foreach(_ in words):
+        n := n + 1
+    return n
+
+fn step(Iterator@(peek string) so_far, i32 n) Iterator@(peek string):
+    so_far
+    n
+    return owned()
+
+extend i32 dup@(U: Clone)(U a) U:
+    return a.clone()
+
+extend Tag static dup_of@(U: Clone)(U a) U:
+    return a.clone()
+
+extend@(T: Clone) Box@(T) pick(T a) T:
+    return a.clone()
+
+extend@(T: Clone) Box@(T) static make(T a) T:
+    return a.clone()
+
+extend@(T) Held@(T) pick(T a) T:
+    return a.clone()
+
+extend@(T: Clone) T[] pick(T a) T:
+    return a.clone()
+
+fn in_a_template@(T: Clone)(T a, Iterator@(peek T) items) ~:
+    a
+    dup(items)
+
+fn main() i32:
+    let string text = "a b c".concat("")
+    let Iterator@(peek string) words = text.split_whitespace()
+    let Box@(Iterator@(peek string)) box = Box(owned())
+    let Held@(Iterator@(peek string)) held = Held(owned())
+    let Iterator@(peek string)[] all = from([owned()])
+    let i32[] numbers = from([1, 2])
+    dup@(Iterator@(peek string))(words)
+    seen(peek words)
+    second(1, words)
+    every(1, words)
+    1.dup(words)
+    Tag.dup_of(words)
+    box.pick(words)
+    Box.make(words)
+    held.pick(words)
+    all.pick(words)
+    numbers.fold(words, step)
+    fold(numbers, words, step)
+    it.fold(numbers, words, step)
+    dup(dup(words))
+    foreach(w in dup(words)):
+        println(w)
+    println("{count(nom dup(words))}")
+    let fn(peek Iterator@(peek string)) -> i32 f = |peek Iterator@(peek string) x| count(nom dup(x))
+    f(peek words)
+    return 0

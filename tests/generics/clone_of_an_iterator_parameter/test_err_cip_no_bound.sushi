@@ -1,0 +1,25 @@
+# A parameter with no `Clone` bound can hold a borrowed iterator, so its function cannot give it
+# to a function that can keep a clone.
+# EXPECT_ERROR_CODES_EXACT: CE4006, CE4006
+use <collections/iter>
+
+struct Box@(T):
+    T v
+
+fn dup@(T: Clone)(T a) T:
+    return a.clone()
+
+extend@(T: Clone) Box@(T) pick(T a) T:
+    return a.clone()
+
+fn outer@(T)(T a) T:
+    return dup(a)
+
+fn through_a_box@(T)(Box@(T) box, T a) T:
+    return box.pick(a)
+
+fn main() i32:
+    let string text = "a b c".concat("")
+    let Iterator@(peek string) words = text.split_whitespace()
+    outer(words)
+    return 0

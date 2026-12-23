@@ -22,6 +22,13 @@ def pack_element_name(pack_param: str, index: int) -> str:
     return hidden_name(f"pack_{pack_param}_", index)
 
 
+def written_param_name(name: str) -> str:
+    """The name of a parameter as the source writes it: `xs` for each element of the pack
+    parameter `...Ts xs`, else `name`."""
+    prefix = hidden_name("pack_")
+    return name.removeprefix(prefix).rpartition("_")[0] if name.startswith(prefix) else name
+
+
 def expand_copy_local_name(local: str, copy_number: int) -> str:
     """The local `local` of the unrolled `expand` copy `copy_number` (#1015).
 
