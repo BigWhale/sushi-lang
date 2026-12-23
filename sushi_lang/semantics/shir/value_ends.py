@@ -95,8 +95,8 @@ def read_in_rounds(loop: s.Loop, typeck: TypeckResults,
                    owners: Optional[tuple[Owner, ...]] = None) -> tuple[e.ShirExpr, ...]:
     """The values in the source of `loop` that each round reads: the condition of a `while`,
     the container of a direct walk, the place of a walk in place, and what an iterator of the
-    loop holds (`held_parts`, for a view of `owners`). The bounds of a range are copies, and so is a place that the loop
-    takes."""
+    loop holds (`held_parts`, for a view of `owners`). The bounds of a range are copies, and
+    so is a place that the loop takes."""
     source = loop.source
     if not isinstance(source, s.Items):
         return (source.cond,)
