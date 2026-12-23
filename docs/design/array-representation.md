@@ -92,7 +92,10 @@ wherever it is stored.
 
 ## The fixed array's own seam
 
-A `T[N]` has no duality: `[N x T]` is a value everywhere. A fixed-array field read and an
+A `T[N]` has no duality: `[N x T]` is a value everywhere. It is inline in the struct, the tuple or
+the enum that holds it, so each copy of the holder has elements of its own, and a slice or an
+iterator over a copy points at that copy. A `peek` return cannot answer a view of a copy in its
+frame ([CE2443](../error-catalog.md#ce2443), `borrow-model.md` §10h). A fixed-array field read and an
 element read are places in SLIR, and a `Copy` of the place gives the value.
 
 A fixed array needs one rule for the RECEIVER of a built-in method. A receiver that falls

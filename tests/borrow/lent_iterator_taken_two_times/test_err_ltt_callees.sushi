@@ -1,0 +1,68 @@
+# A call that takes one borrowed iterator two times uses it after the move: one CE2405 at each
+# take after the first one, for each kind of callee (#1646).
+# EXPECT_ERROR_CODES_EXACT: CE2405, CE2405, CE2405, CE2405, CE2405, CE2405, CE2405, CE2405
+# EXPECT_STDERR_CONTAINS: cannot borrow moved variable 'it'
+use <collections/iter>
+
+fn sum(nom Iterator@(i32) it) i32:
+    return it.fold(nom 0, nom |i32 a, i32 b| a + b)
+
+fn two(nom Iterator@(i32) a, nom Iterator@(i32) b) i32:
+    return sum(nom a) * 100 + sum(nom b)
+
+fn three(nom Iterator@(i32) a, nom Iterator@(i32) b, nom Iterator@(i32) c) i32:
+    return two(nom a, nom b) * 100 + sum(nom c)
+
+struct Tool:
+    i32 id
+
+struct Holder:
+    fn(nom Iterator@(i32), nom Iterator@(i32)) -> i32 f
+
+extend Tool static run(nom Iterator@(i32) a, nom Iterator@(i32) b) i32:
+    return two(nom a, nom b)
+
+extend Tool add(nom Iterator@(i32) a, nom Iterator@(i32) b) i32:
+    return two(nom a, nom b)
+
+perk Joiner:
+    fn join(nom Iterator@(i32) a, nom Iterator@(i32) b) i32
+
+extend Tool with Joiner:
+    fn join(nom Iterator@(i32) a, nom Iterator@(i32) b) i32:
+        return two(nom a, nom b)
+
+fn of_function(i32[] xs) ~:
+    let Iterator@(i32) it = xs.iter()
+    println(two(nom it, nom it))
+
+fn of_three(i32[] xs) ~:
+    let Iterator@(i32) it = xs.iter()
+    println(three(nom it, nom it, nom it))
+
+fn of_static(i32[] xs) ~:
+    let Iterator@(i32) it = xs.iter()
+    println(Tool.run(nom it, nom it))
+
+fn of_method_arguments(i32[] xs) ~:
+    let Iterator@(i32) it = xs.iter()
+    let Tool t = Tool(1)
+    println(t.add(nom it, nom it))
+
+fn of_perk(i32[] xs) ~:
+    let Iterator@(i32) it = xs.iter()
+    let Tool t = Tool(1)
+    println(t.join(nom it, nom it))
+
+fn of_function_value(i32[] xs) ~:
+    let Iterator@(i32) it = xs.iter()
+    let fn(nom Iterator@(i32), nom Iterator@(i32)) -> i32 f = two
+    println(f(nom it, nom it))
+
+fn of_field_function(i32[] xs) ~:
+    let Iterator@(i32) it = xs.iter()
+    let Holder h = Holder(two)
+    println(h.f(nom it, nom it))
+
+fn main() i32:
+    return 0

@@ -1,0 +1,19 @@
+# A `poke` view of a `let` that holds a borrowed iterator refuses the store that the `let`
+# itself refuses. No call is necessary.
+# EXPECT_ERROR_CODES_EXACT: CE2426, CE2426, CE2426
+use <collections/iter>
+
+fn owned() Iterator@(peek string):
+    return "alpha beta gamma".concat("").split_whitespace()
+
+fn main() i32:
+    let string text = "one two three".concat("")
+    let Iterator@(peek string) c = text.split_whitespace()
+    c := owned()
+    let Iterator@(peek string) d = text.split_whitespace()
+    let poke Iterator@(peek string) j = d
+    j := owned()
+    let Iterator@(peek string) e = text.split_whitespace()
+    match (e, 1):
+        (poke k, _) -> k := owned()
+    return 0

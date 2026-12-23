@@ -106,6 +106,39 @@ All notable changes to Sushi Lang will be documented in this file.
 
 ### Fixed
 
+- **A `peek` return cannot view the stack frame of its function (#1649).** A fixed array is inline
+  in its value, so with `struct R` and its field `i32[4] a`, `fn f(R r) peek i32[]` with
+  `return r.a[0..2]` compiled and gave a view of a dead copy. So did a `let` copy, a bare binder, a
+  temporary, a plain `self`, a call over such a copy, and an iterator (`r.a.iter()`). Each one is
+  CE2443 now. Write `peek R r`, `let peek` or `peek self`. A view of a `T[]`, a `List@(T)` or a
+  `string` in a copy stays legal.
+- **A view or a clone of a parameter is legal in more safe programs (#1647).** A clone of an
+  iterator parameter does not freeze the parameter: a move, a `next()` or a rebind of `it` while
+  `let c = it.clone()` lives, or in a `foreach` over a clone of it or of a view of it, was CE2412.
+  A `peek` function can return a clone of a view of its iterator parameter (`let peek y = it`,
+  `return y.clone()`), and a `let` of a part that it reads through a `let peek` or `let poke` view
+  of a parameter. The two were CE2443.
+- **A view of a temporary cannot outlive the temporary through an adapter or a clone (#1645).**
+  `let j = words(make()).skip(1)` compiled, and the program read freed memory. So did a `let` of
+  each lazy adapter, of a `.clone()`, and of the payload that `??`, `realise` or `expect` gives.
+  Each one is CE2444 now. A `peek` return of a value that borrows a source and a temporary
+  (`return words(a).chain(nom words(make()))`, an item of it, or a binder of a `match`) is CE2443.
+- **A call that gives an iterator to a `peek T` return is the new error CE2447 (#1639).** With
+  `fn same@(T)(T a) peek T:`, `same(words)` with an iterator was the internal error CE0149, and
+  with a `Result` of an iterator CE0158. The error is at the call, for a function, a method and a
+  static. A `T` that holds an iterator in a struct, a tuple, a `Maybe` or an array is legal.
+- **A generic function can keep a clone of an iterator that owns its storage (#1650).** With
+  `fn dup@(T: Clone)(T a) T:` and `return a.clone()`, each call with an iterator was the internal
+  error CE0149. An owned iterator is legal now, and its clone is independent. A borrowed iterator
+  at such a parameter is the new error CE2448 at the call, and a function value of the function at
+  an iterator type is CE2093. `xs.fold(init, f)` with a borrowed iterator as `init` compiled, and
+  its answer read freed memory; it is CE2448 too.
+- **A store of an iterator that can own its storage in an iterator parameter is refused (#1643).**
+  With `fn rebind(poke Iterator@(peek string) it)`, the store `it := make()` compiled, and an item
+  that the caller held read freed memory. It is CE2426 now, also through a view of the parameter
+  and through a `poke` view of a `let` that holds a borrowed iterator. Return the new iterator, or
+  step this one with `next()`. A generic `poke T` parameter does not take a borrowed iterator
+  (CE2426 at the call, CE2093 for a function value).
 - **A function can return an item of its `nom` iterator parameter (#1644).** With
   `fn first(nom Iterator@(peek string) it) peek string`, most uses of `first(nom t.split(" "))`
   were the internal error CE0158. The answer borrows `t` now, and a change of `t` while the answer
@@ -140,6 +173,9 @@ All notable changes to Sushi Lang will be documented in this file.
   call of `c.next()`, a walk of `c` and a return of `c` from a `peek` function were the internal
   error CE0158. A `peek` function can also return `r.clone()??` of a `Result` parameter that
   holds an iterator; it was CE2443.
+- **A call that takes the same borrowed iterator two times is CE2405 (#1646).** With
+  `let it = xs.iter()`, `two(nom it, nom it)`, `it.chain(nom it)` and a `nom self` method with
+  `it` as its argument were the internal error CE0158. The error is at each take after the first.
 - **A use of a `nom` iterator parameter that a `let` took is one error (#1638).** After
   `let j = it`, a use of `it` and then of `j` gave CE2405 and CE2412. It is CE2405 only now.
 - **`r??` of a `let` that holds a lent iterator in a `Result` spends the `let` (#1636).** With

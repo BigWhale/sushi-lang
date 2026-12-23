@@ -1,0 +1,55 @@
+# A clone and a take of one borrowed iterator are legal in one call, in both orders: the clone
+# reads the iterator before the call takes it, and it has a cursor of its own (#1646). Takes on
+# two paths are legal too.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "303\n303\n303\n303\n6\n6\n1 1\n2 2\n305\n203\n3\n3\n303\n"
+# EXPECT_NO_LEAKS
+use <collections/iter>
+
+fn sum(nom Iterator@(i32) it) i32:
+    return it.fold(nom 0, nom |i32 a, i32 b| a + b)
+
+fn two(nom Iterator@(i32) a, nom Iterator@(i32) b) i32:
+    return sum(nom a) * 100 + sum(nom b)
+
+extend Iterator@(i32) pair(nom self, nom Iterator@(i32) b) i32:
+    return two(nom self, nom b)
+
+fn of_parameter(nom Iterator@(i32) it) i32:
+    return two(nom it, nom it.clone())
+
+fn main() i32:
+    let i32[] xs = from([1, 2])
+    let Iterator@(i32) a = xs.iter()
+    println(two(nom a.clone(), nom a))
+    let Iterator@(i32) b = xs.iter()
+    println(two(nom b, nom b.clone()))
+    let Iterator@(i32) c = xs.iter()
+    println(c.pair(nom c.clone()))
+    let Iterator@(i32) d = xs.iter()
+    println(d.clone().pair(nom d))
+    let Iterator@(i32) e = xs.iter()
+    println(sum(nom e.chain(nom e.clone())))
+    let Iterator@(i32) f = xs.iter()
+    println(sum(nom f.clone().chain(nom f)))
+    let Iterator@(i32) g = xs.iter()
+    foreach(p in g.zip(nom g.clone())):
+        println("{p.0} {p.1}")
+    let i32[] ys = from([2, 3])
+    let Iterator@(i32) h = xs.iter()
+    let Iterator@(i32) i = ys.iter()
+    println(two(nom h, nom i))
+    let Iterator@(i32) j = xs.iter()
+    let i32 skipped = j.next().realise(0)
+    println(two(nom j.clone(), nom j.chain(nom from([skipped]).iter())))
+    let Iterator@(i32) k = xs.iter()
+    if (skipped > 0):
+        println(sum(nom k))
+    else:
+        println(sum(nom k))
+    let Iterator@(i32) l = xs.iter()
+    match xs.get(0):
+        Maybe.Some(_) -> println(sum(nom l))
+        Maybe.None -> println(sum(nom l))
+    println(of_parameter(nom xs.iter()))
+    return 0

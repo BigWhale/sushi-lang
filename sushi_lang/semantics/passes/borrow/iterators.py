@@ -27,7 +27,9 @@ from typing import AbstractSet, Iterable, Optional, TYPE_CHECKING
 
 from sushi_lang.semantics.borrowed_return import call_sources
 from sushi_lang.semantics.generics.iterators import (
-    SPLIT, TWO_SOURCE_ADAPTERS, is_lazy_adapter, produces_an_iterator, produces_from_a_text)
+    SPLIT, TWO_SOURCE_ADAPTERS, is_lazy_adapter, lends_items, produces_an_iterator,
+    produces_from_a_text)
+from sushi_lang.semantics.lent_iterator_params import is_cloned_iterator, is_opaque_iterator
 from sushi_lang.semantics.method_effects import ITERATOR_FAMILY, can_answer_the_payload
 from sushi_lang.semantics.places import Step, walk_place
 from sushi_lang.semantics.shir import exprs as e
@@ -38,10 +40,11 @@ from sushi_lang.semantics.typesys import IteratorType, ReferenceType, deref_type
 
 from .borrowed_returns import borrowed_call, call_owners
 from .reads import borrow_owner, field_path, names_an_owner, read_type
-from .state import Place
+from .state import Place, TemporaryOwner
 
 if TYPE_CHECKING:
     from . import BorrowChecker
+    from .consume import StatementTakes
     from .state import BorrowState, Owner
 
 
@@ -172,7 +175,8 @@ def lent_owners(checker: 'BorrowChecker', value: object) -> Optional[tuple['Owne
                 else None)
     if isinstance(value, e.LocalRef):
         state = checker.borrow_state.get(value.local)
-        return state.borrows_from if state is not None and state.is_lent_iterator else None
+        return ((*state.borrows_from, *state.temporaries)
+                if state is not None and state.is_lent_iterator else None)
     if isinstance(value, e.Try):
         return lent_owners(checker, value.inner)
     callee = _builtin_of(checker, value)
@@ -219,20 +223,20 @@ def _viewed_owners(checker: 'BorrowChecker',
 def _owners_behind(checker: 'BorrowChecker',
                    local: 'Owner') -> Optional[tuple['Owner', ...]]:
     """What the iterator that `local` holds or views borrows, when it can be lent: the owners
-    of a lent iterator, a parameter that is not `nom`, the owners that a binder into a lent
-    temporary freezes, and the same through each view of a whole iterator or of the `Result`
-    that holds it. An iterator in a container or in a field is owned, so a view of a part gives
-    None."""
+    of a lent iterator, a parameter that is not `nom` (but `_is_cloned_param`), the owners that
+    a binder into a lent temporary freezes, and the same through each view of a whole iterator
+    or of the `Result` that holds it. An iterator in a container or in a field is owned, so a
+    view of a part gives None."""
     state = checker.borrow_state.get(local)
     if state is None or not holds_an_iterator(deref_type(state.var_type)):
         return None
     if state.is_lent_iterator:
-        return state.borrows_from
+        return (*state.borrows_from, *state.temporaries)
     if state.is_capture:    # the capture of a lent iterator is refused, so it is owned
         return None
-    if state.is_borrow_param:
-        return (local,)
-    found = [state.borrows_from] if state.views_lent else []
+    if state.is_borrow_param and state.bound_at_span is None:   # a binder of a match has a span
+        return None if _is_cloned_param(checker, state) else (local,)
+    found = [(*state.borrows_from, *state.temporaries)] if state.views_lent else []
     for held in state.places:
         if held.owner == local:     # a rebind to a view of a part of itself
             continue
@@ -243,9 +247,49 @@ def _owners_behind(checker: 'BorrowChecker',
     return _owners_of_each(found)
 
 
+def _is_cloned_param(checker: 'BorrowChecker', state: 'BorrowState') -> bool:
+    """Is `state` the parameter of a copy that a call gives no lent iterator, because the body
+    can keep a clone of it (`TypeckResults.cloned_params_of`)?"""
+    param = checker.locals.get(state.local)
+    return param is not None and is_cloned_iterator(state.var_type, param.declared)
+
+
+def reads_lent_iterator(checker: 'BorrowChecker', value: e.ShirExpr) -> bool:
+    """Can `value`, which a call reads and does not take, be a lent iterator or a view of one?"""
+    return _read_owners(checker, value) is not None
+
+
 def _holds_a_result(checker: 'BorrowChecker', owner: 'Owner') -> bool:
     """Is `owner`, which holds an iterator, a `Result`? Its iterator is then its payload."""
     return not isinstance(deref_type(checker.borrow_state[owner].var_type), IteratorType)
+
+
+def can_be_lent(checker: 'BorrowChecker', local: 'Owner') -> bool:
+    """Can another name read the iterator that `local` holds or views as a lent one? A call
+    gives an opaque parameter of a copy no lent iterator (`TypeckResults.opaque_pokes_of`)."""
+    owners = _owners_behind(checker, local)
+    return owners is not None and not (len(owners) == 1
+                                       and _is_opaque_param(checker, owners[0]))
+
+
+def _is_opaque_param(checker: 'BorrowChecker', owner: 'Owner') -> bool:
+    """Is `owner` a parameter that is not `nom`, with an iterator that its written type does
+    not name? No caller reads a store in an unmarked one. The receiver of an iterator
+    extension has no written type, and its target is an iterator as written."""
+    state = checker.borrow_state.get(owner)
+    local = checker.locals.get(owner)
+    return (state is not None and state.is_borrow_param and local is not None
+            and local.declared is not None
+            and is_opaque_iterator(state.var_type, local.declared))
+
+
+def adds_owned_storage(checker: 'BorrowChecker', ty: object, value: e.ShirExpr) -> bool:
+    """Does a store of `value` at a place of type `ty` add an iterator that can own the storage
+    of an item? An `Err` holds no iterator."""
+    if isinstance(value, e.EnumInit):
+        return any(adds_owned_storage(checker, read_type(checker, arg.value), arg.value)
+                   for arg in value.payload)
+    return lends_items(ty) and holds_owned_storage(checker, value)
 
 
 def holds_an_iterator(ty: object) -> bool:
@@ -272,11 +316,9 @@ def holds_owned_storage(checker: 'BorrowChecker', iterator: e.ShirExpr,
     parameters whose storage the caller answers for, also when a call reads a view of one.
     The answer of a call with a `peek` return holds what each source iterator holds: the call
     can answer a clone of it."""
-    if isinstance(iterator, e.LocalRef) and _views_one_of(checker, iterator.local, params):
-        return False
     iterator = walk_place(iterator, Step.CALL | Step.TRY,
                           crosses_call=lambda call: _is_clone(checker, call)).node
-    if isinstance(iterator, e.LocalRef) and iterator.local in params:
+    if isinstance(iterator, e.LocalRef) and _views_one_of(checker, iterator.local, params):
         return False
     if lent_owners(checker, iterator) is None:
         return _owns_the_storage(checker, iterator, params)
@@ -297,16 +339,6 @@ def _owns_the_storage(checker: 'BorrowChecker', iterator: e.ShirExpr,
                    for source in adapter_inputs(iterator, callee))
     return callee is None or not (_over_text(checker, iterator)
                                   and isinstance(callee.recv, e.Lit))
-
-
-def temporary_under(checker: 'BorrowChecker', iterator: e.ShirExpr) -> Optional[e.ShirExpr]:
-    """The temporary that a lent iterator walks, through each adapter: a source of a call with a
-    `peek` return, which lives to the end of the statement. None with no such source."""
-    call = borrowed_call(checker, iterator)
-    if call is not None:
-        return call_owners(checker, call)[1]
-    return next((found for source in _held_iterators(checker, iterator)
-                 if (found := temporary_under(checker, source)) is not None), None)
 
 
 def _views_one_of(checker: 'BorrowChecker', local: 'Owner', params: AbstractSet['Owner']) -> bool:
@@ -336,6 +368,46 @@ def names_without_storage(checker: 'BorrowChecker',
                      if _views_one_of(checker, local, free))
 
 
+def copied_owners(checker: 'BorrowChecker', value: e.ShirExpr,
+                  owners: Iterable['Owner']) -> frozenset['Owner']:
+    """The `owners` of the lent iterator `value` that are parameters of the body and that it
+    reads only through a clone. The clone owns a copy of the storage that the parameter owns,
+    and the caller keeps the storage that it borrows, so no change of the parameter ends the
+    iterator (iteration.md ruling 10). The parameter stays an owner for CE2411 and CE2443."""
+    params = {param.local for param in checker.body.params}
+    return frozenset(owner for owner in owners
+                     if owner in params and not _reads_the_storage_of(checker, value, owner))
+
+
+def read_owners(checker: 'BorrowChecker', value: e.ShirExpr) -> tuple['Owner', ...]:
+    """The owners of the lent iterator `value` whose storage it reads: each one that it does
+    not only copy (`copied_owners`). Empty for a value that is no lent iterator."""
+    owners = lent_owners(checker, value) or ()
+    copied = copied_owners(checker, value, owners)
+    return tuple(owner for owner in owners if owner not in copied)
+
+
+def _reads_the_storage_of(checker: 'BorrowChecker', value: e.ShirExpr, owner: 'Owner') -> bool:
+    """Can the lent iterator `value` read storage that the parameter `owner` owns? A producer
+    over an item and the answer of a call with a `peek` return can."""
+    if isinstance(value, e.LocalRef):
+        state = checker.borrow_state.get(value.local)
+        return state is None or owner not in state.copies
+    if owner not in (lent_owners(checker, value) or ()):
+        return False
+    if _is_clone(checker, value):
+        root = walk_place(value, Step.CALL,
+                          crosses_call=lambda call: _is_clone(checker, call)).node
+        if isinstance(root, e.LocalRef) and _views_one_of(checker, root.local, {owner}):
+            return False
+        return _reads_the_storage_of(checker, root, owner)
+    callee = _builtin_of(checker, value)
+    if callee is not None and _is_lazy_adapter(checker, value):
+        return any(_reads_the_storage_of(checker, source, owner)
+                   for source in adapter_inputs(value, callee))
+    return True
+
+
 def _held_iterators(checker: 'BorrowChecker', value: e.ShirExpr) -> tuple[e.ShirExpr, ...]:
     """The iterators that the lent iterator of a call can hold: the inputs of an adapter and
     of a payload, and the source iterators of a call with a `peek` return. A producer over a
@@ -361,7 +433,7 @@ def owners_through(checker: 'BorrowChecker', owner: Optional['Owner']) -> tuple[
         return ()
     state = checker.borrow_state.get(owner)
     if state is not None and state.is_lent_iterator:
-        return state.borrows_from
+        return (*state.borrows_from, *state.temporaries)
     return view_owners(checker, owner)
 
 
@@ -389,6 +461,17 @@ def settle_iterator_call(checker: 'BorrowChecker', node: e.Call, callee: Builtin
         checker.table().record_lent(node.shir_id, owners is not None)
         if owners is not None:
             checker.lent_calls[node.shir_id] = payload or _is_clone(checker, node)
+            if callee.method.name == "clone":
+                _record_clone_owners(checker, node)
+
+
+def _record_clone_owners(checker: 'BorrowChecker', clone: e.Call) -> None:
+    """The row that ends the region of a view after its clone (`value_ends.held_parts`). A
+    clone that reads a temporary has no row, so it holds its receiver."""
+    owners = read_owners(checker, clone)
+    kept = tuple(owner for owner in owners if not isinstance(owner, TemporaryOwner))
+    if kept == owners:
+        checker.table().record_clone_owners(clone.shir_id, kept)
 
 
 def settle_borrowed_iterator(checker: 'BorrowChecker', node: e.Call) -> None:
@@ -434,8 +517,8 @@ def lend_to_the_caller(checker: 'BorrowChecker', value: Optional[e.ShirExpr]) ->
             lend_to_the_caller(checker, source)
 
 
-def take_lent_iterator(checker: 'BorrowChecker', callee: object, source: e.ShirExpr, *,
-                       lent_position: bool = False) -> bool:
+def take_lent_iterator(checker: 'BorrowChecker', callee: object, source: e.ShirExpr,
+                       taken: 'StatementTakes', *, lent_position: bool = False) -> bool:
     """A built-in adapter (#1228), a `nom self` method of a `Result` (`map_err`) and a
     `nom Iterator@(T)` parameter or receiver of any callee (`lent_position`) take a lent
     iterator with `nom`. True when it did: the callee holds it as lent, so the borrow does
@@ -444,15 +527,19 @@ def take_lent_iterator(checker: 'BorrowChecker', callee: object, source: e.ShirE
     (`hold_owners_for_the_call`). Any other position that takes a lent iterator refuses it
     (CE2411)."""
     from sushi_lang.semantics.ownership import Provenance, TypeClass
-    from .consume import consume_named, decide
+    from .consume import consume_named, decide, record_take, refuse_second_take
     adapter = isinstance(callee, Builtin) and (callee.method.family == ITERATOR_FAMILY
                                                or can_answer_the_payload(callee.method))
     if not (adapter or lent_position) or lent_owners(checker, source) is None:
         return False
+    if (isinstance(source, e.LocalRef)
+            and refuse_second_take(checker, source, None, source.loc, taken)):
+        return True
     if not adapter:
         lend_to_the_caller(checker, source)
     if isinstance(source, e.LocalRef):
         consume_named(checker, source, Provenance.OWNED, source.loc)
+        record_take(checker, source, None, taken)
     else:
         decide(checker, source, Provenance.FRESH, TypeClass.MOVE)
     return True
@@ -463,15 +550,17 @@ def hold_owners_for_the_call(checker: 'BorrowChecker', source: e.ShirExpr) -> bo
     statement: an argument of the same call cannot change the owner (CE2407). The iterator
     of a producer holds the field place of its container (`field_path`), so a sibling field
     is free (#1461). A lent parameter that the call forwards borrows itself, and the call
-    takes it whole. An owner that an argument moved is in the change log of the call. False
+    takes it whole. An owner that the iterator reads through a clone is free (`copied_owners`). An owner that an argument moved is in the change log of the call. False
     when a borrow conflicts."""
     from .borrows import acquire_borrow
     callee = _builtin_of(checker, source) if is_producer(checker, source) else None
     container = None if callee is None else callee.recv
     free = True
-    for owner in lent_owners(checker, source) or ():
+    owners = lent_owners(checker, source) or ()
+    copied = copied_owners(checker, source, owners)
+    for owner in owners:
         state = checker.borrow_state.get(owner)
-        if (state is not None and not state.is_moved
+        if (state is not None and not state.is_moved and owner not in copied
                 and not is_lent_iterator_param(checker, owner)):
             path = (field_path(checker, container)
                     if container is not None and borrow_owner(checker, container) == owner
@@ -546,6 +635,7 @@ def lent_iterator_help(checker: 'BorrowChecker', owners: tuple['Owner', ...]) ->
     """The help of CE2411 for a lent iterator: its escape is an owned source, or, when its
     only owner is a `nom` parameter, a `peek` return. A `nom self` receiver has no `peek`
     return (CE2440), so its help names no return."""
+    owners = tuple(owner for owner in owners if not isinstance(owner, TemporaryOwner))
     if len(owners) == 1 and is_lent_iterator_param(checker, owners[0]):
         name = checker.name_of(owners[0])
         if name == "self":

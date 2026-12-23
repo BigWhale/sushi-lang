@@ -547,8 +547,10 @@ class SemanticAnalyzer:
         self.marked.extend(collector.marked)
         self.tables = global_tables
         self._function_collector = collector.function_collector
+        from sushi_lang.semantics.generics.extension_targets import settle_parameter_bounds
         from sushi_lang.semantics.generics.iterators import install_item_owner
         install_item_owner(self.tables)
+        settle_parameter_bounds(self.tables)
         return list(collector.refused_library_types)
 
     def _check_docs(self, compilation_order: list[Unit]) -> None:

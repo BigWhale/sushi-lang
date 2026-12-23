@@ -1,0 +1,54 @@
+# A copy of a template stores an owned iterator in a parameter that the source writes as a type
+# parameter, with no error of its own: a method with a type parameter of its own, a static, a
+# view and a binder of a `poke T`, a call of a second template, and an unmarked `T`, whose store
+# does not reach the caller.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_NO_LEAKS: true
+# EXPECT_STDOUT_EXACT: "alpha\nalpha\nalpha\nalpha\none\n"
+use <collections/iter>
+
+struct Setter:
+    i32 x
+
+struct Box@(T):
+    T v
+
+extend Setter set@(T)(poke T a, nom T b) ~:
+    a := b
+
+extend@(T) Box@(T) static put(poke T a, nom T b) ~:
+    a := b
+
+fn set@(T)(poke T a, nom T b) ~:
+    a := b
+
+fn forwards@(T)(poke T a, nom T b) ~:
+    let poke T j = a
+    set(poke j, nom b)
+
+fn through_a_binder@(T)(poke T a, nom T b) ~:
+    match (a, 1):
+        (poke k, _) -> k := b
+
+fn unmarked@(T)(T a, nom T b) ~:
+    a := b
+
+fn owned() Iterator@(peek string):
+    return "alpha beta gamma".concat("").split_whitespace()
+
+fn main() i32:
+    let Setter s = Setter(1)
+    let Iterator@(peek string) c = owned()
+    println(c.next().realise("-"))
+    s.set(poke c, nom owned())
+    Box.put(poke c, nom owned())
+    println(c.next().realise("-"))
+    forwards(poke c, nom owned())
+    println(c.next().realise("-"))
+    through_a_binder(poke c, nom owned())
+    println(c.next().realise("-"))
+    let string text = "one two three".concat("")
+    let Iterator@(peek string) lent = text.split_whitespace()
+    unmarked(lent, nom owned())
+    println(lent.next().realise("-"))
+    return 0

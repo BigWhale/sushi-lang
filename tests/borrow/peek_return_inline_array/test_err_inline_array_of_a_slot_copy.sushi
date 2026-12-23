@@ -1,0 +1,48 @@
+# A view of a temporary copy of a slot (`o.get()`, `m.get_or_insert(k, v)`) names the escape: a
+# `let peek` of the slot (`test_peek_return_inline_array_of_a_slot.sushi`). The answer of a
+# `peek T` function has no slot, so the help stays the default one (#1649).
+# EXPECT_ERROR_CODES_EXACT: CE2443, CE2443, CE2443, CE2443, CE2443
+# EXPECT_STDERR_CONTAINS: help: bind the slot first, with `let peek R r = h.o.get()`, and return the view out of 'r', or drop `peek` from the return and return an owned value
+# EXPECT_STDERR_CONTAINS: help: bind the slot first, with `let peek Pair@(i32) r = b.get()`
+# EXPECT_STDERR_CONTAINS: help: bind the slot first, with `let peek R r = m.get_or_insert(1, make())`
+# EXPECT_STDERR_CONTAINS: help: return a view of 'p', or drop `peek` and return an owned value
+# EXPECT_STDERR_CONTAINS: help: return a view of 'q', or drop `peek` and return an owned value
+use <collections/hashmap>
+
+struct R:
+    i32[4] a
+    string n
+
+struct Pair@(T):
+    T[2] both
+    string n
+
+struct H:
+    Own@(R) o
+
+fn whole(peek H h) peek Own@(R):
+    return h.o
+
+fn row(peek R r) peek R:
+    return r
+
+fn of_a_field(peek H h) peek i32[]:
+    return h.o.get().a[0..2]
+
+fn of_a_generic(peek Own@(Pair@(i32)) b) peek i32[]:
+    return b.get().both[0..1]
+
+fn make() R:
+    return R([1, 2, 3, 4], "n")
+
+fn of_a_map(poke HashMap@(i32, R) m) peek i32[]:
+    return m.get_or_insert(1, make()).a[0..2]
+
+fn of_an_answer(peek R p) peek i32[]:
+    return row(peek p).a[0..2]
+
+fn of_a_slot_of_an_answer(peek H q) peek i32[]:
+    return whole(peek q).get().a[0..2]
+
+fn main() i32:
+    return 0

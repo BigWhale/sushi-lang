@@ -1,0 +1,59 @@
+# A `let` of each lazy adapter, and of a clone, over an iterator that walks a temporary.
+# EXPECT_ERROR_CODES_EXACT: CE2444, CE2444, CE2444, CE2444, CE2444, CE2444, CE2444, CE2444, CE2444, CE2444, CE2444, CE2444, CE2444, CE2444, CE2444
+# EXPECT_STDERR_CONTAINS: cannot bind the answer of 'skip': it borrows a temporary value that is freed at the end of the statement
+use <collections/iter>
+
+fn text() string:
+    return "alphaalphaalphaalpha beta gamma".concat("")
+
+fn words(string a) peek Iterator@(peek string):
+    return a.split_whitespace()
+
+fn main() i32:
+    let string held = text()
+    let Iterator@(peek string) v0 = words(text()).skip(1)
+    foreach(_ in v0):
+        println("0")
+    let Iterator@(peek string) v1 = words(text()).take(2)
+    foreach(_ in v1):
+        println("1")
+    let Iterator@(peek string) v2 = words(text()).step_by(2)
+    foreach(_ in v2):
+        println("2")
+    let Iterator@(peek string) v3 = words(text()).filter(nom |string s| s.len() > 0)
+    foreach(_ in v3):
+        println("3")
+    let Iterator@(peek string) v4 = words(text()).take_while(nom |string s| s.len() > 0)
+    foreach(_ in v4):
+        println("4")
+    let Iterator@((i64, peek string)) v5 = words(text()).enumerate()
+    foreach(_ in v5):
+        println("5")
+    let Iterator@(string) v6 = words(text()).map(nom |string s| s.clone())
+    foreach(_ in v6):
+        println("6")
+    let Iterator@(string) v7 = words(text()).clone_each()
+    foreach(_ in v7):
+        println("7")
+    let Iterator@(string) v8 = words(text()).flat_map(nom |string s| from([s.clone()]).iter().clone_each())
+    foreach(_ in v8):
+        println("8")
+    let Iterator@(peek string) v9 = words(text()).chain(nom words(held))
+    foreach(_ in v9):
+        println("9")
+    let Iterator@(peek string) v10 = words(held).chain(nom words(text()))
+    foreach(_ in v10):
+        println("10")
+    let Iterator@((peek string, peek string)) v11 = words(text()).zip(nom words(held))
+    foreach(_ in v11):
+        println("11")
+    let Iterator@((peek string, peek string)) v12 = words(held).zip(nom words(text()))
+    foreach(_ in v12):
+        println("12")
+    let Iterator@(peek string) v13 = words(text()).clone()
+    foreach(_ in v13):
+        println("13")
+    let Iterator@(peek string) v14 = words(text()).skip(1).take(1).clone()
+    foreach(_ in v14):
+        println("14")
+    return 0

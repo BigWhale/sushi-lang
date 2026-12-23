@@ -49,7 +49,7 @@ from sushi_lang.semantics.shir.tuple_scrutinee import (
 from sushi_lang.semantics.shir.walk import walk
 from sushi_lang.semantics.typesys import ReferenceType
 
-from . import arms
+from . import arms, frame_storage
 from .bindings import (
     bare_binders, binder_parts, declare_bare_binders, reference_binders, release_binding_borrow)
 from .pattern_takes import (
@@ -61,9 +61,9 @@ from .borrows import clear_borrows
 from .calls import read_in_order
 from .consume import (
     bind, binds_a_bare_literal_string, consume, consume_named, decide, held_places,
-    reject_part_of_temporary, settle_function_value, settle_rebound_function_value,
+    owners_of_root, reject_part_of_temporary, settle_function_value, settle_rebound_function_value,
     source_provenance, value_owners)
-from .diagnostics import emit_consume_of_borrow, spelled
+from .diagnostics import emit_consume_of_borrow, emit_owned_store, spelled
 from .expressions import reject_a_use_after_the_change
 from .flow import (
     FlowFacts,
@@ -74,7 +74,7 @@ from .flow import (
     restore_flow,
     snapshot_flow,
 )
-from .iterators import is_lent_name, lent_owners
+from .iterators import adds_owned_storage, can_be_lent, is_lent_name, lent_owners
 from .reads import borrow_owner, changes_what_it_reads, owner_walk, read_type, view_receiver
 from .references import check_let_reference, declare_reference_binders
 from .regions import note_part_view, note_view
@@ -155,6 +155,7 @@ def _check_let(checker: 'BorrowChecker', node: s.Assign, local: LocalId) -> None
     checker.declare(state)
     arms.check(checker, node.value)
     bind(checker, node, state)
+    frame_storage.note_value(checker, state, node.value)
     settle_function_value(checker, state, node.value)
     note_view(checker, node, state)
     # The local is in its scope from here: an exit in its value comes before it.
@@ -166,6 +167,7 @@ def _check_rebind(checker: 'BorrowChecker', node: s.Assign, local: LocalId) -> N
     # No "rebind while borrowed" check here, deliberately: this runs BEFORE the value
     # walk, and moving it after would reject `x := f(peek x)`. CE2401 lives at the
     # consuming use instead.
+    offered = checker.err.errors
     smaller = takes_a_smaller_view(checker, local, node.value)
     if _reject_readonly_rebind(checker, node.target, node.loc, node.value, smaller=smaller):
         return
@@ -181,13 +183,28 @@ def _check_rebind(checker: 'BorrowChecker', node: s.Assign, local: LocalId) -> N
         checker.borrow_state[local].places += held_places(checker, node.value)
     else:
         consume(checker, node.value)
+        _reject_owned_store(checker, node.target, node.loc, node.value, offered)
     _drop_the_old_value(checker, node, local)
     _reinitialize(checker, local)
     state = checker.borrow_state.get(local)
     if state is not None:
         settle_rebound_function_value(checker, state, node.value)
+        if not isinstance(state.var_type, ReferenceType):
+            frame_storage.note_value(checker, state, node.value)
     if smaller and checker.err.errors == errors:
         _keep_the_change_of_the_value(checker, node, local)
+
+
+def _reject_owned_store(checker: 'BorrowChecker', target: e.LocalRef, span: Optional[Span],
+                        value: e.ShirExpr, offered: int) -> None:
+    """CE2426 for a store of an iterator that can own storage in a name that can view a lent
+    one: a parameter, or a view of a lent `let` (iteration.md ruling 10). `offered` is the
+    count of errors before the statement: one that has an error gets no second one."""
+    state = checker.borrow_state.get(target.local)
+    if (state is not None and checker.err.errors == offered
+            and can_be_lent(checker, target.local)
+            and adds_owned_storage(checker, state.var_type, value)):
+        emit_owned_store(checker, target.local, span, value)
 
 
 def _keep_the_change_of_the_value(checker: 'BorrowChecker', node: s.Assign,
@@ -244,7 +261,7 @@ def takes_a_smaller_view(checker: 'BorrowChecker', local: LocalId,
     if call is not None and not _answers_a_part(checker, value, call):
         return False
     owners = set(value_owners(checker, value))
-    return bool(owners) and owners - {local} <= set(state.borrows_from)
+    return bool(owners) and owners - {local} <= {*state.borrows_from, *state.temporaries}
 
 
 def _answers_a_part(checker: 'BorrowChecker', value: e.ShirExpr, call: e.Call) -> bool:
@@ -355,6 +372,7 @@ def check_destructure(checker: 'BorrowChecker', node: s.Destructure) -> None:
     `let` of the parts of a temporary string is CE2437 (`reject_part_of_temporary`), and of
     the answer of a borrowed return over a temporary CE2444 (`reject_view_of_temporary`).
     """
+    offered = checker.err.errors
     arms.check(checker, node.value)
     targets = _targets(node.targets)
     owns = checker.types.type_class(read_type(checker, node.value)) is TypeClass.MOVE
@@ -376,6 +394,9 @@ def check_destructure(checker: 'BorrowChecker', node: s.Destructure) -> None:
             _rebind_place(checker, target.target)
             if borrowed:
                 _reject_take_of_a_part(checker, node, path, target.target)
+            if isinstance(target.target, e.LocalRef):
+                _reject_owned_store(checker, target.target, target.target.loc,
+                                    _written_part(node.value, path), offered)
     owners = view_owners_of_value(checker, node.value) if borrowed else None
     places = held_places(checker, node.value) if borrowed else ()
     for path, target in targets:
@@ -387,6 +408,15 @@ def check_destructure(checker: 'BorrowChecker', node: s.Destructure) -> None:
         change_by_a_drop(checker, read_type(checker, node.value), node.loc,
                          "drop the part that `_` stands for")
     clear_borrows(checker)
+
+
+def _written_part(value: e.ShirExpr, path: tuple[int, ...]) -> e.ShirExpr:
+    """The part of a tuple literal at `path`, or the deepest value that holds it."""
+    for index in path:
+        if not isinstance(value, e.TupleInit):
+            break
+        value = value.parts[index]
+    return value
 
 
 def _holds_a_discard(targets: Sequence[s.DestructureTarget]) -> bool:
@@ -591,7 +621,11 @@ def check_match(checker: 'BorrowChecker', node: s.Match) -> None:
         declare_reference_binders(checker, node, references[index], roots_of, arm.body, frame,
                                   parts)
         taken = declare_taken_binders(checker, taken_binders(arm.pattern))
+        for local, root, _part in _binder_roots(node, arm.pattern, roots):
+            frame_storage.note_binder(checker, local, root)
         for root, item in _positions(node, arm.pattern, roots):
+            for local in taken_binders(item):
+                frame_storage.note_binder(checker, local, root)
             lent = _lent_in_match(checker, node, root)
             if lent is not None and owns_scrutinee(checker, node, root):
                 hold_lent_payload(checker, taken_binders(item), root, lent, frame)
@@ -654,6 +688,13 @@ def _binder_roots(node: s.Match, pattern: p.ShirPattern, roots: tuple[Part, ...]
             for local, part in binder_parts(item) if local in read]
 
 
+def roots_of_binder(node: s.Match, pattern: p.ShirPattern, local: LocalId
+                    ) -> tuple[e.ShirExpr, ...]:
+    """Each root of the match `node` that the binder `local` of an arm views."""
+    return tuple(root for binder, root, _part
+                 in _binder_roots(node, pattern, in_place_parts(node)) if binder == local)
+
+
 def _note_lent_roots(checker: 'BorrowChecker', node: s.Match, pattern: p.ShirPattern,
                      roots: tuple[Part, ...]) -> None:
     """A binder into a lent iterator that the match holds (`match view(peek s):`,
@@ -693,7 +734,7 @@ def _view_owners_of(checker: 'BorrowChecker', node: s.Match, root: e.ShirExpr) -
     iterator in it."""
     if node.consumes:
         return _lent_in_match(checker, node, root) or ()
-    return value_owners(checker, root)
+    return owners_of_root(checker, root)
 
 
 def check_loop(checker: 'BorrowChecker', node: s.Loop) -> None:

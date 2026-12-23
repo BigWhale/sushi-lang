@@ -1,0 +1,22 @@
+# A static of a generic target gets its copy when the call solves the target, before the
+# method ladder. The rule of a `peek T` return holds there too, and a `Box` of a string keeps
+# the static.
+# EXPECT_ERROR_CODES_EXACT: CE2447, CE2447
+use <collections/iter>
+
+struct Box@(T):
+    T v
+
+extend@(T) Box@(T) static same(T a) peek T:
+    return a
+
+extend@(T) Box@(T) static checked(T a) peek T | StdError:
+    return Result.Ok(a)
+
+fn main() i32:
+    let Iterator@(i32) p = 0..3
+    foreach(n in Box.same(p)):
+        println(n)
+    println(Box.checked(p).is_ok())
+    println(Box.same("x"))
+    return 0

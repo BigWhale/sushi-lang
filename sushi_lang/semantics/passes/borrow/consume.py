@@ -23,7 +23,7 @@ from sushi_lang.semantics.typesys import BuiltinType, FunctionType, ReferenceTyp
 
 from .borrowed_returns import (
     binds_the_answer, borrowed_call, call_owners, reject_view_of_temporary)
-from .iterators import lent_owners
+from .iterators import copied_owners, lent_owners
 from .diagnostics import (
     CopyUse,
     emit_consume_of_borrow,
@@ -33,9 +33,9 @@ from .diagnostics import (
     refuses_clone,
 )
 from .reads import (
-    borrow_owner, owner_walk, place_under_owner, read_through_call, read_type, string_byte_view_receiver,
-    string_view_receiver, unknown, view_receiver)
-from .state import BorrowState, HeldPlace, Place, record_owners
+    borrow_owner, names_an_owner, owner_walk, place_under_owner, read_through_call, read_type,
+    string_byte_view_receiver, string_view_receiver, unknown, view_receiver)
+from .state import BorrowState, HeldPlace, Place, TemporaryOwner, record_owners
 from .takes import field_take, take
 from .writes import check_owner_not_borrowed
 
@@ -296,17 +296,33 @@ def consume_once(checker: 'BorrowChecker', value: e.ShirExpr, marked: bool,
     part = place.name if root is not None and isinstance(place, e.Field) else None
     if root is None and isinstance(value, e.LocalRef):
         root = value
-    seen = taken.get(root.local) if root is not None else None
-    state = checker.borrow_state.get(root.local) if root is not None else None
-    if seen is not None and state is not None and (part is None or None in seen
-                                                    or part in seen):
-        emit_use_after_move(checker, state.name, value.loc, state)
+    if root is not None and refuse_second_take(checker, root, part, value.loc, taken):
         return
     if marked:
         consume_marked(checker, value)
     else:
         consume(checker, value, use_of_copy)
-    if root is not None and state is not None and state.is_moved:
+    if root is not None:
+        record_take(checker, root, part, taken)
+
+
+def refuse_second_take(checker: 'BorrowChecker', root: e.LocalRef, part: Optional[str],
+                       at: Optional[Span], taken: StatementTakes) -> bool:
+    """CE2405 at `at` when `taken` has `part` of `root`, or the whole of it. True when it
+    refused."""
+    seen = taken.get(root.local)
+    state = checker.borrow_state.get(root.local)
+    if seen is None or state is None or not (part is None or None in seen or part in seen):
+        return False
+    emit_use_after_move(checker, state.name, at, state)
+    return True
+
+
+def record_take(checker: 'BorrowChecker', root: e.LocalRef, part: Optional[str],
+                taken: StatementTakes) -> None:
+    """Keep the take of `part` of `root` in `taken`, when the take moved the local."""
+    state = checker.borrow_state.get(root.local)
+    if state is not None and state.is_moved:
         taken.setdefault(root.local, set()).add(part)
 
 
@@ -484,6 +500,7 @@ def record_lent_binding(checker: 'BorrowChecker', dest: BorrowState, owners: tup
     record_owners(checker.borrow_state, dest, owners, at,
                   checker._scope_binding_borrows[-1] if frame is None else frame,
                   held_places(checker, value))
+    dest.copies = copied_owners(checker, value, owners)
 
 
 def value_owners(checker: 'BorrowChecker', value: e.ShirExpr) -> tuple:
@@ -496,6 +513,17 @@ def value_owners(checker: 'BorrowChecker', value: e.ShirExpr) -> tuple:
     owner = borrow_owner(checker, value)
     return (lent_owners(checker, value) or () if owner is None
             else view_owners(checker, owner))
+
+
+def owners_of_root(checker: 'BorrowChecker', root: e.ShirExpr) -> tuple:
+    """The owners of what a binder reads out of `root`, a root of a `match`: a root that is a
+    temporary owns it. A view of a literal, and an iterator over one, has no owner."""
+    owners = value_owners(checker, root)
+    if (owners or names_an_owner(checker, root) or borrowed_call(checker, root) is not None
+            or lent_owners(checker, root) is not None
+            or isinstance(owner_walk(checker, root).node, e.Lit)):
+        return owners
+    return (TemporaryOwner(root.shir_id, root),)
 
 
 def held_places(checker: 'BorrowChecker', value: object) -> tuple[HeldPlace, ...]:
@@ -541,7 +569,9 @@ def owners_of_owner(checker: 'BorrowChecker', owner) -> tuple:
     root (`view_owners`), else none. A change behind a binder or a reference reaches the
     views out of it through the binder or the reference (`writes._end_the_views_of`)."""
     state = checker.borrow_state.get(owner)
-    return state.borrows_from if state is not None and state.lends_its_owners else ()
+    if state is None:
+        return ()
+    return (*(state.borrows_from if state.lends_its_owners else ()), *state.temporaries)
 
 
 def reject_part_of_temporary(checker: 'BorrowChecker', value: e.ShirExpr) -> bool:

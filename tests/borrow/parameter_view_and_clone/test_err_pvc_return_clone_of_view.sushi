@@ -1,0 +1,50 @@
+# A view of a LOCAL iterator is no parameter: its clone cannot leave through a `peek` return. A
+# view itself cannot leave, and an adapter tree with an owned source cannot leave.
+# EXPECT_ERROR_CODES_EXACT: CE2443, CE2443, CE2443, CE2411, CE2443
+use <collections/iter>
+
+fn owned() Iterator@(peek string):
+    return "alphaalphaalphaalpha beta gamma delta".concat("").split_whitespace()
+
+fn of_an_owned(peek Iterator@(peek string) it) peek Iterator@(peek string):
+    foreach(w in it.clone()):
+        println(w)
+    let Iterator@(peek string) o = owned()
+    let peek Iterator@(peek string) y = o
+    return y.clone()
+
+fn of_a_lent(peek Iterator@(peek string) it) peek Iterator@(peek string):
+    foreach(w in it.clone()):
+        println(w)
+    let string t = "a b".concat("")
+    let Iterator@(peek string) o = t.split_whitespace()
+    let peek Iterator@(peek string) y = o
+    return y.clone()
+
+fn chained(peek Iterator@(peek string) it) peek Iterator@(peek string):
+    let peek Iterator@(peek string) y = it
+    return y.clone().chain(nom owned())
+
+fn itself(peek Iterator@(peek string) it) peek Iterator@(peek string):
+    let peek Iterator@(peek string) y = it
+    return y
+
+fn item(peek Iterator@(peek string) it, string other) peek string:
+    let peek Iterator@(peek string) y = it
+    foreach(w in y.clone()):
+        let string s = w.trim()
+        return s
+    return other
+
+fn main() i32:
+    let Iterator@(peek string) b = owned()
+    foreach(w in of_an_owned(peek b)):
+        println(w)
+    foreach(w in of_a_lent(peek b)):
+        println(w)
+    foreach(w in chained(peek b)):
+        println(w)
+    foreach(w in itself(peek b)):
+        println(w)
+    println(item(peek b, "-"))
+    return 0

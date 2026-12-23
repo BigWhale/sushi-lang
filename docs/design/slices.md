@@ -65,6 +65,7 @@ an interpolation hole, and the array of another index or slice (`data[1..4][0]`,
 | A write through a slice: an element write, a method that changes the array (`push`, `sort`), a `poke` argument, a `poke` item of a `foreach`, a rebind of a `let` of a slice to a value that is not a view of a part of its owners (S9) | CE2426 |
 | A `nom` argument, a `return` from an owned return, a constructor field, a container insert, a capture | CE2411 |
 | A `return` of a slice of a local, of a temporary or of a parameter that is not a source, from a `peek` return | CE2443 |
+| A `return` of a slice of a `T[N]` that is inline in a copy, from a `peek` return: the copy of a plain parameter, of a `let`, of a bare binder or of a temporary is in the stack frame of the function (#1649, `borrow-model.md` §10h) | CE2443 |
 | A change of the array while a `let` of a slice of it lives | CE2412 |
 | A bound that changes the owner of the sliced view, or takes it with `nom` (`v[0..f(poke s)]` for a view `v` of `s`): the slice is made after its bounds | CE2412 |
 | A new value of a rebind (S9) that changes an owner of the view by its name (`v := g.b.sleft(f(poke g.a))` for a view `v` of `g`), with a use of the view after the rebind. A change through a live reference (`f(poke w)`) and a call that writes a `var` in its body do not name the owner, and they are legal there | CE2412 |

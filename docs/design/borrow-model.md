@@ -756,7 +756,11 @@ plain parameter (`poke Cursor cur` when `Cursor` holds an `i32`) is not a member
 other `nom` parameter is freed at the return. A borrowed iterator parameter is a member,
 but the body cannot return it: the answer owns its state, and the caller keeps the state of
 the parameter, so `return it` is [CE2411](../error-catalog.md#ce2411). Only a `nom` one (a
-lent iterator parameter) or a clone can be returned. An
+lent iterator parameter) or a clone can be returned. For the same reason the `T` of a
+generic `peek T` return is no iterator and no `Result` of one: the call is refused, judged
+from the signature before the copy is cut ([CE2447](../error-catalog.md#ce2447)). The rule covers
+`peek T`, `peek T | E` and `peek (Result@(T, E))`. A type that only holds an iterator (a
+struct, a tuple, a `Maybe`, an array) is legal, because its answer is a view. An
 empty set is [CE2438](../error-catalog.md#ce2438) at the return type. Two or more members are
 legal. A generic template is judged where it is WRITTEN: a bare type parameter counts as
 owning, so `fn first@(T)(T[] xs) peek T` has one member and `fn pick@(T)(T a, T b, bool left)
@@ -771,11 +775,63 @@ payload is [CE2442](../error-catalog.md#ce2442). A type parameter as `E` counts 
 **The body.** Each returned value, and the payload of `Result.Ok(...)`, must be a borrow whose
 owner (the root of the place, `walk_place`) is a member of the source set:
 `xs[a..b]`, `self.data`, `xs[0]`, a `let` of such a view, an iterator over a source, and the
-answer of another borrowed return over the sources. A borrow of a local, of a parameter that
+answer of another borrowed return over the sources. A view of a view of a source is a view of the
+source: with `let peek H p = h` or `let poke H p = h`, a `let` of a part (`let string s = p.n`) can
+leave, as `h.n` can (#1647). The check goes on through a `let` only, and not through a binder of a
+`match` or an item of a `foreach`: a `let` of a part of one of these cannot leave. A borrow of a local, of a parameter that
 is not a member, or of a temporary, an owned value (`from([1])`), and a lent iterator with
 an owned source in its adapter tree (`xs.iter().chain(nom make().iter())`, #1439), are
 [CE2443](../error-catalog.md#ce2443). The return consumes nothing: the value goes to the
 caller as it is. `Result.Err(...)` is an ordinary return.
+
+**A copy in the frame.** The storage that the answer points at must live after the return, so an
+owner that is a source is not enough (#1649). The buffer of a `T[]`, a `List@(T)`, an `Own@(T)` or
+a `string` is behind a pointer, and each copy of the value views the same buffer. A `T[N]` is
+INLINE in its value, so a copy of the value has a copy of the elements, in the stack frame of the
+function. A name with no `peek` and no `poke` holds such a copy: a plain parameter (a plain `self`
+too), a `let`, a bare binder of a `match`, a `foreach` or a destructure. So does a temporary: the
+answer of a `peek T[N]` or a `peek` struct function, `o.get()` in a value. A slice of a `T[N]`
+there, and an iterator over it, point at the frame, which is dead after the return. That is
+[CE2443](../error-catalog.md#ce2443):
+
+```sushi
+struct R:
+    i32[4] a
+    i32[] b
+
+fn heap(R r) peek i32[]:
+    return r.b[0..2]                    # legal: the buffer of `r.b` is the caller's
+
+fn inline(peek R r) peek i32[]:
+    return r.a[0..2]                    # legal: `r` points at the value of the caller
+
+fn main() i32:
+    let R r = R([1, 2, 3, 4], from([5, 6]))
+    println(heap(r)[0])
+    println(inline(peek r)[0])
+    return 0
+```
+
+With a plain `R r`, `return r.a[0..2]` is refused, and so is `let R p = r` / `return p.a[0..2]`
+for a `peek R r`. The escape is a `peek` at the name: `peek R r`, `let peek R p = r`,
+`foreach(peek r in ...)`, `peek self`. For a copy that a value reads out of a slot (`o.get()`,
+`m.get_or_insert(k, v)`), it is a `let peek R p = o.get()`. The help names a `peek` only
+where it compiles, for each name of the chain (`passes/borrow/frame_escapes.py`): the answer of a
+call or of a `??` is no place (CE2404), a binder of a destructure or of a nested pattern takes no
+mode, and a rebound name is no reference. For these the help is the default one: return another
+view of the source, or an owned value. A chain of `let peek` and `let poke` points at the first
+place; one plain `let` in the chain is a copy. A return of an inline value itself (`return r`,
+`return r.a` from a `peek i32[4]`) is legal, because the caller gets the value and no address of it.
+
+The rule is by the STORAGE, not by the form (`passes/borrow/frame_storage.py`): `frame_place`
+answers whether a place is in the frame, and `frame_view` whether a value holds an address of it.
+A `let`, a rebind, a binder and each path of a branch or a loop keep the answer. A call is judged
+from its SIGNATURE, as the source set is, because a change in the body of a function must not
+change which programs that call it are legal. So `f(peek p)` over a copy `p` is refused when the
+answer is a `T[]` and `p` holds an inline `T[N]`, or when the answer is an iterator and `p` holds
+any inline array, also when `f` answers a view of a heap field. This is a conservative
+over-refusal, with the same escape. A template is judged where it is written, and its copies are
+not judged again: a `T` that happens to be the element type of an inline array changes nothing.
 
 **The call.** The answer is a let-borrow (§10f) of the owners of EVERY argument in the source
 set. Each owner is frozen while the answer lives ([CE2412](../error-catalog.md#ce2412)); a
@@ -798,7 +854,15 @@ writes where the sources stand in the call (the source row of `TypeckResults`,
 call result, a `from([...])`), the answer is legal inside that one statement: an argument, the iterable of a
 `foreach`. A `let` of it is [CE2444](../error-catalog.md#ce2444), because the temporary is
 freed at the end of the statement. A string literal is not a temporary: it is storage the
-program keeps.
+program keeps. The rule holds through each lazy adapter, each `.clone()` of a lent iterator and
+each payload (`??`, `realise`, `expect`), because each one borrows the same temporary:
+`let j = words(make()).skip(1)` is CE2444, and a clone is no escape for an iterator. A
+temporary in the scrutinee of a `match` or in the iterable of a `foreach` lives to the end of
+that statement, so a `let` in the body can hold a view of it. A `peek` return of a value that
+borrows a source AND a temporary (`return words(a).chain(nom words(make()))`, an item of that
+iterator, or a binder of a `|` pattern that reads one or the other) is
+[CE2443](../error-catalog.md#ce2443) (#1645). In the borrow pass a temporary is an owner
+(`TemporaryOwner`, `passes/borrow/state.py`), so each view of a view keeps it.
 
 **A lent iterator parameter as a source.** A `peek` return can give back a lent iterator
 parameter, or a lazy adapter over it (`return w.filter(...)`). At the call, the answer

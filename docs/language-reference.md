@@ -824,7 +824,9 @@ fn main() i32:
 - **The body.** Each returned value must be a borrow of a source: a slice, a field, an
   element, a `let` of one, an iterator over a source, or the answer of another borrowed
   return. A borrow of a local, of a temporary or of another parameter, and an owned value,
-  are [`CE2443`](error-catalog.md#ce2443).
+  are [`CE2443`](error-catalog.md#ce2443). A fixed array is inline in its value, so a slice of
+  a `T[N]` field of a plain parameter or of a `let` copy views the stack frame of the function,
+  and it is CE2443 too. Take the parameter with `peek`, or bind the name with `let peek`.
 - **The caller.** The answer borrows the owners of every source argument: they are frozen
   while it lives ([`CE2412`](error-catalog.md#ce2412)), and the answer cannot be stored,
   returned or given with `nom` ([`CE2411`](error-catalog.md#ce2411)); `.clone()` takes an
@@ -840,6 +842,9 @@ fn main() i32:
   ([`CE2442`](error-catalog.md#ce2442)).
 - **An iterator.** `fn evens(i32[] xs) peek Iterator@(i32)` returns an iterator that
   borrows `xs`; its state moves to the heap at the return, and the caller destroys it.
+  A type parameter `T` of a `peek T` return is no iterator and no `Result` of one: such a call
+  is [`CE2447`](error-catalog.md#ce2447). A `T` that holds an iterator in a struct, a tuple, a
+  `Maybe` or an array is legal.
 
 There is no `poke` return. The design is section 10h of
 [docs/design/borrow-model.md](design/borrow-model.md).
@@ -1643,14 +1648,21 @@ fn main() i32:
 
 A borrowed iterator is still destroyed at the end of its scope, because it owns its own
 state. A callee walks an iterator through `poke`, and a `foreach` over a `let` that
-borrows walks it in place. A `nom` parameter whose written type is `Iterator@(...)` takes a
+borrows walks it in place. The callee cannot store an iterator that can own its storage in a
+parameter that is not `nom` (`it := make()`), because the caller does not see the store: this is
+[CE2426](error-catalog.md#ce2426). Return the new iterator, or step this one with `next()`. A
+generic `poke T` does not take a borrowed iterator. A `nom` parameter whose written type is `Iterator@(...)` takes a
 borrowed iterator: the caller gives it with `nom` (a `let` that held it is spent), and the
 callee can walk it, adapt it, give it on and drop it. The callee cannot keep it: a store, an
 owned return, a push and a capture are [CE2411](error-catalog.md#ce2411). A `peek` return can
 give it back, or an adapter over it, and the answer borrows the owner of the caller's
 argument. A generic `nom T` does not take a borrowed iterator, also when `T` is an
 iterator. `it.clone()` copies the cursor and not the container; the
-clone of a borrowed iterator borrows the same owner. `Iterator.new` names the type, so it
+clone of a borrowed iterator borrows the same owner. A clone of an iterator parameter does not
+freeze the parameter, so a function can look ahead with a clone and then step the parameter.
+A generic parameter `T a` with `T: Clone` that is not `nom` does not take a borrowed iterator,
+because its function can keep a clone: this is [CE2448](error-catalog.md#ce2448). An iterator
+that owns its storage is legal. `Iterator.new` names the type, so it
 needs `use <collections/iter>`. There is no implicit conversion from a type with `next()`.
 
 A `foreach` over `xs.iter()`, `m.keys()` or a range written as the iterable walks the

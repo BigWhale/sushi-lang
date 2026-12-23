@@ -1,0 +1,41 @@
+# A clone of a `poke` iterator parameter looks ahead: a step, a rebind and a `poke` of the
+# parameter change nothing that the clone reads.
+# EXPECT_STDOUT_EXACT: "one\n11\ntwo\n8\ntrue\n5\n5\nalphaalphaalphaalpha\n34\nbeta\n14\ntrue\n10\n10\n"
+# EXPECT_NO_LEAKS
+# EXPECT_NO_OVERREAD
+use <collections/iter>
+
+fn owned() Iterator@(peek string):
+    return "alphaalphaalphaalpha beta gamma delta".concat("").split_whitespace()
+
+fn size(nom Iterator@(peek string) it) i32:
+    let i32 n = 0
+    foreach(w in it):
+        n := n + (w.len() as i32)
+    return n
+
+fn step(poke Iterator@(peek string) a, nom Iterator@(peek string) b) ~:
+    println(a.next().is_some())
+    println(size(nom b))
+
+fn ahead(poke Iterator@(peek string) it) ~:
+    foreach(_ in 0..2):
+        let Iterator@(peek string) c = it.clone()
+        match it.next():
+            Maybe.Some(w) ->
+                println(w)
+                println(size(nom c))
+            Maybe.None -> println("none")
+    let Iterator@(peek string) c = it.clone()
+    let Iterator@(peek string) d = it.clone()
+    step(poke it, nom c)
+    it := "x y".split_whitespace()
+    println(size(nom d))
+
+fn main() i32:
+    let string text = "one two three".concat("")
+    let Iterator@(peek string) a = text.split_whitespace()
+    ahead(poke a)
+    let Iterator@(peek string) b = owned()
+    ahead(poke b)
+    return 0

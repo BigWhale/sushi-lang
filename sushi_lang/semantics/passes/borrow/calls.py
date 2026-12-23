@@ -18,6 +18,7 @@ from sushi_lang.internals.diagnostics import AfterAnError
 from sushi_lang.internals.report import Span
 from sushi_lang.semantics.borrowed_return import call_sources
 from sushi_lang.semantics.generics.type_display import display_type
+from sushi_lang.semantics.generics.iterators import lends_items
 from sushi_lang.semantics.lent_iterator_params import holds_lent_iterator
 from sushi_lang.semantics.method_effects import (
     CONTRACT_FAMILIES, effect_of, receiver_convention)
@@ -36,14 +37,15 @@ from .borrows import (
     BY_ADDRESS, borrow_of_constant, borrow_receiver_place, check_borrow, end_receiver_borrow,
     register_implicit_borrow)
 from .iterators import (
-    hold_owners_for_the_call, is_lent_name, iterator_inputs, lent_owners,
-    settle_borrowed_iterator, settle_iterator_call, take_lent_iterator)
+    can_be_lent, hold_owners_for_the_call, is_lent_name, iterator_inputs, lent_owners,
+    reads_lent_iterator, settle_borrowed_iterator, settle_iterator_call, take_lent_iterator)
 from .consume import (
     StatementTakes, consume, consume_once, decide, held_places, read_through_receiver,
     source_class, source_provenance, value_owners)
 from .diagnostics import (
     CopyUse, ReadFault, change_during_the_call_fault, changed_place_fault, emit_change,
-    ended_borrow_fault, report_of, settle_ended_binding, spelled)
+    emit_lent_at_cloned_param, emit_opaque_store, ended_borrow_fault, report_of,
+    settle_ended_binding, spelled)
 from .reads import (borrow_owner, field_path, owner_walk, read_type,
                     string_view_receiver, unknown, view_receiver)
 from .writes import check_owner_not_borrowed, reject_readonly_write
@@ -169,7 +171,12 @@ def _check_call(checker: 'BorrowChecker', node: e.Call, callee: Callee,
     modes = [_written_borrow(arg, convention)
              for arg, convention in zip(node.args, conventions, strict=True)]
     own: set[int] = set()
-    for arg, convention, mode in zip(node.args, conventions, modes, strict=True):
+    opaque_pokes = checker.answers().opaque_pokes_of(node.shir_id)
+    cloned = {param.position: param
+              for param in checker.answers().cloned_params_of(node.shir_id)}
+    for position, (arg, convention, mode) in enumerate(
+            zip(node.args, conventions, modes, strict=True)):
+        errors = checker.err.errors
         if mode is None:
             arms.check(checker, arg.value)
             if convention is not None and convention.read_only:
@@ -181,7 +188,12 @@ def _check_call(checker: 'BorrowChecker', node: e.Call, callee: Callee,
             first = len(changes)
             check_borrow(checker, arg.value, mode, arg.marker_loc or arg.value.loc,
                          node.shir_id)
+            if position in opaque_pokes and checker.err.errors == errors:
+                _reject_lent_at_opaque_poke(checker, arg)
             own.update(id(change) for change in changes[first:])
+        if (position in cloned and checker.err.errors == errors
+                and reads_lent_iterator(checker, arg.value)):
+            emit_lent_at_cloned_param(checker, arg.value, cloned[position])
     end = len(changes)
     for arg, mode in zip(node.args, modes, strict=True):
         if mode is BorrowMode.PEEK and not copied_at_its_position(checker, arg.value):
@@ -209,11 +221,11 @@ def _check_call(checker: 'BorrowChecker', node: e.Call, callee: Callee,
     conflicts |= refused
     for arg, convention, mode in zip(node.args, conventions, modes, strict=True):
         if (mode is None and convention is Convention.OWNED
-                and not take_lent_iterator(checker, callee, arg.value,
+                and not take_lent_iterator(checker, callee, arg.value, taken,
                                            lent_position=arg.value.shir_id in lent_taken)):
             consume_once(checker, arg.value, arg.marker is Convention.OWNED, taken)
     if isinstance(callee, Method) and callee.receiver is Convention.OWNED:
-        if not take_lent_iterator(checker, callee, callee.recv,
+        if not take_lent_iterator(checker, callee, callee.recv, taken,
                                   lent_position=callee.recv.shir_id in lent_taken):
             take_receiver(checker, node, callee.recv, _method_name(checker, callee), taken)
     elif isinstance(callee, Builtin) and receiver_convention(callee.method) is Convention.OWNED:
@@ -251,6 +263,14 @@ def _check_call(checker: 'BorrowChecker', node: e.Call, callee: Callee,
         apply_destroy_effects(checker, node, callee)
     settle_borrowed_iterator(checker, node)
     settle_taken_iterators(checker, node, _errors_offered(checker) != offered)
+
+
+def _reject_lent_at_opaque_poke(checker: 'BorrowChecker', arg: e.Arg) -> None:
+    """CE2426 for a lent iterator at a `poke T` parameter: the body can store any `T`, and a
+    copy of the template has no error of its own."""
+    if (isinstance(arg.value, e.LocalRef) and can_be_lent(checker, arg.value.local)
+            and lends_items(read_type(checker, arg.value))):
+        emit_opaque_store(checker, arg.value.local, arg.marker_loc or arg.value.loc)
 
 
 def _errors_offered(checker: 'BorrowChecker') -> int:
@@ -394,7 +414,7 @@ def _take_builtin_receiver(checker: 'BorrowChecker', node: e.Call, callee: Built
     `REJECT` row is on the receiver, and the call stands only as the operand of a `??`
     (CE2522)."""
     receiver = callee.recv
-    if take_lent_iterator(checker, callee, receiver):
+    if take_lent_iterator(checker, callee, receiver, taken):
         return
     if read_through_receiver(checker, node) is None:
         take_receiver(checker, node, receiver, callee.method.name, taken)

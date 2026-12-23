@@ -1,0 +1,47 @@
+# `T` of a `peek T` return can be each type that holds an iterator in a struct, a tuple, a
+# `Maybe` or an array: the answer is a view, and the caller keeps the value. Another type
+# parameter can be an iterator, and a `Box` of an iterator can have a method that no call
+# reaches.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "a b c\n1\n0\n1\n0\n1\n1\ntrue\n1\n1\na b c\n"
+# EXPECT_NO_LEAKS
+use <collections/iter>
+
+struct Box@(T):
+    T v
+
+extend@(T) Box@(T) get() peek T:
+    return self.v
+
+fn same@(T)(T a) peek T:
+    return a
+
+fn left@(T, U)(T a, U[] others) peek T:
+    println(others.len())
+    return a
+
+fn main() i32:
+    let string text = "a b c".concat("")
+    println(same(text))
+    let List@(i32) numbers = List.new()
+    numbers.push(3)
+    println(same(numbers).len())
+    let Iterator@(i32) r = 0..2
+    let Box@(Iterator@(i32)) b = Box(nom r)
+    let Box@(Iterator@(i32)) view = same(b)
+    foreach(n in view.v.clone()):
+        println(n)
+    foreach(n in b.v.clone()):
+        println(n)
+    let Iterator@(i32) q = 0..2
+    let (i32, Iterator@(i32)) pair = (1, q)
+    println(same(pair).0)
+    let Iterator@(i32) p = 0..2
+    let Maybe@(Iterator@(i32)) m = Maybe.Some(nom p)
+    println(same(m).is_some())
+    let Iterator@(i32) o = 0..2
+    let Iterator@(i32)[] its = new()
+    its.push(nom o)
+    println(same(its).len())
+    println(left(text, its))
+    return 0

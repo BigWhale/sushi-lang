@@ -1,0 +1,135 @@
+# A view of the frame stays one through a `let`, a rebind, a call and an iterator (#1649).
+# EXPECT_ERROR_CODES_EXACT: CE2443, CE2443, CE2443, CE2443, CE2443, CE2443, CE2443, CE2443, CE2443, CE2443, CE2443, CE2443, CE2443, CE2443, CE2443, CE2443, CE2443, CE2443, CE2443
+use <collections/iter>
+
+struct R:
+    i32[4] a
+    i32[] b
+    string n
+
+struct Outer:
+    R r
+    string m
+
+struct Grid:
+    i32[4][3] rows
+    string n
+
+struct Pair:
+    R[2] rs
+
+enum Slot:
+    Has(R)
+    Also(R)
+    Empty
+
+fn half(peek R r) peek i32[]:
+    return r.a[0..2]
+
+fn try_half(peek R r) peek i32[] | StdError:
+    return Result.Ok(r.a[0..2])
+
+fn try_walk(peek R r) peek Iterator@(i32) | StdError:
+    return Result.Ok(r.a.iter())
+
+fn first_row(R[] xs) peek i32[]:
+    return xs[0].a[0..2]
+
+fn evens(nom Iterator@(i32) it) peek Iterator@(i32):
+    return it.filter(nom |i32 x| x % 2 == 0)
+
+extend R middle(peek self) peek i32[]:
+    return self.a[1..3]
+
+fn view(R r) peek i32[]:
+    let i32[] w = r.a[0..3]
+    let i32[] q = w[0..2]
+    return q
+
+fn rebound(R r) peek i32[]:
+    let i32[] v = r.b[0..1]
+    if (r.b.len() > 1):
+        v := r.a[0..2]
+    return v
+
+fn rebound_in_a_loop(R r) peek i32[]:
+    let i32[] v = r.b[0..1]
+    foreach(i in 0..5):
+        if (i == 3):
+            return v
+        v := r.a[0..2]
+    return r.b
+
+fn left_a_loop(R r) peek i32[]:
+    let i32[] v = r.b[0..1]
+    while (v.len() < 3):
+        v := r.a[0..3]
+        break
+    return v
+
+fn rebound_to_itself(R r) peek i32[]:
+    let i32[] v = r.a[0..3]
+    v := v[1..3]
+    return v
+
+fn by_address(R r) peek i32[]:
+    return half(peek r)
+
+fn by_a_view(Pair p) peek i32[]:
+    return first_row(p.rs[0..2])
+
+fn by_a_method(R r) peek i32[]:
+    return r.middle()
+
+fn by_a_try(R r) peek i32[] | StdError:
+    return Result.Ok(try_half(peek r)??)
+
+fn by_a_match(R r) peek i32[]:
+    match try_half(peek r):
+        Result.Ok(v) ->
+            return v[0..1]
+        Result.Err(_) ->
+            return r.b
+
+fn walk(R r) peek Iterator@(i32):
+    return r.a.iter()
+
+fn walk_a_slice(R r) peek Iterator@(i32):
+    return r.a[0..2].iter()
+
+fn walk_an_adapter(R r) peek Iterator@(i32):
+    let Iterator@(i32) it = r.a.iter()
+    let Iterator@(i32) j = it.skip(1)
+    return j
+
+fn walk_a_clone(R r) peek Iterator@(i32):
+    let Iterator@(i32) it = r.a.iter()
+    return it.clone()
+
+fn walk_two(R r) peek Iterator@(i32):
+    return r.b.iter().chain(nom r.a.iter())
+
+fn walk_a_call(R r) peek Iterator@(i32):
+    return evens(nom r.a.iter())
+
+fn walk_a_payload(R r) peek Iterator@(i32):
+    return try_walk(peek r).expect("no")
+
+fn walk_a_taken_payload(R r) peek Iterator@(i32):
+    let Result@(Iterator@(i32), StdError) q = try_walk(peek r)
+    match nom q:
+        Result.Ok(nom it) ->
+            return it
+        Result.Err(_) ->
+            return r.b.iter()
+
+fn of_next(Pair p) peek i32[]:
+    let Iterator@(peek R) it = p.rs.iter()
+    match it.next():
+        Maybe.Some(r) ->
+            return r.a[0..2]
+        Maybe.None ->
+            return p.rs[0].b
+
+fn main() i32:
+    return 0

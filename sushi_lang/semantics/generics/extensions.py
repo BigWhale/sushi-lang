@@ -119,6 +119,9 @@ def monomorphize_extension_method(
                                            method_type_args))
     with cutting(substitutor, generic_method.filename, concrete_target_type):
         concrete = substitute_signature(generic_method.decl, substitution, substitutor)
+    # The record holds the written types with the constraints of their type parameters.
+    for param, collected in zip(concrete.params, generic_method.params, strict=True):
+        param.written_ty = collected.ty
     concrete.target_type = concrete_target_type
     concrete.method_type_args = tuple(method_type_args)
     concrete.home_unit = generic_method.unit_name

@@ -23,6 +23,8 @@ from .state import BorrowState, ChangeReport, OwnerChange
 if TYPE_CHECKING:
     from sushi_lang.internals.errors.registry import ErrorMessage
 
+    from sushi_lang.semantics.lent_iterator_params import ClonedParam
+
     from . import BorrowChecker
     from .state import Owner
 
@@ -501,6 +503,47 @@ def emit_consume_of_borrow(checker: 'BorrowChecker', name: str,
     diag.help(escape_help(checker, name, state.var_type, use_of_copy=use_of_copy,
                           through_receiver=state.is_method_receiver))
     diag.emit()
+
+
+def _emit_owned_store(checker: 'BorrowChecker', local: 'Owner', span: Optional[Span]):
+    """CE2426 for a name that can view a lent iterator, with a note at the name."""
+    state = checker.borrow_state[local]
+    diag = checker.err.emit_with(er.ERR.CE2426, span, name=state.name)
+    declared = state.declared_at_span or state.bound_at_span
+    if declared is not None:
+        diag.note_at(f"'{state.name}' can hold an iterator that another name reads as a "
+                     "borrowed one", declared)
+    return diag
+
+
+def emit_owned_store(checker: 'BorrowChecker', local: 'Owner', span: Optional[Span],
+                     value: e.ShirExpr) -> None:
+    """A store of an iterator that can own its storage where a lent one can be (#1643)."""
+    _emit_owned_store(checker, local, span) \
+        .note_at("this iterator can own the storage of its items", value.loc) \
+        .help("no other name sees the store, so an item can outlive its storage; return the "
+              "new iterator, or step this one with `next()`").emit()
+
+
+def emit_opaque_store(checker: 'BorrowChecker', local: 'Owner', span: Optional[Span]) -> None:
+    """A lent iterator at a `poke T` parameter, which can store any `T` (#1643)."""
+    _emit_owned_store(checker, local, span) \
+        .help("the parameter is a `poke` of a type parameter, so the callee can store an "
+              "iterator that owns its storage there; give it an iterator that owns its "
+              "storage, or write `poke Iterator@(...)` in the declaration").emit()
+
+
+def emit_lent_at_cloned_param(checker: 'BorrowChecker', value: e.ShirExpr,
+                              param: 'ClonedParam') -> None:
+    """CE2448: a lent iterator at a parameter `T: Clone` that is not `nom` (#1650)."""
+    diag = checker.err.emit_with(er.ERR.CE2448, value.loc, name=read_spelled(checker, value),
+                                 param=param.name)
+    if param.span is not None:
+        diag = diag.note_at(f"'{param.type_param}' has the constraint 'Clone', so the callee "
+                            f"can keep a clone of '{param.name}'", param.span, param.filename)
+    diag.help("clone the container first, so that the iterator owns the copy it walks; a callee "
+              "that only walks its clone can write `Iterator@(...)` as the type of the "
+              "parameter").emit()
 
 
 def _note_opaque_mover(checker: 'BorrowChecker', diag, ty) -> None:

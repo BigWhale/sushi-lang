@@ -8,6 +8,9 @@ each copy of a template has the same set. The record keeps the written parameter
 that reason: a copy shares the record of its template, and its own parameter types are
 substituted.
 
+A type parameter that the return names bare is judged at each call: it is no iterator and
+no `Result` of one (CE2447, `answer_parameters` and `reject_iterator_answer`).
+
 Three readers, one answer: the typecheck pass (the declaration faults, and the source
 positions that it stamps on a call), the borrow pass (the body check, and the owners that
 a call borrows), and the backend (a call whose answer is a view gets no owner).
@@ -15,10 +18,12 @@ a call borrows), and the backend (a call whose answer is a view gets no owner).
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
-from typing import TYPE_CHECKING, Any, Callable, FrozenSet, Optional, Sequence, Tuple
+from typing import (
+    TYPE_CHECKING, Any, Callable, Collection, Dict, FrozenSet, Optional, Sequence, Tuple)
 
-from sushi_lang.internals.report import Span
-from sushi_lang.semantics.typesys import BuiltinType, ReferenceType, Type, UnknownType
+from sushi_lang.internals.report import Reporter, Span
+from sushi_lang.semantics.typesys import (
+    BuiltinType, IteratorType, ReferenceType, Type, UnknownType)
 
 if TYPE_CHECKING:
     from sushi_lang.semantics.shir import exprs as e
@@ -129,6 +134,64 @@ def source_positions(record: Optional[BorrowedReturn], param_names: Sequence[str
 def borrowed_return_of(decl: Any) -> Optional[BorrowedReturn]:
     """The record a declaration, a signature or a lifted lambda carries, or None."""
     return getattr(decl, "borrowed_return", None)
+
+
+def ok_payload(ty: Optional[Type]) -> Optional[Type]:
+    """The `Ok` type of a `Result`, interned or written (`GenericTypeRef`); any other type
+    is its own answer."""
+    from sushi_lang.semantics.generics.results import is_result_enum, result_ok_err
+    from sushi_lang.semantics.generics.types import GenericTypeRef
+    if is_result_enum(ty):
+        return result_ok_err(ty)[0]
+    if isinstance(ty, GenericTypeRef) and ty.base_name == "Result" and len(ty.type_args) == 2:
+        return ty.type_args[0]
+    return ty
+
+
+def answer_parameters(record: Optional[BorrowedReturn], ret: Optional[Type],
+                      names: Collection[str]) -> Dict[str, Optional[Span]]:
+    """The type parameter of `names` that a `peek` return names bare (`peek T`,
+    `peek T | E`, `peek (Result@(T, E))`), with the span of the return type. At most one."""
+    from sushi_lang.semantics.generics.types import TypeParameter
+    if record is None or record.refused:
+        return {}
+    answer = ok_payload(ret)
+    if (isinstance(answer, (TypeParameter, UnknownType)) and answer.name in names
+            and getattr(answer, "namespace", None) is None):
+        return {answer.name: record.span}
+    return {}
+
+
+def owns_iterator_state(ty: Type) -> bool:
+    """Is `ty`, a type argument, an iterator or a `Result` of one? No `peek T` answers it:
+    the answer owns the state, and the caller keeps the state of the source."""
+    return isinstance(ok_payload(ty), IteratorType)
+
+
+def reject_iterator_answer(reporter: Reporter, name: str, ty: Type, span: Optional[Span],
+                           note: Tuple[Optional[Span], Optional[str]], *,
+                           filename: Optional[str] = None,
+                           required_by: Optional[tuple] = None) -> bool:
+    """CE2447 when `ty`, the argument of the parameter `name` of `answer_parameters`, owns
+    an iterator state. Answers whether it refused.
+
+    `span` is the call, and `note` the (span, file) of the return type in the template.
+    `required_by` is the (message, span, file) of the written call that started the chain.
+    """
+    from sushi_lang.internals import errors as er
+    from sushi_lang.semantics.generics.type_display import display_type
+    if not owns_iterator_state(ty):
+        return False
+    diagnostic = er.emit_with(reporter, er.ERR.CE2447, span, filename=filename,
+                              name=name, type=display_type(ty))
+    declared = (f"the answer is declared a borrow of a '{name}' here", *note)
+    for message, note_span, note_file in (n for n in (declared, required_by)
+                                          if n is not None):
+        if note_span is not None:
+            diagnostic = diagnostic.note_at(message, note_span, note_file)
+    diagnostic.help("use the iterator in place, or give the function the container that "
+                    "the iterator walks").emit()
+    return True
 
 
 def call_sources(typeck: 'TypeckResults',

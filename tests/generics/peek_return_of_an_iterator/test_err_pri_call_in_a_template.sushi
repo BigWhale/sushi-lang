@@ -1,0 +1,32 @@
+# The call is in a template that no call reaches. The type argument is an iterator for each
+# `U`, so the template check refuses each call: a function, an array method, and a method
+# with a type parameter of its own.
+# EXPECT_ERROR_CODES_EXACT: CE2447, CE2447, CE2447
+use <collections/iter>
+
+struct Tag:
+    i32 n
+
+fn same@(T)(T a) peek T:
+    return a
+
+extend@(T) T[] head() peek T:
+    return self[0]
+
+extend Tag pass@(U)(U a) peek U:
+    return a
+
+fn function@(U)(Iterator@(U) w) i32:
+    same(w)
+    return 0
+
+fn array@(U)(Iterator@(U)[] w) i32:
+    w.head()
+    return 0
+
+fn method@(U)(Iterator@(U) w) i32:
+    Tag(1).pass(w)
+    return 0
+
+fn main() i32:
+    return 0

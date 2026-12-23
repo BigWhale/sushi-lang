@@ -1,0 +1,27 @@
+# A plain parameter is a copy in the frame of the function, and a fixed array is inline in the
+# copy. A slice of it is dead after the return (#1649).
+# EXPECT_ERROR_CODES_EXACT: CE2443
+# EXPECT_STDERR_CONTAINS: it views 'r', which holds a copy in the stack frame of the function
+# EXPECT_STDERR_CONTAINS: take 'r' with `peek`
+struct R:
+    i32[4] a
+    string n
+
+fn plain(R r) peek i32[]:
+    return r.a[0..2]
+
+fn marked(peek R r) peek i32[]:
+    return r.a[0..2]
+
+fn use_stack() i32:
+    let i32[64] z = [7; 64]
+    return z[3]
+
+fn main() i32:
+    let R r = R([1, 2, 3, 4], "x".concat("y"))
+    let i32[] v = plain(r)
+    let i32[] w = marked(peek r)
+    println(use_stack())
+    println(v[0])
+    println(w[0])
+    return 0

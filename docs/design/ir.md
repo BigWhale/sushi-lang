@@ -688,6 +688,8 @@ the value of a pattern (7.8). That covers more than types:
 | the symbol of the global of the `var` that a `StorageRef` names (`global_symbol`) | the `StorageRef`'s `shir_id` |
 | the source positions of a call of a function or a method with a `peek` return: the arguments whose owners the answer borrows (`sources_of`) | the call's `shir_id` |
 | the lent positions of a call: the argument index of each parameter that takes a lent iterator, `nom Iterator@(T)` as written (`lent_positions_of`) | the call's `shir_id` |
+| the opaque `poke` positions of a call: the argument index of each `poke` parameter that holds an iterator which its written type does not name, `poke T` (`opaque_pokes_of`) | the call's `shir_id` |
+| the cloned parameters of a call: each parameter that is not `nom` and that holds an iterator which the body can clone and keep, `T: Clone`, with its place in the template (`cloned_params_of`) | the call's `shir_id` |
 | whether a `List@(T)` value is lent as a `T[]` at a plain or a `peek` parameter or receiver (`is_list_lend`); SLIR lowering makes the whole-list view of it | the lent node's `shir_id` |
 
 A pattern value is not a row: a `Literal` or an `IntRange` has no row of its own (7.8).
@@ -748,6 +750,13 @@ copy of a template reads the parameters of the template, never the substituted o
 call of a function value reads the declared modes and the parameter types of its function
 type. A call with no such parameter has no row, and `lent_positions_of` answers the empty
 set. The writer is `passes/types/lent_iterators.py`.
+The opaque poke row of a call has the opposite question: a `poke` parameter that holds an
+iterator, or a `Result` of one, which its WRITTEN type does not name (`opaque_poke_positions`, the
+same two modules). `borrow` refuses a lent iterator there
+([CE2426](../error-catalog.md#ce2426)). The cloned row (`cloned_params`, the same two modules) has
+each parameter that is not `nom`, whose written type is a type parameter with the bound `Clone`
+or a `Result` of one, and that holds an iterator. `borrow` refuses a lent iterator there too
+([CE2448](../error-catalog.md#ce2448)).
 
 The completeness check is `check_answers` in `semantics/shir/typeck_check.py`. It walks the
 body through the one walk of the SHIR tree (`semantics/shir/walk.py`). A missing answer is
@@ -1935,7 +1944,10 @@ in each round, so a view in it is live for the whole loop.
 field, an element, a slice and a `??` hold their base. The answer of a call with a `peek`
 return holds its sources, and a call that answers a view or that reads through its receiver
 holds the receiver. A lent iterator holds the receiver of its producer or its adapter, the second input of `zip` and
-`chain`, and the delimiter of `split`. Any other value is NEW and holds no part: the answer of a
+`chain`, and the delimiter of `split`. The clone of a lent iterator holds its receiver only for a
+view of an owner that the clone reads (the clone owners row, #1647). With `let peek y = it`, for a
+parameter `it`, the clone in `foreach(w in y.clone()): it.next()` owns a copy of what `it` owns, so
+the region of `y` ends before the header. Any other value is NEW and holds no part: the answer of a
 call with an owned return, `.clone()`, a construction, an owned iterator, a text. The reason is
 the consuming use: each part that goes into a new value is one, and `borrow` refuses the
 consuming use of a view (CE2411), also for a capture of a lambda.
@@ -2030,6 +2042,9 @@ The rows of `OwnershipResults`:
   rule 4).
 - LENT or OWNED (a bool, true for LENT) and the heap decision of a lent iterator (a bool)
   are rows by the `shir_id` of the producer call or the lazy-adapter call.
+- The owners whose storage the clone of a lent iterator reads are a row by the `shir_id` of the
+  clone (`read_owners`, `passes/borrow/iterators.py`). They are the owners that a walk of the
+  clone freezes. A clone that reads a temporary has no row.
 - The walk in place is a bool by the `shir_id` of the `Loop`.
 - The borrow REGION of a view is a row by the `LocalId` of the local that holds the view.
   The row holds the owner set of the view, and the `shir_id` of the last use of the view
@@ -2523,7 +2538,8 @@ whose owner is a source, else it is [CE2443](../error-catalog.md#ce2443) with a 
 `peek` of the declaration. The owner of a place is its root; a `let` of a view is judged by
 its owners, and the answer of another call with a `peek` return by the owners of its
 sources. The refused shapes are a borrow of a local, of a parameter that is not a source, of
-a temporary, and an owned value. The value gets an `ADOPT` row, and nothing moves.
+a temporary, an owned value, and a view of a fixed array that is inline in a copy of a source in
+the frame (`frame_storage.py`, #1649). The value gets an `ADOPT` row, and nothing moves.
 `Result.Err(...)` is an ordinary return. A monomorphized copy of a template does not judge a
 value that owns nothing: the template check judged it. At a CALL, the answer is a view:
 its provenance is `BORROWED`, a `??` over it reads through, and a position that takes it

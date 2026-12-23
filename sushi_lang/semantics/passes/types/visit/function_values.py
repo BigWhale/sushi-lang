@@ -18,7 +18,9 @@ from typing import TYPE_CHECKING, Optional
 
 from sushi_lang.internals import errors as er
 from sushi_lang.internals.report import Span
-from sushi_lang.semantics.lent_iterator_params import holds_lent_iterator, written_type_of
+from sushi_lang.semantics.generics.iterators import lends_items
+from sushi_lang.semantics.lent_iterator_params import (
+    cloned_params, holds_lent_iterator, opaque_poke_positions, written_type_of)
 from sushi_lang.semantics.never_return import never_returns
 from sushi_lang.semantics.generics.builtin_methods import reject_builtin_miscount
 from sushi_lang.semantics.generics.type_display import display_type
@@ -155,7 +157,9 @@ def _value(validator: TypeValidator, node: e.GlobalRef, sig: FuncSig, decl: Decl
 def _reject_unwritten_lent_param(validator: TypeValidator, node: e.GlobalRef,
                                  sig: FuncSig) -> bool:
     """CE2093 when a parameter of the value's type takes a lent iterator and the written
-    parameter does not: a copy of `keep@(T)(nom T x)` can keep what the call lends it."""
+    parameter does not: a copy of `keep@(T)(nom T x)` can keep what the call lends it, a copy
+    of `set@(T)(poke T x, ...)` can store an iterator that owns its storage there, and a copy
+    of `dup@(T: Clone)(T x)` can keep a clone of it."""
     for param in sig.params:
         consumes = param_mode(param).consumes
         written = written_type_of(param)
@@ -167,6 +171,23 @@ def _reject_unwritten_lent_param(validator: TypeValidator, node: e.GlobalRef,
                            f"`nom Iterator@(...)`, so it can keep the lent iterator that a "
                            f"call of the value gives it")
             return True
+    for index in sorted(opaque_poke_positions(
+            sig.params, [written_type_of(param) for param in sig.params])):
+        param = sig.params[index]
+        if lends_items(param.ty):
+            er.emit(validator.reporter, er.ERR.CE2093, node.loc,
+                    name=validator.decl_name(node.decl),
+                    reason=f"the parameter '{param.name}' is not written as "
+                           f"`poke Iterator@(...)`, so it can store an iterator that owns "
+                           f"its storage where a call of the value gives a lent one")
+            return True
+    for cloned in cloned_params(sig.params, sig.params, None):
+        er.emit(validator.reporter, er.ERR.CE2093, node.loc,
+                name=validator.decl_name(node.decl),
+                reason=f"the parameter '{cloned.name}' is a '{cloned.type_param}' with the "
+                       f"constraint `Clone`, so it can keep a clone of the lent iterator that a "
+                       f"call of the value gives it")
+        return True
     return False
 
 

@@ -40,7 +40,9 @@ TYPECK = SideTable(
         "type_of", "local_type", "capture_type", "callee_of", "convention_of", "instance_of",
         "field_index_of", "loop_kind_of", "range_value_of", "conversion_of", "try_facts_of",
         "display_type_of", "match_facts_of", "element_type_of", "value_of", "global_of", "global_type",
-        "iterator_next_of", "sources_of", "lent_positions_of", "is_index_position",
+        "iterator_next_of", "sources_of", "lent_positions_of", "opaque_pokes_of",
+        "cloned_params_of",
+        "is_index_position",
         "is_list_lend",
     }),
     write_api=frozenset({
@@ -48,14 +50,16 @@ TYPECK = SideTable(
         "record_instance", "record_field_index", "record_loop_kind", "record_range_value",
         "record_conversion", "record_try", "record_display", "record_match", "record_element",
         "record_value", "record_global", "record_iterator_next", "record_sources",
-        "record_lent_positions",
+        "record_lent_positions", "record_opaque_pokes",
+        "record_cloned_params",
         "record_index_position", "record_list_lend",
     }),
     tables=frozenset({
         "_node_types", "_local_types", "_capture_types", "_callees", "_arg_conventions",
         "_instance_types", "_field_indices", "_loop_kinds", "_range_values", "_conversions",
         "_try_facts", "_display_types", "_match_facts", "_element_types", "_values", "_globals",
-        "_source_rows", "_lent_rows", "_index_positions", "_list_lends",
+        "_source_rows", "_lent_rows", "_opaque_poke_rows", "_cloned_rows",
+        "_index_positions", "_list_lends",
     }),
 )
 
@@ -65,17 +69,17 @@ OWNERSHIP = SideTable(
     writer="semantics/passes/borrow/",
     read_api=frozenset({
         "ownership_of", "capture_ownership_of", "is_conditionally_moved",
-        "conditionally_moved", "lent_of", "lent_on_heap", "in_place_of",
+        "conditionally_moved", "lent_of", "lent_on_heap", "clone_owners_of", "in_place_of",
         "item_views_iterator", "taken_owners_of", "region_of", "regions",
     }),
     write_api=frozenset({
         "record_ownership", "record_capture_ownership", "record_conditional_move",
-        "record_lent", "record_lent_on_heap", "record_in_place",
+        "record_lent", "record_lent_on_heap", "record_clone_owners", "record_in_place",
         "record_item_views_iterator", "record_taken_owners", "record_region",
     }),
     tables=frozenset({
         "_ownerships", "_capture_ownerships", "_conditional_moves", "_lent_iterators",
-        "_lent_on_heap", "_in_place_walks", "_item_views_iterator",
+        "_lent_on_heap", "_clone_owners", "_in_place_walks", "_item_views_iterator",
         "_taken_owners", "_regions",
     }),
 )

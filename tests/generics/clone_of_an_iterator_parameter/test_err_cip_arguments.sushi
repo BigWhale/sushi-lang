@@ -1,0 +1,62 @@
+# Each kind of argument that can be a borrowed iterator at a parameter with `T: Clone`: a `let`
+# over a place, a producer, a view, a clone, an adapter, the answer of a `peek` call, a
+# `Result` that holds one, a parameter, and `self` of an iterator extension.
+# EXPECT_ERROR_CODES_EXACT: CE2448, CE2448, CE2448, CE2448, CE2448, CE2448, CE2448, CE2448, CE2448, CE2448, CE2448, CE2448, CE2448, CE2448, CE2448, CE2448, CE2448, CE2448, CE2448
+use <collections/iter>
+
+fn dup@(T: Clone)(T a) T:
+    return a.clone()
+
+fn payload@(T: Clone)(Result@(T, StdError) a) T | StdError:
+    match a:
+        Result.Ok(x) -> return Result.Ok(x.clone())
+        Result.Err(_) -> return Result.Err(StdError.Error)
+
+fn view(peek string s) peek Iterator@(peek string):
+    return s.split_whitespace()
+
+fn view_ok(peek string s) peek Iterator@(peek string) | StdError:
+    return Result.Ok(s.split_whitespace())
+
+fn owned() Iterator@(peek string):
+    return "x y".concat("").split_whitespace()
+
+extend Iterator@(peek string) twin() Iterator@(peek string):
+    return dup(self)
+
+fn parameters(Iterator@(i32) a, nom Iterator@(i32) b, peek Iterator@(i32) c, poke Iterator@(i32) d) ~:
+    dup(a)
+    dup(b)
+    dup(c)
+    dup(d)
+
+fn unwrapped(peek string s) ~ | StdError:
+    let Result@(Iterator@(peek string), StdError) r = view_ok(peek s)
+    dup(r??)
+    return Result.Ok(~)
+
+fn main() i32:
+    let string text = "a b c".concat("")
+    let i32[] numbers = from([1, 2])
+    let Iterator@(peek string) words = text.split_whitespace()
+    let Iterator@(i32) steps = numbers.iter().map(nom |i32 n| n + 1)
+    dup(words)
+    dup(steps)
+    dup(numbers.iter())
+    dup(words.clone())
+    dup(text.split(" ").take(1))
+    let peek Iterator@(peek string) seen = words
+    dup(seen)
+    dup(view(peek text))
+    println(dup(view_ok(peek text)).is_ok())
+    let Result@(Iterator@(peek string), StdError) r = view_ok(peek text)
+    println(dup(r).is_ok())
+    println(payload(r).is_ok())
+    dup(r.clone().realise(owned()))
+    match r:
+        Result.Ok(x) -> dup(x)
+        Result.Err(_) -> println("none")
+    match (words, 1):
+        (x, _) -> dup(x)
+    owned().twin()
+    return 0

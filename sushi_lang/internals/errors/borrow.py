@@ -167,7 +167,7 @@ _add(ErrorMessage("CE2425", Severity.ERROR,
 
 _add(ErrorMessage("CE2426", Severity.ERROR,
     "cannot write to '{name}': it borrows storage another value still owns",
-    Category.BORROW, "A `let` bound from a read THROUGH an owner -- `let v = h.items`, `let v = c.get(0).or_err(nom e)??` -- BORROWS: it names storage the owner keeps and still frees (issue #242). A write through it is not merely lost, which is what CE2414 says for a match/foreach binding: the binding holds its own copy of the descriptor while the DATA is shared, so a mutating method updates a length nobody reads, a field assignment lands on the private copy, and a `.push()` that reallocates frees the OWNER's buffer -- a double free plus a read of released memory that compiled clean before issue #344. Write to the owner directly (`h.items.push(9)`), or take an independent value with `.clone()`, mutate it, and store it back. A rebind of the binding itself reads the same code (#590): the slot holds a descriptor over data the owner keeps, so the store frees a value the owner still holds. One rebind is legal (ruling Q4c, docs/design/slices.md S9): a `let` of a view (a slice, a string slice, an `as_bytes()` view) can take a view whose owners are the same owners or a part of them, `rest := rest[1..rest.len()]`; a view of another owner, a value that is no view and a lent iterator stay CE2426. CE2412 is the complementary question -- may the OWNER be changed while the binding lives -- not an alternative to this one."))
+    Category.BORROW, "A `let` bound from a read THROUGH an owner -- `let v = h.items`, `let v = c.get(0).or_err(nom e)??` -- BORROWS: it names storage the owner keeps and still frees (issue #242). A write through it is not merely lost, which is what CE2414 says for a match/foreach binding: the binding holds its own copy of the descriptor while the DATA is shared, so a mutating method updates a length nobody reads, a field assignment lands on the private copy, and a `.push()` that reallocates frees the OWNER's buffer -- a double free plus a read of released memory that compiled clean before issue #344. Write to the owner directly (`h.items.push(9)`), or take an independent value with `.clone()`, mutate it, and store it back. A rebind of the binding itself reads the same code (#590): the slot holds a descriptor over data the owner keeps, so the store frees a value the owner still holds. One rebind is legal (ruling Q4c, docs/design/slices.md S9): a `let` of a view (a slice, a string slice, an `as_bytes()` view) can take a view whose owners are the same owners or a part of them, `rest := rest[1..rest.len()]`; a view of another owner, a value that is no view and a lent iterator stay CE2426. A parameter that is not `nom`, or a `poke` view of a `let`, can hold an iterator that another name reads as a borrowed one. A store of an iterator that can own its storage there (`it := make()`) reads this code (#1643): no other name sees the store, so an item could outlive its storage. Return the new iterator, or step this one with `next()`. A generic `poke T` parameter can store any `T`, so a call that gives it a borrowed iterator reads this code too. CE2412 is the complementary question -- may the OWNER be changed while the binding lives -- not an alternative to this one."))
 
 
 # --- Borrow by default: the mode markers (docs/design/borrow-model.md) ------------------
@@ -369,8 +369,9 @@ _add(ErrorMessage("CE2443", Severity.ERROR,
     "of the function (#1229, docs/design/borrow-model.md S10h): `self` when the receiver is "
     "a borrow, or a borrowed parameter whose type owns a resource. The owner of a place "
     "is the root of the place (`walk_place`): `xs[a..b]`, `self.data`, `xs[0]`, a `let` "
-    "of such a view, an iterator over a source, and the answer of another borrowed return "
-    "over the sources are legal. Five shapes are refused: a borrow of a LOCAL, which the "
+    "of such a view, a `let` of a part that is read through a `let peek` or a `let poke` "
+    "of a source (#1647), an iterator over a source, and the answer of another borrowed return "
+    "over the sources are legal. Six shapes are refused: a borrow of a LOCAL, which the "
     "function frees at the return; a borrow of a parameter that is NOT A SOURCE (a `nom` "
     "parameter, or a parameter of a plain type); a borrow of a TEMPORARY, which is freed "
     "at the end of the statement; an OWNED value (`from([1])`, a literal, the answer "
@@ -380,7 +381,12 @@ _add(ErrorMessage("CE2443", Severity.ERROR,
     "would borrow the sources and not the iterator, and outlive the owned storage when "
     "the iterator is dropped (iteration.md ruling 12). For that shape, give the owned "
     "source as a source parameter, or drop `peek` and answer an owned iterator (copy the "
-    "source, `xs.clone().iter()`): its item then borrows the iterator. In `peek T | E` the "
+    "source, `xs.clone().iter()`): its item then borrows the iterator. The sixth shape is a "
+    "view of a fixed array that is INLINE in a copy of a source (#1649): a plain parameter, "
+    "a `let`, a bare binder and a temporary hold a copy in the stack frame of the function, "
+    "so a slice of an `i32[4]` field there, or an iterator over it, is dead after the "
+    "return. Take the parameter with `peek`, or bind the name with `peek`. A buffer of a "
+    "`T[]`, a `List@(T)` or a `string` is not in the copy, so a view of one is legal. In `peek T | E` the "
     "rule holds for the payload of `Result.Ok(...)`. Return a view of a source, or drop "
     "`peek` and return an owned value."))
 
@@ -394,6 +400,10 @@ _add(ErrorMessage("CE2444", Severity.ERROR,
     "answer is legal inside that statement: an argument, the iterable of a `foreach`. A "
     "`let` keeps the answer after the statement, and it would view freed storage. Bind "
     "the temporary value first and use the binding, or copy the answer with `.clone()`. "
+    "A lazy adapter, a `.clone()` and a payload (`??`, `realise`, `expect`) of a lent "
+    "iterator borrow the same temporary (`words(make()).skip(1)`, #1645), so for an "
+    "iterator `.clone()` is no escape: bind the temporary value first, or walk the "
+    "iterator in the statement. "
     "A function that takes an iterator with `nom` frees it at its return, with the storage "
     "that the iterator owns. So when the answer can be an item of an iterator that can own "
     "its storage (`first(nom make().split(\" \"))`), the call is refused in each position, "
@@ -429,3 +439,32 @@ _add(ErrorMessage("CE2446", Severity.ERROR,
     "(docs/design/borrow-model.md S10c). A local that the position cannot take keeps the "
     "error of the form with no marker (CE2405, CE2411). Remove `nom`. An argument "
     "is a different position: `f(nom s)` needs the marker (CE2427)."))
+
+_add(ErrorMessage("CE2447", Severity.ERROR,
+    "the type parameter '{name}' of a borrowed return cannot be '{type}': an iterator owns "
+    "its state",
+    Category.BORROW,
+    "A `peek T` return gives a view of a value that the caller keeps. An iterator has a "
+    "position that changes, so an answer that is an iterator owns its state, and a body "
+    "cannot return a borrowed one (CE2411 in a concrete function, "
+    "docs/design/borrow-model.md S10h). The template is checked one time, with `T` as a "
+    "type that a view can answer, so the type argument is judged from the signature at "
+    "each call, before the copy is cut (#1639). `T` is no iterator and no `Result` of one, "
+    "in `peek T`, `peek T | E` and `peek (Result@(T, E))`. A struct, a tuple, a `Maybe` or "
+    "an array that holds an iterator is legal: the answer is a view. A clone in the body "
+    "does not help, because a clone is an owned value and no borrow of a source (CE2443). "
+    "Use the iterator in place, or give the function the container that the iterator walks."))
+
+_add(ErrorMessage("CE2448", Severity.ERROR,
+    "'{name}' is a borrowed iterator, and the parameter '{param}' can keep a clone of it",
+    Category.BORROW,
+    "A clone of an iterator has its own position, but it borrows what the iterator borrows "
+    "(docs/design/iteration.md, ruling 10). A generic function with `T: Clone` can keep or "
+    "return a clone of its parameter `T a`, and its template is legal for each `T`, so the "
+    "call answers for a borrowed iterator: the clone could live longer than the storage that "
+    "it reads (#1650). The rule is for a parameter that is not `nom`, with the written type `T` "
+    "or `Result@(T, E)`, `peek` and `poke` included, also when the body only walks the clone. "
+    "An iterator that owns its storage is legal there, and its clone is an independent value. "
+    "Clone the container first; a function that only walks its clone can write "
+    "`Iterator@(...)` as the type of the parameter. A function value of such a function at "
+    "an iterator type is CE2093."))
