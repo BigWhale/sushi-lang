@@ -29,10 +29,13 @@ from sushi_lang.semantics.ast import (
     StringLit, TryExpr, TupleLiteral, UnaryOp,
 )
 from sushi_lang.semantics.method_effects import gets_a_slot
+from sushi_lang.semantics.ownership import is_own_type
 from sushi_lang.semantics.shir import exprs as e
 from sushi_lang.semantics.shir.callee import Builtin
 from sushi_lang.semantics.shir.ids import LocalId
 from sushi_lang.semantics.shir.nodes import Hole, ShirNode
+from sushi_lang.semantics.type_predicates import is_instance_of
+from sushi_lang.semantics.typesys import Type, deref_type
 
 if TYPE_CHECKING:
     from sushi_lang.semantics.shir.typeck import TypeckResults
@@ -134,6 +137,35 @@ def is_place_call(node: Any) -> bool:
     may point into. The caller asks the type."""
     return (isinstance(node, e.Call) and isinstance(node.target, e.Dotted)
             and (node.target.name, len(node.args)) in PLACE_CALLS)
+
+
+def names_a_place(expr: e.ShirExpr) -> bool:
+    """Whether `expr` is written as a place that a `let` reference may point into: a name, or a
+    field, an element or a `PLACE_CALLS` chain off one. A slice is a new descriptor and no
+    place (docs/design/slices.md). `reaches_storage` asks the types."""
+    if isinstance(expr, e.Slice):
+        return False
+    return isinstance(_reference_walk(expr).node,
+                      (e.LocalRef, e.StorageRef, e.ConstRef, e.GlobalRef))
+
+
+def reaches_storage(answers: TypeckResults, expr: e.ShirExpr) -> bool:
+    """Whether each call of the place `expr` reads storage that its receiver keeps: a
+    `get()` the payload of an `Own@(T)`, and a `get_or_insert(k, v)` the slot of a
+    `HashMap@(K, V)`. A call of that name on any other type answers a temporary."""
+    return all(_keeps_the_place(step.target.name,
+                                deref_type(answers.type_of(step.target.recv.shir_id)))
+               for step in _reference_walk(expr).path
+               if isinstance(step, e.Call) and isinstance(step.target, e.Dotted))
+
+
+def _reference_walk(expr: e.ShirExpr) -> Walked:
+    return walk_place(expr, Step.MEMBER | Step.INDEX | Step.CALL, crosses_call=is_place_call)
+
+
+def _keeps_the_place(method: str, receiver: Optional[Type]) -> bool:
+    return (is_instance_of(receiver, "HashMap") if method == "get_or_insert"
+            else is_own_type(receiver))
 
 
 def is_a_place(expr: e.ShirExpr) -> bool:

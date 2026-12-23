@@ -1,0 +1,47 @@
+# The escape that the help of CE2443 names for a copy of a slot: a `let peek` of the slot (#1649).
+# EXPECT_STDOUT_EXACT: "7\n1 2\n5 6\n1 2\n"
+# EXPECT_NO_LEAKS
+use <collections/hashmap>
+
+struct R:
+    i32[4] a
+    string n
+
+struct Pair@(T):
+    T[2] both
+    string n
+
+struct H:
+    Own@(R) o
+
+fn of_a_field(peek H h) peek i32[]:
+    let peek R r = h.o.get()
+    return r.a[0..2]
+
+fn of_a_generic(peek Own@(Pair@(i32)) b) peek i32[]:
+    let peek Pair@(i32) r = b.get()
+    return r.both[0..2]
+
+fn of_a_map(poke HashMap@(i32, R) m) peek i32[]:
+    let peek R r = m.get_or_insert(1, make())
+    return r.a[0..2]
+
+fn make() R:
+    return R([1, 2, 3, 4], "x".concat("y"))
+
+fn use_stack() i32:
+    let i32[64] z = [7; 64]
+    return z[3]
+
+fn main() i32:
+    let H h = H(Own.alloc(make()))
+    let Own@(Pair@(i32)) b = Own.alloc(Pair([5, 6], "p".concat("q")))
+    let HashMap@(i32, R) m = HashMap.new()
+    let i32[] u = of_a_field(peek h)
+    let i32[] v = of_a_generic(peek b)
+    let i32[] w = of_a_map(poke m)
+    println(use_stack())
+    println("{u[0]} {u[1]}")
+    println("{v[0]} {v[1]}")
+    println("{w[0]} {w[1]}")
+    return 0

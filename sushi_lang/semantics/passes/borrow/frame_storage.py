@@ -28,7 +28,8 @@ from typing import TYPE_CHECKING, Iterable, Optional, cast
 
 from sushi_lang.semantics.borrowed_return import RECEIVER_POSITION, call_sources, ok_payload
 from sushi_lang.semantics.method_effects import can_answer_the_payload
-from sushi_lang.semantics.places import Step, is_place_call, slot_receiver, walk_place
+from sushi_lang.semantics.places import (
+    Step, is_place_call, names_a_place, reaches_storage, slot_receiver, walk_place)
 from sushi_lang.semantics.shir import exprs as e
 from sushi_lang.semantics.shir.callee import Builtin, Method
 from sushi_lang.semantics.type_walk import walk_named_types
@@ -171,6 +172,16 @@ def _builtin(checker: 'BorrowChecker', call: e.ShirExpr) -> Optional[Builtin]:
 
 def _first(found: Iterable[Optional[Owner]]) -> Optional[Owner]:
     return next((storage for storage in found if storage is not None), None)
+
+
+def slot_of(checker: 'BorrowChecker', storage: Owner) -> Optional[e.ShirExpr]:
+    """The slot (`o.get()`, `m.get_or_insert(k, v)`) that the temporary copy `storage` was read
+    out of, when a `let peek` can point into it, or None: a view out of that `let` is a view
+    of no copy. The answer of a `peek T` function has no slot to point into."""
+    if (isinstance(storage, TemporaryOwner) and names_a_place(storage.value)
+            and reaches_storage(checker.answers(), storage.value)):
+        return storage.value
+    return None
 
 
 # ---------------------------------------------------------------------------------------

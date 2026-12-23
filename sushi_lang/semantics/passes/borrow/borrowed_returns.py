@@ -18,6 +18,7 @@ from sushi_lang.internals import errors as er
 from sushi_lang.semantics.borrowed_return import (
     RECEIVER_POSITION, BorrowedReturn, borrowed_return_of, call_sources, sources_in)
 from sushi_lang.semantics.generics.iterators import answers_an_iterator, item_parts, lends_a_part
+from sushi_lang.semantics.generics.type_display import display_type
 from sushi_lang.semantics.ownership import Provenance, TypeClass
 from sushi_lang.semantics.passes.collect.functions import GenericFuncDef
 from sushi_lang.semantics.places import Step, walk_place
@@ -432,13 +433,19 @@ def _reject_view_of_the_frame(checker: 'BorrowChecker', returned: BodyReturn,
     """CE2443 for a view of a source that points at a copy of it in the frame of the function
     (`frame_storage.py`). The template answers for each copy of it: its types are the types
     that the callee and the slices are written with."""
-    from .frame_storage import frame_view
+    from .frame_storage import frame_view, slot_of
     storage = frame_view(checker, value)
     if storage is None or checker.reporter.instance_only:
         return
     if isinstance(storage, TemporaryOwner):
-        _emit_not_a_view(checker, returned, value,
-                         "it views a temporary copy in the stack frame of the function")
+        slot = slot_of(checker, storage)
+        _emit_not_a_view(
+            checker, returned, value,
+            "it views a temporary copy in the stack frame of the function",
+            help_text=None if slot is None else
+            f"bind the slot first, with `let peek {display_type(read_type(checker, slot))} r = "
+            f"{read_spelled(checker, slot)}`, and return the view out of 'r', or drop `peek` "
+            "from the return and return an owned value")
         return
     name = checker.name_of(storage)
     marked = ("take the receiver as `peek self`" if name == "self"
