@@ -4,11 +4,14 @@ The order of the rungs is `calls/dotcall.py:resolve_dotted`, and the SHIR arms o
 extension method and of a static are in `visit/calls.py`.
 """
 from __future__ import annotations
+from collections import Counter
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Callable, Generic, Optional, TypeVar, overload
 
 from sushi_lang.internals import errors as er
 from sushi_lang.internals.report import Span
+from sushi_lang.semantics.borrowed_return import (
+    answer_parameters, borrowed_return_of, owns_iterator_state, reject_iterator_answer)
 from sushi_lang.semantics.generics.type_display import display_type
 from sushi_lang.semantics.param_modes import receiver_mode
 from sushi_lang.semantics.typesys import EnumType, StructType
@@ -26,7 +29,7 @@ if TYPE_CHECKING:
 
 
 def instantiate_array_extension(validator: 'TypeValidator', receiver_type, template,
-                                site=None):
+                                site=None, report: bool = True):
     """Resolve a call on a `T[]` or an `Iterator@(T)` receiver against one template of
     its base (ruling 3; docs/design/iteration.md, ruling 13).
 
@@ -37,6 +40,9 @@ def instantiate_array_extension(validator: 'TypeValidator', receiver_type, templ
     enters the extension table (the next call site hits it directly, in this pass and in
     the backend), and the instantiation is queued for the analyzer's fixpoint round,
     which monomorphizes and checks the body copy after the per-unit loop.
+
+    An element that the `peek T` return of the template cannot answer is CE2447, told
+    only with `report` and a site to point at.
     """
 
     # The element as the tables know it: a receiver typed from a written `P[]` still
@@ -47,8 +53,13 @@ def instantiate_array_extension(validator: 'TypeValidator', receiver_type, templ
     if not target_bounds_hold(template.target_bounds, (element,),
                               validator.tables.holds_bound):
         return None
-    concrete = substituted_extension_signature(
-        validator, template, receiver_type, {template.type_params[0]: element})
+    substitution = {template.type_params[0]: element}
+    report = report and site is not None
+    if refuses_iterator_answer(validator, template, receiver_type, substitution, site,
+                               report):
+        return RESOLUTION_REPORTED if report else None
+    concrete = substituted_extension_signature(validator, template, receiver_type,
+                                               substitution)
     # A template check answers the signature and writes nothing (#1070).
     if not validator.in_template_check:
         validator.extension_table.add_method(concrete)
@@ -70,7 +81,8 @@ def instantiate_target_extension(validator: 'TypeValidator', receiver_type, temp
 
     An instance that fails a target bound gets no copy, and the last rung refuses the
     call (CE4006). A type argument in an `E` position of the template is CE2084 at the
-    call (E3), told only with `report` and a site to point at.
+    call (E3), and one that a `peek T` return cannot answer is CE2447: each is told only
+    with `report` and a site to point at.
     """
     from sushi_lang.semantics.generics.extensions import (
         bounds_hold_for, target_copy_args, target_copy_substitution)
@@ -79,8 +91,10 @@ def instantiate_target_extension(validator: 'TypeValidator', receiver_type, temp
         return None
     substitution = target_copy_substitution(template, receiver_type)
     report = report and site is not None
-    if _refuses_non_error_arguments(validator, template, receiver_type, substitution,
-                                    site, report):
+    if (_refuses_non_error_arguments(validator, template, receiver_type, substitution,
+                                     site, report)
+            or refuses_iterator_answer(validator, template, receiver_type, substitution,
+                                       site, report)):
         return RESOLUTION_REPORTED if report else None
     concrete = target_copy_signature(validator, template, receiver_type)
     if site is not None and validator.queues_late_copies:
@@ -302,12 +316,13 @@ def resolve_extension_method(validator: 'TypeValidator', receiver_type,
         if lent_receiver and not receiver_mode(chosen.self_mode).convention.read_only:
             return chosen
         if element_base_key(receiver_type) is not None:
-            method = instantiate_array_extension(validator, receiver_type, chosen, site)
+            method = instantiate_array_extension(validator, receiver_type, chosen, site,
+                                                 report)
         else:
             method = instantiate_target_extension(validator, receiver_type, chosen, report,
                                                   site)
-            if method is RESOLUTION_REPORTED:
-                return method
+        if method is RESOLUTION_REPORTED:
+            return method
         if method is not None:
             return method
 
@@ -685,9 +700,12 @@ def method_generic_copy(validator: 'TypeValidator', template, receiver_type, rec
     full_subst = dict(receiver_subst)
     full_subst.update(dict(zip(margs_names, margs, strict=True)))
 
-    # E3 at the call, which is the instance: no copy is cut for a refused argument.
-    if _refuses_non_error_arguments(validator, template, receiver_type, full_subst,
-                                    site, report):
+    # E3 and CE2447 at the call, which is the instance: no copy is cut for a refused
+    # argument.
+    if (_refuses_non_error_arguments(validator, template, receiver_type, full_subst,
+                                     site, report)
+            or refuses_iterator_answer(validator, template, receiver_type, full_subst,
+                                       site, report)):
         return RESOLUTION_REPORTED if report else None
 
     receiver_names = [p.name if hasattr(p, "name") else p for p in template.type_params]
@@ -773,6 +791,35 @@ def _refuses_non_error_arguments(validator: 'TypeValidator', template, receiver_
     if refused and refused_keys is not None:
         refused_keys.add(key)
     return refused
+
+
+def refuses_iterator_answer(validator: 'TypeValidator', template, receiver_type,
+                            substitution, site, report: bool) -> bool:
+    """CE2447 for a type argument of this call that the `peek T` return of the template
+    cannot answer: an iterator, or a `Result` of one.
+
+    One instance is reported one time, at its first call that is not muted; a later call
+    offers the code again. `report=False` asks the same question and emits nothing.
+    """
+    refused = {name: span for name, span in answer_parameters(
+                   borrowed_return_of(template), template.ret_type, substitution).items()
+               if owns_iterator_state(substitution[name])}
+    if not refused or not report:
+        return bool(refused)
+    reporter = validator.reporter
+    keys = validator.tables.refused_extension_keys
+    key = ("peek return", _resolved(validator, receiver_type), template.name,
+           tuple(_resolved(validator, substitution[name]) for name in sorted(substitution)),
+           template.unit_name)
+    if key in keys:
+        reporter.offer_again(Counter({er.ERR.CE2447.code: 1}))
+        return True
+    for name, span in refused.items():
+        reject_iterator_answer(reporter, name, substitution[name], site,
+                               (span, template.filename))
+    if not reporter.muted:
+        keys.add(key)
+    return True
 
 
 def reject_uncloneable(validator: 'TypeValidator', call: 'ShirExpr', value_type) -> bool:

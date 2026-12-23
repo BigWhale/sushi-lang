@@ -42,6 +42,7 @@ from sushi_lang.internals.errors import (  # noqa: F401
 PER_INSTANCE_CODES = frozenset({
     "CE2084",  # R8: E3 at a type argument in an error position is decided per instance.
     "CE2094",  # R7: a lambda parameter of a type parameter owns for some type arguments.
+    "CE2447",  # A `peek T` return: `T` is no iterator, judged at each call (#1639).
 })
 
 __all__ = [

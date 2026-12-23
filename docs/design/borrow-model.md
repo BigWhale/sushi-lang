@@ -756,7 +756,11 @@ plain parameter (`poke Cursor cur` when `Cursor` holds an `i32`) is not a member
 other `nom` parameter is freed at the return. A borrowed iterator parameter is a member,
 but the body cannot return it: the answer owns its state, and the caller keeps the state of
 the parameter, so `return it` is [CE2411](../error-catalog.md#ce2411). Only a `nom` one (a
-lent iterator parameter) or a clone can be returned. An
+lent iterator parameter) or a clone can be returned. For the same reason the `T` of a
+generic `peek T` return is no iterator and no `Result` of one: the call is refused, judged
+from the signature before the copy is cut ([CE2447](../error-catalog.md#ce2447)). The rule covers
+`peek T`, `peek T | E` and `peek (Result@(T, E))`. A type that only holds an iterator (a
+struct, a tuple, a `Maybe`, an array) is legal, because its answer is a view. An
 empty set is [CE2438](../error-catalog.md#ce2438) at the return type. Two or more members are
 legal. A generic template is judged where it is WRITTEN: a bare type parameter counts as
 owning, so `fn first@(T)(T[] xs) peek T` has one member and `fn pick@(T)(T a, T b, bool left)

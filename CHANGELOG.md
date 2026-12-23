@@ -106,6 +106,10 @@ All notable changes to Sushi Lang will be documented in this file.
 
 ### Fixed
 
+- **A call that gives an iterator to a `peek T` return is the new error CE2447 (#1639).** With
+  `fn same@(T)(T a) peek T:`, `same(words)` with an iterator was the internal error CE0149, and
+  with a `Result` of an iterator CE0158. The error is at the call, for a function, a method and a
+  static. A `T` that holds an iterator in a struct, a tuple, a `Maybe` or an array is legal.
 - **A function can return an item of its `nom` iterator parameter (#1644).** With
   `fn first(nom Iterator@(peek string) it) peek string`, most uses of `first(nom t.split(" "))`
   were the internal error CE0158. The answer borrows `t` now, and a change of `t` while the answer

@@ -1,0 +1,19 @@
+# The call is in a generic body. The error is at that call, and a note points at the call that
+# gave the iterator.
+# EXPECT_ERROR_CODES_EXACT: CE2447
+# EXPECT_STDERR_CONTAINS: "this instance is required by the call here"
+use <collections/iter>
+
+fn inner@(T)(T a) peek T:
+    return a
+
+fn count@(T)(T[] xs) i64:
+    inner(xs[0])
+    return xs.len()
+
+fn main() i32:
+    let Iterator@(i32) r = 0..3
+    let Iterator@(i32)[] its = new()
+    its.push(nom r)
+    println(count(its))
+    return 0

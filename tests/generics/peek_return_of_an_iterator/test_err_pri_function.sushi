@@ -1,0 +1,35 @@
+# A `peek T` return gives a view, and an iterator owns its state. So `T` is no iterator and
+# no `Result` of one, and each call of the function is refused at the call.
+# EXPECT_ERROR_CODES_EXACT: CE2447, CE2447, CE2447, CE2447, CE2447
+use <collections/iter>
+
+fn same@(T)(T a) peek T:
+    return a
+
+fn left@(T, U: Display)(T a, U b) peek T:
+    println("{b}")
+    return a
+
+fn first@(T)(T[] xs) peek T:
+    return xs[0]
+
+fn checked@(T)(T a) peek T | StdError:
+    return Result.Ok(a)
+
+fn main() i32:
+    let string text = "a b c".concat("")
+    let Iterator@(peek string) words = text.split_whitespace()
+    foreach(w in same(words)):
+        println(w)
+    foreach(w in left(words, 1)):
+        println(w)
+    println(checked(words).is_ok())
+    let Iterator@(i32) r = 0..3
+    let Iterator@(i32)[] its = new()
+    its.push(nom r)
+    foreach(n in first(its)):
+        println(n)
+    let Iterator@(i32) q = 0..3
+    let Result@(Iterator@(i32), StdError) m = Result.Ok(nom q)
+    println(same(m).is_ok())
+    return 0

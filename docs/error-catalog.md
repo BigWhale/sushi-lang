@@ -852,7 +852,7 @@ The check of a generic template builds its instances over an opaque type paramet
 
 **Message:** `the check of the template '{template}' did not report a fault that a copy of it reports: [{original}] {message}`
 
-A generic template is checked one time, where it is written. Its copies then report only what each instance decides: an error type for a type argument in an error position, and a lambda parameter that owns for this type argument. Every other rule ran on the template. A copy that reports another error has found a fault that the template check did not find. This is a fault in the compiler. The text holds the code and the message that the copy reported, so you can still see the fault. Please report the program.
+A generic template is checked one time, where it is written. Its copies then report only what each instance decides: an error type for a type argument in an error position, a lambda parameter that owns for this type argument, and a call that gives an iterator to a `peek T` return ([CE2447](#ce2447)). Every other rule ran on the template. A copy that reports another error has found a fault that the template check did not find. This is a fault in the compiler. The text holds the code and the message that the copy reported, so you can still see the fault. Please report the program.
 
 ### CE0150 {#ce0150}
 
@@ -2511,6 +2511,16 @@ A tuple literal as a `match` scrutinee builds no tuple, at each depth (ruling 3 
 **Help:** `` remove `nom`: this position takes '{name}' with no marker ``
 
 A `let` initializer, the value of a destructuring `let` and a `return` take a whole local by position, with no marker: `let string u = s` moves `s`, and `return s` gives it to the caller. So a marker there says nothing, and one move would have two spellings. The rule reads the name and not the type: a plain local, a view and a reference have the same answer. In these positions `nom` marks one thing, the take of one field out of a local that the function owns (`let File back = nom s.out`, `return nom self.out`), because a field read with no marker is a borrow (see [the borrow model](design/borrow-model.md), S10c). A local that the position cannot take keeps the error of the form with no marker ([CE2405](#ce2405), [CE2411](#ce2411)). Remove `nom`. An argument is a different position: `f(nom s)` needs the marker ([CE2427](#ce2427)).
+
+### CE2447 {#ce2447}
+
+**Error** · borrow
+
+**Message:** `the type parameter '{name}' of a borrowed return cannot be '{type}': an iterator owns its state`
+
+**Help:** `use the iterator in place, or give the function the container that the iterator walks`
+
+A `peek T` return gives a view of a value that the caller keeps. An iterator has a position that changes, so an answer that is an iterator owns its state, and a body cannot return a borrowed one ([CE2411](#ce2411) in a concrete function; see [the borrow model](design/borrow-model.md), S10h). The type argument is judged from the signature at each call, with a note at the return type of the template. `T` is no iterator and no `Result` of one, in `peek T`, `peek T | E` and `peek (Result@(T, E))`. A struct, a tuple, a `Maybe` or an array that holds an iterator is legal: the answer is a view. A clone in the body does not help, because a clone is an owned value and no borrow of a source ([CE2443](#ce2443)).
 
 ## CE25xx: Result, Maybe and conversion errors {#ce25xx}
 

@@ -22,12 +22,16 @@ def constraints_hold_in_template(validator: 'TypeValidator', loc, generic_func,
     stage judged is not judged twice. An argument that is a type parameter of the
     template satisfies a constraint only when a constraint of its own promises it.
     """
+    from sushi_lang.semantics.borrowed_return import answer_parameters, borrowed_return_of
     from sushi_lang.semantics.generics.extension_targets import function_instance_key
     from ..utils import call_constraint_check
+    type_params = tuple(generic_func.type_params or ())
     return call_constraint_check(validator)(
-        tuple(generic_func.type_params or ()), tuple(type_args),
+        type_params, tuple(type_args),
         function_instance_key(generic_func.unit_name, generic_func.name, type_args), loc,
-        validator.reporter.filename, getattr(generic_func, "filename", None), True)
+        validator.reporter.filename, getattr(generic_func, "filename", None), True,
+        answer_params=answer_parameters(borrowed_return_of(generic_func), generic_func.ret,
+                                        {param.name for param in type_params}))
 
 
 def substituted_sig(validator: 'TypeValidator', generic_func, type_args, name: str):
