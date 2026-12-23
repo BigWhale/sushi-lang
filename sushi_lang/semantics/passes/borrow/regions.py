@@ -91,8 +91,8 @@ def write_regions(views: dict[LocalId, View], table: OwnershipResults,
     the body never returns: an arm that ends in one leaves, as an arm with a `return`."""
     for view, kept in views.items():
         until = set(last_uses(kept.block, kept.index, view))
-        leaving = _leaving_ends(kept.block.statements[kept.index + 1:], view, table, calls,
-                                later=False) - until
+        leaving = _leaving_ends(kept.block.statements[kept.index + 1:], view, kept.owners, table,
+                                calls, later=False) - until
         table.record_region(view, Region(kept.owners, tuple(sorted(until | leaving)), leaving,
                                          kept.extra_owners))
 
@@ -137,16 +137,17 @@ def _arms(stmt: s.ShirStmt) -> list[ShirBlock]:
     return []
 
 
-def _leaving_ends(statements: Iterable[s.ShirStmt], view: LocalId, table: OwnershipResults,
-                  calls: Optional[TypeckResults], *, later: bool) -> frozenset[ShirId]:
-    """The leaving ends of `view` in `statements` (ir.md 7.9). `later` says whether a
-    statement after them uses the view. A `break` and a `continue` of this walk leave a loop
-    that holds the view."""
+def _leaving_ends(statements: Iterable[s.ShirStmt], view: LocalId, owners: tuple[Owner, ...],
+                  table: OwnershipResults, calls: Optional[TypeckResults], *,
+                  later: bool) -> frozenset[ShirId]:
+    """The leaving ends of `view`, a view of `owners`, in `statements` (ir.md 7.9). `later`
+    says whether a statement after them uses the view. A `break` and a `continue` of this walk
+    leave a loop that holds the view."""
     def reads(node: object) -> bool:
         return _uses(node, view)
 
     def each_round(loop: s.Loop) -> bool:
-        return _read_each_round(loop, view, table, calls)
+        return _read_each_round(loop, view, owners, table, calls)
 
     found: set[ShirId] = set()
     for stmt in reversed(list(statements)):
@@ -154,7 +155,7 @@ def _leaving_ends(statements: Iterable[s.ShirStmt], view: LocalId, table: Owners
             if terminates(arm, leaves_round=True, calls=calls):
                 found |= block_ends(arm, reads, calls, each_round)
             else:
-                found |= _leaving_ends(arm.statements, view, table, calls, later=later)
+                found |= _leaving_ends(arm.statements, view, owners, table, calls, later=later)
         used_here = reads(stmt)
         if isinstance(stmt, s.Loop) and (used_here or later):
             once = read_once(stmt, later, reads, each_round)
@@ -169,16 +170,16 @@ def _uses(node: object, view: LocalId) -> bool:
                for _path, value in walk(node, ""))
 
 
-def _read_each_round(loop: s.Loop, view: LocalId, table: OwnershipResults,
-                     calls: Optional[TypeckResults]) -> bool:
-    """Whether each round of `loop` can read `view` in its source: a value that a round reads
-    (`read_in_rounds`) is the view, or holds it."""
+def _read_each_round(loop: s.Loop, view: LocalId, owners: tuple[Owner, ...],
+                     table: OwnershipResults, calls: Optional[TypeckResults]) -> bool:
+    """Whether each round of `loop` can read `view`, a view of `owners`, in its source: a
+    value that a round reads (`read_in_rounds`) is the view, or holds it."""
     if calls is None or not isinstance(loop.source, s.Items):
         return _uses(loop.source, view)
-    read = list(read_in_rounds(loop, calls, table))
+    read = list(read_in_rounds(loop, calls, table, owners))
     while read:
         value = read.pop()
         if isinstance(value, e.LocalRef) and value.local == view:
             return True
-        read.extend(held_parts(value, calls, table))
+        read.extend(held_parts(value, calls, table, owners))
     return False

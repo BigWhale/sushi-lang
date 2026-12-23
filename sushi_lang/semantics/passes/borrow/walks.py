@@ -39,8 +39,8 @@ from .consume import consume, decide, held_places, source_class, value_owners
 from .diagnostics import emit_change_under_iterator, spelled
 from .expressions import reject_a_use_after_the_change
 from .iterators import (
-    copied_owners, holds_owned_storage, is_lent_iterator_param, is_producer, lent_owners,
-    owns_its_items, walks_in_place)
+    holds_owned_storage, is_lent_iterator_param, is_producer, lent_owners, owns_its_items,
+    read_owners, walks_in_place)
 from .reads import (
     borrow_owner, field_path, names_an_owner, read_type, readonly_view_on_path,
     reads_a_refused_write)
@@ -110,8 +110,7 @@ def check_value_walk(checker: 'BorrowChecker', node: s.Loop, source: s.Items) ->
     else:
         decide(checker, iterable, Provenance.FRESH, source_class(checker, iterable))
     clear_borrows(checker)
-    copied = copied_owners(checker, iterable, owners or ())
-    frozen = tuple(owner for owner in owners or () if owner not in copied)
+    frozen = read_owners(checker, iterable)
     frame: list[tuple[Owner, Owner]] = []
     walk = _freeze_owners(checker, node, iterable, frozen, frame)
     item = () if isinstance(source.binder, s.Discard) else (source.binder,)

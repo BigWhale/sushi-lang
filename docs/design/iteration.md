@@ -556,9 +556,10 @@ an owned return (CE2411, #1371). The parameter is an owner of the clone for that
 the clone does not freeze it: the clone owns a copy of the storage that the parameter owns, and
 the caller keeps the storage that it borrows. So a move, a `next()`, a rebind or a `poke` of the
 parameter is legal while the clone, a `let` or an adapter over it, or an item of it is in use
-(#1647). The same is true of a `nom` parameter and of `nom self`. An item of the parameter, an
-iterator over such an item and the answer of a `peek` call over the parameter can read the
-storage of the parameter, so they freeze it (`copied_owners`,
+(#1647). A `foreach` over the clone of a view of the parameter (`foreach(w in y.clone())`) is the
+same: the body can change the parameter. The same is true of a `nom` parameter and of
+`nom self`. An item of the parameter, an iterator over such an item and the answer of a `peek`
+call over the parameter can read the storage of the parameter, so they freeze it (`copied_owners`,
 `semantics/passes/borrow/iterators.py`). A view of a whole iterator (a `let`, a `let peek`, a `let
 poke`, a binder of a `match`, or `r??` of a `Result`) does not change what the clone borrows:
 the owners are those of the parameter or of the lent iterator behind each view (#1636). A

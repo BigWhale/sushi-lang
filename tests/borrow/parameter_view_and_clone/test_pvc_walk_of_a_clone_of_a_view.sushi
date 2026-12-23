@@ -1,0 +1,129 @@
+# A `foreach` over a clone of a VIEW of an iterator parameter: the clone owns a copy of the
+# storage that the parameter owns, so the body can step, rebind or move the parameter (#1647).
+# Each function runs with an iterator that borrows the text of `main` and with one that owns it.
+# EXPECT_STDOUT_EXACT: "one\ntwo\nalphaalphaalphaalpha\nbeta\none\ntwo\nalphaalphaalphaalpha\nbeta\none\ntwo\nalphaalphaalphaalpha\nbeta\none\nalphaalphaalphaalpha\nalphaalphaalphaalpha\nbeta\none\ntwo\nalphaalphaalphaalpha\nbeta\nalphaalphaalphaalpha\nbeta\none one\ntwo q\nalphaalphaalphaalpha alphaalphaalphaalpha\nbeta q\none\nalphaalphaalphaalpha\nbeta\none\ntwo\nalphaalphaalphaalpha\nbeta\none\ntwo\nalphaalphaalphaalpha\nbeta\n6\none\n24\nalphaalphaalphaalpha\none two\n"
+# EXPECT_NO_LEAKS
+# EXPECT_NO_OVERREAD
+use <collections/iter>
+
+fn owned() Iterator@(peek string):
+    return "alphaalphaalphaalpha beta".concat("").split_whitespace()
+
+fn size(nom Iterator@(peek string) it) i32:
+    let i32 n = 0
+    foreach(w in it):
+        n := n + (w.len() as i32)
+    return n
+
+fn step(poke Iterator@(peek string) it) ~:
+    let peek Iterator@(peek string) y = it
+    foreach(w in y.clone()):
+        it.next()
+        println(w)
+
+fn rebind(poke Iterator@(peek string) it) ~:
+    let Iterator@(peek string) y = it
+    foreach(w in y.clone()):
+        it := "q".split_whitespace()
+        println(w)
+
+fn view_of_a_view(poke Iterator@(peek string) it) ~:
+    let poke Iterator@(peek string) y = it
+    let peek Iterator@(peek string) z = y
+    foreach(w in z.clone().clone()):
+        y.next()
+        println(w)
+
+fn adapted(poke Iterator@(peek string) it) ~:
+    let peek Iterator@(peek string) y = it
+    foreach(w in y.clone().take(1)):
+        it := "q".split_whitespace()
+        println(w)
+
+fn second_input(poke Iterator@(peek string) it) ~:
+    let peek Iterator@(peek string) y = it
+    foreach(w in owned().chain(nom y.clone())):
+        it := "q".split_whitespace()
+        println(w)
+
+fn nested(poke Iterator@(peek string) it) ~:
+    foreach(_ in 0..1):
+        let peek Iterator@(peek string) y = it
+        foreach(w in y.clone()):
+            foreach(v in it.clone().take(1)):
+                it := "q".split_whitespace()
+                println("{w} {v}")
+
+fn leaves_a_round(poke Iterator@(peek string) it) ~:
+    let peek Iterator@(peek string) y = it
+    foreach(w in y.clone()):
+        if (w.len() > 4):
+            it.next()
+            println(w)
+            continue
+        it := "q".split_whitespace()
+        println(w)
+        break
+
+fn binder(poke Iterator@(peek string) it) ~:
+    match (it, 1):
+        (y, _) ->
+            foreach(w in y.clone()):
+                it := "q".split_whitespace()
+                println(w)
+
+extend Iterator@(peek string) skim(poke self) ~:
+    let peek Iterator@(peek string) y = self
+    foreach(w in y.clone()):
+        self.next()
+        println(w)
+
+fn moves(nom Iterator@(peek string) it) ~:
+    let peek Iterator@(peek string) y = it
+    foreach(w in y.clone()):
+        println(size(nom it))
+        println(w)
+        break
+
+fn main() i32:
+    let string text = "one two".concat("")
+    let Iterator@(peek string) a0 = text.split_whitespace()
+    step(poke a0)
+    let Iterator@(peek string) b0 = owned()
+    step(poke b0)
+    let Iterator@(peek string) a1 = text.split_whitespace()
+    rebind(poke a1)
+    let Iterator@(peek string) b1 = owned()
+    rebind(poke b1)
+    let Iterator@(peek string) a2 = text.split_whitespace()
+    view_of_a_view(poke a2)
+    let Iterator@(peek string) b2 = owned()
+    view_of_a_view(poke b2)
+    let Iterator@(peek string) a3 = text.split_whitespace()
+    adapted(poke a3)
+    let Iterator@(peek string) b3 = owned()
+    adapted(poke b3)
+    let Iterator@(peek string) a4 = text.split_whitespace()
+    second_input(poke a4)
+    let Iterator@(peek string) b4 = owned()
+    second_input(poke b4)
+    let Iterator@(peek string) a5 = text.split_whitespace()
+    nested(poke a5)
+    let Iterator@(peek string) b5 = owned()
+    nested(poke b5)
+    let Iterator@(peek string) a6 = text.split_whitespace()
+    leaves_a_round(poke a6)
+    let Iterator@(peek string) b6 = owned()
+    leaves_a_round(poke b6)
+    let Iterator@(peek string) a7 = text.split_whitespace()
+    binder(poke a7)
+    let Iterator@(peek string) b7 = owned()
+    binder(poke b7)
+    let Iterator@(peek string) c = text.split_whitespace()
+    c.skim()
+    let Iterator@(peek string) d = owned()
+    d.skim()
+    moves(nom text.split_whitespace())
+    moves(nom owned())
+    println(text)
+    return 0

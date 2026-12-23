@@ -1,0 +1,63 @@
+# A clone of a view reads what the iterator behind the view borrows, and not the iterator. So a
+# `foreach` over it does not freeze a local iterator, or a `Result` of one, behind the view. The
+# clone of the iterator that `r??` reads in a parameter does not freeze the parameter (#1647).
+# EXPECT_STDOUT_EXACT: "one\ntwo\none\ntwo\none\ntwo\none\ntwo\ntrue\none\ntwo\ntrue\none\ntwo\ntrue\n"
+# EXPECT_NO_LEAKS
+# EXPECT_NO_OVERREAD
+use <collections/iter>
+
+fn lend(peek string t) peek Iterator@(peek string) | StdError:
+    return Result.Ok(t.split_whitespace())
+
+fn change(poke Result@(Iterator@(peek string), StdError) r) ~:
+    r := Result.Err(StdError.Error)
+
+fn local(peek string t) ~:
+    let Iterator@(peek string) a = t.split_whitespace()
+    let peek Iterator@(peek string) y = a
+    foreach(w in y.clone()):
+        a.next()
+        println(w)
+
+fn half_a_clone(peek string t, poke Iterator@(peek string) it) ~:
+    let Iterator@(peek string) a = t.split_whitespace().chain(nom it.clone())
+    let peek Iterator@(peek string) y = a
+    foreach(w in y.clone()):
+        a.next()
+        println(w)
+
+fn clone_of_a_result(peek string t) ~ | StdError:
+    let Result@(Iterator@(peek string), StdError) a = lend(peek t)
+    let peek Result@(Iterator@(peek string), StdError) y = a
+    foreach(w in y.clone()??):
+        change(poke a)
+        println(w)
+    println(a.is_err())
+    return Result.Ok(~)
+
+fn read_in_a_result(poke Result@(Iterator@(peek string), StdError) r) ~ | StdError:
+    foreach(w in r??.clone()):
+        change(poke r)
+        println(w)
+    println(r.is_err())
+    return Result.Ok(~)
+
+fn view_of_a_result(poke Result@(Iterator@(peek string), StdError) r) ~ | StdError:
+    let peek Result@(Iterator@(peek string), StdError) y = r
+    foreach(w in y??.clone()):
+        change(poke r)
+        println(w)
+    println(r.is_err())
+    return Result.Ok(~)
+
+fn main() i32:
+    let string text = "one two".concat("")
+    local(peek text)
+    let Iterator@(peek string) more = text.split_whitespace()
+    half_a_clone(peek text, poke more)
+    clone_of_a_result(peek text).expect("clone")
+    let Result@(Iterator@(peek string), StdError) b = lend(peek text)
+    read_in_a_result(poke b).expect("read")
+    let Result@(Iterator@(peek string), StdError) c = lend(peek text)
+    view_of_a_result(poke c).expect("view")
+    return 0

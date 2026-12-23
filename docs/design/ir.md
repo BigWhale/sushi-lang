@@ -1944,7 +1944,10 @@ in each round, so a view in it is live for the whole loop.
 field, an element, a slice and a `??` hold their base. The answer of a call with a `peek`
 return holds its sources, and a call that answers a view or that reads through its receiver
 holds the receiver. A lent iterator holds the receiver of its producer or its adapter, the second input of `zip` and
-`chain`, and the delimiter of `split`. Any other value is NEW and holds no part: the answer of a
+`chain`, and the delimiter of `split`. The clone of a lent iterator holds its receiver only for a
+view of an owner that the clone reads (the clone owners row, #1647). With `let peek y = it`, for a
+parameter `it`, the clone in `foreach(w in y.clone()): it.next()` owns a copy of what `it` owns, so
+the region of `y` ends before the header. Any other value is NEW and holds no part: the answer of a
 call with an owned return, `.clone()`, a construction, an owned iterator, a text. The reason is
 the consuming use: each part that goes into a new value is one, and `borrow` refuses the
 consuming use of a view (CE2411), also for a capture of a lambda.
@@ -2039,6 +2042,9 @@ The rows of `OwnershipResults`:
   rule 4).
 - LENT or OWNED (a bool, true for LENT) and the heap decision of a lent iterator (a bool)
   are rows by the `shir_id` of the producer call or the lazy-adapter call.
+- The owners whose storage the clone of a lent iterator reads are a row by the `shir_id` of the
+  clone (`read_owners`, `passes/borrow/iterators.py`). They are the owners that a walk of the
+  clone freezes. A clone that reads a temporary has no row.
 - The walk in place is a bool by the `shir_id` of the `Loop`.
 - The borrow REGION of a view is a row by the `LocalId` of the local that holds the view.
   The row holds the owner set of the view, and the `shir_id` of the last use of the view

@@ -21,8 +21,10 @@ that a loop statement holds (`slir/lower_control.py`).
 The value is live before such a node on every path, so the paths that meet agree.
 
 `read_in_rounds` says which values of the source each round reads, and `held_parts` which
-parts of a value stay in it. A new value that owns its storage holds no part: each part that
-goes into it is a consuming use, and `borrow` refuses the consuming use of a view (CE2411).
+parts of a value stay in it. The clone of a lent iterator holds a view only when it reads an
+owner of the view (`clone_owners_of`). A new value that owns its storage holds no part: each
+part that goes into it is a consuming use, and `borrow` refuses the consuming use of a view
+(CE2411).
 """
 from __future__ import annotations
 
@@ -42,7 +44,7 @@ from sushi_lang.semantics.shir.nodes import ShirBlock
 from sushi_lang.semantics.shir.paths import terminates
 
 if TYPE_CHECKING:
-    from sushi_lang.semantics.shir.ownership import OwnershipResults
+    from sushi_lang.semantics.shir.ownership import Owner, OwnershipResults
     from sushi_lang.semantics.shir.typeck import TypeckResults
 
 #: Whether a node, or the source of a loop, reads the value.
@@ -54,10 +56,13 @@ EachRound: TypeAlias = Callable[[s.Loop], bool]
 
 
 def held_parts(value: e.ShirExpr, typeck: TypeckResults,
-               ownership: OwnershipResults) -> tuple[e.ShirExpr, ...]:
+               ownership: OwnershipResults,
+               owners: Optional[tuple[Owner, ...]] = None) -> tuple[e.ShirExpr, ...]:
     """The parts of `value` that it still reads after its evaluation: the base of a place, the
     sources of the answer of a call with a `peek` return, the receiver of a call that answers
-    a view, and each input of a lent iterator. Empty for any other value, which is new."""
+    a view, and each input of a lent iterator. Empty for any other value, which is new, and for
+    the clone of a lent iterator that reads the storage of no owner in `owners`, the owners of
+    the view that the caller asks about (None: of no owner at all)."""
     if isinstance(value, (e.Field, e.Index, e.Slice)):
         return (value.base,)
     if isinstance(value, (e.Borrow, e.Take)):
@@ -72,6 +77,9 @@ def held_parts(value: e.ShirExpr, typeck: TypeckResults,
     if resolved is None or not isinstance(resolved.callee, Builtin):
         return ()
     callee = resolved.callee
+    cloned = ownership.clone_owners_of(value.shir_id)
+    if cloned is not None and not (cloned if owners is None else set(cloned) & set(owners)):
+        return ()
     if ownership.lent_of(value.shir_id):
         second = (callee.method.name in TWO_SOURCE_ADAPTERS or callee.method.name == SPLIT
                   or can_answer_the_payload(callee.method))
@@ -83,10 +91,12 @@ def held_parts(value: e.ShirExpr, typeck: TypeckResults,
 
 
 def read_in_rounds(loop: s.Loop, typeck: TypeckResults,
-                   ownership: OwnershipResults) -> tuple[e.ShirExpr, ...]:
+                   ownership: OwnershipResults,
+                   owners: Optional[tuple[Owner, ...]] = None) -> tuple[e.ShirExpr, ...]:
     """The values in the source of `loop` that each round reads: the condition of a `while`,
     the container of a direct walk, the place of a walk in place, and what an iterator of the
-    loop holds. The bounds of a range are copies, and so is a place that the loop takes."""
+    loop holds (`held_parts`, for a view of `owners`). The bounds of a range are copies, and so is a place that the loop
+    takes."""
     source = loop.source
     if not isinstance(source, s.Items):
         return (source.cond,)
@@ -102,7 +112,7 @@ def read_in_rounds(loop: s.Loop, typeck: TypeckResults,
         return (iterable,)
     if isinstance(iterable, (e.LocalRef, e.Field, e.Index)):
         return ()
-    return held_parts(iterable, typeck, ownership)
+    return held_parts(iterable, typeck, ownership, owners)
 
 
 def read_once(loop: s.Loop, later: bool, reads: Reads,

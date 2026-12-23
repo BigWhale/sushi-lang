@@ -379,6 +379,14 @@ def copied_owners(checker: 'BorrowChecker', value: e.ShirExpr,
                      if owner in params and not _reads_the_storage_of(checker, value, owner))
 
 
+def read_owners(checker: 'BorrowChecker', value: e.ShirExpr) -> tuple['Owner', ...]:
+    """The owners of the lent iterator `value` whose storage it reads: each one that it does
+    not only copy (`copied_owners`). Empty for a value that is no lent iterator."""
+    owners = lent_owners(checker, value) or ()
+    copied = copied_owners(checker, value, owners)
+    return tuple(owner for owner in owners if owner not in copied)
+
+
 def _reads_the_storage_of(checker: 'BorrowChecker', value: e.ShirExpr, owner: 'Owner') -> bool:
     """Can the lent iterator `value` read storage that the parameter `owner` owns? A producer
     over an item and the answer of a call with a `peek` return can."""
@@ -453,6 +461,17 @@ def settle_iterator_call(checker: 'BorrowChecker', node: e.Call, callee: Builtin
         checker.table().record_lent(node.shir_id, owners is not None)
         if owners is not None:
             checker.lent_calls[node.shir_id] = payload or _is_clone(checker, node)
+            if callee.method.name == "clone":
+                _record_clone_owners(checker, node)
+
+
+def _record_clone_owners(checker: 'BorrowChecker', clone: e.Call) -> None:
+    """The row that ends the region of a view after its clone (`value_ends.held_parts`). A
+    clone that reads a temporary has no row, so it holds its receiver."""
+    owners = read_owners(checker, clone)
+    kept = tuple(owner for owner in owners if not isinstance(owner, TemporaryOwner))
+    if kept == owners:
+        checker.table().record_clone_owners(clone.shir_id, kept)
 
 
 def settle_borrowed_iterator(checker: 'BorrowChecker', node: e.Call) -> None:

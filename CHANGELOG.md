@@ -114,9 +114,10 @@ All notable changes to Sushi Lang will be documented in this file.
   `string` in a copy stays legal.
 - **A view or a clone of a parameter is legal in more safe programs (#1647).** A clone of an
   iterator parameter does not freeze the parameter: a move, a `next()` or a rebind of `it` while
-  `let c = it.clone()` lives was CE2412. A `peek` function can return a clone of a view of its
-  iterator parameter (`let peek y = it`, `return y.clone()`), and a `let` of a part that it reads
-  through a `let peek` or `let poke` view of a parameter. The two were CE2443.
+  `let c = it.clone()` lives, or in a `foreach` over a clone of it or of a view of it, was CE2412.
+  A `peek` function can return a clone of a view of its iterator parameter (`let peek y = it`,
+  `return y.clone()`), and a `let` of a part that it reads through a `let peek` or `let poke` view
+  of a parameter. The two were CE2443.
 - **A view of a temporary cannot outlive the temporary through an adapter or a clone (#1645).**
   `let j = words(make()).skip(1)` compiled, and the program read freed memory. So did a `let` of
   each lazy adapter, of a `.clone()`, and of the payload that `??`, `realise` or `expect` gives.

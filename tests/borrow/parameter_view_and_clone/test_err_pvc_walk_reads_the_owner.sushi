@@ -1,0 +1,53 @@
+# A `foreach` over a clone freezes what the clone reads, and a view that the loop or a later
+# statement uses again keeps its owner: each change is CE2412, and never an internal error (#1647).
+# EXPECT_ERROR_CODES_EXACT: CE2412, CE2412, CE2412, CE2412, CE2412
+# EXPECT_STDERR_CONTAINS: cannot mutate 'it' while 'y' borrows from it
+# EXPECT_STDERR_CONTAINS: cannot mutate 't' while 'y.clone()' borrows from it
+# EXPECT_STDERR_CONTAINS: cannot mutate 'it' while 'copy(peek y).clone()' borrows from it
+use <collections/iter>
+
+fn copy(peek Iterator@(i32) it) peek Iterator@(i32):
+    return it.clone()
+
+fn in_the_body(poke Iterator@(i32) it) ~:
+    let peek Iterator@(i32) y = it
+    foreach(n in y.clone()):
+        it := 0..n
+        foreach(m in y.clone()):
+            println(m)
+
+fn after_the_loop(poke Iterator@(i32) it) ~:
+    let peek Iterator@(i32) y = it
+    foreach(n in y.clone()):
+        it := 0..n
+    foreach(m in y.clone()):
+        println(m)
+
+fn in_the_next_round(poke Iterator@(i32) it) ~:
+    let peek Iterator@(i32) y = it
+    foreach(_ in 0..2):
+        foreach(n in y.clone()):
+            it := 0..n
+
+fn over_an_answer(poke Iterator@(i32) it) ~:
+    let peek Iterator@(i32) y = it
+    foreach(n in copy(peek y).clone()):
+        it := 0..n
+
+fn behind_a_view(poke Iterator@(peek string) it) ~:
+    let string t = "a b".concat("")
+    let Iterator@(peek string) a = t.split_whitespace().chain(nom it.clone())
+    let peek Iterator@(peek string) y = a
+    foreach(w in y.clone()):
+        t := w.concat("")
+
+fn main() i32:
+    let Iterator@(i32) a = 0..3
+    in_the_body(poke a)
+    after_the_loop(poke a)
+    in_the_next_round(poke a)
+    over_an_answer(poke a)
+    let string text = "one two".concat("")
+    let Iterator@(peek string) b = text.split_whitespace()
+    behind_a_view(poke b)
+    return 0

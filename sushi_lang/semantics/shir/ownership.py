@@ -18,6 +18,8 @@ The rows and their keys:
 - LENT or OWNED for an iterator producer or a lazy adapter, by the `shir_id` of the call;
 - whether the state of a lent iterator goes to the heap, because the iterator leaves
   through a `peek` return, by the same key;
+- the owners whose storage the clone of a lent iterator, or of a `Result` of one, reads
+  (`iterators.read_owners`), by the same key; no row for a clone that reads a temporary;
 - whether a loop walks its iterator in place, by the `shir_id` of the `Loop`;
 - whether the item of `it.next()` views the iterator, because the iterator owns storage
   (docs/design/iteration.md ruling 12), by the `shir_id` of the call;
@@ -61,6 +63,7 @@ class OwnershipResults(SideTable):
     _conditional_moves: dict[LocalId, bool] = row_table()
     _lent_iterators: dict[ShirId, bool] = row_table()
     _lent_on_heap: dict[ShirId, bool] = row_table()
+    _clone_owners: dict[ShirId, tuple[Owner, ...]] = row_table()
     _in_place_walks: dict[ShirId, bool] = row_table()
     _item_views_iterator: dict[ShirId, bool] = row_table()
     _taken_owners: dict[ShirId, tuple[Owner, ...]] = row_table()
@@ -91,6 +94,11 @@ class OwnershipResults(SideTable):
     def lent_on_heap(self, call: ShirId) -> Optional[bool]:
         """Whether the state of a lent iterator goes to the heap, or None."""
         return self._lent_on_heap.get(call)
+
+    def clone_owners_of(self, call: ShirId) -> Optional[tuple[Owner, ...]]:
+        """The owners whose storage the clone of a lent iterator reads, or None for a clone that
+        reads a temporary and for any other value."""
+        return self._clone_owners.get(call)
 
     def in_place_of(self, loop: ShirId) -> Optional[bool]:
         """Whether a loop walks its iterator in place, or None."""
@@ -130,6 +138,9 @@ class OwnershipResults(SideTable):
 
     def record_lent_on_heap(self, call: ShirId, on_heap: bool) -> None:
         write_once(self._lent_on_heap, call, on_heap, "borrow", "heap decision")
+
+    def record_clone_owners(self, call: ShirId, owners: tuple[Owner, ...]) -> None:
+        write_once(self._clone_owners, call, owners, "borrow", "owners of the clone")
 
     def record_in_place(self, loop: ShirId, in_place: bool) -> None:
         write_once(self._in_place_walks, loop, in_place, "borrow", "walk in place")
