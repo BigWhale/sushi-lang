@@ -148,15 +148,18 @@ class FunctionMonomorphizer:
         `params` are every type parameter and `args` every argument; a trailing pack
         parameter binds the rest of `args`, and the check judges each element (#797).
         """
+        from sushi_lang.semantics.borrowed_return import answer_parameters, borrowed_return_of
         from sushi_lang.semantics.generics.extension_targets import function_instance_key
+        names = {param.name for param in params}
+        answers = answer_parameters(borrowed_return_of(generic), generic.ret, names)
         return self.monomorphizer._validate_type_constraints(
             params, args,
             key=function_instance_key(getattr(generic, "unit_name", None), generic.name, args),
             template_file=getattr(generic, "filename", None),
             error_params=callable_error_parameters(
                 generic.ret, generic.err_type, generic.err_span or generic.ret_span,
-                generic.params, generic.body, generic.name_span,
-                {param.name for param in params}))
+                generic.params, generic.body, generic.name_span, names),
+            **({"answer_params": answers} if answers else {}))
 
     def build_substitution(
         self,

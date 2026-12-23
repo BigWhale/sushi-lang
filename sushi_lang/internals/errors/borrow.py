@@ -433,3 +433,18 @@ _add(ErrorMessage("CE2446", Severity.ERROR,
     "(docs/design/borrow-model.md S10c). A local that the position cannot take keeps the "
     "error of the form with no marker (CE2405, CE2411). Remove `nom`. An argument "
     "is a different position: `f(nom s)` needs the marker (CE2427)."))
+
+_add(ErrorMessage("CE2447", Severity.ERROR,
+    "the type parameter '{name}' of a borrowed return cannot be '{type}': an iterator owns "
+    "its state",
+    Category.BORROW,
+    "A `peek T` return gives a view of a value that the caller keeps. An iterator has a "
+    "position that changes, so an answer that is an iterator owns its state, and a body "
+    "cannot return a borrowed one (CE2411 in a concrete function, "
+    "docs/design/borrow-model.md S10h). The template is checked one time, with `T` as a "
+    "type that a view can answer, so the type argument is judged from the signature at "
+    "each call, before the copy is cut (#1639). `T` is no iterator and no `Result` of one, "
+    "in `peek T`, `peek T | E` and `peek (Result@(T, E))`. A struct, a tuple, a `Maybe` or "
+    "an array that holds an iterator is legal: the answer is a view. A clone in the body "
+    "does not help, because a clone is an owned value and no borrow of a source (CE2443). "
+    "Use the iterator in place, or give the function the container that the iterator walks."))

@@ -38,7 +38,7 @@ language before this work.
 | **R4** | `Hashable`, `Eq`, `Ord`, `Display` and `Clone` stay structural for a concrete type. A user perk stays explicit, and so does `Drop` | 3.4 |
 | **R5** | `.clone()` on `T` is opt-in, through a new predefined structural perk `Clone`. Every type that holds no resource satisfies it. A handle does not, and `.share()` stays. An opaque `T` always moves | 3.3, 8 |
 | **R6** | An element of a pack is opaque and carries the constraints of the pack. The body of an `expand` is checked once | 6 |
-| **R7** | The per-instance remainder: the consume-or-copy of an owning value, the drop set and the order of `drop()`, the derived method of the concrete type, the layout, and E3. Every other rule runs once, on the template | 8 |
+| **R7** | The per-instance remainder: the consume-or-copy of an owning value, the drop set and the order of `drop()`, the derived method of the concrete type, the layout, E3, and a call that gives an iterator to a `peek T` return. Every other rule runs once, on the template | 8 |
 | **R8** | E3 with an opaque `E` stays per instance, with a note at the template. `??` on an opaque `E` propagates the same `E` only | 7 |
 | **R9** | The constraints of a method-level type parameter were dropped. That is a separate fault, fixed as #1191 | 5.5 |
 | **P1** | An `expand` may run zero times, as a `foreach` may. A pack template whose only `return` is in its `expand` is [CE0107](../error-catalog.md#ce0107), at the template (2026-10-08) | 6.3 |
@@ -593,12 +593,14 @@ Some facts exist only for a concrete type. They stay per instance (R7):
 | the layout | each instance has its own LLVM type |
 | E3 | section 7 |
 | a lambda parameter that owns for this type argument ([CE2094](../error-catalog.md#ce2094)) | `\|T y\|` owns when `T` is a `List@(i32)`; `\|List@(T) y\|` owns for every `T` and is refused at the template |
+| a call that gives an iterator, or a `Result` of one, to a `peek T` return ([CE2447](../error-catalog.md#ce2447)) | a view answers each other type, but an iterator owns its state. The signature is sufficient, so the call is refused and no copy is cut; a call in the body of a copy is refused in that copy |
 
 Every other rule runs once, on the template. A copy of a clean, checked template reports
 only the remainder:
 
-- an ERROR of the copy is E3 ([CE2084](../error-catalog.md#ce2084)) or the lambda-parameter rule ([CE2094](../error-catalog.md#ce2094),
-  through `owns_resource(..., opaque_owns=False)` at the template). Any other error of such
+- an ERROR of the copy is E3 ([CE2084](../error-catalog.md#ce2084)), the lambda-parameter rule ([CE2094](../error-catalog.md#ce2094),
+  through `owns_resource(..., opaque_owns=False)` at the template), or a call that gives an
+  iterator to a `peek T` return ([CE2447](../error-catalog.md#ce2447)). Any other error of such
   a copy is the internal error [CE0149](../error-catalog.md#ce0149): the template check missed a fault, and the
   message keeps the code and the text that the copy reported;
 - a WARNING of the copy is dropped only when it repeats a warning of the template at the
@@ -622,7 +624,8 @@ late function instances) go through one loop, `_check_copies`
   i32, got string`), so the identity collapse of repeats cannot see that it is the same
   fault.
 - **A type argument that does not satisfy a constraint** is [CE4006](../error-catalog.md#ce4006) (or [CE2090](../error-catalog.md#ce2090) for a
-  pack) at the call. The body of the template reports nothing for it.
+  pack) at the call. An iterator for the `T` of a `peek T` return is [CE2447](../error-catalog.md#ce2447)
+  at the call. The body of the template reports nothing for it.
 - **A clean template** gives its copies only the per-instance remainder (section 8.2).
   Any other error of such a copy is [CE0149](../error-catalog.md#ce0149), an internal error, and no fault of the
   template is reported a second time from a copy.
@@ -701,6 +704,7 @@ layout for it.
 | [CE6110](../error-catalog.md#ce6110) | `syntax.py` | a bound outside the top level of an `extend` target |
 | [CE0148](../error-catalog.md#ce0148) | `internal.py` | an opaque parameter reached a program table (internal, the end-of-analysis backstop) |
 | [CE0149](../error-catalog.md#ce0149) | `internal.py` | a copy of a clean, checked template reports an error outside the per-instance remainder (internal) |
+| [CE2447](../error-catalog.md#ce2447) | `borrow.py` | an iterator, or a `Result` of one, as the `T` of a `peek T` return, at the call (8.2) |
 
 ### 11.2 Reused codes
 

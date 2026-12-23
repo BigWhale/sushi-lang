@@ -1,0 +1,43 @@
+# The rule of a `peek T` return for a method: a method of a generic target, of an array, with
+# a type parameter of its own, a static, and a method with an error channel.
+# EXPECT_ERROR_CODES_EXACT: CE2447, CE2447, CE2447, CE2447, CE2447
+use <collections/iter>
+
+struct Box@(T):
+    T v
+
+struct Tag:
+    i32 n
+
+extend@(T) Box@(T) get() peek T:
+    return self.v
+
+extend@(T) Box@(T) checked() peek T | StdError:
+    return Result.Ok(self.v)
+
+extend@(T) T[] head() peek T:
+    return self[0]
+
+extend Tag pass@(U)(U a) peek U:
+    return a
+
+extend Tag static hand@(U)(U a) peek U:
+    return a
+
+fn main() i32:
+    let Iterator@(i32) r = 0..3
+    let Box@(Iterator@(i32)) b = Box(nom r)
+    foreach(n in b.get()):
+        println(n)
+    println(b.checked().is_ok())
+    let Iterator@(i32) q = 0..3
+    let Iterator@(i32)[] its = new()
+    its.push(nom q)
+    foreach(n in its.head()):
+        println(n)
+    let Iterator@(i32) p = 0..3
+    foreach(n in Tag(1).pass(p)):
+        println(n)
+    foreach(n in Tag.hand(p)):
+        println(n)
+    return 0

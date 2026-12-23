@@ -764,8 +764,9 @@ by the per-unit passes as an ordinary function, for the facts that are only visi
 the code of a consume, the drop set, the derived methods, the layout. The reporter keeps
 from such a copy only the per-instance remainder (`docs/design/checked-generics.md` section
 8.2): `enter_body` sees the template in `SymbolTables.checked_templates` and marks the body
-`instance_only`, and `_record` keeps an error of E3 ([CE2084](../error-catalog.md#ce2084)) or of a lambda parameter
-that owns ([CE2094](../error-catalog.md#ce2094)), turns every other error into the internal [CE0149](../error-catalog.md#ce0149), and drops a
+`instance_only`, and `_record` keeps an error of E3 ([CE2084](../error-catalog.md#ce2084)), of a lambda parameter
+that owns ([CE2094](../error-catalog.md#ce2094)) or of a call that gives an iterator to a `peek T` return
+([CE2447](../error-catalog.md#ce2447)), turns every other error into the internal [CE0149](../error-catalog.md#ce0149), and drops a
 warning that repeats a warning of the template at the same code and span. What must not
 follow is the COUNT. A fault in the shared body is reported once, at one caret, and not
 once per instantiation.

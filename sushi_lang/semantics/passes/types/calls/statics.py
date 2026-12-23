@@ -42,8 +42,10 @@ def _interned_static_target(validator: 'TypeValidator', method: str, site: Optio
     copy, so the call has a symbol to bind to (#1196).
     """
     from sushi_lang.semantics.generics.extension_targets import instantiation_key
-    from sushi_lang.semantics.generics.extensions import bounds_hold_for
+    from sushi_lang.semantics.generics.extensions import (
+        bounds_hold_for, target_copy_substitution)
     from sushi_lang.semantics.generics.types import GenericTypeRef
+    from sushi_lang.semantics.passes.types.calls.methods import refuses_iterator_answer
 
     key = instantiation_key(base, type_args)
 
@@ -61,8 +63,9 @@ def _interned_static_target(validator: 'TypeValidator', method: str, site: Optio
         if target is None:
             return None
 
-    # An instance that fails a target bound gets no copy (#1070); the call is refused by
-    # the last rung of the method ladder. A method-generic static has no copy for the
+    # An instance that fails a target bound gets no copy (#1070), and one that the
+    # `peek T` return cannot answer gets none; a rung of the method ladder refuses the
+    # call. A method-generic static has no copy for the
     # instance alone: the method-generic rung cuts it when the arguments solve its
     # method-level parameters (#1276).
     if (interner is not None and validator.queues_late_copies
@@ -70,7 +73,10 @@ def _interned_static_target(validator: 'TypeValidator', method: str, site: Optio
             and not any(record.is_static and record.unit_name == template.unit_name
                         for record in validator.extension_table.declarations(
                             target, method))
-            and bounds_hold_for(template, tuple(type_args), validator.tables)):
+            and bounds_hold_for(template, tuple(type_args), validator.tables)
+            and not refuses_iterator_answer(
+                validator, template, target, target_copy_substitution(template, target),
+                site, report=False)):
         _add_late_static_copy(validator, template, target, type_args, site)
     return target
 

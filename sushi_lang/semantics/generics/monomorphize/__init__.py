@@ -141,6 +141,7 @@ class Monomorphizer:
         error_params: Dict[str, object] | None = None,
         site: Tuple[Optional[Span], str | None] | None = None,
         report: bool = True,
+        answer_params: Dict[str, Optional[Span]] | None = None,
     ) -> bool:
         """Validate perk constraints on type arguments. False when one refused (#579).
 
@@ -160,6 +161,10 @@ class Monomorphizer:
         must be an error type (E3), and a refusal is CE2084 at the instance, with a note
         at the template.
 
+        `answer_params` maps the type parameter that a `peek` return names bare to the
+        span of that return (`borrowed_return.answer_parameters`). Its argument owns no
+        iterator state, and a refusal is CE2447 in the same form.
+
         An argument that names no type is refused with no diagnostic, and it does not stop
         the analysis: the typecheck pass gives CE2001 where the name is written (#1582).
         """
@@ -175,7 +180,8 @@ class Monomorphizer:
             with validator.reporting_to(_muted_reporter()):
                 return self._validate_type_constraints(
                     type_params, type_args, key=key, template_file=template_file,
-                    error_params=error_params, site=site, report=report)
+                    error_params=error_params, site=site, report=report,
+                    answer_params=answer_params)
 
         reporters = self._emitting_reporters()
         before = [Counter(r.errors_offered) for r in reporters]
@@ -192,6 +198,10 @@ class Monomorphizer:
                                             span, filename, template_file, required_by,
                                             reporter=reporter)
                  if report else True)
+        if report and not self._answer_arguments_hold(
+                type_params, type_args, answer_params or {}, span, filename,
+                template_file, required_by):
+            valid = False
         for position, param in enumerate(type_params):
             if self.constraint_validator is None:
                 break
@@ -279,7 +289,9 @@ class Monomorphizer:
 
     def check_call_constraints(self, params, args, key, span, filename, template_file,
                                report: bool, *, reporter, over=None,
-                               error_params: Dict[str, object] | None = None) -> bool:
+                               error_params: Dict[str, object] | None = None,
+                               answer_params: Dict[str, Optional[Span]] | None = None
+                               ) -> bool:
         """The constraints of the type arguments of one site, from the typecheck pass.
 
         Four sites: a method-level type argument (#1191), and in a template check a
@@ -311,7 +323,8 @@ class Monomorphizer:
                  else nullcontext()):
             return self._validate_type_constraints(
                 params, args, key=key, template_file=template_file,
-                error_params=error_params, site=(span, filename), report=report)
+                error_params=error_params, site=(span, filename), report=report,
+                answer_params=answer_params)
 
     def check_solved_instance(self, generic, type_args: Tuple[Type, ...], span, filename,
                               *, reporter, over=None) -> bool:
@@ -367,19 +380,29 @@ class Monomorphizer:
             return True
         from sushi_lang.semantics.error_types import reject_non_error_type
         valid = True
-        for position, param in enumerate(type_params):
-            name = getattr(param, "name", param)
-            if (name not in error_params or getattr(param, "is_pack", False)
-                    or position >= len(type_args)):
-                continue
+        for name, arg in _arguments_of(type_params, type_args, error_params):
             note = (f"the template uses the type parameter '{name}' as an error type here",
                     error_params[name], template_file)
-            if reject_non_error_type(reporter or self.reporter, type_args[position], span,
+            if reject_non_error_type(reporter or self.reporter, arg, span,
                                      self.struct_table.by_name, self.enum_table.by_name,
                                      filename=filename, note=note,
                                      required_by=required_by):
                 valid = False
         return valid
+
+    def _answer_arguments_hold(self, type_params, type_args, answer_params, span,
+                               filename, template_file, required_by) -> bool:
+        """CE2447 at one instance: the argument that a `peek T` return answers owns no
+        iterator state. The refusal goes to the reporter of the unit that holds the call,
+        so a statement around the call knows of it."""
+        from sushi_lang.semantics.borrowed_return import reject_iterator_answer
+        reporter = (self.reporter if self.constraint_validator is None
+                    else self.constraint_validator.reporter)
+        refused = [reject_iterator_answer(reporter, name, arg, span,
+                                          (answer_params[name], template_file),
+                                          filename=filename, required_by=required_by)
+                   for name, arg in _arguments_of(type_params, type_args, answer_params)]
+        return not any(refused)
 
     def error_arguments_hold(self, type_params, type_args, error_params, site_key,
                              template_file) -> bool:
@@ -653,6 +676,14 @@ class Monomorphizer:
         """
         return self.function_monomorphizer.collect_from_perk_method_body(
             target_type, method, filename)
+
+
+def _arguments_of(type_params, type_args: Tuple[Type, ...], names) -> Iterator[Tuple[str, Type]]:
+    """Each type parameter of `names` that is no pack and has an argument, with it."""
+    for param, arg in zip(type_params, type_args, strict=False):
+        name = getattr(param, "name", param)
+        if name in names and not getattr(param, "is_pack", False):
+            yield name, arg
 
 
 def site_id(site: Optional[tuple]) -> Optional[tuple]:

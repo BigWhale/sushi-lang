@@ -840,6 +840,9 @@ fn main() i32:
   ([`CE2442`](error-catalog.md#ce2442)).
 - **An iterator.** `fn evens(i32[] xs) peek Iterator@(i32)` returns an iterator that
   borrows `xs`; its state moves to the heap at the return, and the caller destroys it.
+  A type parameter `T` of a `peek T` return is no iterator and no `Result` of one: such a call
+  is [`CE2447`](error-catalog.md#ce2447). A `T` that holds an iterator in a struct, a tuple, a
+  `Maybe` or an array is legal.
 
 There is no `poke` return. The design is section 10h of
 [docs/design/borrow-model.md](design/borrow-model.md).
