@@ -27,7 +27,9 @@ from typing import AbstractSet, Iterable, Optional, TYPE_CHECKING
 
 from sushi_lang.semantics.borrowed_return import call_sources
 from sushi_lang.semantics.generics.iterators import (
-    SPLIT, TWO_SOURCE_ADAPTERS, is_lazy_adapter, produces_an_iterator, produces_from_a_text)
+    SPLIT, TWO_SOURCE_ADAPTERS, is_lazy_adapter, lends_items, produces_an_iterator,
+    produces_from_a_text)
+from sushi_lang.semantics.lent_iterator_params import is_opaque_iterator
 from sushi_lang.semantics.method_effects import ITERATOR_FAMILY, can_answer_the_payload
 from sushi_lang.semantics.places import Step, walk_place
 from sushi_lang.semantics.shir import exprs as e
@@ -232,7 +234,7 @@ def _owners_behind(checker: 'BorrowChecker',
         return (*state.borrows_from, *state.temporaries)
     if state.is_capture:    # the capture of a lent iterator is refused, so it is owned
         return None
-    if state.is_borrow_param:
+    if state.is_borrow_param and state.bound_at_span is None:   # a binder of a match has a span
         return (local,)
     found = [(*state.borrows_from, *state.temporaries)] if state.views_lent else []
     for held in state.places:
@@ -248,6 +250,34 @@ def _owners_behind(checker: 'BorrowChecker',
 def _holds_a_result(checker: 'BorrowChecker', owner: 'Owner') -> bool:
     """Is `owner`, which holds an iterator, a `Result`? Its iterator is then its payload."""
     return not isinstance(deref_type(checker.borrow_state[owner].var_type), IteratorType)
+
+
+def can_be_lent(checker: 'BorrowChecker', local: 'Owner') -> bool:
+    """Can another name read the iterator that `local` holds or views as a lent one? A call
+    gives an opaque parameter of a copy no lent iterator (`TypeckResults.opaque_pokes_of`)."""
+    owners = _owners_behind(checker, local)
+    return owners is not None and not (len(owners) == 1
+                                       and _is_opaque_param(checker, owners[0]))
+
+
+def _is_opaque_param(checker: 'BorrowChecker', owner: 'Owner') -> bool:
+    """Is `owner` a parameter that is not `nom`, with an iterator that its written type does
+    not name? No caller reads a store in an unmarked one. The receiver of an iterator
+    extension has no written type, and its target is an iterator as written."""
+    state = checker.borrow_state.get(owner)
+    local = checker.locals.get(owner)
+    return (state is not None and state.is_borrow_param and local is not None
+            and local.declared is not None
+            and is_opaque_iterator(state.var_type, local.declared))
+
+
+def adds_owned_storage(checker: 'BorrowChecker', ty: object, value: e.ShirExpr) -> bool:
+    """Does a store of `value` at a place of type `ty` add an iterator that can own the storage
+    of an item? An `Err` holds no iterator."""
+    if isinstance(value, e.EnumInit):
+        return any(adds_owned_storage(checker, read_type(checker, arg.value), arg.value)
+                   for arg in value.payload)
+    return lends_items(ty) and holds_owned_storage(checker, value)
 
 
 def holds_an_iterator(ty: object) -> bool:

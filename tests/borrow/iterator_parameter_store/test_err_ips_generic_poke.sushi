@@ -1,0 +1,38 @@
+# A generic `poke T` can store any `T`, so a call refuses a borrowed iterator there, as it
+# does for a generic `nom T`. A copy of the template has no error of its own.
+# EXPECT_ERROR_CODES_EXACT: CE2426, CE2426, CE2426, CE2426, CE2426
+use <collections/iter>
+
+struct Box@(T):
+    T v
+
+fn owned() Iterator@(peek string):
+    return "alpha beta gamma".concat("").split_whitespace()
+
+fn set@(T)(poke T a, nom T b) ~:
+    a := b
+
+fn set_ok@(T)(poke Result@(T, StdError) a, nom T b) ~:
+    a := Result.Ok(b)
+
+extend@(T) Box@(T) give(nom self, poke T a) ~:
+    let T x = nom self.v
+    a := x
+
+fn view(peek string s) peek Iterator@(peek string) | StdError:
+    return Result.Ok(s.split_whitespace())
+
+fn forwards(poke Iterator@(peek string) it) ~:
+    set(poke it, nom owned())
+
+fn main() i32:
+    let string text = "one two three".concat("")
+    let Iterator@(peek string) c = text.split_whitespace()
+    set(poke c, nom owned())
+    let Box@(Iterator@(peek string)) b = Box(owned())
+    b.give(poke c)
+    let poke Iterator@(peek string) j = c
+    set(poke j, nom owned())
+    let Result@(Iterator@(peek string), StdError) r = view(peek text)
+    set_ok(poke r, nom owned())
+    return 0

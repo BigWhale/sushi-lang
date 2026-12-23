@@ -1646,7 +1646,10 @@ fn main() i32:
 
 A borrowed iterator is still destroyed at the end of its scope, because it owns its own
 state. A callee walks an iterator through `poke`, and a `foreach` over a `let` that
-borrows walks it in place. A `nom` parameter whose written type is `Iterator@(...)` takes a
+borrows walks it in place. The callee cannot store an iterator that can own its storage in a
+parameter that is not `nom` (`it := make()`), because the caller does not see the store: this is
+[CE2426](error-catalog.md#ce2426). Return the new iterator, or step this one with `next()`. A
+generic `poke T` does not take a borrowed iterator. A `nom` parameter whose written type is `Iterator@(...)` takes a
 borrowed iterator: the caller gives it with `nom` (a `let` that held it is spent), and the
 callee can walk it, adapt it, give it on and drop it. The callee cannot keep it: a store, an
 owned return, a push and a capture are [CE2411](error-catalog.md#ce2411). A `peek` return can
