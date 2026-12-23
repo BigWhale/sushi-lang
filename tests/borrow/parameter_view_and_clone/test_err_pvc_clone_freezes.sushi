@@ -1,0 +1,63 @@
+# What reads the storage of the iterator parameter ends with the parameter: an item of it, a view
+# of it, an iterator over an item, and the answer of a call that can answer such an iterator. A
+# clone of an iterator over a local still freezes the local.
+# EXPECT_ERROR_CODES_EXACT: CE2412, CE2412, CE2412, CE2412, CE2412, CE2411
+use <collections/iter>
+
+fn size(nom Iterator@(peek string) it) i32:
+    let i32 n = 0
+    foreach(w in it):
+        n := n + (w.len() as i32)
+    return n
+
+fn copy(peek Iterator@(peek string) it) peek Iterator@(peek string):
+    return it.clone()
+
+fn item(nom Iterator@(peek string) it) ~:
+    let Iterator@(peek string) c = it.clone()
+    match it.next():
+        Maybe.Some(w) ->
+            println(size(nom it))
+            println(w)
+        Maybe.None -> println("none")
+    println(size(nom c))
+
+fn view(nom Iterator@(peek string) it) ~:
+    let peek Iterator@(peek string) y = it
+    println(size(nom it))
+    println(size(nom y.clone()))
+
+fn over_an_item(nom Iterator@(peek string) it) ~:
+    match it.next():
+        Maybe.Some(w) ->
+            let Iterator@(peek string) c = w.split("l").clone()
+            println(size(nom it))
+            println(size(nom c))
+        Maybe.None -> println("none")
+
+fn answer(nom Iterator@(peek string) it) ~:
+    let Iterator@(peek string) c = copy(peek it)
+    println(size(nom it))
+    println(size(nom c))
+
+fn over_a_local(nom Iterator@(peek string) it) ~:
+    let string t = "a b c".concat("")
+    let Iterator@(peek string) c = it.clone().chain(nom t.split_whitespace())
+    println(size(nom it))
+    t := "z".concat("")
+    println(size(nom c))
+
+fn leaves(nom Iterator@(peek string) it) Iterator@(peek string):
+    let Iterator@(peek string) c = it.clone()
+    println(size(nom it))
+    return c
+
+fn main() i32:
+    let string text = "one two three".concat("")
+    item(nom text.split_whitespace())
+    view(nom text.split_whitespace())
+    over_an_item(nom text.split_whitespace())
+    answer(nom text.split_whitespace())
+    over_a_local(nom text.split_whitespace())
+    println(size(nom leaves(nom text.split_whitespace())))
+    return 0

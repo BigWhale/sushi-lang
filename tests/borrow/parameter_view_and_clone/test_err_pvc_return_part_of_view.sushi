@@ -1,0 +1,71 @@
+# A view of a local, of a `nom` parameter, of an item that the loop frees, and of a binder over a
+# temporary is no view of a source. The error names what the function frees, not the view.
+# EXPECT_ERROR_CODES_EXACT: CE2443, CE2443, CE2443, CE2443, CE2443
+# EXPECT_STDERR_CONTAINS: it borrows the local 'o', which the function frees
+# EXPECT_STDERR_CONTAINS: it borrows 'n', which is not a source of the answer
+# EXPECT_STDERR_LACKS: it borrows the local 'p'
+use <collections/iter>
+
+struct S:
+    string t
+
+struct H:
+    string n
+    S s
+
+enum W:
+    Has(H)
+    No
+
+fn mk(string s) H:
+    return H(s.concat("-name-name-name-name"), S(s.concat("-text-text-text-text")))
+
+fn pick(W a, W b) peek W:
+    match a:
+        W.Has(_) -> return b
+        W.No -> return a
+
+fn local(peek H h) peek string:
+    println(h.n)
+    let H o = mk("o")
+    let peek H p = o
+    let string s = p.n
+    return s
+
+fn field_of_a_local(peek H h) peek string:
+    println(h.n)
+    let H o = mk("o")
+    let peek S p = o.s
+    let peek S q = p
+    let string s = q.t
+    return s
+
+fn taken(peek H h, nom H n) peek string:
+    println(h.n)
+    let peek H p = n
+    let string s = p.n
+    return s
+
+fn loop_item(peek H h) peek string:
+    foreach(w in "a b".concat(" c").split_whitespace()):
+        let peek string p = w
+        let string s = p.trim()
+        return s
+    return h.n
+
+fn temporary(W w, string other) peek string:
+    match pick(w, W.Has(mk("temporary"))):
+        W.Has(x) ->
+            let peek H p = x
+            let string s = p.n
+            return s
+        W.No -> return other
+
+fn main() i32:
+    let H h = mk("h")
+    println(local(peek h))
+    println(field_of_a_local(peek h))
+    println(taken(peek h, nom mk("n")))
+    println(loop_item(peek h))
+    println(temporary(W.No, "-"))
+    return 0

@@ -1,0 +1,61 @@
+# A clone of a `nom` iterator parameter owns its state and a copy of the storage that the
+# parameter owns. So the parameter can move while the clone, or an item of it, is in use.
+# EXPECT_STDOUT_EXACT: "11\n11\n11\n3\n11\n11\n11\n8\none\n34\n34\n34\n4\n34\n34\n34\n14\nalphaalphaalphaalpha\n"
+# EXPECT_NO_LEAKS
+# EXPECT_NO_OVERREAD
+use <collections/iter>
+
+fn owned() Iterator@(peek string):
+    return "alphaalphaalphaalpha beta gamma delta".concat("").split_whitespace()
+
+fn size(nom Iterator@(peek string) it) i32:
+    let i32 n = 0
+    foreach(w in it):
+        n := n + (w.len() as i32)
+    return n
+
+fn both(nom Iterator@(peek string) a, nom Iterator@(peek string) b) ~:
+    println(size(nom a))
+    println(size(nom b))
+
+fn of_the_parameter(nom Iterator@(peek string) it) ~:
+    let Iterator@(peek string) c = it.clone()
+    println(size(nom it))
+    println(size(nom c))
+
+fn of_a_view(nom Iterator@(peek string) it) i32:
+    let peek Iterator@(peek string) y = it
+    let Iterator@(peek string) c = y.clone().chain(nom it.clone())
+    let Iterator@(peek string) j = it
+    println(size(nom j))
+    let i32 n = 0
+    foreach(_ in c.take(9)):
+        n := n + 1
+    return n / 2
+
+fn in_one_call(nom Iterator@(peek string) it) ~:
+    let Iterator@(peek string) c = it.clone()
+    let Iterator@(peek string) d = c.clone()
+    both(nom d, nom it)
+    println(size(nom c))
+
+fn item(nom Iterator@(peek string) it) ~:
+    let Iterator@(peek string) c = it.clone()
+    match c.next():
+        Maybe.Some(w) ->
+            it.next()
+            println(size(nom it))
+            println(w)
+        Maybe.None -> println("none")
+
+fn all(Iterator@(peek string) it) ~:
+    of_the_parameter(nom it.clone())
+    println(of_a_view(nom it.clone()))
+    in_one_call(nom it.clone())
+    item(nom it.clone())
+
+fn main() i32:
+    let string text = "one two three".concat("")
+    all(text.split_whitespace())
+    all(owned())
+    return 0

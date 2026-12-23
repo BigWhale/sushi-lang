@@ -61,7 +61,8 @@ def check_let_reference(checker: 'BorrowChecker', node: s.Assign, local: LocalId
     mode = value.mode if isinstance(value, e.Borrow) else BorrowMode.PEEK
     state = BorrowState(name=checker.name_of(local), local=local,
                         var_type=None if ty is None else ReferenceType(ty, mode),
-                        bound_at_span=node.loc, declared_at_span=node.loc)
+                        bound_at_span=node.loc, declared_at_span=node.loc,
+                        is_let_reference=True)
     if isinstance(value, e.Borrow):
         arms.check(checker, value.place)
     checker.declare(state)
