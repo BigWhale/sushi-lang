@@ -1,0 +1,35 @@
+# The built-in `it.fold(nom init, nom f)` can give `init` back as its answer, and the answer is
+# an owned value. So a borrowed iterator as `init` is CE2411, as at a `nom T` parameter (#1653):
+# a `let`, a `nom` parameter, a temporary, an adapter chain and a `Result` of an iterator.
+# EXPECT_ERROR_CODES_EXACT: CE2411, CE2411, CE2411, CE2411, CE2411
+use <collections/iter>
+
+fn next_words(Iterator@(peek string) u, i32 n) Iterator@(peek string):
+    println(u.clone().fold(nom n, nom |i32 k, string w| k + (w.len() as i32)))
+    return "x".concat("").split_whitespace()
+
+fn next_result(Result@(Iterator@(peek string), StdError) u, i32 n) Result@(Iterator@(peek string), StdError):
+    println("{u.is_ok()} {n}")
+    return Result.Ok("x".concat("").split_whitespace())
+
+fn words(string t) peek Iterator@(peek string) | StdError:
+    return Result.Ok(t.split_whitespace())
+
+fn of_a_let(i32[] xs) Iterator@(peek string):
+    let string text = "aaaa bbbb".concat("cccccccccccccccccccc")
+    let Iterator@(peek string) r = text.split_whitespace()
+    return xs.iter().fold(nom r, nom next_words)
+
+fn of_a_parameter(i32[] xs, nom Iterator@(peek string) it) Iterator@(peek string):
+    return xs.iter().fold(nom it, nom next_words)
+
+fn main() i32:
+    let i32[] xs = from([])
+    let string text = "aaaa bbbb".concat("")
+    let Iterator@(peek string) a = xs.iter().fold(nom text.split_whitespace(), nom next_words)
+    let Iterator@(peek string) b = xs.iter().fold(nom text.split_whitespace().skip(1), nom next_words)
+    let Result@(Iterator@(peek string), StdError) r = words(text)
+    let Result@(Iterator@(peek string), StdError) c = xs.iter().fold(nom r, nom next_result)
+    foreach(w in a.chain(nom b).chain(nom c.expect("no")).chain(nom of_a_let(xs))):
+        println(w)
+    return 0

@@ -740,7 +740,10 @@ spent, as `f(nom it)` spends a local. The result borrows the owners of each lent
 `zip` or `chain` of two lent iterators borrows both: a change of the owner of the second
 side while the result lives is [CE2412](../error-catalog.md#ce2412). The result borrows the
 temporaries of its inputs too: a `let` of `words(make()).skip(1)` is
-[CE2444](../error-catalog.md#ce2444) (#1645, `borrow-model.md` §10h). A user function takes
+[CE2444](../error-catalog.md#ce2444) (#1645, `borrow-model.md` §10h). The `init` of `fold` is
+no such position: `fold` can give it back as its answer, which is an owned value. So a lent
+iterator there is [CE2411](../error-catalog.md#ce2411), as at a `nom T` parameter (#1653), and
+an iterator that owns its storage is legal. A user function takes
 a lent iterator at a `nom Iterator@(...)` parameter (ruling 10, "A lent iterator
 parameter"), and it can adapt it there with these adapters. A `foreach` over a lent value
 that a `let` does not hold (an adapter chain, `it.clone()`) freezes its owners for the

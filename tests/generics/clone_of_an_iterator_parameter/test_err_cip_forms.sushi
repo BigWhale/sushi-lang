@@ -41,7 +41,7 @@ fn swap@(T: Clone)(poke T a, nom T b) T:
 
 fn walks@(T: Clone)(T a) i32:
     let T c = a.clone()
-    c
+    c.clone()
     return 1
 
 fn main() i32:

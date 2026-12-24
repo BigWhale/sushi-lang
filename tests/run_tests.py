@@ -1066,7 +1066,8 @@ Takes a value before a pack.
 - Returns: Two.
 :##
 public fn lead@(T, ...Ts: Display)(T first, ...Ts rest) i32:
-    first
+    if (false):
+        return lead(first)
     return 2
 
 ##: A crate that holds one value. :##

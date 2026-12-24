@@ -7,8 +7,10 @@ fn gen@(T: Hashable)(T x) i32:
     return 7 + (h & 0) as i32
 
 fn apply1@(T)(fn(T) -> i32 f) i32:
-    f
-    return 0
+    let Maybe@(T) none = Maybe.None()
+    match none:
+        Maybe.Some(v) -> return f(v)
+        Maybe.None -> return 0
 
 fn main() i32:
     println(apply1(gen))

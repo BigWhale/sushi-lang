@@ -79,7 +79,7 @@ adapter gets [CW3006](../../error-catalog.md#cw3006) under `--warn-unused`.
 | `it.chain(nom other)` | The same iterator type: the items of `it`, then the items of `other` |
 | `it.take_while(nom pred)` | The same iterator type: the items up to the first one for which `pred` answers `false` |
 | `it.flat_map(nom f)` | `Iterator@(U)`: the items of each iterator that `f` answers, one iterator after the other. `f` reads the item as a borrow and answers an owned `Iterator@(U)` |
-| `it.fold(nom init, nom f)` | The last accumulator. `f` reads each item as a borrow |
+| `it.fold(nom init, nom f)` | The last accumulator. `f` reads each item as a borrow. A borrowed iterator as `init` is [CE2411](../../error-catalog.md#ce2411) |
 | `it.partition(nom pred)` | `(List@(T), List@(T))`: the items that `pred` keeps, then the others |
 | `it.collect()` | `List@(T)`: each item, in order |
 

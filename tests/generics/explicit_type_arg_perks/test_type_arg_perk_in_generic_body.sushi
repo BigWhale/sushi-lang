@@ -26,8 +26,8 @@ fn outer@(T: Named)() ~:
     show@(Box@(T))()
     show@(List@(i32))()
 
-fn solved@(T: Named)(T v) ~:
-    v
+fn solved@(T: Named + Clone)(T v) ~:
+    v.clone()
     outer@(T)()
 
 fn main() i32:

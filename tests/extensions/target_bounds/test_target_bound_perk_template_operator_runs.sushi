@@ -23,7 +23,7 @@ extend@(T: Clone) Box@(T) with Display:
 
 extend@(T: Clone) Box@(T) with Eq:
     fn eq(Box@(T) other) bool:
-        other
+        other.value.clone()
         return true
 
 fn main() i32:

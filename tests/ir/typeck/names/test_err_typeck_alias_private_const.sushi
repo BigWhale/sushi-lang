@@ -11,5 +11,5 @@ use "units/geo" as geo
 fn main() i32:
     let i32 shown = geo.SHOWN
     let i32 hidden = geo.HIDDEN
-    hidden
+    println(hidden)
     return shown

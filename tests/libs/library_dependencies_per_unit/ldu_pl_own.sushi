@@ -2,5 +2,6 @@ use "ldu_pl2"
 use <lib/ldu_b>
 
 public fn gen_own@(T)(T x) i32:
-    x
+    if (false):
+        return gen_own(x)
     return b_val()
