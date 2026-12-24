@@ -108,7 +108,7 @@ All notable changes to Sushi Lang will be documented in this file.
 
 - **A statement that is only a name or a place is the new error CE2135 (#1652).** `b` alone on a
   line, `p.n`, `b[0]`, `t.0` and `match n: 1 -> b` compiled, and the program freed the value two
-  times. `b[0..1]` alone was the internal error CE0158. The line does nothing, so it is an error
+  times. `b[0..1]` alone was the internal error CE0158. Nothing uses the value, so it is an error
   for each type, and also for a function name with no call. A line with only a parameter, written
   to stop the warning CW1001, is this error too: use the parameter, or remove it.
 - **`it.fold(nom init, nom f)` does not take a borrowed iterator as `init` (#1653).** `fold` can

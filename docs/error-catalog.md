@@ -2060,14 +2060,14 @@ A `List@(T)` lends its elements as a `T[]` at a receiver that no method of the `
 
 **Error** · type
 
-**Message:** `this statement only names a value, and does nothing with it`
+**Message:** `this statement only names a value, and nothing uses it`
 
 **Help:**
 
-- ``remove the statement, or use the value: `println(...)`, `let`, an argument or a `return` ``
+- ``use the value (`println(...)`, `let`, an argument, a `return`), or remove the name or the place``
 - ``call the function with `(...)` ``
 
-A statement that is only a name or a place reads a value and drops the answer, so it has no effect: a local, a parameter, a constant, a `var`, a function name with no call (`f`), a field (`p.n`), an element (`b[0]`), a tuple element (`t.0`) and a slice (`b[0..1]`), with or without parentheses. The inline body of a `match` arm is a statement too, so `1 -> b` is this error. The line is a mistake each time: a call without its `(...)`, or a value that the writer forgot to use. The owner keeps the value, so a statement that also dropped it freed it two times; before this code the program compiled and stopped at run time (#1652). A statement that makes a new value stays legal, and frees it: a call, a `??`, an operator and a literal (`_ -> 0`). A place that has an error of its own gets no second one. Use the value, or remove the line.
+A statement that is only a name or a place reads a value that nothing uses: a local, a parameter, a constant, a `var`, a function name with no call (`f`), a field (`p.n`), an element (`b[0]`), a tuple element (`t.0`) and a slice (`b[0..1]`), with or without parentheses, and a `peek` or a `poke` of one. The inline body of a `match` arm is a statement too, so `1 -> b` is this error. The line is a mistake each time: a call without its `(...)`, or a value that the writer forgot to use. The owner keeps the value, so a statement that also dropped it freed it two times; before this code the program compiled and stopped at run time (#1652). A statement that makes a new value stays legal, and frees it: a call, a `??`, an operator and a literal (`_ -> 0`). A name or a field that does not exist has its own error only. A part of a new value (`make().n`) is this error too, although the call has an effect: write the call alone to keep it. Use the value, or remove the name or the place.
 
 ## CE24xx: Borrow and reference errors {#ce24xx}
 

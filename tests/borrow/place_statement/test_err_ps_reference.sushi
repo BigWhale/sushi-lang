@@ -1,0 +1,14 @@
+# A statement that is only a `peek` or a `poke` of a place is CE2135 too, on a line of its own
+# and in a `match` arm. It was the internal error CE0000 (#1652).
+# EXPECT_ERROR_CODES_EXACT: CE2135, CE2135, CE2135, CE2135
+fn main() i32:
+    let string s = "a".concat("b")
+    let i32[] b = from([1, 2])
+    (peek s)
+    (poke s)
+    match b.len():
+        1 -> peek b
+        2 -> poke b
+        _ -> println("other")
+    println(s)
+    return 0

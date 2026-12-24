@@ -673,7 +673,7 @@ fn main() i32:
 ```
 
 A statement that is only a name or a place (`b`, `p.n`, `b[0]`, `b[0..1]`, a function name with
-no call) does nothing, so it is an error, [`CE2135`](error-catalog.md#ce2135).
+no call) reads a value that nothing uses, so it is an error, [`CE2135`](error-catalog.md#ce2135).
 
 A statement that can never run is an error too, [`CE0140`](error-catalog.md#ce0140): a statement after a `return`,
 a `break` or a `continue`, after an `if` with an `else` whose every arm ends in one of them,
@@ -2728,7 +2728,7 @@ match value:
 An arm body is one statement on the arrow, or an indented block of statements. The
 inline form takes the statements a block takes -- a call, a `print` or `println`, a
 `return`, a `break`, a `continue`, and a REBIND -- plus a bare expression that makes a new
-value. A name or a place alone (`Maybe.Some(v) -> v`) does nothing, so it is
+value. A name or a place alone (`Maybe.Some(v) -> v`) reads a value that nothing uses, so it is
 [`CE2135`](error-catalog.md#ce2135).
 
 ```sushi
