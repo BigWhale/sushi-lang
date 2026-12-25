@@ -1,0 +1,30 @@
+# A statement that is only a field, an element or a slice is CE2135, over a local, a constant
+# and a temporary. A part that owns was freed two times before, and a slice was CE0158 (#1652).
+# EXPECT_ERROR_CODES_EXACT: CE2135, CE2135, CE2135, CE2135, CE2135, CE2135, CE2135, CE2135
+struct P:
+    string n
+    string[] a
+
+const string[2] WORDS = ["x", "y"]
+
+fn make() string:
+    return "a".concat("b")
+
+fn pair() (string, i32):
+    return (make(), 1)
+
+fn main() i32:
+    let P p = P(make(), from([make()]))
+    p.n
+    p.a[0]
+    let string[] b = from([make()])
+    b[0]
+    b[0..1]
+    let string s = make()
+    s[0..1]
+    let (string, i32) t = pair()
+    t.0
+    WORDS[0]
+    pair().0
+    println("{p.n} {p.a[0]} {b[0]} {s} {t.0}")
+    return 0

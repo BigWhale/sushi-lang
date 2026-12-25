@@ -1,0 +1,33 @@
+# A statement that makes a new value or calls something stays legal, and it frees its value one
+# time: a call with an owned answer, a `??`, a view of a call, an operator and a literal (#1652).
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_NO_LEAKS: true
+# EXPECT_STDOUT_EXACT: "make\nmake\nmake\nmake\ntrue\nab ab\n"
+fn make() string:
+    println("make")
+    return "a".concat("b")
+
+fn checked(bool ok) string | StdError:
+    if (ok):
+        return Result.Ok(make())
+    return Result.Err(StdError.Error)
+
+fn run(string s) ~ | StdError:
+    make()
+    checked(true)??
+    make().trim()
+    s.trim()
+    s.len()
+    match s.len():
+        1 -> 0
+        2 -> make()
+        _ -> s.len() + 1
+    return Result.Ok(~)
+
+fn main() i32:
+    let string s = "a".concat("b")
+    let string[] b = from([s.clone()])
+    println(run(s).is_ok())
+    b.get(0)
+    println("{s} {b[0]}")
+    return 0

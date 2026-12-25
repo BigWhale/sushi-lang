@@ -15,12 +15,12 @@ fn main() i32:
     let f32 ratio = 0.5
     let bool flag = true
     let string text = "Mostly Harmless"
-    byte
-    wide
-    letter
-    ratio
-    flag
-    text
+    println(byte)
+    println(wide)
+    println(letter)
+    println(ratio)
+    println(flag)
+    println(text)
     let u8 too_big = 256
-    too_big
+    println(too_big)
     return answer

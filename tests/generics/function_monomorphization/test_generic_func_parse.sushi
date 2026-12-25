@@ -4,9 +4,9 @@
 fn identity@(T)(nom T x) T:
     return x
 
-fn swap@(T, U)(T a, U b) ~:
-    a
-    b
+fn swap@(T: Clone, U: Clone)(T a, U b) ~:
+    a.clone()
+    b.clone()
     return ~
 
 fn main() i32:

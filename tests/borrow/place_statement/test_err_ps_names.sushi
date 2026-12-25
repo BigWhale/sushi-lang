@@ -1,0 +1,36 @@
+# A statement that is only a name does nothing, so it is CE2135, for each kind of name and for
+# each type. Each owned local was freed two times before (#1652).
+# EXPECT_ERROR_CODES_EXACT: CE2135, CE2135, CE2135, CE2135, CE2135, CE2135, CE2135, CE2135, CE2135, CE2135, CE2135
+const string WORD = "word"
+
+var i32 count = 3
+
+fn make() string:
+    return "a".concat("b")
+
+fn param(string s) ~:
+    s
+
+fn main() i32:
+    let string[] b = from([make()])
+    b
+    println(b.len())
+    let string s = make()
+    s
+    (s)
+    println(s)
+    let peek string v = s
+    v
+    println(v)
+    let (string, i32) t = (make(), 1)
+    t
+    println(t.0)
+    let Maybe@(string) m = Maybe.Some(make())
+    m
+    let i32 n = 1
+    n
+    WORD
+    count
+    make
+    param(s)
+    return 0

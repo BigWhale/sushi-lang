@@ -106,6 +106,14 @@ All notable changes to Sushi Lang will be documented in this file.
 
 ### Fixed
 
+- **A statement that is only a name or a place is the new error CE2135 (#1652).** `b` alone on a
+  line, `p.n`, `b[0]`, `t.0` and `match n: 1 -> b` compiled, and the program freed the value two
+  times. `b[0..1]` alone was the internal error CE0158. Nothing uses the value, so it is an error
+  for each type, and also for a function name with no call. A line with only a parameter, written
+  to stop the warning CW1001, is this error too: use the parameter, or remove it.
+- **`it.fold(nom init, nom f)` does not take a borrowed iterator as `init` (#1653).** `fold` can
+  give `init` back as an owned answer, so a function could return an iterator over freed text. It
+  is CE2411 now. An iterator that owns its text is legal there.
 - **A `peek` return cannot view the stack frame of its function (#1649).** A fixed array is inline
   in its value, so with `struct R` and its field `i32[4] a`, `fn f(R r) peek i32[]` with
   `return r.a[0..2]` compiled and gave a view of a dead copy. So did a `let` copy, a bare binder, a

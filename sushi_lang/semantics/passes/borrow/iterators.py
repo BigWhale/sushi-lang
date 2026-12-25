@@ -517,6 +517,19 @@ def lend_to_the_caller(checker: 'BorrowChecker', value: Optional[e.ShirExpr]) ->
             lend_to_the_caller(checker, source)
 
 
+def _adapts_as_lent(callee: object, source: e.ShirExpr) -> bool:
+    """Does the built-in `callee` hold the iterator `source` that it takes as lent, so that
+    `lent_owners` answers for its result? A method of a `Result` or a `Maybe` does, and a
+    method of an iterator does for its receiver and for the second iterator of `zip` and
+    `chain`. The `init` of `fold` is a plain `nom` value: the answer of `fold` is owned, and
+    it can be `init` (#1653)."""
+    if not isinstance(callee, Builtin):
+        return False
+    if callee.method.family == ITERATOR_FAMILY:
+        return source is callee.recv or callee.method.name in TWO_SOURCE_ADAPTERS
+    return can_answer_the_payload(callee.method)
+
+
 def take_lent_iterator(checker: 'BorrowChecker', callee: object, source: e.ShirExpr,
                        taken: 'StatementTakes', *, lent_position: bool = False) -> bool:
     """A built-in adapter (#1228), a `nom self` method of a `Result` (`map_err`) and a
@@ -528,8 +541,7 @@ def take_lent_iterator(checker: 'BorrowChecker', callee: object, source: e.ShirE
     (CE2411)."""
     from sushi_lang.semantics.ownership import Provenance, TypeClass
     from .consume import consume_named, decide, record_take, refuse_second_take
-    adapter = isinstance(callee, Builtin) and (callee.method.family == ITERATOR_FAMILY
-                                               or can_answer_the_payload(callee.method))
+    adapter = _adapts_as_lent(callee, source)
     if not (adapter or lent_position) or lent_owners(checker, source) is None:
         return False
     if (isinstance(source, e.LocalRef)

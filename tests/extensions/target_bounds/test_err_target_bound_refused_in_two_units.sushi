@@ -5,8 +5,8 @@
 
 use "helpers/refused_feed"
 
-fn h@(T)(T x) i32:
-    x
+fn h@(T: Display)(T x) i32:
+    println(x)
     match Feed(from([Res(1)])).first():
         Result.Ok(_) -> return 1
         Result.Err(_) -> return 0

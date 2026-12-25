@@ -1,0 +1,34 @@
+# `fold` over a borrowed iterator, and `fold` with an iterator that owns its text as `init`, are
+# legal, and so is a borrowed iterator at `chain` and `zip` (#1653).
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_NO_LEAKS: true
+# EXPECT_STDOUT_EXACT: "aa\nbb\nx5\n4\naa\nbb\naa\nbb\naa-aa\nbb-bb\n"
+use <collections/iter>
+
+fn owned(string t) Iterator@(peek string):
+    return t.concat("").split_whitespace()
+
+fn next_words(Iterator@(peek string) u, i32 n) Iterator@(peek string):
+    let i32 seen = u.clone().fold(nom n, nom |i32 k, string w| k + (w.len() as i32))
+    return "x{seen}".split_whitespace()
+
+fn main() i32:
+    let i32[] none = from([])
+    let i32[] one = from([1])
+    let string text = "aa bb".concat("")
+    foreach(w in none.iter().fold(nom owned(text), nom next_words)):
+        println(w)
+    let Iterator@(peek string) init = owned(text)
+    let Iterator@(peek string) last = one.iter().fold(nom init, nom next_words)
+    foreach(w in last):
+        println(w)
+    let Iterator@(peek string) lent = text.split_whitespace()
+    println(lent.fold(nom 0 as i64, nom |i64 n, string w| n + w.len()))
+    let Iterator@(peek string) a = text.split_whitespace()
+    let Iterator@(peek string) b = text.split_whitespace()
+    foreach(w in a.chain(nom b)):
+        println(w)
+    let Iterator@(peek string) c = text.split_whitespace()
+    foreach((x, y) in text.split_whitespace().zip(nom c)):
+        println("{x}-{y}")
+    return 0

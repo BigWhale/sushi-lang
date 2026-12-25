@@ -17,6 +17,6 @@ fn main() i32:
     "Mostly Harmless"
     ~
     let i64 wide = 4294967296
-    wide
+    println(wide)
     4294967296
     return 0

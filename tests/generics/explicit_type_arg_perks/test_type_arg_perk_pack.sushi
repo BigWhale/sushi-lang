@@ -25,8 +25,7 @@ extend@(T: Named) Opt@(T) with Named:
 
 fn all@(...Ts: Named)(...Ts xs) ~:
     let i32 n = 0
-    expand(x in xs):
-        x
+    expand(_ in xs):
         n := n + 1
     println(n)
 

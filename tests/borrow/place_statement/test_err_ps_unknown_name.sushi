@@ -1,0 +1,11 @@
+# A place statement that has an error of its own gets no second one (#1652).
+# EXPECT_ERROR_CODES_EXACT: CE1001, CE2106
+struct P:
+    i32 n
+
+fn main() i32:
+    let P p = P(1)
+    nothing
+    p.none
+    println(p.n)
+    return 0

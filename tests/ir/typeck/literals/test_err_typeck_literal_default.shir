@@ -12,6 +12,6 @@ ShirBody main
     ExprStmt(Lit("Mostly Harmless"))
     ExprStmt(Lit(Blank))
     Assign(LocalRef(_0), Lit(4294967296), is_init: true)
-    ExprStmt(LocalRef(_0))
+    ExprStmt(Call(Intrinsic("println"), [(LocalRef(_0), Guaranteed)]))
     ExprStmt(Lit(4294967296))
     Return(Lit(0))

@@ -10,5 +10,5 @@ use "units/mathx" as mx
 fn main() i32:
     let i32 limit = mx.LIMIT
     let string word = mx.LIMIT
-    word
+    println(word)
     return limit

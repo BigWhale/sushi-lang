@@ -1,0 +1,15 @@
+# The inline body of a `match` arm is a statement, so a place there is CE2135 (#1652).
+# EXPECT_ERROR_CODES_EXACT: CE2135, CE2135, CE2135
+fn main() i32:
+    let i32[] b = from([1, 2])
+    let Maybe@(string) m = Maybe.Some("a".concat("b"))
+    let i32 n = 1
+    match n:
+        1 -> b
+        2 -> b[0]
+        _ -> println("other")
+    match m:
+        Maybe.Some(w) -> w
+        Maybe.None -> println("none")
+    println(b.len())
+    return 0

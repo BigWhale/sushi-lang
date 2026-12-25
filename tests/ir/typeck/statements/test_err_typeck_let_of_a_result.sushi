@@ -7,7 +7,7 @@
 
 fn take(Result@(i32, StdError) r) i32:
     let Result@(i32, StdError) kept = r
-    kept
+    kept.clone()
     let i32 x = r
     return x
 

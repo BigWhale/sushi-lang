@@ -5,7 +5,7 @@ ShirBody take
   locals : [_1 "kept": Result@(i32, StdError), _2 "x": i32]
   block  :
     Assign(LocalRef(_1), LocalRef(_0), is_init: true)
-    ExprStmt(LocalRef(_1))
+    ExprStmt(Call(Builtin(LocalRef(_1), "clone"), []))
     Assign(LocalRef(_2), LocalRef(_0), is_init: true)
     Return(LocalRef(_2))
 

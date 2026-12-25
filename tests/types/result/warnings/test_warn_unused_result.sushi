@@ -1,8 +1,10 @@
 # Tests warning for unused Result value (CW2001)
 # EXPECT_ERROR_CODE: CW2001
-# Warning only triggers when referencing a Result variable directly
+# A statement that is a call drops the Result that the call gives
+
+fn answer() i32 | StdError:
+    return Result.Ok(42)
 
 fn main() i32:
-    let Result@(i32, StdError) result = Result.Ok(42)
-    result
+    answer()
     return 0

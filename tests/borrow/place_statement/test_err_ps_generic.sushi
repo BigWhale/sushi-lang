@@ -1,0 +1,21 @@
+# A place statement in a generic body is one error, at the template, for all its copies (#1652).
+# EXPECT_ERROR_CODES_EXACT: CE2135, CE2135
+struct Box@(T):
+    T v
+
+fn read@(T)(T x) ~:
+    x
+    return ~
+
+extend@(T) Box@(T) touch() ~:
+    self.v
+    return ~
+
+fn main() i32:
+    read(1)
+    read("a".concat("b"))
+    let Box@(string) s = Box("a".concat("b"))
+    let Box@(i32) n = Box(1)
+    s.touch()
+    n.touch()
+    return 0

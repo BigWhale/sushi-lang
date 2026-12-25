@@ -22,12 +22,12 @@ fn seen@(T: Clone)(peek T a) T:
     return a.clone()
 
 fn second@(T: Clone, U: Clone)(T a, U b) U:
-    a
+    a.clone()
     return b.clone()
 
 fn every@(...Ts: Clone)(...Ts xs) ~:
     expand(x in xs):
-        x
+        x.clone()
 
 fn count(nom Iterator@(peek string) words) i32:
     let i32 n = 0
@@ -36,8 +36,8 @@ fn count(nom Iterator@(peek string) words) i32:
     return n
 
 fn step(Iterator@(peek string) so_far, i32 n) Iterator@(peek string):
-    so_far
-    n
+    so_far.clone()
+    println(n)
     return owned()
 
 extend i32 dup@(U: Clone)(U a) U:
@@ -59,7 +59,7 @@ extend@(T: Clone) T[] pick(T a) T:
     return a.clone()
 
 fn in_a_template@(T: Clone)(T a, Iterator@(peek T) items) ~:
-    a
+    a.clone()
     dup(items)
 
 fn main() i32:

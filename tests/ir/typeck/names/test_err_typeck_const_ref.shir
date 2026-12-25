@@ -12,6 +12,6 @@ ShirBody main
   block  :
     Assign(LocalRef(_0), ConstRef(@LIMIT), is_init: true)
     Assign(LocalRef(_1), ConstRef(@LIMIT), is_init: true)
-    ExprStmt(LocalRef(_0))
-    ExprStmt(LocalRef(_1))
+    ExprStmt(Call(Intrinsic("println"), [(LocalRef(_0), Guaranteed)]))
+    ExprStmt(Call(Intrinsic("println"), [(LocalRef(_1), Guaranteed)]))
     Return(Lit(0))

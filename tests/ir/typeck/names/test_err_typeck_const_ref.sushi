@@ -12,6 +12,6 @@ const i64 LIMIT = 42
 fn main() i32:
     let i64 limit = LIMIT
     let string text = LIMIT
-    limit
-    text
+    println(limit)
+    println(text)
     return 0

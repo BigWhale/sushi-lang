@@ -1,3 +1,4 @@
 public fn pick@(T)(T x) i32:
-    x
+    if (false):
+        return pick(x)
     return 7

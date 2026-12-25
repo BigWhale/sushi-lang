@@ -10,8 +10,7 @@ extend i32 with Named:
 
 fn count@(...Ts: Named)(...Ts xs) ~:
     let i32 n = 0
-    expand(x in xs):
-        x
+    expand(_ in xs):
         n := n + 1
     println(n)
 

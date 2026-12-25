@@ -15,7 +15,8 @@ or a constant is CE2011. An `Assign` of a `Field` is a field write, and an `Assi
 write into a field or an element of a constant is CE2096, and a write into a byte of a
 string is CE2113. An `Assign` of any other place is not typed yet. A reference `let`
 gives its local the type of its place, and refuses a value that is no place (CE2404). An expression statement drops its
-value, and a dropped `Result` of a value is CW2001. A `Return` of a body with a channel
+value, and a dropped `Result` of a value is CW2001. A statement that is only a name or a
+place is CE2135. A `Return` of a body with a channel
 spells `Result.Ok(...)` or `Result.Err(...)` (CE2030), checked at the `Result` of the
 channel (CE2031, CE2039). A `Return` of a bare body checks its value at the declared return
 type, and refuses a `Result` constructor (CE2091). A `Return` of an initializer checks its
@@ -69,7 +70,7 @@ from sushi_lang.semantics.passes.types.visit.operators import check_condition
 from sushi_lang.semantics.passes.types.visit.ranges import check_range_iterable
 from sushi_lang.semantics.passes.types.visit.walks import (
     check_iterator_walk, unwraps_a_try_binder)
-from sushi_lang.semantics.places import names_a_place, reaches_storage
+from sushi_lang.semantics.places import NAMED_PLACES, names_a_place, reaches_storage
 from sushi_lang.semantics.shir import exprs as e
 from sushi_lang.semantics.shir import stmts as s
 from sushi_lang.semantics.shir.body import Initializer, ShirBody
@@ -256,12 +257,29 @@ def _reject_literal_size(validator: TypeValidator, value: e.ShirExpr, declared: 
             and reject_wrong_size(validator, value, declared, span))
 
 
+def _reject_place_statement(validator: TypeValidator, value: e.ShirExpr) -> bool:
+    """CE2135 for a statement that is only a name or a place. SLIR lowering
+    drops the value of a statement, and the owner of a place keeps it (#1652). Answers
+    whether the statement is refused."""
+    if not isinstance(value, (*NAMED_PLACES, e.ConstRef, e.GlobalRef, e.Slice, e.Borrow)):
+        return False
+    er.emit_with(validator.reporter, er.ERR.CE2135, value.loc) \
+        .help("call the function with `(...)`" if isinstance(value, e.GlobalRef)
+              else "use the value (`println(...)`, `let`, an argument, a `return`), or remove "
+                   "the name or the place") \
+        .emit()
+    return True
+
+
 def check_expr_stmt(validator: TypeValidator, node: s.ExprStmt) -> None:
     """A value that the statement drops. A `Result` of a value loses its error: CW2001. A
-    call here is the one position of a call of a `!` function (CE0164)."""
+    call here is the one position of a call of a `!` function (CE0164). A value that is only
+    a place is CE2135, but one with no type has its own error only."""
     if isinstance(node.value, e.Call):
         validator.statement_calls.add(node.value.shir_id)
     ty = visit.check_expr(validator, node.value)
+    if ty is not None and _reject_place_statement(validator, node.value):
+        return
     if not (isinstance(ty, EnumType) and is_instance_of(ty, "Result")):
         return
     ok = ty.get_variant("Ok")
