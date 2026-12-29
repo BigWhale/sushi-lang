@@ -19,6 +19,7 @@ from sushi_lang.semantics.generics.tuples import is_tuple_type, tuple_elements
 from sushi_lang.semantics.integer_patterns import literal_value, pattern_domain, pattern_interval
 from sushi_lang.semantics.ownership import Ownership
 from sushi_lang.semantics.param_modes import Convention
+from sushi_lang.semantics.places import Step, walk_place
 from sushi_lang.semantics.places import slot_receiver
 from sushi_lang.semantics.shir import dispatch
 from sushi_lang.semantics.shir import exprs as e
@@ -149,12 +150,9 @@ def _in_place(low: Lowering, stmt: s.Match, parts: tuple[Part, ...]) -> _Operand
 def _in_an_array(low: Lowering, leaf: e.ShirExpr) -> bool:
     """Whether the place `leaf` is in the heap storage of an array: a step of it indexes an
     array that is not fixed."""
-    while isinstance(leaf, (e.Field, e.Index)):
-        if isinstance(leaf, e.Index) and isinstance(deref_type(low.type_of(leaf.base)),
-                                                    DynamicArrayType):
-            return True
-        leaf = leaf.base
-    return False
+    return any(isinstance(step, e.Index)
+               and isinstance(deref_type(low.type_of(step.base)), DynamicArrayType)
+               for step in walk_place(leaf, Step.MEMBER | Step.INDEX).path)
 
 
 def _shaped(parts: tuple[Part, ...], operands: dict[ShirId, p.Operand]) -> _Operands:
