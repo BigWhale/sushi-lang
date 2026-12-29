@@ -1,0 +1,26 @@
+# A cast that calls a declared conversion calls a body that rebinds the `var`, so a view of
+# the `var` that lives across the cast is refused.
+# EXPECT_ERROR_CODES_EXACT: CE2412
+
+var string G = ""
+
+error Inner:
+    Bad
+
+error Outer:
+    Worse
+
+extend Inner as Outer:
+    G := "xxxx".repeat(8)
+    return Outer.Worse
+
+fn take(Outer o) i32:
+    match o:
+        Outer.Worse -> return 1
+
+fn main() i32:
+    G := "abcd".repeat(8)
+    let string a = G.trim()
+    take(Inner.Bad as Outer)
+    println(a)
+    return 0

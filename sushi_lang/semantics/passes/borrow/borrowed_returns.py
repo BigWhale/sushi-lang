@@ -12,7 +12,7 @@ type, and a temporary source argument is legal in one statement and refused in a
 
 from __future__ import annotations
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Optional
+from typing import TYPE_CHECKING, NamedTuple, Optional
 
 from sushi_lang.internals import errors as er
 from sushi_lang.semantics.borrowed_return import (
@@ -246,14 +246,13 @@ def check_borrowed_return(checker: 'BorrowChecker', value: e.ShirExpr) -> None:
     arms.check(checker, value)
     returned = checker.borrowed_return
     if returned is not None and returned.sources:
-        reason = _why_not_a_view(checker, returned, value)
-        if reason is not None and not (returned.template_copy and _owns_nothing(checker, value)):
-            _emit_not_a_view(checker, returned, value, reason,
-                             help_text="return a copy with `.clone()` and drop `peek`"
-                             if reason.startswith(_UNIT_VAR) else None)
-        if reason is None:
+        refusal = _why_not_a_view(checker, returned, value)
+        if refusal is not None and not (returned.template_copy
+                                        and _owns_nothing(checker, value)):
+            _emit_not_a_view(checker, returned, value, refusal.reason, help_text=refusal.help)
+        if refusal is None:
             _reject_view_of_the_frame(checker, returned, value)
-        if reason is None and _is_kept_iterator(checker, value):
+        if refusal is None and _is_kept_iterator(checker, value):
             consume(checker, value)
             return
     if is_lent_name(checker, value):
@@ -290,7 +289,7 @@ def _owns_nothing(checker: 'BorrowChecker', value: e.ShirExpr) -> bool:
 
 
 def _why_not_a_view(checker: 'BorrowChecker', returned: BodyReturn,
-                    value: e.ShirExpr) -> Optional[str]:
+                    value: e.ShirExpr) -> Optional[Refusal]:
     """Why `value` is not a borrow of a source, or None when it is one. A lent iterator
     with an owned source in its adapter tree is not one: the caller reads it as a view of
     the sources only (iteration.md ruling 12). The caller answers for the storage of the
@@ -338,15 +337,21 @@ def _why_not_a_view(checker: 'BorrowChecker', returned: BodyReturn,
                           or view_receiver(checker, value) is not None) else _OWNED
 
 
-_TEMPORARY = "it borrows a temporary, which is freed at the end of the statement"
-_OWNED = "it is an owned value, not a borrow of a source"
-_OWNED_STORAGE = "an iterator in its adapter tree owns storage, which is not a source"
-_LOOP_STORAGE = "it borrows storage that the iterator of the loop owns and frees"
-_UNIT_VAR = "it borrows the unit variable "
+class Refusal(NamedTuple):
+    """Why a value is not a borrow of a source (CE2443), and the help that goes with it."""
+    reason: str
+    help: Optional[str] = None
+
+
+_TEMPORARY = Refusal("it borrows a temporary, which is freed at the end of the statement")
+_OWNED = Refusal("it is an owned value, not a borrow of a source")
+_OWNED_STORAGE = Refusal("an iterator in its adapter tree owns storage, which is not a source")
+_LOOP_STORAGE = Refusal("it borrows storage that the iterator of the loop owns and frees")
+_UNIT_VAR_HELP = "return a copy with `.clone()` and drop `peek`"
 
 
 def _outside(checker: 'BorrowChecker', returned: BodyReturn,
-             owners: tuple[Owner, ...]) -> Optional[str]:
+             owners: tuple[Owner, ...]) -> Optional[Refusal]:
     """The reason for the first owner that is not a source, or None when all are. A
     temporary is an owner of its own (`TemporaryOwner`), so a value with no owner reads
     storage that the program keeps: a literal or a constant."""
@@ -365,10 +370,11 @@ def _outside(checker: 'BorrowChecker', returned: BodyReturn,
             continue
         name = checker.name_of(owner)
         if owner in returned.params:
-            return f"it borrows '{name}', which is not a source of the answer"
+            return Refusal(f"it borrows '{name}', which is not a source of the answer")
         if isinstance(owner, str):
-            return f"{_UNIT_VAR}'{name}', which is not a source of the answer"
-        return f"it borrows the local '{name}', which the function frees"
+            return Refusal(f"it borrows the unit variable '{name}', which is not a source of "
+                           "the answer", _UNIT_VAR_HELP)
+        return Refusal(f"it borrows the local '{name}', which the function frees")
     return None
 
 
