@@ -49,6 +49,7 @@ from .diagnostics import (
 from .reads import (borrow_owner, field_path, owner_walk, read_type,
                     string_view_receiver, unknown, view_receiver)
 from .writes import check_owner_not_borrowed, reject_readonly_write
+from .kinds import row_of
 from .state import (
     ANY_SLOT, BorrowState, ChangeCause, ChangeReport, OwnerChange, is_poke_reference)
 
@@ -1008,7 +1009,8 @@ def _places_read(checker: 'BorrowChecker', value: e.ShirExpr,
 def _is_a_binding(state: Optional[BorrowState]) -> bool:
     """Is `state` a `let`-borrow or a binder? A change of its owner invalidates it, so
     `reject_borrow_read_by_the_change` has the error."""
-    return state is not None and (state.is_let_borrow or state.is_borrowed_binding)
+    return (state is not None and row_of(state).reads_a_borrow
+            and not row_of(state).declared_as_a_borrow)
 
 
 def _arg_root(checker: 'BorrowChecker',
@@ -1082,7 +1084,7 @@ def _through_a_reference(checker: 'BorrowChecker', value: Optional[e.ShirExpr]) 
 def _lent_iterator(checker: 'BorrowChecker', value: e.ShirExpr) -> bool:
     """Is `value` a name of a `let` that holds a lent iterator?"""
     _, state = _arg_root(checker, value)
-    return state is not None and state.is_lent_iterator
+    return state is not None and row_of(state).owns_value_and_borrows
 
 
 def reject_refill_from_own_slot(checker: 'BorrowChecker', node: e.Call,

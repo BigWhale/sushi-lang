@@ -29,6 +29,7 @@ from . import calls
 from .diagnostics import spelled
 from .iterators import lent_owners
 from .reads import read_type
+from .kinds import row_of
 from .state import HeldPlace, OwnerChange
 from .writes import check_place_not_borrowed
 
@@ -37,7 +38,7 @@ if TYPE_CHECKING:
     from sushi_lang.semantics.typesys import Type
 
     from . import BorrowChecker
-    from .state import Owner
+    from .state import BorrowState, Owner
 
 _DISPLAY = frozenset({DISPLAY})
 #: The expressions that can make a new value, which the statement drops when nothing takes it.
@@ -121,11 +122,16 @@ def change_by_the_end_of_blocks(checker: 'BorrowChecker', first_block: int,
 
 def _drop_local(checker: 'BorrowChecker', local: LocalId, span: Optional[Span]) -> None:
     state = checker.borrow_state.get(local)
-    if (state is None or state.is_moved_on_every_path or state.is_borrow_param
-            or state.is_destroyed or isinstance(state.var_type, ReferenceType)
-            or (state.is_let_borrow or state.is_borrowed_binding) and not state.is_lent_iterator):
+    if (state is None or state.is_moved_on_every_path or state.is_destroyed
+            or isinstance(state.var_type, ReferenceType) or _borrows_its_value(state)):
         return
     change_by_a_drop(checker, state.var_type, span, f"end the scope of '{state.name}'")
+
+
+def _borrows_its_value(state: 'BorrowState') -> bool:
+    """Does the name hold a borrow, and not a value of its own that its scope drops?"""
+    row = row_of(state)
+    return row.reads_a_borrow and not row.owns_value_and_borrows
 
 
 def drop_new_values(checker: 'BorrowChecker') -> None:

@@ -78,6 +78,7 @@ from .iterators import adds_owned_storage, can_be_lent, is_lent_name, lent_owner
 from .reads import borrow_owner, changes_what_it_reads, owner_walk, read_type, view_receiver
 from .references import check_let_reference, declare_reference_binders
 from .regions import note_part_view, note_view
+from .kinds import BindingKind, row_of
 from .state import BorrowState, ChangeCause, HeldPlace, Place, is_poke_reference, record_owners
 from .takes import reject_marked_local
 from .var_calls import change_by_a_drop, change_by_the_end_of_blocks
@@ -250,7 +251,8 @@ def takes_a_smaller_view(checker: 'BorrowChecker', local: LocalId,
     change. A call that the view reads through and that writes an operand first
     (`m.get_or_insert(k, v)`, `f(poke s)`) answers no part of what the local views."""
     state = checker.borrow_state.get(local)
-    if (state is None or not state.is_let_borrow or state.is_lent_iterator
+    if (state is None or not row_of(state).views_owner_storage
+            or row_of(state).owns_value_and_borrows
             or isinstance(state.var_type, ReferenceType)):
         return False
     call = borrowed_call(checker, value)
@@ -294,7 +296,7 @@ def _reject_readonly_rebind(checker: 'BorrowChecker', target: e.LocalRef,
     # the mode is for.
     refused = reject_readonly_write(checker, target.local, span, "rebind the name",
                                     rebind=True)
-    if refused and state.is_lent_iterator:
+    if refused and row_of(state).owns_value_and_borrows:
         return True
     # The store goes through the pointer, so it is a USE of the reference: after a change
     # of its owner it writes into storage the owner no longer holds.
@@ -476,8 +478,7 @@ def _declare_binder(checker: 'BorrowChecker', local: LocalId, node: s.Destructur
     checker.block_locals[-1].append(local)
     if owners is None:
         return
-    state.is_borrowed_binding = True
-    state.is_let_borrow = True
+    state.kind = BindingKind.LET_VIEW
     state.bound_at_span = node.loc
     record_owners(checker.borrow_state, state, owners, node.loc,
                   checker._scope_binding_borrows[-1], places)
@@ -704,7 +705,7 @@ def _note_lent_roots(checker: 'BorrowChecker', node: s.Match, pattern: p.ShirPat
         state = checker.borrow_state.get(local)
         if (state is not None and (node.consumes or not isinstance(root, e.LocalRef))
                 and _lent_in_match(checker, node, root) is not None):
-            state.views_lent = True
+            state.kind = BindingKind.LENT_BINDER
 
 
 def _lent_in_match(checker: 'BorrowChecker', node: s.Match,
@@ -786,7 +787,7 @@ def check_expand(checker: 'BorrowChecker', node: s.Expand) -> None:
     checker.declare(BorrowState(name=binder.name, local=node.binder,
                                 var_type=checker.local_type(node.binder),
                                 declared_at_span=binder.loc or node.loc,
-                                is_borrow_param=True))
+                                kind=BindingKind.BORROW_PARAM))
     check_loop_body(checker, node.body, per_round=frozenset({node.binder}), leaves_to_outer=True)
 
 

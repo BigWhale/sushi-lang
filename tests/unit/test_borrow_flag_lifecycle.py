@@ -9,6 +9,7 @@ import pytest
 
 from sushi_lang.internals.report import Span
 from sushi_lang.semantics.passes.borrow import BorrowState, FlowFacts
+from sushi_lang.semantics.passes.borrow.kinds import BindingKind
 from sushi_lang.semantics.shir import exprs as e
 from sushi_lang.semantics.shir import stmts as s
 from sushi_lang.semantics.shir.ids import IdAllocator, LocalId, ShirId
@@ -99,7 +100,7 @@ def test_every_flow_fact_field_is_restored():
 _LIVE = {"is_moved": True, "is_moved_on_every_path": True, "moved_at_span": _SPAN,
          "is_destroyed": True, "invalidated_at": _SPAN,
          "invalidated_by": (C, "assign"),
-         "is_borrowed_binding": True, "is_let_borrow": True,
+         "kind": BindingKind.LET_VIEW,
          "borrows_from": (C,)}
 
 _REBIND_CLEARS = [
@@ -111,8 +112,8 @@ _REBIND_CLEARS = [
     ("invalidated_by", ()),
 ]
 
-# Clearing these three let one rebind launder a binding into a writable local (#590).
-_REBIND_KEEPS = ["is_borrowed_binding", "is_let_borrow", "borrows_from"]
+# Clearing these let one rebind launder a binding into a writable local (#590).
+_REBIND_KEEPS = ["kind", "borrows_from"]
 
 
 def _reinitialized(flag: str) -> BorrowState:

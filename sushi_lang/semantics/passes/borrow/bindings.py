@@ -19,6 +19,7 @@ from sushi_lang.semantics.shir.stmts import Bare, Ref
 from sushi_lang.semantics.typesys import BorrowMode
 
 from .regions import note_binder
+from .kinds import BindingKind
 from .state import ANY_SLOT, BorrowState, HeldPlace, Place, record_owners
 
 if TYPE_CHECKING:
@@ -93,7 +94,7 @@ def declare_bare_binders(checker: 'BorrowChecker', binders: Iterable[tuple[Local
     for local, at in binders:
         ty = checker.local_type(local)
         state = BorrowState(name=checker.name_of(local), local=local, var_type=ty,
-                            is_borrowed_binding=True, bound_at_span=at)
+                            kind=BindingKind.MATCH_BINDER, bound_at_span=at)
         checker.declare(state)
         if body is not None and checker.types.type_class(ty) is TypeClass.MOVE:
             record_owners(checker.borrow_state, state, (owners or {}).get(local, ()), at,

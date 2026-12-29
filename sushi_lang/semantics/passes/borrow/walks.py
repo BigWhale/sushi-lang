@@ -46,6 +46,7 @@ from .reads import (
     reads_a_refused_write)
 from .references import freeze_reference
 from .regions import note_binder
+from .kinds import BindingKind
 from .state import ANY_SLOT, BorrowState, HeldPlace, Place, record_owners
 from .var_calls import change_by_a_drop, change_by_the_walk
 from .writes import (
@@ -186,7 +187,8 @@ def _declare_value_item(checker: 'BorrowChecker', node: s.Loop, source: s.Items,
         return
     declare_bare_binders(checker, [(source.binder, at)], {source.binder: owners},
                          node.body, frame, {source.binder: held_places(checker, source.iterable)})
-    checker.borrow_state[source.binder].dies_with_the_loop = dies
+    if dies:
+        checker.borrow_state[source.binder].kind = BindingKind.LOOP_ITEM
 
 
 def _dies_with_the_loop(checker: 'BorrowChecker', iterable: e.ShirExpr) -> bool:

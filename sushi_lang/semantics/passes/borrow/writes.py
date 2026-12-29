@@ -1,19 +1,18 @@
 """The gates a write must pass: can it reach the value it appears to write?"""
 
 from __future__ import annotations
-from dataclasses import dataclass
 from typing import Callable, Optional, TYPE_CHECKING
 
 from sushi_lang.internals import errors as er
-from sushi_lang.internals.errors.registry import ErrorMessage
 from sushi_lang.internals.report import Span
 from sushi_lang.semantics.ownership import TypeClass
 from sushi_lang.semantics.places import Step, is_place_call, walk_place
 from sushi_lang.semantics.shir import exprs as e
-from sushi_lang.semantics.typesys import ReferenceType, deref_type
+from sushi_lang.semantics.typesys import deref_type
 
 from .diagnostics import parameter_escape, spelled, write_escape
 from .iterators import went_on
+from .kinds import row_of
 from .reads import (chain_call_boundary, field_path, place_under_owner, read_type,
                     readonly_view_on_path, string_byte_view_receiver, view_receiver)
 from .state import (
@@ -26,104 +25,6 @@ if TYPE_CHECKING:
     from .state import Owner
 
 
-@dataclass(frozen=True)
-class ReadOnlyReceiver:
-    """One kind of receiver a write cannot reach through, as DATA."""
-    code: ErrorMessage                                 # the registry entry (er.ERR.CExxxx)
-    matches: Callable[[BorrowState], bool]             # is the state this kind?
-    note_span: Callable[[BorrowState], Optional[Span]]  # where the kind was introduced
-    note: str
-    help: str
-    # Does the kind refuse a rebind of the NAME as well as a write THROUGH it (#590)? The
-    # two positions ask different questions, and the answer splits the table in one place:
-    # a name with storage of ITS OWN may be rebound -- the store lands in that storage and
-    # reaches exactly what it names -- while a name that is a VIEW of another value's
-    # storage may not, because the store frees a value the owner still holds.
-    refuses_a_rebind: bool = False
-
-
-# The five kinds, most specific first. They are disjoint by construction -- the receiver is
-# never a reference parameter, neither is ever a binding, and the two binding rows split on
-# `is_let_borrow` -- so the order is documentation rather than precedence.
-READONLY_RECEIVERS: tuple[ReadOnlyReceiver, ...] = (
-    ReadOnlyReceiver(
-        # `and not ReferenceType`: a `poke self` receiver (#327) is WRITABLE and must
-        # fall through this row; a `peek self` receiver falls to the CE2408 row below,
-        # which names its actual mode.
-        code=er.ERR.CE2421,
-        matches=lambda state: (state.is_method_receiver
-                               and not isinstance(state.var_type, ReferenceType)),
-        note_span=lambda state: state.declared_at_span,
-        note="'{name}' is the receiver of a method on this type, a read-only borrow",
-        help="the write ({what}) would land on the method's private copy of the "
-             "receiver; declare the receiver mutable -- `(poke self, ...)` -- and "
-             "the write reaches the caller, or return the new value and let "
-             "the caller store it",
-    ),
-    ReadOnlyReceiver(
-        # A reference parameter carries its full `ReferenceType` as `var_type`, so the
-        # question is answerable here and nowhere else: the typecheck pass unwraps a reference at
-        # every mention, so no inferred type downstream can tell a borrow from a value.
-        code=er.ERR.CE2408,
-        matches=lambda state: (isinstance(state.var_type, ReferenceType)
-                               and state.var_type.is_peek()),
-        note_span=lambda state: state.declared_at_span,
-        note="'{name}' is declared here as a read-only borrow",
-        help="the write ({what}) would change the borrowed value through a read-only "
-             "reference; declare it `poke` if the write must reach the owner{copy}",
-        refuses_a_rebind=True,
-    ),
-    ReadOnlyReceiver(
-        # AFTER the `peek` row and excluding every reference parameter, so `peek` keeps
-        # its own code and `poke` stays writable -- the escape this code names (#298).
-        code=er.ERR.CE2422,
-        matches=lambda state: (state.is_borrow_param
-                               and not state.is_method_receiver
-                               and not isinstance(state.var_type, ReferenceType)),
-        note_span=lambda state: state.declared_at_span,
-        note="'{name}' is declared here, as a by-value parameter of a {callable}",
-        help="the write ({what}) would land on the {callable}'s private copy of the "
-             "argument; declare the parameter `poke` if the {callable} must write "
-             "through it{copy}",
-    ),
-    ReadOnlyReceiver(
-        # `and not is_let_borrow`: a match binding is a private deep copy, so the write
-        # is only lost. A `let`-borrow shares the owner's data and gets CE2426 below.
-        code=er.ERR.CE2414,
-        matches=lambda state: (state.is_borrowed_binding
-                               and not state.is_let_borrow),
-        note_span=lambda state: state.bound_at_span,
-        note="'{name}' is bound here, as a read-only view",
-        # `{escape}` rather than a spelled `.clone()`: a type that owns a resource has
-        # no clone (CE2431), so the copy route has to be asked for rather than assumed.
-        # The MODES come first, because they are the escape this binding actually has.
-        help="'{name}' is a view of the owner's value and not storage of its own, so "
-             "the write ({what}) cannot stand; bind the payload `poke` to write "
-             "through to the owner, or `nom` to take it where the match owns its "
-             "scrutinee -- otherwise {escape}",
-        refuses_a_rebind=True,
-    ),
-    ReadOnlyReceiver(
-        # The fifth kind (#344). CE2412 asks "may I mutate the OWNER while the binding
-        # lives?"; this asks "may I write THROUGH the binding?" -- complementary, not
-        # alternatives. The write reaches storage the owner keeps, so a reallocating
-        # `.push()` frees the owner's buffer twice.
-        #
-        # Keyed on `is_let_borrow`, NOT a non-empty `borrows_from`: a binding out of a
-        # temporary records no owner name.
-        code=er.ERR.CE2426,
-        matches=lambda state: state.is_let_borrow,
-        note_span=lambda state: state.bound_at_span,
-        note="'{name}' is bound here, borrowing storage its owner keeps",
-        help="the write ({what}) reaches storage another value owns and still frees, so "
-             "it is lost from the owner's view, a reallocating write frees the owner's "
-             "buffer, and a rebind frees a value the owner still holds; write to the "
-             "owner directly -- otherwise {escape}",
-        refuses_a_rebind=True,
-    ),
-)
-
-
 def reject_readonly_write(checker: 'BorrowChecker', local: Optional[LocalId],
                           span: Optional[Span], what: str,
                           receiver: Optional[e.ShirExpr] = None,
@@ -132,8 +33,8 @@ def reject_readonly_write(checker: 'BorrowChecker', local: Optional[LocalId],
 
     `local` is the local that the write reaches, and the diagnostic names it by its source
     name. `rebind` names the POSITION: a write to the name itself rather than through it.
-    Half the table answers differently there (`refuses_a_rebind`), which is why the
-    position is an argument and not a second gate -- one of those grew beside this one
+    The kind table answers there with its own column (`KindRow.rebind_through`), which is
+    why the position is an argument and not a second gate -- one of those grew beside this one
     and covered a single kind, so a match binding was rebindable and freed the owner's
     payload (#590). `receiver` is the receiver of a write through a place: the base of a
     SHIR field.
@@ -165,27 +66,20 @@ def reject_readonly_write(checker: 'BorrowChecker', local: Optional[LocalId],
     if state is None:
         return False
     name = state.name
-    if state.is_lent_iterator and not rebind:
-        # The binding owns its iterator value, so a write through it moves its own cursor
-        # and nothing its owners keep (#1259). A rebind would drop the value and borrow
-        # another source, so it stays refused.
+    row = row_of(state)
+    refusal = (row.rebind_through if rebind else row.write_through)(state)
+    if refusal is None:
         return False
-    for kind in READONLY_RECEIVERS:
-        if not kind.matches(state):
-            continue
-        if rebind and not kind.refuses_a_rebind:
-            return False
-        callable_kind = "method" if state.is_method_param else "function"
-        diag = checker.err.emit_with(kind.code, span, name=name, callable=callable_kind)
-        note_span = kind.note_span(state)
-        if note_span is not None:
-            diag.note_at(kind.note.format(name=name, callable=callable_kind), note_span)
-        diag.help(kind.help.format(name=name, what=what, callable=callable_kind,
-                                   escape=write_escape(checker, name, state.var_type),
-                                   copy=parameter_escape(checker, name, state.var_type)))
-        diag.emit()
-        return True
-    return False
+    callable_kind = "method" if state.is_method_param else "function"
+    diag = checker.err.emit_with(refusal.code, span, name=name, callable=callable_kind)
+    note_span = refusal.note_span(state)
+    if note_span is not None:
+        diag.note_at(refusal.note.format(name=name, callable=callable_kind), note_span)
+    diag.help(refusal.help.format(name=name, what=what, callable=callable_kind,
+                               escape=write_escape(checker, name, state.var_type),
+                               copy=parameter_escape(checker, name, state.var_type)))
+    diag.emit()
+    return True
 
 
 def _bindable_call(checker: 'BorrowChecker', receiver: e.ShirExpr) -> Optional[str]:
@@ -296,12 +190,12 @@ def _end_the_views_of(checker: 'BorrowChecker', ended: list[BorrowState], writte
     """A change that ends a binder or a reference also ends what comes out of it, at any
     depth (#1607, #1610): the change of the place `written` is a change of the part that the
     binding reads there. A `let`-borrow lends its owners to its views, so the change reaches
-    those itself (`BorrowState.lends_its_owners`)."""
+    those itself (`KindRow.lends_its_owners`)."""
     hit = {binding.local for binding in ended}
     work = [(binding, written) for binding in ended]
     while work:
         binding, (owner, place) = work.pop(0)
-        if binding.local is None or binding.lends_its_owners:
+        if binding.local is None or row_of(binding).lends_its_owners:
             continue
         for part in dict.fromkeys(place.seen_from(held.place) for held in binding.places
                                   if held.owner == owner):

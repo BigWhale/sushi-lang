@@ -72,7 +72,7 @@ _add(ErrorMessage("CE2412", Severity.ERROR,
 
 _add(ErrorMessage("CE2414", Severity.ERROR,
     "cannot write to binding '{name}': a match/foreach binding is a read-only view",
-    Category.BORROW, "A BARE `match` payload binding and a BARE `foreach` loop binding borrow a value the scrutinee or the container owns. The compiled binding is a private copy, so a write through it -- a mutating method, a field assignment, or a `poke` borrow -- never reaches the owner and is silently lost (issue #253). The binding carries a MODE, and the mode is the escape (HANDLES.md ruling R11): `poke` binds a pointer into the owner's storage, so the write reaches it, and `nom` takes the value outright where the match owns its scrutinee. A copy is the third way -- `.clone()`, mutate, store back -- and a type that owns a resource has none, so for one of those the message names `.share()` instead, exactly as CE2411 does. A rebind of the binding ITSELF is refused with the same code (#590), and the escapes are the same three. It was legal while the binding was believed to be a private copy: the compiled copy is SHALLOW, so the store freed a payload the scrutinee still owned -- a double free the plain-payload case only hid. The position is a field on the `READONLY_RECEIVERS` row (`refuses_a_rebind`), not a gate of its own: a parameter and a by-value receiver own their slot and stay rebindable."))
+    Category.BORROW, "A BARE `match` payload binding and a BARE `foreach` loop binding borrow a value the scrutinee or the container owns. The compiled binding is a private copy, so a write through it -- a mutating method, a field assignment, or a `poke` borrow -- never reaches the owner and is silently lost (issue #253). The binding carries a MODE, and the mode is the escape (HANDLES.md ruling R11): `poke` binds a pointer into the owner's storage, so the write reaches it, and `nom` takes the value outright where the match owns its scrutinee. A copy is the third way -- `.clone()`, mutate, store back -- and a type that owns a resource has none, so for one of those the message names `.share()` instead, exactly as CE2411 does. A rebind of the binding ITSELF is refused with the same code (#590), and the escapes are the same three. It was legal while the binding was believed to be a private copy: the compiled copy is SHALLOW, so the store freed a payload the scrutinee still owned -- a double free the plain-payload case only hid. The position is a column of the kind table (`KindRow.rebind_through`), not a gate of its own: a parameter and a by-value receiver own their slot and stay rebindable."))
 
 _add(ErrorMessage("CE2411", Severity.ERROR,
     "cannot consume '{name}': another owner keeps this value",
@@ -121,7 +121,7 @@ _add(ErrorMessage("CE2420", Severity.ERROR,
 #
 # The third and fourth read-only receivers, after the match/foreach binding (CE2414) and
 # the `peek` reference (CE2408). All the read-only kinds share ONE gate -- the
-# `READONLY_RECEIVERS` table in `semantics/passes/borrow/writes.py` -- and each keeps
+# `READONLY_RECEIVERS` rows of `semantics/passes/borrow/kinds.py` -- and each keeps
 # its own code because each carries its own
 # rationale and its own escape -- the same reasoning as the six position codes above.
 #

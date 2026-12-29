@@ -24,6 +24,7 @@ from sushi_lang.semantics.typesys import BorrowMode, ReferenceType
 from .consume import consume_named, name_provenance
 from .expressions import read_local
 from .flow import record_exit, terminates
+from .kinds import BindingKind, row_of
 from .state import BorrowState
 from .statements import check_block
 
@@ -42,7 +43,8 @@ def _capture(checker: 'BorrowChecker', node: e.Lambda, local: LocalId) -> None:
     """The consuming use of the capture, at the lambda. A capture of a capture of a lambda
     around this one is a read through its environment, at its first use in the body."""
     state = checker.borrow_state.get(local)
-    span = _first_use(node, local) if state is not None and state.is_capture else node.loc
+    span = (_first_use(node, local)
+            if state is not None and row_of(state).read_through_environment else node.loc)
     read_local(checker, local, span)
     use = e.LocalRef(node.shir_id, node.loc, local)
     decision = consume_named(checker, use, name_provenance(checker, local), span, write=False)
@@ -98,4 +100,4 @@ def _declare_capture(checker: 'BorrowChecker', node: e.Lambda, local: LocalId) -
     checker.declare(BorrowState(
         name=checker.name_of(local), local=local,
         var_type=None if ty is None else ReferenceType(ty, BorrowMode.POKE),
-        declared_at_span=node.loc, is_borrow_param=True, is_capture=True))
+        declared_at_span=node.loc, kind=BindingKind.CAPTURE))

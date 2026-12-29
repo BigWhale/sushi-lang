@@ -40,6 +40,7 @@ from .reads import (
     borrow_owner, field_path, place_under_owner, read_type, reads_a_refused_write,
     view_receiver)
 from .regions import note_binder, note_part_view
+from .kinds import BindingKind, row_of
 from .state import (
     ANY_SLOT, BorrowState, HeldPlace, Place, TemporaryOwner, places_overlap, record_owners)
 from .writes import check_owner_not_borrowed, check_place_not_borrowed, reject_readonly_write
@@ -62,7 +63,7 @@ def check_let_reference(checker: 'BorrowChecker', node: s.Assign, local: LocalId
     state = BorrowState(name=checker.name_of(local), local=local,
                         var_type=None if ty is None else ReferenceType(ty, mode),
                         bound_at_span=node.loc, declared_at_span=node.loc,
-                        is_let_reference=True)
+                        kind=BindingKind.LET_REFERENCE)
     if isinstance(value, e.Borrow):
         arms.check(checker, value.place)
         frame_storage.note_reference(checker, state, value.place)
@@ -101,7 +102,8 @@ def freeze_reference(checker: 'BorrowChecker', state: BorrowState, place: e.Shir
         if pokes_through_a_peek(state, owner_state):
             reject_poke_through_peek(checker, owner_state, span)
             return False
-        if (writes or owner_state.is_let_borrow) and not is_item and reject_readonly_write(
+        gated = writes or row_of(owner_state).views_owner_storage
+        if gated and not is_item and reject_readonly_write(
                 checker, owner, span, "take a `poke` binding",
                 receiver=_owner_place(checker, place), rebind=rebind):
             return False
@@ -175,7 +177,8 @@ def declare_reference_binders(checker: 'BorrowChecker', node: s.Match,
         ty = checker.local_type(local)
         state = BorrowState(name=checker.name_of(local), local=local,
                             var_type=ReferenceType(ty, mode) if ty is not None else None,
-                            is_borrow_param=True, declared_at_span=at, bound_at_span=at)
+                            kind=BindingKind.REFERENCE_BINDER, declared_at_span=at,
+                            bound_at_span=at)
         checker.declare(state)
         for root in roots.get(local, (node.scrutinee,)):
             borrowed = not node.consumes and (not owns_scrutinee(checker, node, root)

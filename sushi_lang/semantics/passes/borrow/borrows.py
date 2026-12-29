@@ -30,6 +30,7 @@ from .iterators import is_lent_name, iterator_inputs
 from .reads import (
     borrow_owner, field_path, owner_state, read_type, storage_state, string_byte_view_receiver,
     view_receiver)
+from .kinds import row_of
 from .state import BorrowState, HeldBorrow, places_overlap
 from .writes import check_owner_not_borrowed, reject_readonly_write
 
@@ -87,7 +88,7 @@ def check_borrow(checker: 'BorrowChecker', place: e.ShirExpr, mode: BorrowMode,
         emit_use_after_move(checker, state.name, span, state)
         return
 
-    if state.is_lent_iterator:
+    if row_of(state).owns_value_and_borrows:
         # A borrow of a lent iterator reads the storage of its owners: a use (#1259).
         from .expressions import reject_a_use_after_the_change
         if reject_a_use_after_the_change(checker, root.local, span):

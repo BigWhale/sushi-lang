@@ -53,7 +53,7 @@ from .regions import View, write_regions
 from .state import BorrowState, ChangeReport, OwnerChange
 from .statements import check_block
 from .types import TypeQueries
-from .writes import READONLY_RECEIVERS
+from .kinds import READONLY_RECEIVERS, BindingKind
 
 if TYPE_CHECKING:
     from sushi_lang.semantics.shir import exprs as e
@@ -297,9 +297,10 @@ class BorrowChecker:
         receiver = name == "self" and has_receiver
         state = BorrowState(name=name, local=param.local, var_type=var_type,
                             declared_at_span=param.loc if located else None,
-                            is_method_receiver=receiver and is_borrow,
-                            is_method_param=has_receiver and not receiver,
-                            is_borrow_param=is_borrow)
+                            kind=(BindingKind.OWNED if not is_borrow
+                                  else BindingKind.METHOD_RECEIVER if receiver
+                                  else BindingKind.BORROW_PARAM),
+                            is_method_param=has_receiver and not receiver)
         # main's `string[] args` is a borrowed view of process argv (the runtime owns and
         # frees it): a by-value move of it is CE2410 (N2).
         state.is_argv_view = self.is_main and _is_argv_view(ty)

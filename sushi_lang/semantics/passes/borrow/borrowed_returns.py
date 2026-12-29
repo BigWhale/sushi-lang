@@ -31,6 +31,7 @@ from sushi_lang.semantics.typesys import IteratorType, Type, deref_type
 from . import arms
 from .diagnostics import read_spelled, spelled
 from .reads import borrow_owner, names_an_owner, owner_walk, read_type, view_receiver
+from .kinds import row_of
 from .state import TemporaryOwner, fresh_temporary
 
 if TYPE_CHECKING:
@@ -376,9 +377,9 @@ def _why_not_a_view(checker: 'BorrowChecker', returned: BodyReturn,
         state = checker.borrow_state.get(owner)
         if state is not None and state.temporaries:
             return _TEMPORARY
-        if state is not None and state.dies_with_the_loop:
+        if state is not None and not row_of(state).may_leave_function:
             return _LOOP_STORAGE
-        if state is not None and state.is_let_borrow:
+        if state is not None and row_of(state).views_owner_storage:
             return (_outside(checker, returned, state.borrows_from) if state.borrows_from
                     else _TEMPORARY)
         if state is not None and state.borrows_from:
@@ -424,8 +425,8 @@ def _is_a_view(checker: 'BorrowChecker', owner: Owner) -> bool:
     are judged instead. A binder and a loop item are not one, and nor is a plain copy of an
     answer, which has owners too."""
     state = checker.borrow_state.get(owner)
-    return (state is not None and (state.is_let_borrow or state.is_let_reference)
-            and not state.is_lent_iterator and bool(state.borrows_from))
+    return (state is not None and row_of(state).judged_by_its_owners
+            and bool(state.borrows_from))
 
 
 def _reject_view_of_the_frame(checker: 'BorrowChecker', returned: BodyReturn,

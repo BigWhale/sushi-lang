@@ -680,7 +680,7 @@ another value keeps (#1259). It is two things at one time, and the two are kept 
   DESTROYS the iterator.
 
 The borrow pass writes LENT for the producer (`OwnershipResults`) and marks the
-`let` `BorrowState.is_lent_iterator`. These are two answers, and the borrow pass keeps them
+`let` with the kind `BindingKind.LENT_ITERATOR`. These are two answers, and the borrow pass keeps them
 apart: the binding owns no source (REJECT), and the binding owns its value. In SLIR the local
 of the `let` is an owning local, so drop placement drops it at each exit, and the `drop_fn`
 of a lent iterator frees only what its state owns (`ir.md` 8.10, rule 7). The iterators

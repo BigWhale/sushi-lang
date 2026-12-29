@@ -33,6 +33,8 @@ from sushi_lang.semantics.shir.value_ends import (
     block_ends, held_parts, read_in_rounds, read_once, round_ends)
 from sushi_lang.semantics.shir.walk import walk
 
+from .kinds import row_of
+
 if TYPE_CHECKING:
     from sushi_lang.semantics.shir.ids import LocalId, ShirId
     from sushi_lang.semantics.shir.ownership import OwnershipResults
@@ -57,7 +59,7 @@ def note_view(checker: 'BorrowChecker', node: s.Assign, state: 'BorrowState') ->
     iterator that it holds, with its owners and its statement. A discovery round of a loop
     writes no row, and keeps nothing."""
     if ((checker.table().ownership_of(node.value.shir_id) is not Ownership.REJECT
-            and not state.is_lent_iterator)
+            and not row_of(state).owns_value_and_borrows)
             or state.local is None or not checker.statement_at):
         return
     _keep(checker, state, *checker.statement_at[-1])

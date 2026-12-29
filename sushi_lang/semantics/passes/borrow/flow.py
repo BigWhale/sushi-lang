@@ -122,10 +122,10 @@ def _union_by_name(first: tuple, second: tuple) -> tuple:
 def reinitialize(state: BorrowState) -> None:
     """A rebind RE-INITIALIZES the binding: every fact about the OLD VALUE is stale.
 
-    Only the value facts. `is_borrowed_binding`, `is_let_borrow` and `borrows_from` say
-    WHERE the storage is, and no rebind moves storage -- clearing them let one rebind
-    launder a binding into a writable local, so a field write that was CE2426 on the line
-    above passed on the line below (#590).
+    Only the value facts. `kind` and `borrows_from` say WHERE the storage is, and no
+    rebind moves storage -- clearing them let one rebind launder a binding into a writable
+    local, so a field write that was CE2426 on the line above passed on the line below
+    (#590).
     """
     state.is_moved = False
     state.is_moved_on_every_path = False

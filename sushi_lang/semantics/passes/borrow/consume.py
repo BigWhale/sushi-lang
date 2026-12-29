@@ -35,6 +35,7 @@ from .diagnostics import (
 from .reads import (
     borrow_owner, names_an_owner, owner_walk, place_under_owner, read_through_call, read_type,
     string_byte_view_receiver, string_view_receiver, unknown, view_receiver)
+from .kinds import BindingKind, row_of
 from .state import BorrowState, HeldPlace, Place, TemporaryOwner, record_owners
 from .takes import field_take, take
 from .writes import check_owner_not_borrowed
@@ -241,9 +242,7 @@ def name_provenance(checker: 'BorrowChecker', local) -> Provenance:
         # have it. Only a `string` bound straight from a literal answers True (#338
         # removed the method-parameter exemption -- the view it let out dangled).
         return Provenance.OWNED
-    if (state.is_borrowed_binding
-            or state.is_borrow_param
-            or isinstance(state.var_type, ReferenceType)):
+    if row_of(state).reads_a_borrow or isinstance(state.var_type, ReferenceType):
         return Provenance.BORROWED
     return Provenance.OWNED
 
@@ -475,8 +474,7 @@ def bind(checker: 'BorrowChecker', node: s.Assign, dest: BorrowState) -> None:
 def record_borrowed_binding(checker: 'BorrowChecker', node: s.Assign,
                             dest: BorrowState) -> None:
     """Record that a `let` borrows storage its value's owner keeps (#242)."""
-    dest.is_borrowed_binding = True
-    dest.is_let_borrow = True
+    dest.kind = BindingKind.LET_VIEW
     dest.bound_at_span = node.loc
     lent = lent_owners(checker, node.value)
     if lent is not None:
@@ -492,10 +490,8 @@ def record_lent_binding(checker: 'BorrowChecker', dest: BorrowState, owners: tup
     """A binding that takes the lent iterator of `value` (a `let`, a `nom` binder of a match)
     is a `let`-borrow of its owners that owns its value. `frame` holds the owners that the end
     of the binding releases: with None, those of the block."""
-    dest.is_borrowed_binding = True
-    dest.is_let_borrow = True
+    dest.kind = BindingKind.LENT_ITERATOR
     dest.bound_at_span = at
-    dest.is_lent_iterator = True
     dest.lent_value = value
     record_owners(checker.borrow_state, dest, owners, at,
                   checker._scope_binding_borrows[-1] if frame is None else frame,
@@ -548,9 +544,10 @@ def places_through(checker: 'BorrowChecker', owner, place: Place) -> tuple[HeldP
     """`place` under `owner`, and under the owners of a `let`-borrow `owner`. An iterator
     that `owner` holds reads any part of what it walks."""
     state = checker.borrow_state.get(owner)
-    behind = state.places if state is not None and state.is_let_borrow else ()
+    row = None if state is None else row_of(state)
+    behind = state.places if row is not None and row.views_owner_storage else ()
     return (HeldPlace(owner, place),
-            *(HeldPlace(held.owner, Place(held.place.steps) if state.is_lent_iterator
+            *(HeldPlace(held.owner, Place(held.place.steps) if row.owns_value_and_borrows
                         else held.place.then(place)) for held in behind))
 
 
@@ -571,7 +568,8 @@ def owners_of_owner(checker: 'BorrowChecker', owner) -> tuple:
     state = checker.borrow_state.get(owner)
     if state is None:
         return ()
-    return (*(state.borrows_from if state.lends_its_owners else ()), *state.temporaries)
+    return (*(state.borrows_from if row_of(state).lends_its_owners else ()),
+            *state.temporaries)
 
 
 def reject_part_of_temporary(checker: 'BorrowChecker', value: e.ShirExpr) -> bool:

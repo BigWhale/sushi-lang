@@ -5,17 +5,10 @@ A hidden local has no source name, so every fact is keyed by the id, and an owne
 binding that a fact names is a `LocalId` too. `name` is the source name, for a
 diagnostic.
 
-Three borrow flags, separate because their ESCAPES differ and the escape is what the
-diagnostic has to name: a `is_borrowed_binding` view is a private deep copy, so a write
-is merely lost (CE2414, clone-mutate-store-back); an `is_let_borrow` shares the owner's
-DATA, so a reallocating write double-frees it (CE2426, #344, write to the owner instead);
-an `is_borrow_param` is a shallow copy aliasing the caller's heap (CE2421 / CE2422, #326,
-redeclare `poke`). `is_method_receiver` narrows the last to `self` for the same reason.
-`is_let_borrow` is NOT a non-empty `borrows_from` -- a binding out of a temporary records
-no owner name and is still one. `is_lent_iterator` marks a let-borrow that holds a lent
-iterator (#1259): it borrows its owners and OWNS its value, so a write through it (a
-`poke`, an in-place walk) is legal, and it is destroyed at scope exit. `borrows_from` is a SET of owners: each one is frozen
-while the binding lives, and CE2412 names the one that changed.
+The kind of the binding is ONE field, `kind` (`kinds.py`): each question that the pass
+asks of a kind is a column of its row, read through `kinds.row_of`. `borrows_from` is a SET
+of owners: each one is frozen while the binding lives, and CE2412 names the one that
+changed. It is not the kind: a binding out of a temporary records no owner name.
 
 Every span here is the SECOND location of a relational diagnostic; without it the tier-3
 ladder renders a use-after-move with no move. `invalidated_at` is set rather than
@@ -38,6 +31,8 @@ from dataclasses import dataclass, field
 from sushi_lang.semantics.typesys import ReferenceType, Type
 from sushi_lang.internals.report import Span
 from sushi_lang.semantics.generics.monomorphize.unroll import WrittenLet
+
+from .kinds import BindingKind
 
 
 @dataclass(frozen=True)
@@ -182,12 +177,7 @@ class BorrowState:
     holds_caller_value_on_every_path: bool = False
     is_destroyed: bool = False          # released by an explicit `.destroy()`
     is_argv_view: bool = False          # main's `string[] args`; moving it frees argv
-    is_borrowed_binding: bool = False
-    is_let_borrow: bool = False
-    is_let_reference: bool = False      # a `let peek` or a `let poke`
-    is_borrow_param: bool = False
-    is_capture: bool = False            # a capture, in the body of the lambda
-    is_method_receiver: bool = False
+    kind: BindingKind = BindingKind.OWNED
     is_method_param: bool = False       # CE2422 names the callable: a method or a function
     owns_no_heap: bool = False
     bound_at_span: Optional[Span] = None      # where the binding was introduced
@@ -202,12 +192,9 @@ class BorrowState:
     extra_owners: tuple[Owner, ...] = ()      # of a reference: the owners of the owner of its place
     # The temporaries that this binding reads out of, itself or through an owner.
     temporaries: tuple[TemporaryOwner, ...] = ()
-    is_lent_iterator: bool = False            # a `let`-borrow that owns its iterator value
     lent_value: Optional[ShirExpr] = None        # the value a lent iterator `let` was bound to
     # The parameters that a lent iterator reads only through a clone (`iterators.copied_owners`).
     copies: frozenset[Owner] = frozenset()
-    views_lent: bool = False    # a binder into a lent iterator that the match holds
-    dies_with_the_loop: bool = False    # an item in storage that the iterator of a walk owns
     # Storage in the frame of the function (`frame_storage.py`): the storage that a reference
     # points at, and the storage that the value of the name holds an address of.
     frame_place: Optional[Owner] = None
@@ -240,13 +227,6 @@ class BorrowState:
     def first_borrow_span(self) -> Optional[Span]:
         """The span of the first borrow of the statement, or None."""
         return self.statement_borrows[0].span if self.statement_borrows else None
-
-    @property
-    def lends_its_owners(self) -> bool:
-        """Does a view out of this binding freeze the owners of the binding too? A view out
-        of any other binding freezes the binding only, and a change that ends the binding
-        goes on to the view (`writes._end_the_views_of`)."""
-        return self.is_let_borrow and not self.is_lent_iterator
 
 
 def is_poke_reference(state: Optional[BorrowState]) -> bool:

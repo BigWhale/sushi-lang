@@ -195,10 +195,11 @@ rebindable; `test_rebind_borrow_param.sushi` pins this. A name
 that is a VIEW of another value's storage may not, because the store frees a value the
 owner still holds: the `match`/`foreach` binding ([CE2414](../error-catalog.md#ce2414)), the `let`-borrow ([CE2426](../error-catalog.md#ce2426)) and
 the `peek` reference ([CE2408](../error-catalog.md#ce2408)). The position is one field on the row —
-`ReadOnlyReceiver.refuses_a_rebind` — and a `rebind=True` argument to the gate, rather than
+`KindRow.rebind_through` beside `KindRow.write_through` — and a `rebind=True` argument to the gate, rather than
 a check beside it.
 
-The first five kinds are a TABLE (`READONLY_RECEIVERS`) behind one dispatcher
+The first five kinds are rows (`READONLY_RECEIVERS`) that the columns of the kind table
+(`KINDS`, `passes/borrow/kinds.py`) name, behind one dispatcher
 (`reject_readonly_write`) with six call sites, so a new state-keyed kind is one row and not
 a new walk. The codes stay separate because each
 carries its own escape, and rows four and five show why that convention earns its keep: a
@@ -274,7 +275,7 @@ complementary rather than alternatives:
 - **May I change the OWNER while the binding lives?** [CE2412](../error-catalog.md#ce2412), answered NLL-style.
 - **May I write THROUGH the binding?** [CE2426](../error-catalog.md#ce2426), the §5 gate's fifth row.
 
-The row keys on `is_let_borrow`, not on `borrows_from is not None`. An owner with no
+The row keys on the kind of the binding (`BindingKind.LET_VIEW`), not on `borrows_from is not None`. An owner with no
 `BorrowState` — a temporary, as in `let List@(i32) v = make()??.items` — records no owner name, and
 a `borrows_from` test would hand that case to [CE2414](../error-catalog.md#ce2414), which tells the author
 their `let` is a match binding. The temporary's buffer is just as real.

@@ -40,6 +40,7 @@ from sushi_lang.semantics.typesys import IteratorType, ReferenceType, deref_type
 
 from .borrowed_returns import borrowed_call, call_owners
 from .reads import borrow_owner, field_path, names_an_owner, read_type
+from .kinds import BindingKind, IteratorBorrows, row_of
 from .state import Place, TemporaryOwner
 
 if TYPE_CHECKING:
@@ -176,7 +177,7 @@ def lent_owners(checker: 'BorrowChecker', value: object) -> Optional[tuple['Owne
     if isinstance(value, e.LocalRef):
         state = checker.borrow_state.get(value.local)
         return ((*state.borrows_from, *state.temporaries)
-                if state is not None and state.is_lent_iterator else None)
+                if state is not None and row_of(state).owns_value_and_borrows else None)
     if isinstance(value, e.Try):
         return lent_owners(checker, value.inner)
     callee = _builtin_of(checker, value)
@@ -230,13 +231,15 @@ def _owners_behind(checker: 'BorrowChecker',
     state = checker.borrow_state.get(local)
     if state is None or not holds_an_iterator(deref_type(state.var_type)):
         return None
-    if state.is_lent_iterator:
+    borrows = row_of(state).iterator_borrows
+    if borrows is IteratorBorrows.OWNERS:
         return (*state.borrows_from, *state.temporaries)
-    if state.is_capture:    # the capture of a lent iterator is refused, so it is owned
+    if borrows is IteratorBorrows.NOTHING:
         return None
-    if state.is_borrow_param and state.bound_at_span is None:   # a binder of a match has a span
+    if borrows is IteratorBorrows.ITSELF:
         return None if _is_cloned_param(checker, state) else (local,)
-    found = [(*state.borrows_from, *state.temporaries)] if state.views_lent else []
+    found = ([(*state.borrows_from, *state.temporaries)]
+             if borrows is IteratorBorrows.OWNERS_AND_VIEWS else [])
     for held in state.places:
         if held.owner == local:     # a rebind to a view of a part of itself
             continue
@@ -278,7 +281,7 @@ def _is_opaque_param(checker: 'BorrowChecker', owner: 'Owner') -> bool:
     extension has no written type, and its target is an iterator as written."""
     state = checker.borrow_state.get(owner)
     local = checker.locals.get(owner)
-    return (state is not None and state.is_borrow_param and local is not None
+    return (state is not None and row_of(state).declared_as_a_borrow and local is not None
             and local.declared is not None
             and is_opaque_iterator(state.var_type, local.declared))
 
@@ -346,7 +349,8 @@ def _views_one_of(checker: 'BorrowChecker', local: 'Owner', params: AbstractSet[
     if local in params:
         return True
     state = checker.borrow_state.get(local)
-    if not params or state is None or state.is_lent_iterator or state.views_lent:
+    if not params or state is None or row_of(state).iterator_borrows in (
+            IteratorBorrows.OWNERS, IteratorBorrows.OWNERS_AND_VIEWS):
         return False
     held = [view for view in state.places if view.owner != local]
     return bool(held) and all(view.place == Place(exact=True)
@@ -361,7 +365,7 @@ def names_without_storage(checker: 'BorrowChecker',
     answer, and a chain of iterators is walked one time."""
     free = set(params)
     for local, state in checker.borrow_state.items():
-        if (state.is_lent_iterator and state.lent_value is not None
+        if (row_of(state).owns_value_and_borrows and state.lent_value is not None
                 and not holds_owned_storage(checker, state.lent_value, free)):
             free.add(local)
     return frozenset(local for local in checker.borrow_state
@@ -432,7 +436,7 @@ def owners_through(checker: 'BorrowChecker', owner: Optional['Owner']) -> tuple[
     if owner is None:
         return ()
     state = checker.borrow_state.get(owner)
-    if state is not None and state.is_lent_iterator:
+    if state is not None and row_of(state).owns_value_and_borrows:
         return (*state.borrows_from, *state.temporaries)
     return view_owners(checker, owner)
 
@@ -600,15 +604,14 @@ def declare_lent_iterator_param(state: 'BorrowState') -> None:
     """A `nom Iterator@(T)` parameter can hold a lent iterator: it is a lent iterator that
     borrows itself, so each escape of it, of its clone and of an adapter over it is CE2411.
     It is not frozen by its own borrow, and it still owns its value."""
-    state.is_lent_iterator = True
-    state.is_borrowed_binding = True
-    state.is_let_borrow = True
+    state.kind = BindingKind.LENT_ITERATOR
     state.borrows_from = (state.local,)
 
 
 def is_lent_iterator_param(checker: 'BorrowChecker', owner: 'Owner') -> bool:
     state = checker.borrow_state.get(owner)
-    return state is not None and state.is_lent_iterator and state.borrows_from == (owner,)
+    return (state is not None and row_of(state).owns_value_and_borrows
+            and state.borrows_from == (owner,))
 
 
 def went_on(checker: 'BorrowChecker', owner: 'Owner') -> bool:

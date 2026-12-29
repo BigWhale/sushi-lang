@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 from dataclasses import dataclass
-from typing import Callable, NamedTuple, Optional, Sequence, TYPE_CHECKING
+from typing import NamedTuple, Optional, Sequence, TYPE_CHECKING
 
 from sushi_lang.internals import errors as er
 from sushi_lang.internals.report import Span
@@ -18,6 +18,7 @@ from sushi_lang.semantics.typesys import ReferenceType, Type
 
 from .bindings import release_binding_borrow
 from .reads import borrow_owner, read_type
+from .kinds import row_of
 from .state import BorrowState, ChangeReport, OwnerChange
 
 if TYPE_CHECKING:
@@ -27,54 +28,6 @@ if TYPE_CHECKING:
 
     from . import BorrowChecker
     from .state import Owner
-
-
-@dataclass(frozen=True)
-class BorrowKind:
-    """One reason a value may not be consumed, as DATA."""
-    matches: Callable[[BorrowState], bool]
-    note_span: Callable[[BorrowState], Optional[Span]]
-    note: str
-
-
-# Which kind of borrow is this? The same question `writes.READONLY_RECEIVERS` answers for
-# a WRITE, answered here for a CONSUME. Most specific first, and unlike that table the
-# order IS precedence: a row whose span is missing falls through to the next one, which
-# is how a reference parameter with no span still gets the `is_borrow_param` sentence.
-BORROW_KINDS: tuple[BorrowKind, ...] = (
-    BorrowKind(
-        matches=lambda state: state.is_capture and state.declared_at_span is not None,
-        note_span=lambda state: state.declared_at_span,
-        note="the closure owns this value and still frees it",
-    ),
-    BorrowKind(
-        matches=lambda state: state.bound_at_span is not None,
-        note_span=lambda state: state.bound_at_span,
-        note="'{name}' borrows here, and the owner keeps the value",
-    ),
-    BorrowKind(
-        matches=lambda state: (isinstance(state.var_type, ReferenceType)
-                               and state.declared_at_span is not None),
-        note_span=lambda state: state.declared_at_span,
-        note="'{name}' is declared here as a `{mode}` borrow of the caller's value",
-    ),
-    BorrowKind(
-        # No span requirement, on purpose: this sentence still says something without a
-        # location, so a receiver whose type span is missing degrades to a note rather
-        # than to nothing. The row below needs its location to read at all.
-        matches=lambda state: state.is_method_receiver,
-        note_span=lambda state: state.declared_at_span,
-        note="'self' is the receiver of a method on this type, which borrows the "
-             "caller's value",
-    ),
-    BorrowKind(
-        matches=lambda state: (state.is_borrow_param
-                               and state.declared_at_span is not None),
-        note_span=lambda state: state.declared_at_span,
-        note="'{name}' is declared here, and a method parameter borrows the caller's "
-             "value",
-    ),
-)
 
 
 def emit_use_after_move(checker: 'BorrowChecker', name: str, use_span: Optional[Span],
@@ -479,7 +432,8 @@ def emit_consume_of_read(checker: 'BorrowChecker', expr: e.ShirExpr,
         return
     diag.help(escape_help(checker, text, owner_type, value_type,
                           use_of_copy=use_of_copy,
-                          through_receiver=state is not None and state.is_method_receiver))
+                          through_receiver=state is not None
+                          and row_of(state).through_receiver))
     diag.emit()
 
 
@@ -488,20 +442,21 @@ def emit_consume_of_borrow(checker: 'BorrowChecker', name: str,
                            use_of_copy: Optional[CopyUse] = None) -> None:
     """Report CE2411, pointing at the binding or declaration as well as the use."""
     diag = checker.err.emit_with(er.ERR.CE2411, use_span, name=name)
-    for kind in BORROW_KINDS:
-        if kind.matches(state):
+    row = row_of(state)
+    for note in row.consume_notes:
+        if note.matches(state):
             mode = getattr(state.var_type, "mutability", "")
-            note_span = kind.note_span(state)
+            note_span = note.note_span(state)
             if note_span is not None:
-                diag.note_at(kind.note.format(name=name, mode=mode), note_span)
+                diag.note_at(note.note.format(name=name, mode=mode), note_span)
             break
     _note_opaque_mover(checker, diag, state.var_type)
-    if state.is_lent_iterator:
+    if row.owns_value_and_borrows:
         from .iterators import lent_iterator_help
         diag.help(lent_iterator_help(checker, state.borrows_from)).emit()
         return
     diag.help(escape_help(checker, name, state.var_type, use_of_copy=use_of_copy,
-                          through_receiver=state.is_method_receiver))
+                          through_receiver=row.through_receiver))
     diag.emit()
 
 
