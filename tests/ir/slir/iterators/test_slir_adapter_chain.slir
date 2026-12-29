@@ -33,6 +33,7 @@ fn main() -> i32 {
     StorageLive(_1)
     _1 = [const "b", const "cc"]
     StorageLive(_2)
+    BeginBorrow(b0, [_1], peek, for _2)
     _2 = iterator elements lent, heap: false(copy _1)
     StorageLive(_3)
     _3 = [const "x"]
@@ -56,7 +57,7 @@ fn main() -> i32 {
   bb2:
     StorageDead(_9)
     StorageLive(_10)
-    BeginBorrow(b0, [_7], peek, for _10)
+    BeginBorrow(b1, [_7], peek, for _10)
     _10 = copy ((_8 as Some).0)
     StorageLive(_11)
     _11 = move (((_8 as Some).0).1)
@@ -87,6 +88,7 @@ fn main() -> i32 {
     StorageDead(_3)
     StorageDead(_2)
     StorageLive(_14)
+    BeginBorrow(b2, [_1], peek, for _14)
     _14 = iterator elements lent, heap: false(copy _1)
     StorageLive(_15)
     _15 = iterator enumerate Iterator@(peek string), heap: false(move _14)
@@ -104,7 +106,7 @@ fn main() -> i32 {
   bb6:
     StorageDead(_18)
     StorageLive(_19)
-    BeginBorrow(b1, [_16], peek, for _19)
+    BeginBorrow(b3, [_16], peek, for _19)
     _19 = copy ((_17 as Some).0)
     StorageLive(_20)
     _20 = user copy (_19.0) == const 1_i64
@@ -121,6 +123,7 @@ fn main() -> i32 {
     StorageDead(_15)
     StorageDead(_14)
     StorageLive(_23)
+    BeginBorrow(b4, [_1], peek, for _23)
     _23 = iterator elements lent, heap: false(copy _1)
     StorageLive(_24)
     _24 = closure(const fn user_main.__lambda_0)

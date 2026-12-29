@@ -573,8 +573,19 @@ class Lowering:
             return ident
         if isinstance(value, ViewValue):
             self.emit(self.placement.begin_region(ident, value.owners, span))
+        else:
+            self.emit(self.placement.begin_region(ident, self._lent_owners(value), span))
         self.write(p.Local(ident), value, span)
         return ident
+
+    def _lent_owners(self, value: Value) -> list[p.Place]:
+        """The owners of the container of a lent producer: its temporary walks their storage
+        after the statement goes on, so it has a region over them."""
+        if not (isinstance(value, r.Aggregate) and isinstance(value.kind, r.AggIterator)
+                and getattr(value.kind.source, "lent", False) and value.parts
+                and isinstance(value.parts[0], p.Copy)):
+            return []
+        return views.owners_of(self, value.parts[0].place)
 
     # -- values and operands -------------------------------------------------------------
 
