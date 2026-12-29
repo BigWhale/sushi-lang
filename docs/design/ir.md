@@ -2045,7 +2045,8 @@ The rows of `OwnershipResults`:
   `passes/borrow/calls.py`, #1404). A store is a use of the `poke` reference that it goes
   through, and it comes after the value and after each index of its place; a call writes an
   `Inout` operand after every argument. So a change of the owner in one of them is CE2412
-  (`_reject_a_write_after_the_change`, `passes/borrow/statements.py`). A view that no `let` names (an element, a field, the
+  (the check of a view on SLIR: the store and the `Inout` operand are uses of the address
+  local, so its region is open at the change). A view that no `let` names (an element, a field, the
   answer of a get-out or of a call with a `peek` return) is a TEMPORARY view: it ends at
   the end of the expression that consumes it, the join of the interpolation that holds it
   as a hole, or the call that takes it as an argument or as its receiver. A change of one
@@ -2063,7 +2064,7 @@ The rows of `OwnershipResults`:
   no check, also when it is read out of the answer of a call with a `peek` return, unless a
   `poke` binder writes it (`written_leaves`). `match nom` takes each part at its position. A view that reads through a binding or
   a reference, also as a source of a call with a `peek` return, is a use of that binding at
-  the same end (`_places_read`, `reject_borrow_read_by_the_change`). So `"{ys[0]} {wipe(poke ys)}"` is
+  the same end (the liveness of the view on SLIR, `slir/borrowck/liveness.py`). So `"{ys[0]} {wipe(poke ys)}"` is
   CE2412, and `names.push("{names[0]}!")`
   and `xs.push(xs.get(0).realise("-"))` are legal: the join and `realise` (which answers
   an owned copy) end before `push` runs. An argument whose shared borrow already
@@ -2087,13 +2088,13 @@ The rows of `OwnershipResults`:
   view local (8.2) in a region (8.6). The answer of a plain element is a plain copy, and it
   has no region. So a call answer that borrows is one rule with two sources of the owner
   set: the receiver of a get-out, and the source arguments of a `peek` return.
-- A `peek` or `poke` binder of a pattern is an address local (8.2) with a region row, as
+- A `peek` or `poke` binder of a pattern is an address local (8.2) with `Loan` rows, as
   a bare binder of an owning payload has: its owners are the owners of the scrutinee, and
-  its last uses are read in the statements of its arm. It freezes its owners to its last
+  its region runs to its last use in the arm (the liveness on SLIR). It freezes its owners to its last
   use whatever the type of its payload (a change of the scrutinee after the
-  last use in the arm is legal). The address local of a reference `let` has a region row
-  too: its owner is the root of its place, and its last uses are read after the `let`, as
-  the last uses of a view of a `let` are. So a change of the owner after the last use of the
+  last use in the arm is legal). The address local of a reference `let` has `Loan` rows
+  too: its owner is the root of its place, and its region runs to its last use after the
+  `let`, as the region of a view of a `let` does. So a change of the owner after the last use of the
   reference and before the end of its scope is legal. A reference into a
   constant has no owner: its row has an empty owner set.
 
@@ -2320,7 +2321,7 @@ variant, or at the tuple pattern, that binds it), and a position that takes it t
 copy (`ADOPT`). The alternatives of `|` share one local, and the first alternative gives
 the span of the note. A bare binder of a part of a tuple literal of plain values is a
 copy. A bare binder of a payload or a part that OWNS is a
-borrowed view of it: a let-borrow of the owner of the scrutinee, with a region row (see
+borrowed view of it: a let-borrow of the owner of the scrutinee, with `Loan` rows (see
 the rows above), and SLIR lowering gives it a view local (8.9). A `peek` or a `poke` binder
 is a reference binding: it borrows its payload place with its mode for the whole arm, and
 SLIR lowering gives it an address local (8.2). An `Own(...)` pattern binds the binders of
@@ -2390,7 +2391,7 @@ CE2407. A `peek` or a `poke` of a field borrows its field place too (#1461), wit
 of a borrow of a local (CE2403, CE2407, CE2408, CE2412): `swap(poke p.x, poke p.y)` is
 legal, and `swap(poke p.x, poke p.x)` is CE2403. A lent iterator of a producer that a call
 takes (`p.left.add_all(nom p.right.iter())`) holds the field place of its container, and a
-bare foreach item holds the field place of the walked container (`BorrowState.held_place`):
+bare foreach item holds the field place of the walked container (its `Loan` row):
 a `poke self` call on a sibling field in the body does not change it. SLIR keeps the
 same field place in the region of the item (`lower_views._region_root`); a field of a constant goes to
 `reject_borrow_of_constant` at the name of the constant, and a field of a temporary is
@@ -2432,7 +2433,8 @@ argument that reads a slice, or an element that owns, is a shared borrow of its 
 call, as an owning field is ([CE2407](../error-catalog.md#ce2407) beside a `poke` of the
 root). An element write has the gates of a field write. The receiver of an array method is
 read first. The pass takes no borrow for it. An `Inout` receiver is written after the
-arguments, through the one gate of a write and `check_owner_not_borrowed`, and a bulk copy
+arguments, through the one gate of a write (`reject_readonly_write`); a change of an owner
+that a live view reads is the check of a view on SLIR (8.6). A bulk copy
 that reads the array that it grows is [CE2430](../error-catalog.md#ce2430): the check sees
 through a slice to its array. A `destroy()` call as a statement marks the local destroyed,
 and a later use is [CE2406](../error-catalog.md#ce2406). An array whose element owns has
@@ -2440,7 +2442,7 @@ the same arms. A `Single` element moves a local and adopts a new value, and an e
 field of another owner there is [CE2411](../error-catalog.md#ce2411). A repeated value is a
 borrow, so a later use of it is legal. An element of an owning array is a read through its
 root, as a slice is: a position that takes it refuses it (CE2411), a `let` of it is a
-`let`-borrow of the root with its region row, and a change of the root while the binding
+`let`-borrow of the root with its `Loan` rows, and a change of the root while the binding
 lives is [CE2412](../error-catalog.md#ce2412). The element of `push` and the value of
 `insert` are consuming uses (`argument_conventions`). `get`, `first` and `last` of an array
 answer a view of the receiver (`answers_view`), as those of a List do. A refill (`fill`)
@@ -2470,7 +2472,7 @@ changes the borrow, as a rebind of a local does: a later use of the borrow is
 argument of a `var` that owns is a shared borrow of its state, as for a local
 (`borrows.register_implicit_borrow`), so a `poke` of it in the same call is
 [CE2407](../error-catalog.md#ce2407); and a bulk write may not read the `var` that it
-grows ([CE2430](../error-catalog.md#ce2430), `calls.reject_self_aliasing_copy`). The region row
+grows ([CE2430](../error-catalog.md#ce2430), `calls.reject_self_aliasing_copy`). The `Loan` row
 of such a borrow names the symbol as its owner, and SLIR lowering makes the `Global` of it
 (`lower_globals.owner_place`).
 
@@ -2485,17 +2487,18 @@ gate of the root (`reject_readonly_write`, with the receiver `o` for `o.get()` a
 `m.get_or_insert(k, v)`; a call whose write that gate refused has the one error); a second
 reference of one owner is [CE2403](../error-catalog.md#ce2403) or
 [CE2407](../error-catalog.md#ce2407), with a note at the other binding; and a `poke`
-changes each let-borrow of the owner (CE2412 at a later use of it). Then the owner is frozen
-(`record_loans`), and the local has a region row to its last use. A binder of a match that
+changes each let-borrow of the owner (CE2412 at a later use of it). The loans of the local
+are recorded (`record_loans`), and its region runs to its last use (`_second_reference` and
+the check of a view, `slir/borrowck/views.py`). A binder of a match that
 only borrows a root that is no place is CE2404: a root that a name keeps through a `??`, a
 get-out or an `or_err` is borrowed. A `get`, a `first` or a `last` of a container on a place is
 a place here when it is the whole scrutinee (`places.slot_receiver`): the binder points into the
 slot, the receiver is the place that the write gate reads, and a `poke` moves no storage of the
 container. A `poke` item of a walk changes an element of the container, so it reaches only a
-binding whose place overlaps the element (`check_place_not_borrowed`, over the places that
-`record_loans` keeps in `BorrowState.places`). A write through a `poke` reference does the same
-for each owner of the reference (`_change_behind`, `passes/borrow/writes.py`), with the steps of
-the write after the place of the reference. A `let peek` or a `let poke` whose value is no
+view whose loan overlaps the element (`same_storage`, `slir/borrowck/views.py`, over the
+places that `record_loans` keeps in `BorrowState.places`). A write through a `poke` reference
+does the same for each place behind the reference (`through`, `slir/borrowck/touches.py`), with
+the steps of the write after the place of the reference. A `let peek` or a `let poke` whose value is no
 place is
 [CE2404](../error-catalog.md#ce2404), and the reference freezes no owner, so a later change of the
 owner is no [CE2412](../error-catalog.md#ce2412). The
@@ -2521,7 +2524,7 @@ value that owns nothing: the template check judged it. At a CALL, the answer is 
 its provenance is `BORROWED`, a `??` over it reads through, and a position that takes it
 over is CE2411. A `let` of it is a let-borrow of the owner of each source argument (the
 owners of a source that is the answer of a call with a `peek` return are the owners of its
-sources; a literal has none), with a region row. A `let` of a plain answer is a copy, and it
+sources; a literal has none), with `Loan` rows. A `let` of a plain answer is a copy, and it
 still freezes those owners; a `let` of a plain field or element of the answer freezes nothing. A bare binder of a match over the answer views the same owners,
 and a `nom` binder there is CE2432. A source argument that is a temporary is legal in one
 statement, and a `let` of the answer is [CE2444](../error-catalog.md#ce2444), with a note at
@@ -2542,8 +2545,8 @@ new value `ADOPT`): the destructure takes each part, and each binder owns its el
 borrowed value (a parameter, a field, a binder, a let-borrow) gets `REJECT`, with no error:
 in the `let` form each binder is a borrowed view of its element, which freezes the owners
 of the value while it lives (CE2412, CE2411 for a consuming use of it, CE2414 for a write),
-and a binder of an owning element has a region row (its last uses are read after the
-destructure). SLIR lowering reads that one row (8.9). A `let` declares each binder, at any
+and a binder of an owning element has `Loan` rows (its region runs to its last use after
+the destructure). SLIR lowering reads those rows (8.9). A `let` declares each binder, at any
 nesting level, as a local of its own. A rebind form then
 rebinds each place from left to right, at the span of the place: a `LocalRef` through the
 gates of a rebind of a local (CE2408, CE2414, CE2426 for a view of another value's storage;
@@ -2757,7 +2760,7 @@ of its arm, 8.9), and every later use reads and writes it as an ordinary local (
 type of the place, as the type of the local of an `InGuaranteed` or an `Inout` parameter is.
 This is the rule of a `peek` or `poke` parameter (8.3): one rule for a parameter and a
 reference local. An address local never drops and never moves (8.10, rule 8), and its place
-stands in a region (8.6), to the last uses of its region row (7.9). `SlirLocal` has no field
+stands in a region (8.6), to its last use (the liveness on SLIR, 7.9). `SlirLocal` has no field
 for it: the address locals of a function are the locals that a `Ref` writes
 (`address_locals`, `semantics/slir/function.py`),
 and drop placement, the verifier and the emitter read that one function. The emitter gives
@@ -3175,7 +3178,7 @@ exit and no `return` drops a `Global`, and the program does not drop it at its e
 (`unit-storage.md`). The one `Drop` of a `Global` is the drop of the old value of a
 rebind (8.10, rule 6), and the one `Drop` of a part of a `Global` is the drop of the old
 part of a field write or an element write. The lowering is in `slir/lower_globals.py`: the
-place, the rebind, and the `Global` of an owner of a region row.
+place, the rebind, and the `Global` of an owner of a `Loan` row.
 
 **An extern variable** is a `Global` place too. Its symbol is the link
 name of its declaration (`var i32 optind = "optind"` gives `optind`), and its type is the
@@ -3868,10 +3871,10 @@ backstop of the checker.
 | a let-borrow (an `Assign` with `is_init` and a `REJECT` row, 7.9) | a view local (8.2), written with a `Copy` of the place |
 | the rebind of a let-borrow to a view of a part of its owners (an `Assign` with no `is_init` and a `REJECT` row, 7.9) | the view local of the `let`, written again with a `Copy` of the new view; no drop and no new region (`rebind_view`) |
 | `Try(Call(or_err, [e]))` over a borrowed `Maybe` (a `REJECT` row on the receiver, 7.9) | ONE named shape, with no call and no `Result` value: `Discriminant` of the `Maybe` place into a local and `SwitchInt` on it. The `Some` block writes a view local (8.2) with a `Copy` of the payload projection `Field(Downcast(place, Some), 0)`. The `None` block builds `Err(e)` into `_0` with the `Move` of `e`, runs the drops of every scope that it leaves and returns. The `Maybe` place is read first (`taken_wrapper`: a get-out receiver goes into a view temporary), then `e`, before the switch; a named `e` and a field take go into a temporary of the statement, so the `None` path moves the temporary and the `Some` path drops it at the top of its block. When the `Maybe` is a get-out of a temporary container, the `let` of the payload keeps the container in a hidden owner local of the block: the walk to it crosses each `??`, each get-out and each read-through `or_err`. Over an owned receiver, `or_err` is an ordinary `Builtin` call with an `Owned` receiver, and `??` is the ordinary `Try` (8.3) |
-| a reference `let` (an `Assign` with `is_init` whose value is a `Borrow`, 7.5) | an address local (8.2): `_5 = ref poke <place>` (or `ref peek`), after a `BeginBorrow` of the root of the place with the same mode, to the last uses of its region row (7.9). A constant that is an aggregate gives the `Static` of its value, and the `Ref` reads that place (8.4). Any other constant is first copied into a hidden local of the block that drops nothing, and the `Ref` reads that local. The slot of a map (`m.get_or_insert(k, v)`) is a call of the `address_of` row (8.6) into a hidden local of the block, then the `Ref` of its `Deref`, in a region over the root of the map and one over the address local |
-| a `peek` or `poke` binder of a pattern, `Own(poke x)` included | an address local of the scope of the arm, written with the `Ref` of its payload place (for a variant, `Field(Downcast(place, variant), index)`; for the pointee of an `Own(...)`, `Deref(Field(place, 0))`), in a region over the root of that place, with the mode of the `Ref`, to the last uses of its region row (7.9) |
+| a reference `let` (an `Assign` with `is_init` whose value is a `Borrow`, 7.5) | an address local (8.2): `_5 = ref poke <place>` (or `ref peek`), after a `BeginBorrow` of the root of the place with the same mode, to its last use (the liveness on SLIR, 7.9). A constant that is an aggregate gives the `Static` of its value, and the `Ref` reads that place (8.4). Any other constant is first copied into a hidden local of the block that drops nothing, and the `Ref` reads that local. The slot of a map (`m.get_or_insert(k, v)`) is a call of the `address_of` row (8.6) into a hidden local of the block, then the `Ref` of its `Deref`, in a region over the root of the map and one over the address local |
+| a `peek` or `poke` binder of a pattern, `Own(poke x)` included | an address local of the scope of the arm, written with the `Ref` of its payload place (for a variant, `Field(Downcast(place, variant), index)`; for the pointee of an `Own(...)`, `Deref(Field(place, 0))`), in a region over the root of that place, with the mode of the `Ref`, to its last use (the liveness on SLIR, 7.9) |
 | `Return` in a function with a `peek` return | `_0 = copy <place>`: the value goes to the caller as it is (`borrow-model.md` S10h): it crosses by value, as a plain borrow does (the 16-byte descriptor of a `string` or the 24-byte descriptor of a `T[]`), and not as an address. The callee never drops `_0` |
-| a call of a function or a method with a `peek` return | the destination of the `Call` is a view local (8.2), in a region over the owner of each source argument (7.3, 7.9): a `let` reads the owners of its region row, and a temporary the root (or the owners, when the root is a view local) of the operand of each source argument. A source that is a constant has no owner, so a `let` of the answer of a call whose sources are literals has no `BeginBorrow`. One rule serves this answer and the view answer of a container call: the owner set has two sources. A `peek` return of a plain type answers an ordinary local |
+| a call of a function or a method with a `peek` return | the destination of the `Call` is a view local (8.2), in a region over the owner of each source argument (7.3, 7.9): a `let` reads the owners of its `Loan` rows, and a temporary the root (or the owners, when the root is a view local) of the operand of each source argument. A source that is a constant has no owner, so a `let` of the answer of a call whose sources are literals has no `BeginBorrow`. One rule serves this answer and the view answer of a container call: the owner set has two sources. A `peek` return of a plain type answers an ordinary local |
 | a call of a method of `answers_view` (`get`, `first`, `last` of a `List`; `get` of a `HashMap` or an `Own`) | a `Call` of `Builtin(BuiltinMethod)`; its destination is a view local (8.2) in a region over the owner of the receiver (7.9). When the element is plain, the destination is an ordinary local, and the answer is a plain copy |
 | `Match` on an enum | when each arm is `_`, or a variant (or an `Or` of variants) whose items are binders or `_`: ONE `Discriminant` of the scrutinee into a local and ONE `SwitchInt` on it. Each variant of an arm is one case of that arm, at its tag, and `otherwise` is the `_` arm, or `None` when the arms cover the enum. Else a chain of tests in source order (see below). A binder reads its payload value through `Downcast` + `Field`. A `peek` or a `poke` binder over a get-out of a slot (`match m.get(k):`) reads each payload through one more step, the `Deref` of that `Field`, because the scrutinee is then the answer of the `address_of` row (see below). An `Own(...)` item tests nothing: its pointee is at `Deref(Field(place, 0))`, and a test or a binder inside it reads that place |
 | `Match` on an integer | with only literal arms: ONE `SwitchInt` on the value. Each literal alternative of an arm is one case of that arm, at the value that the type of the scrutinee reads (`semantics/integer_patterns.py`: lowering calls `literal_value` and `pattern_interval` over the written constant and the scrutinee type, and reads no row), and `otherwise` is the `_` arm, or `None` when the arms cover the type. With a range arm: a chain of tests in source order (see below). A literal is a `SwitchInt` on the value with one case; a range is two compares, `>=` its low bound and `<=` its high bound, each into a `bool` local and a `SwitchInt` on it |
@@ -3904,7 +3907,7 @@ backstop of the checker.
 | `StructInit`, `TupleInit` | each field (each part) in the WRITTEN order (7.4), then ONE `Aggregate(AggStruct)` (`Aggregate(AggTuple)`) of the instance type, with the parts in the declaration order. A new value goes into a temporary of the statement in that order. A place, or a constant, is read at the `Aggregate`. A place is copied into a temporary first when a later field in the written order can call a function, because the call can change the place through a `poke`; a literal, a name of a constant, a place, an operator and a construction over such values call none. A literal and a name of a constant never change, so they get no temporary. A part that owns is a `Move`: of a local by the `move` row of `borrow`, or of the temporary of a new value; a constant stays a constant. A place of an owning part is never copied into a temporary. The operands of a binary operator, of a call (a receiver by value, then each argument by value), of an enum construction and of an interpolation take the same rule: a place of a plain value goes into a temporary first when a later operand can call (`settled`, `semantics/slir/lower_aggregate.py`). A plain part of a view local that is an `Owned` argument goes into a temporary too when the call has an `Inout` operand (`xs[0].push(y[0])` with `y` a view of `xs[0]`): the call can change the owner, and the region of the view ends before it (`read_out_of_view`) |
 | `Field` read | a place: `Copy` of `Field(place, index)`, with the index of the typecheck row; a field of a field is a projection of the projection. A base that is a constant with an aggregate value is a `Static` (8.4): the field is a `Copy` of the projection of the `Static`, and nothing is copied. A base that is no other place (a new value, any other constant) goes into a temporary of the statement first, and the field is a `Copy` of the projection of the temporary; the statement drops the temporary at its end (rule 2). An owning field in a `let` is a view local (8.2) in a region over the root of the place, and a view of a temporary keeps the temporary in a hidden owner local of the block; in a borrowed position (a `Guaranteed` argument, a part of an interpolation) an owning field is a `Copy` of the place |
 | a field write (`p.x := v`) | the new value first, then the store into `Field(place, index)`. A new value that is `and` or `or` goes into a temporary first, because its left operand is written before its right operand reads the place (rule 6). A new value that is not a constant also goes into a temporary first when an open region has an owner that overlaps the place (`DropPlacement.is_lent`): the new value holds the last use of the view, so the region ends before the store. Over an owning field, rule 6 of 8.10: the new value goes into a temporary unless it is a constant, then `Drop(Field(place, index))` of the old field before the store, which moves the temporary (`part_write`) |
-| `Destructure` | one `Field` place per target, at its path: a binder is a new local of the block, written with the `Copy` of its element. A `let` form reads a place of the value where it is; any other value goes into a temporary of the statement first. For `Place` targets the value always goes into a temporary first, then each place from left to right is rebound (rule 6 of 8.10): a local, or a field, as a field write. `_` writes nothing. Over a value that owns, the row of `borrow` (7.9) decides (`semantics/slir/lower_takes.py`). An OWNED value (`MOVE` or `ADOPT`): the place of each `Place` target is evaluated first, from left to right (its indexes and their checks), then each binder and each place of a plain element takes the `Copy` of its `Field` place, then each `_` over an owning part drops that part, then each binder and each place of an owning element takes the `Move` of its `Field` place: a local drops its old value first (rule 6), and a field or an element drops its old part. So the moves of the parts of the one root stand last in one block (8.13), and the value is spent whole and gets no drop (8.13, "no local is ever partially moved"). A destructure that moves no part keeps the value whole in its temporary, which drops at the end of the statement. An owning binder gets its flag after its write. A BORROWED value (`REJECT`) is read where it is (a view of a temporary keeps the temporary in a hidden owner local of the block, as a `let` does), and each binder of an owning element is a view local (8.2), written with the `Copy` of its `Field` place, in a region over the owners of its region row, or over that hidden owner. A plain element is a `Copy` in both cases. A `Place` target of an owning element that is a `Guaranteed` parameter drops its old value only when the callee owns it (8.10, rule 5), and one that is a `poke` address local drops the old value at its address (rule 8), as its rebind does |
+| `Destructure` | one `Field` place per target, at its path: a binder is a new local of the block, written with the `Copy` of its element. A `let` form reads a place of the value where it is; any other value goes into a temporary of the statement first. For `Place` targets the value always goes into a temporary first, then each place from left to right is rebound (rule 6 of 8.10): a local, or a field, as a field write. `_` writes nothing. Over a value that owns, the row of `borrow` (7.9) decides (`semantics/slir/lower_takes.py`). An OWNED value (`MOVE` or `ADOPT`): the place of each `Place` target is evaluated first, from left to right (its indexes and their checks), then each binder and each place of a plain element takes the `Copy` of its `Field` place, then each `_` over an owning part drops that part, then each binder and each place of an owning element takes the `Move` of its `Field` place: a local drops its old value first (rule 6), and a field or an element drops its old part. So the moves of the parts of the one root stand last in one block (8.13), and the value is spent whole and gets no drop (8.13, "no local is ever partially moved"). A destructure that moves no part keeps the value whole in its temporary, which drops at the end of the statement. An owning binder gets its flag after its write. A BORROWED value (`REJECT`) is read where it is (a view of a temporary keeps the temporary in a hidden owner local of the block, as a `let` does), and each binder of an owning element is a view local (8.2), written with the `Copy` of its `Field` place, in a region over the owners of its `Loan` rows, or over that hidden owner. A plain element is a `Copy` in both cases. A `Place` target of an owning element that is a `Guaranteed` parameter drops its old value only when the callee owns it (8.10, rule 5), and one that is a `poke` address local drops the old value at its address (rule 8), as its rebind does |
 | `StorageRef` (a `var`) | the place `Global(symbol, ty)`: the symbol of the global row of typecheck, and the declared type of the `var`. A read by value goes into a temporary of the statement first, because any call of the statement can change a `var` (`counter + bump()` reads `counter` before the call); a by-address argument, a receiver and a value that its statement stores at once read the `Global` where it is. A slice of a `var` is a view (8.7), which owns nothing: its read gets no temporary. A rebind is an `Assign` into the `Global`, and a field write and an element write an `Assign` into its projection; a plain `var` drops nothing. A `var` that owns (8.4) is read in a borrowed position (a `Guaranteed` argument, a part of an interpolation) as a `Copy` of the place, a shallow load and no deep copy, with no temporary, because a temporary would own a second copy of the value. Its rebind is `Drop(Global)`, then the `Assign` (8.10, rule 6), and the write of an owning field or element of it drops the old part first, as for a local. A by-address use reads the `Global` where it is, and so does a `match` scrutinee, which no temporary copies. No exit drops it. A region over a `var` (a `let`-borrow of it, a lent iterator over it, a bare binder of its payload) names the `Global` as its owner |
 | `Take` | with a `move` row (on the `Take`, or on the `Field` of a `nom` argument): the operand is the `Move` of `Field(local, index)`, and the `Drop(Field(local, i))` of each other owning field of the receiver stands right before the statement that consumes the operand (the call or the store, 8.10 rule 3), after every other operand of that statement: an exit before it (the error path of a `Try` in a later argument) finds the local whole and drops it whole. Two or more takes of one local in one statement (`f(nom w.a, nom w.b)`, `Pair(nom w.a, nom w.b)`) are one take: the local moves one time, and a field drops only when no take of the statement moves it. The `Move` spends the whole local (8.13): it gets no drop, so `drop()` does not run (`borrow-model.md` §10c; `semantics/slir/lower_takes.py`). A `Take` with any other row is its place |
 | a variadic tail | one temporary `T[]` local for each call: ONE `Aggregate(AggArray)` of the values of the tail, in the written order, an owning value a `Move` of its temporary, a plain value a `Copy` or a constant (8.7), and the local is the argument of the call with the convention of the tail parameter, `Guaranteed` (7.4): it drops at the end of the statement. An empty tail is the empty array `{0, 0, null}`. A bloom `arr...` makes no temporary: the argument is the place of its source, `Guaranteed` (`slir/lower_variadic.py`) |
@@ -3972,8 +3975,8 @@ region can end at the top of the arm (`owners_of`). An open region keeps the fie
 each owner (`OpenRegion.owners`), so a binder of a nested `match` has a region over the same
 place as the outer binder, at any depth: in `foreach(p in h.xs.iter())`, a binder out of
 `p.split_once(",")` is a view of `h.xs`, and a change of `h.t` is no change of its owner
-(#1614). The region goes from the write of the binder to the last uses of the region row of `borrow`, and a binder
-with no last use has no region. A `nom` binder of an owning payload is an owning local of
+(#1614). The region goes from the write of the binder to its last use (the liveness on SLIR), and a
+binder with no last use has no live region. A `nom` binder of an owning payload is an owning local of
 the scope of the arm, written with the `Move` of its place, and its flag follows its write;
 the arm takes the variant whole, so its root (a temporary of the match statement) is moved
 one time for all the `nom` binders of the path (8.13). A path writes its other binders first
@@ -3985,7 +3988,7 @@ that another arm takes drops that temporary at its end, after the exit of its sc
 and the owning local of a `nom` binder have ONE write on each path (8.13). So in an arm whose
 two or more paths write a binder of an owning payload, or a `peek` or `poke` binder, each
 path writes the binder one time, in the block of that path, and the paths join at the arm
-body, which is lowered one time. The region row of the binder (7.9) is over the root of
+body, which is lowered one time. The `Loan` rows of the binder (7.9) are over the root of
 the place of the binder on each path: the scrutinee, or the part of a tuple literal that
 the path reads (`(W.A(x), _) | (_, W.A(x))` gives two owners). Each path writes the
 `BeginBorrow` of each owner of the region, with ONE id for the region on every path, before
@@ -4312,7 +4315,7 @@ plain statements that a test can read. That is the design in one screen.
 
 The backend has none of the concerns of the left column.
 
-The borrow-region row comes from the `Loan` rows of `OwnershipResults` (7.9): `borrow`
+The region of a view comes from the `Loan` rows of `OwnershipResults` (7.9): `borrow`
 decides what each view reads, SLIR lowering writes the `BeginBorrow` from those rows, and
 the check of a view on SLIR (8.6) finds where each region ends. The iterator-state row
 comes from the heap decision of `OwnershipResults` (7.9): SLIR lowering writes it into the
@@ -4452,40 +4455,20 @@ CE0158. It checks:
 - a view: a local that a `Slice` writes is of a `T[]` type, no other statement writes it,
   and nothing moves or drops it. No statement copies a view into an owning local: that
   local would drop storage that the view does not own
-- a view local (8.2): a `Copy` writes it, ONE time on each path, and no path writes it
-  two times: the check knows at each block the statements that each path into it wrote the
-  local with (a dataflow; its storage markers forget them), and a write is refused when
-  another statement wrote the local on a path. Two paths that each wrote it one time can
-  meet (the binder of an alternative, 8.9), and a later round of a loop writes it again
-  with the same statement (the answer of the step of a walk, 8.9). One more write is
-  legal: the rebind of the local to a view of a part of its owners (rule S9 of
-  `slices.md`). Its value comes, through copies of locals that one statement writes, from
-  a `Slice`, or from a call that answers a view, of the view local itself or of an owner
-  of a region that names it, or of an owner of such an owner when that is a view local too, as a
-  binder is (`_rewrites_a_part`). A `Direct` call has no source row in SLIR,
-  so one operand that reads such a place is sufficient. The region rule does not change: the
-  write is a use of the local, so its regions are open there. The
-  `_0` of a `peek` return is written one time on each path to a `return` (the rule of the
-  written return slot). A view local with one write on each path has the regions that name
-  it on each path. A view local of an owning type is never the place of a `Drop` or a
-  `DropIfSet` and never `Move`d, at its root or at a part, and no `Owned` argument takes an
-  owning part of it. A `Copy` of a plain part (an `i32` element of a view of `i32[]`) takes
-  nothing from the owner, so an `Owned` argument takes it. Its owners stand
-  in a region (8.6) at each read of it. The regions of a view local are the `BeginBorrow`s
-  that name it (`view`, 8.6): the check reads the view from the statement, never from its
-  position, so a statement between a `BeginBorrow` and the write of its view changes
-  nothing. A view local that no `BeginBorrow` names reads a value that no local owns, and
-  has no region. A view local owns nothing: a drop or a move of it, and a write of
-  it by no copy, are CE0158 (the rule `a view`, `VIEW` of `verify_rules.py`). Which write of a
-  view local is legal is the check of a view (`borrowck/`)
-- an address local (8.2): ONE `Ref` writes it on each path, as the writes of a view local
-  are counted, and a `Ref` writes a local, never a part of one. At each use, a region over
-  the root of the place of each of its `Ref`s is open. It is never the place of a `DropIfSet` as a
+- a view local (8.2): a `Copy` or a `Slice` of a place writes it, or a call that answers a
+  view. The `_0` of a `peek` return is a view local too. A view local owns nothing: a drop or
+  a move of it (at its root or at a part), an `Owned` argument that takes an owning part of
+  it, and a write of it by no copy, are CE0158 (the rule `a view`, `VIEW` of
+  `verify_rules.py`). A `Copy` of a plain part (an `i32` element of a view of `i32[]`) takes
+  nothing from the owner, so an `Owned` argument takes it. The regions of a view local are the
+  `BeginBorrow`s that name it (`view`, 8.6). Which write of a view local is legal, and where
+  its region ends, are the check of a view (`borrowck/`), not rules of the verifier
+- an address local (8.2): ONE `Ref` writes it on each path, and a `Ref` writes a local,
+  never a part of one. It is never the place of a `DropIfSet` as a
   whole and never `Move`d, at its root or at a part; the write of an owning part drops the
   old part through the address (8.10, rule 6). It is the place of a `Drop` as a whole only
   at a rebind through it: the next statement of the block writes the local (8.10, rules 6
-  and 8). Its `Ref` comes before each use of it on every path, and at each use a region over
-  the root of the place of its `Ref` is open (8.6)
+  and 8). Its `Ref` comes before each use of it on every path
 - a capture place: in the body of a lifted lambda, the place `Field(_1, k)` of a
   capture is never moved out of, and the environment `_1` is never written as a whole, because
   a caller can call the closure two times or more. Each part of an `AggClosure` after its

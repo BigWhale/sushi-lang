@@ -84,7 +84,7 @@ it after its arguments, only a marked argument of the same call conflicts with i
 `passes/borrow/borrows.py`). An argument that is a view of a receiver (`f(s.sleft(2))`,
 `f(peek s.sleft(9)[1..])`) or a lent iterator (`f(xs.iter().take(2))`) borrows each place that it
 reads for the statement (`_viewed_places`). Any other read of such a view is
-checked by the log of the changes (`report_changes_before_the_end`).
+checked by the check of a view on SLIR (`slir/borrowck/`).
 
 **2 — the reference parameter** is the position the subsystem is built for. It carries its
 full `ReferenceType` in the borrow state, which is what makes the write gate answerable
@@ -231,8 +231,9 @@ that is the whole implementation: `type_class_of` derefs a reference to its refe
 all fifteen consuming positions answer the same way with no per-sink work. The code is [CE2411](../error-catalog.md#ce2411)
 and the escape is `.clone()`, which is total over types.
 
-**An owner is frozen while a borrow of it lives.** [CE2412](../error-catalog.md#ce2412), reported NLL-style: the owner is
-invalidated at the change, and the error is reported at the next read of the borrow.
+**An owner is frozen while a borrow of it lives.** [CE2412](../error-catalog.md#ce2412), reported NLL-style: the check of
+a view on SLIR (`slir/borrowck/`) finds a change of an owner while a later read of the borrow
+can come. It reports the error at the change, with a note at each read that the change reaches.
 
 ## 6. Where reference-ness lives in the compiler
 

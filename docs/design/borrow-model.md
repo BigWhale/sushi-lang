@@ -233,7 +233,8 @@ deriving it in several.
   operator and each part of a tuple literal that a `match` reads, when it owns or views what
   owns (`h.s == change(poke h)`): one function reads them all (`read_in_order`). Two readers
   read a plain value in place too, when a call with a `peek` return gives it: the index or the
-  slice of a plain base, and a built-in method of a plain receiver (`ReadOperand.late`). So
+  slice of a plain base, and a built-in method of a plain receiver (`settled` and
+  `held_receiver`, `slir/lower_aggregate.py`). So
   `xs.same()[0].q[change(poke xs)]` is CE2412. A `match` copies a plain part at its position
   (#1617), so `match (xs.same()[0].q, change(poke xs))` is legal. The one check
   of each case is the check of a view on SLIR (`slir/borrowck/`).
@@ -312,7 +313,8 @@ deriving it in several.
   the receiver goes with the owner (#1406). A bare local or `var` receiver keeps its
   address, so `xs.push(wipe(poke xs))` stays legal and pushes onto the changed `xs`. Each
   has a note at the receiver. Rust refuses all of these (E0499, E0505). The check is
-  `report_changes_before_the_end`, with the receiver as one more operand of the call.
+  the check of a view on SLIR: the receiver is in a region from its position on
+  (`held_receiver`, `slir/lower_aggregate.py`).
 
 ## 8. `.clone()`
 
@@ -660,8 +662,8 @@ that the binding reads, and it ends each view of that part, at any depth:
 - A walk that ends reports its change one time. Its item, and the views out of the item, add no
   second error.
 
-One function writes the set and freezes each owner: `record_loans`, in
-`semantics/passes/borrow/state.py`. The block exit releases each freeze.
+One function writes the set: `record_loans`, in `semantics/passes/borrow/state.py`. The
+check of a view on SLIR reads it as the loans of the view (`slir/borrowck/`).
 
 Today every binding reads out of one owner, so the set has one member and no program
 changes. The first value with two owners is a value that is built over two borrowed
@@ -936,7 +938,7 @@ consumes it (#1404).
 
 In SLIR a borrowed destructure of a call or a `??` puts the view in a view temporary of the
 statement, and each binder of an owning part is a view local in a region over the owners of
-its region row (`_views`, `semantics/slir/lower_takes.py`).
+its `Loan` rows (`_views`, `semantics/slir/lower_takes.py`).
 
 A Sushi function cannot answer `peek Maybe@(...)`: that is
 [CE2443](../error-catalog.md#ce2443), and this section does not change it.

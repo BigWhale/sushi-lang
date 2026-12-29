@@ -1145,8 +1145,8 @@ memory (#1608). The rule and the answer for each kind of callee are in
   owns walks no body.
 - **The reader** (`passes/borrow/var_calls.py`). It names the bodies that a call, an operator,
   an interpolation, a conversion, a walk and a drop run, from the answers of `typecheck`. It
-  reports each change through the seam of a write (`writes.check_place_not_borrowed`), as one
-  fault for each call.
+  writes the changes of each node as its `var` rows (`OwnershipResults.var_changes_of`); the
+  check of a view on SLIR reads them, and reports one fault for each call.
 - **The order.** An answer is a sorted tuple, so the hash seed changes nothing.
 
 ## Reuse of a bundled stdlib unit or a source library unit: the skip, the replay, the fall-back
