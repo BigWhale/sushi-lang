@@ -131,6 +131,8 @@ class SlirStage:
     reporter: Optional[Reporter] = None
     verifier: SlirVerifier = field(default_factory=SlirVerifier)
     var_changes: Optional[VarChangeSummary] = None
+    #: The changes that the check of a view told, for all the units of the program.
+    told: set[tuple[object, ...]] = field(default_factory=set)
 
     def lower_body(self, decl: object, body: ShirBody, *, tables: SymbolTables,
                    filename: Optional[str], refused: bool = False) -> None:
@@ -155,7 +157,7 @@ class SlirStage:
         for each in (function, *function.lifted):
             faults = check_views(each, var_changes=_var_rows(each, self.var_changes))
             if faults and self.reporter is not None:
-                report(self.reporter, each, faults)
+                report(self.reporter, each, faults, self.told)
             faulty = faulty or bool(faults)
         if faulty or refused:
             return

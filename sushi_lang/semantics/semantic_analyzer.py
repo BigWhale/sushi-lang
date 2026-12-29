@@ -220,6 +220,7 @@ class SemanticAnalyzer:
         # Which unit `var`s each call can change, through its own calls too (#1608): the
         # second summary of the `effects` pass.
         self.var_changes = VarChangeSummary()
+        self.slir_told: set[tuple[object, ...]] = set()
         # Every error that a per-unit reporter offered, by code, for the error-hole check
         # at the end of the analysis (docs/design/ir.md 7.4).
         self._offered: Counter[str] = Counter()
@@ -1029,7 +1030,8 @@ class SemanticAnalyzer:
                          failed=lambda: errors_beyond_the_check(
                              d.code for d in (*self.reporter.items, *reporter.items)
                              if d.kind == "error"),
-                         reporter=reporter, var_changes=self.var_changes)
+                         reporter=reporter, var_changes=self.var_changes,
+                         told=self.slir_told)
         borrow = BorrowChecker(reporter, tables=self.tables, shir=self.shir,
                                next_stage=slir.lower_body,
                                destroy_effects=self.destroy_effects,

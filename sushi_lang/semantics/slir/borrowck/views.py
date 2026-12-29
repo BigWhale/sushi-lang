@@ -208,8 +208,14 @@ def _first_hit(changes: list[Touch], regions: list[st.BeginBorrow],
                ) -> Optional[tuple[Touch, st.BeginBorrow]]:
     """The first change that reaches a loan of a region. A loan of an address local is
     also a loan of each place that the local names: a view of a reference reads them. A
-    loan of a view local is also a loan of each loan of that view."""
-    for change in changes:
+    loan of a view local is also a loan of each loan of that view. A change of the place
+    behind an address local comes before the change of the local: one change has one
+    owner, the place that it changes."""
+    def through_an_address(change: Touch) -> bool:
+        root = p.root_of(change.place)
+        return isinstance(root, p.Local) and root.id in addresses
+
+    for change in sorted(changes, key=through_an_address):
         for region in regions:
             loans = [found for loan in region.loans
                      for found in _closure(loan, addresses, views or {})]

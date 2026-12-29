@@ -8,7 +8,7 @@ the one reader of `origin` (gate `tests/unit/test_slir_change_origin_is_read_by_
 """
 from __future__ import annotations
 
-from typing import Sequence
+from typing import Optional, Sequence
 
 from sushi_lang.internals import errors as er
 from sushi_lang.internals.report import Reporter
@@ -19,16 +19,23 @@ from sushi_lang.semantics.slir.borrowck.views import Fault
 from sushi_lang.semantics.slir.function import SlirFunction
 
 
-def report(reporter: Reporter, function: SlirFunction, faults: Sequence[Fault]) -> None:
+def report(reporter: Reporter, function: SlirFunction, faults: Sequence[Fault],
+           told: Optional[set[tuple[object, ...]]] = None) -> None:
     """One CE2412 for each change of `faults`, in their order: a statement that changes two
-    owners (a call that changes two `var`s) makes two changes."""
-    groups: dict[tuple[int, int, int, int, str], list[Fault]] = {}
+    owners (a call that changes two `var`s) makes two changes. A change that `told` holds
+    was told for another copy of the same source (a template and its instances carry the
+    spans of the template): it is not told again."""
+    groups: dict[tuple[object, ...], list[Fault]] = {}
     for fault in faults:
         span = fault.change.span
         owner = _name_of_place(function, fault.change.place)
-        groups.setdefault((span.line, span.col, span.end_line, span.end_col, owner),
-                          []).append(fault)
-    for group in groups.values():
+        groups.setdefault((reporter.filename, span.line, span.col, span.end_line,
+                           span.end_col, owner), []).append(fault)
+    for key, group in groups.items():
+        if told is not None:
+            if key in told:
+                continue
+            told.add(key)
         _emit(reporter, function, group)
 
 
