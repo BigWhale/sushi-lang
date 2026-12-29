@@ -22,7 +22,9 @@ write, the storage or a drop of the root, or the end of the block, ends it. A ta
 whole root: at its end, each owning part of the root that the take does not move has a
 `Drop` in the block, of the part or of a part that holds it (`_missing_part`). A lent part
 of the answer of a step (the `peeks` of the iterator) owns nothing of its own, so it needs
-no `Drop`. The rule is read after each other rule of the dataflow.
+no `Drop`. The rule is read after each other rule of the dataflow. Before the dataflow, a
+`Copy` of an owning value into a local that gets a `Drop` is refused: it makes a second
+owner of one value (`_no_second_owner`).
 
 The structure check of `verify.py` runs first and gives the dataflow its facts (`Check`).
 
@@ -49,8 +51,9 @@ from sushi_lang.semantics.slir.function import SlirBlock
 from sushi_lang.semantics.slir.ids import BlockId, LocalId
 from sushi_lang.semantics.slir.printer import show
 from sushi_lang.semantics.slir.verify_rules import (
-    DROP_ONCE, IN_STORAGE, RETURN_SLOT,
+    DROP_ONCE, IN_STORAGE, RETURN_SLOT, SECOND_OWNER,
 )
+from sushi_lang.semantics.slir.verify_values import copies_with_no_transfer
 from sushi_lang.semantics.typesys import (
     EnumType, IteratorType, StructType, deref_type, owns_resource,
 )
@@ -65,6 +68,26 @@ _Config: TypeAlias = tuple[str, str]
 _Configs: TypeAlias = frozenset[_Config]
 _State: TypeAlias = dict[int, _Configs]
 _NO_VALUE: _Configs = frozenset({(_UNINIT, _NO_FLAG)})
+
+
+def _no_second_owner(check: Check) -> None:
+    """A `Copy` of an owning value into a local that gets a `Drop` makes a second owner:
+    the two owners free one value (#1652). The carve-out is the carve-out of `OWNED_COPY`:
+    a `string` bound from a literal and a value of a named function own nothing, and the
+    lowering copies them (ir.md 7.9)."""
+    dropped = {stmt.place.id for block in check.function.blocks for stmt in block.statements
+               if isinstance(stmt, (st.Drop, st.DropIfSet)) and isinstance(stmt.place, p.Local)}
+    for block in check.function.blocks:
+        for stmt in block.statements:
+            if not (isinstance(stmt, st.Assign) and isinstance(stmt.place, p.Local)
+                    and stmt.place.id in dropped and isinstance(stmt.rvalue, r.Use)
+                    and isinstance(stmt.rvalue.operand, p.Copy)):
+                continue
+            ty = check.operand_type(stmt.rvalue.operand, stmt.span)
+            if not copies_with_no_transfer(ty) and owns_resource(ty, check.drops):
+                check.fail(SECOND_OWNER, f"{show(stmt.place)} takes a copy of the owning "
+                                         f"value {show(stmt.rvalue.operand.place)}, and "
+                                         f"{show(stmt.place)} gets a drop", stmt.span)
 
 
 def successors(term: tm.SlirTerminator) -> list[BlockId]:
@@ -97,6 +120,7 @@ class Flow:
         check = self.check
         for local, flag in check.guards.items():
             self.flagged[flag] = (*self.flagged.get(flag, ()), local)
+        _no_second_owner(check)
         self.lent = _lent_parts(check)
         self.tracked = frozenset(
             local.index for local in (*check.owning, *check.guards, *check.guards.values(),

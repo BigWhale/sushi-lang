@@ -6,7 +6,7 @@
 #
 # `items` is MOVED into consume() by value, then used again -- CE2405 anywhere else.
 # Note the unwrapped extension/perk ABI: bare `return`, and b.total() yields a raw i32.
-# EXPECT_ERROR_CODE: CE2405
+# EXPECT_ERROR_CODES_EXACT: CE2405
 
 perk Summable:
     fn total() i32
@@ -15,13 +15,13 @@ struct Bag:
     i32 tag
 
 fn consume(nom i32[] a) i32:
-    return a.len()
+    return a.len() as i32
 
 extend Bag with Summable:
     fn total() i32:
         let i32[] items = from([1, 2, 3])
         let i32 n = consume(nom items)
-        return n + items.len()
+        return n + (items.len() as i32)
 
 fn main() i32:
     let Bag b = Bag(7)

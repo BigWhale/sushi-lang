@@ -36,7 +36,7 @@ from sushi_lang.semantics.slir.verify import (
     CONVENTIONS, DeclaredParams, declared_params, verify_function,
 )
 from sushi_lang.semantics.slir.verify_quarantine import is_public_function
-from sushi_lang.semantics.slir.verify_rules import PTR_QUARANTINE, STACK_ITERATOR
+from sushi_lang.semantics.slir.verify_rules import PTR_QUARANTINE, SECOND_OWNER, STACK_ITERATOR
 from sushi_lang.semantics.typesys import (
     ArrayType, BorrowMode, BuiltinType, DynamicArrayType, EnumType, EnumVariantInfo,
     ForeignPtrType, FunctionType, IteratorType, PointerType, ReferenceType, StructType, Type, UnknownType,
@@ -301,6 +301,26 @@ def test_an_inout_parameter_that_holds_no_value_at_the_return_is_refused():
     _refused(_function([BLANK, STRING], _block(0, _ret(BAD), _drop(1)),
                        params=((1, Convention.INOUT),)),
              "one drop or move on every path")
+
+
+def _name_alone(operand: p.Operand) -> SlirFunction:
+    """`b` alone on a line, with `b` an owned `string[]`: the statement writes the value
+    of `b` to a temporary, and the temporary gets a `Drop`."""
+    return _function(
+        [BLANK, DynamicArrayType(STRING), DynamicArrayType(STRING)],
+        _block(0, _ret(), _live(2), _set(2, r.Use(operand), BAD), _drop(2), _dead(2),
+               *(() if isinstance(operand, p.Move) else (_drop(1),)),
+               _set(0, r.Use(p.Const(k.Blank())))),
+        params=((1, OWNED),),
+    )
+
+
+def test_a_copy_of_an_owning_value_into_a_local_that_gets_a_drop_is_refused():
+    _refused(_name_alone(_copy(1)), SECOND_OWNER)
+
+
+def test_a_move_of_an_owning_value_into_a_local_that_gets_a_drop_passes():
+    _passes(_name_alone(_move(1)))
 
 
 def test_an_overwrite_of_a_live_owning_local_is_refused():
