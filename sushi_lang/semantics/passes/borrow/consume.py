@@ -201,7 +201,7 @@ def unwrap_place(checker: 'BorrowChecker', node: e.Try) -> None:
     """
     inner = node.inner
     provenance = source_provenance(checker, inner)
-    if isinstance(inner, e.LocalRef) and provenance is Provenance.OWNED:
+    if spends_a_local(checker, node):
         consume_named(checker, inner, provenance, node.loc)
         return
     if propagates_a_borrowed_error(checker, node):
@@ -211,6 +211,13 @@ def unwrap_place(checker: 'BorrowChecker', node: e.Try) -> None:
         consume(checker, inner)
         return
     decide(checker, inner, provenance, source_class(checker, inner))
+
+
+def spends_a_local(checker: 'BorrowChecker', node: e.Try) -> bool:
+    """Does `r??` spend the owned local `r` (`unwrap_place`)? Its answer is then a new value,
+    and no view of `r`."""
+    return (isinstance(node.inner, e.LocalRef)
+            and source_provenance(checker, node.inner) is Provenance.OWNED)
 
 
 # What the CE2411 escape does with the copy of a borrowed wrapper under `??`.

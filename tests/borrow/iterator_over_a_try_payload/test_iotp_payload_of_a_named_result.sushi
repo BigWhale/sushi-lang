@@ -1,0 +1,46 @@
+# A `let` of an iterator over an inline array field of `r??`, with `r` a named `Result`. The
+# `??` spends an owned local `r`, so the iterator owns a copy of the array. A parameter keeps
+# its owner, and the iterator reads it through.
+# EXPECT_STDOUT_EXACT: "1\n2\n1\n2\n5\n6\n1\n2\n5\n6\n"
+# EXPECT_NO_LEAKS: true
+use <collections/iter>
+
+struct R:
+    i32[2] a
+    i32[] d
+    string n
+
+fn mk() R | StdError:
+    return Result.Ok(R([1, 2], from([5, 6]), "n".concat("")))
+
+fn local_fixed() i32 | StdError:
+    let Result@(R, StdError) r = mk()
+    let Iterator@(i32) it = r??.a.iter()
+    foreach(i in it):
+        println(i)
+    return Result.Ok(0)
+
+fn parameter(peek Result@(R, StdError) r) i32 | StdError:
+    let Iterator@(i32) it = r??.a.iter()
+    foreach(i in it):
+        println(i)
+    let Iterator@(i32) dt = r??.d.iter()
+    foreach(i in dt):
+        println(i)
+    return Result.Ok(0)
+
+fn plain_parameter(Result@(R, StdError) r) i32 | StdError:
+    let Iterator@(i32) it = r??.a.iter()
+    foreach(i in it):
+        println(i)
+    let Iterator@(i32) dt = r??.d.iter()
+    foreach(i in dt):
+        println(i)
+    return Result.Ok(0)
+
+fn main() i32:
+    local_fixed().realise(1)
+    let Result@(R, StdError) q = mk()
+    parameter(peek q).realise(1)
+    plain_parameter(q).realise(1)
+    return 0

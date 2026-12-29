@@ -400,13 +400,24 @@ def _producer_owners(checker: 'BorrowChecker', node: e.Call,
     owners of a delimiter place too. None over a temporary: the iterator is owned."""
     if not _over_text(checker, node):
         return (_owners_through(checker, owner_of(checker, callee.recv))
-                if names_an_owner(checker, callee.recv) else None)
+                if _read_in_place(checker, callee.recv) else None)
     owners = _text_owners(checker, callee.recv)
     delimiter = _split_delimiter(checker, node)
     found = _text_owners(checker, delimiter) if delimiter is not None else None
     if owners is not None and found is not None:
         owners = (*owners, *(owner for owner in found if owner not in owners))
     return owners
+
+
+def _read_in_place(checker: 'BorrowChecker', node: e.ShirExpr) -> bool:
+    """Does a producer read the container `node` where it is? It does under a name, unless the
+    walk to the name crosses a `??` that spends an owned local (#1655): the container is then
+    a part of a new value, and the producer takes it."""
+    from .consume import spends_a_local
+    walked = read_walk(checker, node)
+    return (isinstance(walked.node, (e.LocalRef, e.ConstRef, e.StorageRef))
+            and not any(isinstance(step, e.Try) and spends_a_local(checker, step)
+                        for step in walked.path))
 
 
 def reads_in_place(checker: 'BorrowChecker', text: e.ShirExpr) -> bool:
@@ -418,7 +429,7 @@ def _text_owners(checker: 'BorrowChecker', text: e.ShirExpr) -> Optional[tuple['
     """The owners of a text that a producer reads where it is: a place, or the answer of a
     call with a `peek` return whose sources are no temporary (a literal has no owner). None
     for a temporary, which the producer takes."""
-    if names_an_owner(checker, text):
+    if _read_in_place(checker, text):
         return _owners_through(checker, owner_of(checker, text))
     call = borrowed_call(checker, text)
     if call is None:

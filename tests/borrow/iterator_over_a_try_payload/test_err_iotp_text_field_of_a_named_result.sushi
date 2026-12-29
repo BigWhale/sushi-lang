@@ -1,0 +1,22 @@
+# A `let` of a text iterator over a string field of `r??`, with `r` an owned local `Result`.
+# The `??` spends `r`, so the answer is a new value, and the iterator cannot take the field
+# out of it: the same as `mk()??.n.split_whitespace()`.
+# EXPECT_ERROR_CODES_EXACT: CE2411
+use <collections/iter>
+
+struct R:
+    string n
+
+fn mk() R | StdError:
+    return Result.Ok(R("a b".concat("")))
+
+fn f() i32 | StdError:
+    let Result@(R, StdError) r = mk()
+    let Iterator@(peek string) w = r??.n.split_whitespace()
+    foreach(x in w):
+        println(x)
+    return Result.Ok(0)
+
+fn main() i32:
+    f().realise(1)
+    return 0
