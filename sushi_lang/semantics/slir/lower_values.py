@@ -35,6 +35,7 @@ class CallValue:
     args: tuple[tuple[p.Operand, Convention], ...]
     vars_changed: tuple[tuple[p.Place, bool], ...] = ()
     lent_owners: tuple[p.Place, ...] = ()
+    destroys_receiver: bool = False
 
 
 @dataclass(frozen=True, slots=True)

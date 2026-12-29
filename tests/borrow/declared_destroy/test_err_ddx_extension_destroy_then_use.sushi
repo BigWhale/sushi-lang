@@ -1,0 +1,16 @@
+# A `destroy` that an extension method declares releases what the local holds, so a later
+# use of the local is CE2406.
+# EXPECT_ERROR_CODES_EXACT: CE2406
+# EXPECT_STDERR_CONTAINS: test_err_ddx_extension_destroy_then_use.sushi:15:15: error [CE2406]
+
+struct W:
+    Own@(i32) o
+
+extend W destroy(poke self) ~:
+    self.o.destroy()
+
+fn main() i32:
+    let W w = W(Own.alloc(41))
+    w.destroy()
+    println("{w.o.get()}")
+    return 0

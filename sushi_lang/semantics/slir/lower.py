@@ -601,7 +601,7 @@ class Lowering:
                 origin = (st.ChangeOrigin.METHOD if isinstance(value.callee, st.Builtin)
                           else st.ChangeOrigin.POKE_ARGUMENT)
             self.emit([st.Call(place, value.callee, value.args, span, origin,
-                               value.vars_changed)])
+                               value.vars_changed, value.destroys_receiver)])
         else:
             self.emit([st.Assign(place, value, span, origin)])
         for root in dict.fromkeys(root_of_move(moved) for moved in moves):

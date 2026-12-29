@@ -307,7 +307,8 @@ class _Moves:
         """A `destroy` of its receiver, or of an argument that the callee destroys: each
         later use of the local is CE2406."""
         indexes = self.destroys(call)
-        if (isinstance(call.callee, st.Builtin) and getattr(call.callee.method, "name", None)
+        if call.destroys_receiver or (
+                isinstance(call.callee, st.Builtin) and getattr(call.callee.method, "name", None)
                 == "destroy" and call.args and call.args[0][1] is Convention.INOUT):
             indexes = (0, *indexes)
         for index in indexes:

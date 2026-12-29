@@ -85,6 +85,9 @@ class Call:
     span: Span
     origin: Optional[ChangeOrigin] = field(default=None, compare=False)
     vars_changed: tuple[tuple[Place, bool], ...] = field(default=(), compare=False)
+    #: A `destroy` method that the program declares, on a whole local: the receiver holds no
+    #: value after the call (CE2406 at a later use).
+    destroys_receiver: bool = field(default=False, compare=False)
 
 
 @dataclass(frozen=True, slots=True)

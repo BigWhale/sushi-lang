@@ -79,7 +79,8 @@ def call(low: Lowering, node: e.Call) -> Value:
     target = callee(low, node, resolved)
     value = CallValue(target, receiver(low, resolved.callee, node) + arguments(low, node, resolved),
                       views.var_change_places(
-                          low, low.answers.ownership.var_changes_of(node.shir_id), node.loc))
+                          low, low.answers.ownership.var_changes_of(node.shir_id), node.loc),
+                      destroys_receiver=_destroys_receiver(low, resolved.callee))
     if isinstance(resolved.callee, Builtin) and divides(resolved.callee):
         division.check_division(low, value.args[0][0], value.args[1][0], low.type_of(node),
                                 node.loc)
@@ -162,6 +163,13 @@ def receiver(low: Lowering, callee: Callee,
         return ((agg.held_receiver(low, callee.recv, operand, callee.receiver, later,
                                    built_in=False), callee.receiver),)
     return ()
+
+
+def _destroys_receiver(low: Lowering, callee: Callee) -> bool:
+    """A `destroy` method that the program declares (an extension or a perk method), called
+    on a whole local."""
+    return (isinstance(callee, Method) and isinstance(callee.recv, e.LocalRef)
+            and low.decls.name_of(callee.decl).rpartition(".")[2] == "destroy")
 
 
 def _taken_by(low: Lowering, recv: e.ShirExpr, operand: p.Operand, method: str) -> p.Operand:
