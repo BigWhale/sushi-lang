@@ -1,0 +1,63 @@
+# Matrix cell S11xC6matchnom. Start: the item of a `foreach` with `??`. Change: a move of the owner by `match nom`.
+# The owner is an enum that holds an array; the start reads the payload.
+# The view is used after the change, so the program is refused.
+# EXPECT_ERROR_CODES_EXACT: CE2412
+
+struct P:
+    string n
+    string m
+
+fn eat(nom string[] xs) i32:
+    return xs.len() as i32
+
+fn grow(poke string[] xs) ~:
+    xs.push("eve".concat(""))
+
+fn two(string a, i32 b) ~:
+    assert(b >= 0)
+    println(a)
+
+fn two2(i32 b, string a) ~:
+    assert(b >= 0)
+    println(a)
+
+fn fresh() string[]:
+    return from(["zed".concat("")])
+
+fn pick(peek string[] xs) peek string:
+    return xs[0]
+
+error E:
+    Fail
+
+fn fresh_res() Result@(string, E)[]:
+    return from([Result.Ok("zed".concat(""))])
+
+fn eat_res(nom Result@(string, E)[] xs) i32:
+    return xs.len() as i32
+
+fn grow_res(poke Result@(string, E)[] xs) ~:
+    xs.push(Result.Ok("eve".concat("")))
+
+fn grow_n_res(poke Result@(string, E)[] xs) i32:
+    xs.push(Result.Ok("eve".concat("")))
+    return 0
+
+enum V:
+    A(Result@(string, E)[])
+    B
+
+fn run() i32 | E:
+    let V names = V.A(from([Result.Ok("ann".concat("")), Result.Ok("bob".concat(""))]))
+    match names:
+        V.A(arr) ->
+            foreach(x?? in arr.iter()):
+                match nom names:
+                    V.A(_) -> ~
+                    V.B -> ~
+                println(x)
+        V.B -> ~
+    return Result.Ok(0)
+
+fn main() i32:
+    return run().realise(1)

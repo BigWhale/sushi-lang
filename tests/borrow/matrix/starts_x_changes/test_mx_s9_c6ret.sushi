@@ -1,6 +1,7 @@
-# Matrix cell S12xC6tuple. Start: a typed variadic parameter, filled by a bloom. Change: a move of the owner into a tuple.
-# The view is used after the change, so the program is refused.
-# EXPECT_ERROR_CODES_EXACT: CE2411
+# Matrix cell S9xC6ret. Start: a `let` in an `expand` body. Change: a move of the owner by a `return`.
+# No use of the view follows a change of its storage, so the program is legal.
+# EXPECT_STDOUT_EXACT: "ann\n"
+# EXPECT_NO_LEAKS: true
 
 struct P:
     string n
@@ -30,16 +31,14 @@ fn grow_n(poke string[] xs) i32:
     xs.push("eve".concat(""))
     return 0
 
-fn eat_t(nom (string[], i32) t) i32:
-    return t.1
-
-fn run12(...string args) ~:
-    let string x = args[0]
-    eat_t(nom (args, 1))
-    println(x)
-    return ~
+fn run9@(...Ts)(...Ts args) string[]:
+    let string[] names = from(["ann".concat(""), "bob".concat("")])
+    expand(_ in args):
+        let string x = names[0]
+        println(x)
+    return names
 
 fn main() i32:
-    let string[] names = from(["ann".concat(""), "bob".concat("")])
-    run12(names...)
+    let string[] k = run9(1)
+    eat(nom k)
     return 0

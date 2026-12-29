@@ -1,0 +1,53 @@
+# Matrix cell S12xC6matchnom. Start: a typed variadic parameter, filled by a bloom. Change: a move of the owner by `match nom`.
+# The owner is an enum that holds an array; the callee moves it by `match nom`.
+# The view is used after the change, so the program is refused.
+# EXPECT_ERROR_CODES_EXACT: CE2412
+
+struct P:
+    string n
+    string m
+
+fn eat(nom string[] xs) i32:
+    return xs.len() as i32
+
+fn grow(poke string[] xs) ~:
+    xs.push("eve".concat(""))
+
+fn two(string a, i32 b) ~:
+    assert(b >= 0)
+    println(a)
+
+fn two2(i32 b, string a) ~:
+    assert(b >= 0)
+    println(a)
+
+fn fresh() string[]:
+    return from(["zed".concat("")])
+
+fn pick(peek string[] xs) peek string:
+    return xs[0]
+
+fn grow_n(poke string[] xs) i32:
+    xs.push("eve".concat(""))
+    return 0
+
+enum V:
+    A(string[])
+    B
+
+fn show(...string args) ~:
+    println(args[0])
+
+fn s12v(nom V o, ...string args) ~:
+    println(args[0])
+    match nom o:
+        V.A(_) -> ~
+        V.B -> ~
+
+fn main() i32:
+    let V names = V.A(from(["ann".concat(""), "bob".concat("")]))
+    match names:
+        V.A(arr) ->
+            s12v(nom names, arr...)
+        V.B -> ~
+    return 0

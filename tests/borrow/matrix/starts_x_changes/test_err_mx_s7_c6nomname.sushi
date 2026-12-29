@@ -1,6 +1,7 @@
-# Matrix cell S12xC3. Start: a typed variadic parameter, filled by a bloom. Change: a write through a `poke` name of the owner.
+# Matrix cell S7xC6nomname. Start: a parameter, seen from the call. Change: a move of the owner by a `nom` name of a `match`.
+# The owner is an enum that holds an array; the callee moves it by `match nom`.
 # The view is used after the change, so the program is refused.
-# EXPECT_ERROR_CODES_EXACT: CE2422
+# EXPECT_ERROR_CODES_EXACT: CE2412
 
 struct P:
     string n
@@ -30,14 +31,20 @@ fn grow_n(poke string[] xs) i32:
     xs.push("eve".concat(""))
     return 0
 
-fn run12(...string args) ~:
-    let string x = args[0]
-    let poke string[] w = args
-    w := fresh()
-    println(x)
-    return ~
+enum V:
+    A(string[])
+    B
+
+fn f7v(string a, nom V v) ~:
+    println(a)
+    match nom v:
+        V.A(nom y2) -> eat(nom y2)
+        V.B -> ~
 
 fn main() i32:
-    let string[] names = from(["ann".concat(""), "bob".concat("")])
-    run12(names...)
+    let V names = V.A(from(["ann".concat(""), "bob".concat("")]))
+    match names:
+        V.A(arr) ->
+            f7v(arr[0], nom names)
+        V.B -> ~
     return 0

@@ -1,6 +1,7 @@
-# Matrix cell S12xC7. Start: a typed variadic parameter, filled by a bloom. Change: an explicit free of the owner.
+# Matrix cell S2pokexC6matchnom. Start: a `let poke` of a part. Change: a move of the owner by `match nom`.
+# The owner is an enum that holds an array; the start reads the payload.
 # The view is used after the change, so the program is refused.
-# EXPECT_ERROR_CODES_EXACT: CE2422
+# EXPECT_ERROR_CODES_EXACT: CE2412
 
 struct P:
     string n
@@ -30,13 +31,18 @@ fn grow_n(poke string[] xs) i32:
     xs.push("eve".concat(""))
     return 0
 
-fn run12(...string args) ~:
-    let string x = args[0]
-    args.destroy()
-    println(x)
-    return ~
+enum V:
+    A(string[])
+    B
 
 fn main() i32:
-    let string[] names = from(["ann".concat(""), "bob".concat("")])
-    run12(names...)
+    let V names = V.A(from(["ann".concat(""), "bob".concat("")]))
+    match names:
+        V.A(poke arr) ->
+            let poke string x = arr[0]
+            match nom names:
+                V.A(_) -> ~
+                V.B -> ~
+            println(x)
+        V.B -> ~
     return 0
