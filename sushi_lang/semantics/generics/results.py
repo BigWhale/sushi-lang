@@ -145,13 +145,18 @@ def signature_result_arms(ret_type: Optional[Type],
     ONE derivation, read by the typecheck pass and by the backend's declaration of a
     library function, so a call is typed and declared as the same Result (#541). An
     explicit `Result@(T, E)` return is its own two arms and is never wrapped again; any
-    other return is wrapped with the spelled `| E`. None is a BARE signature (no `| E`,
-    docs/design/error-channel.md), a return that is already the interned enum, or a
-    `Result` reference with the wrong arity.
+    other return is wrapped with the spelled `| E`, a `Result` too: the copy of a template
+    `T | E` with `T` a `Result` answers a nested `Result` (#1654). None is a BARE signature
+    (no `| E`, docs/design/error-channel.md), a return that is already the interned enum,
+    or a `Result` reference with the wrong arity.
     """
     from sushi_lang.semantics.generics.types import GenericTypeRef
 
-    if ret_type is None or is_result_enum(ret_type):
+    if ret_type is None:
+        return None
+    if err_type is not None and not isinstance(ret_type, GenericTypeRef):
+        return ret_type, err_type
+    if is_result_enum(ret_type):
         return None
     if isinstance(ret_type, GenericTypeRef) and ret_type.base_name == "Result":
         if len(ret_type.type_args) == 2:

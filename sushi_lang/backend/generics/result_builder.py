@@ -44,7 +44,7 @@ def channel_result_of(codegen: 'LLVMCodegen', fn) -> Optional[EnumType]:
         # A function's spelled return is interned by the resolve pass, never here (#857).
         raise_internal_error(
             "CE0015", message=f"{fn.name}: a spelled Result return reached the backend unstamped")
-    if is_result_enum(ret):
+    if is_result_enum(ret) and getattr(fn, "err_type", None) is None:
         return ret
     arms = signature_result_arms(ret, getattr(fn, "err_type", None))
     if arms is None:

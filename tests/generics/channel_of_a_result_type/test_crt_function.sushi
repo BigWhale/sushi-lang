@@ -1,0 +1,22 @@
+# A generic function with the return `T | E` answers `Result@(T, E)`. When `T` is a `Result`
+# itself, the answer is a nested `Result`, as the explicit return
+# `Result@(Result@(string, StdError), StdError)` of a concrete function is.
+# EXPECT_STDOUT_EXACT: "ok ab\nok 7\nok s\n"
+# EXPECT_NO_LEAKS: true
+
+fn chk@(T)(nom T a) T | StdError:
+    return Result.Ok(a)
+
+fn main() i32:
+    let Result@(string, StdError) r = Result.Ok("a".concat("b"))
+    match chk(nom r):
+        Result.Ok(inner) -> println("ok {inner.realise("none".concat(""))}")
+        Result.Err(_) -> println("err")
+    let Result@(i32, StdError) n = Result.Ok(7)
+    match chk(nom n):
+        Result.Ok(inner) -> println("ok {inner.realise(0)}")
+        Result.Err(_) -> println("err")
+    match chk(nom "s".concat("")):
+        Result.Ok(v) -> println("ok {v}")
+        Result.Err(_) -> println("err")
+    return 0

@@ -1,0 +1,25 @@
+# A generic method and a generic static with the return `T | E` answer a nested `Result`
+# when `T` is a `Result`.
+# EXPECT_STDOUT_EXACT: "method ab\nstatic 7\n"
+# EXPECT_NO_LEAKS: true
+
+struct W:
+    i32 k
+
+extend W wrap@(T)(nom T a) T | StdError:
+    return Result.Ok(a)
+
+extend W static make@(T)(nom T a) T | StdError:
+    return Result.Ok(a)
+
+fn main() i32:
+    let W w = W(1)
+    let Result@(string, StdError) r = Result.Ok("a".concat("b"))
+    match w.wrap(nom r):
+        Result.Ok(inner) -> println("method {inner.realise("none".concat(""))}")
+        Result.Err(_) -> println("err")
+    let Result@(i32, StdError) n = Result.Ok(7)
+    match W.make(nom n):
+        Result.Ok(inner) -> println("static {inner.realise(0)}")
+        Result.Err(_) -> println("err")
+    return 0
