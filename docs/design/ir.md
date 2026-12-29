@@ -1902,37 +1902,23 @@ whose scrutinee has an error (7.8), and a name of a constant whose initializer h
 | whether a producer makes a LENT or an OWNED iterator | the producer's `shir_id` |
 | whether a lent iterator's state goes to the heap, because the iterator leaves through a `peek` return | the producer's or adapter's `shir_id` |
 | whether a loop walks its iterator in place | the loop's `shir_id` |
-| the borrow region of a view: its owner set, the `shir_id` of its last use on each path, and the leaving ends (below) | the `LocalId` of the local that holds the view |
+| the loans of a view (`Loan`): each owner, and the place under it, through each view that it reads out of (`loan_closure`) | the `LocalId` of the local that holds the view |
 
-**A leaving end of a region.** An arm of an `if` or a `match` that always leaves the scope of
-a view (a `return`, a `break`, a `continue`) has no later use of the view on its path, also when
-the path that skips the arm uses the view again. So the region row has a third field, `leaving`.
-It holds the block of each such arm with no use of the view, where the region ends at the top of
-the arm, and each end of the region in such an arm when a later statement uses the view.
-A use in such an arm that is a last use of the view is no leaving end: the path that skips the
-arm has no use, so an arm with no use of that branch ends the region at its top, as for any
-other branch. `until` holds the last uses in `leaving` too, so the statement after a last use
-reads one field. A change of the owner in such an arm,
-after the end of the region, is legal, and a use after that change is CE2412.
-
-**A leaving end in a loop.** A loop that uses a view, and that does not hold its `let`, reads
-the view again in the next round. So the view is live on each path to the next round: a
-`continue`, the end of the body, and the exit of an inner loop. A `break`, a `return` or a
-call that never returns leaves the loop for good. After it, only the statements after the
-loop can read the view, and after a `return` none can. `leaving` also holds each node of the
-loop where the view stops being live: the block of an arm or of a loop body (at its top), an
-`if` with no `else` (on its zero edge), and any other statement (after it). The view is dead
-on every path from such a node, so the paths that meet have the same open regions. So
-`g.push(..)` and then `break`, in a walk of a view of `g`, is legal when no statement after the
-loop uses the view (#1603). A change that can reach the next round is CE2412. The check of a view on SLIR reads these
-ends from the liveness of the view local (`slir/borrowck/liveness.py`); no row holds them.
+**The end of a region.** `borrow` writes no last use and no end of a region: no row holds
+them. The SLIR lowering begins the region of a view at its write, over the places of its
+`Loan` rows, and the check of a view on SLIR reads where the region ends from the liveness of
+the view local (`slir/borrowck/liveness.py`). An arm that always leaves the scope of a view (a
+`return`, a `break`, a `continue`) has no later use of the view on its path, so a change of the
+owner there is legal; a use after that change is CE2412. A loop that uses a view, and that
+does not hold its `let`, reads the view again in the next round, so a change that can reach
+the next round is CE2412, and `g.push(..)` and then `break`, in a walk of a view of `g`, is
+legal when no statement after the loop uses the view (#1603).
 
 **A source that is evaluated one time.** The source of a walk and of a counted loop runs one
 time, before the first round. A round reads only a part of it (the liveness on SLIR sees it): the container of a direct walk, the place of a walk in place,
 and what a lent iterator holds. A view that is in no such part is dead after the source, unless
-the body or a later path reads it. Then `leaving` holds the `shir_id` of the iterable
-(`read_once`, the same module), and the region ends before the header, on the path with no
-round too. So `foreach(n in 0..v.len()): g.push(..)` is legal for a view `v` of `g` (#1604),
+the body or a later path reads it. Then the region ends before the header, on the path with
+no round too. So `foreach(n in 0..v.len()): g.push(..)` is legal for a view `v` of `g` (#1604),
 and so is `foreach(n in v.clone().iter()): g.push(..)` (#1612). The condition of a `while` runs
 in each round, so a view in it is live for the whole loop.
 
@@ -2405,15 +2391,15 @@ of a borrow of a local (CE2403, CE2407, CE2408, CE2412): `swap(poke p.x, poke p.
 legal, and `swap(poke p.x, poke p.x)` is CE2403. A lent iterator of a producer that a call
 takes (`p.left.add_all(nom p.right.iter())`) holds the field place of its container, and a
 bare foreach item holds the field place of the walked container (`BorrowState.held_place`):
-a `poke self` call on a sibling field in the body does not invalidate it. SLIR keeps the
+a `poke self` call on a sibling field in the body does not change it. SLIR keeps the
 same field place in the region of the item (`lower_views._region_root`); a field of a constant goes to
 `reject_borrow_of_constant` at the name of the constant, and a field of a temporary is
 CE2404. Its text spells each field after a root that a call of a function or a construction
 gives as `<expression>` (`make().x` is `<expression>.x`, `temporary_spelled`). A field write goes through `reject_readonly_write` at the root, at the
 statement: CE2408, CE2414, CE2421, CE2422, CE2426, and CE2429 for a root past a call
 boundary, with a note at the boundary. Then the field is read, the value is checked, a
-change of the root invalidates each let-borrow of it (`check_owner_not_borrowed`, CE2412 at
-a later use), and the value is a consuming use. Each field of a `StructInit`, in the written
+change of the root is a change of each view of it (the check of a view on SLIR gives
+CE2412 at a later use), and the value is a consuming use. Each field of a `StructInit`, in the written
 order (7.4), and each part of a `TupleInit` is a consuming use by its position, as each
 payload of an `EnumInit` is. A construction reads each field (each payload) first and then
 takes each, as a call does with its arguments, so two takes of one local in one construction

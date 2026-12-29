@@ -236,7 +236,7 @@ deriving it in several.
   slice of a plain base, and a built-in method of a plain receiver (`ReadOperand.late`). So
   `xs.same()[0].q[change(poke xs)]` is CE2412. A `match` copies a plain part at its position
   (#1617), so `match (xs.same()[0].q, change(poke xs))` is legal. The one check
-  of each case is `report_changes_before_the_end` (`passes/borrow/calls.py`).
+  of each case is the check of a view on SLIR (`slir/borrowck/`).
 - **The borrow of a read-only receiver ends when the call returns.** A call of a method with a
   plain `self` or a `peek self` borrows its receiver while the method runs, as a built-in method
   does. So only a `poke` or a `nom` argument of the SAME call conflicts with it:
@@ -256,15 +256,22 @@ deriving it in several.
   A hole, a base, an operand or a receiver that a later part changes is CE2412
   (`"{s.sleft(2)} {change(poke s)}"`). The order of evaluation decides:
   `"{change(poke s)} {s.sleft(2)}"` is legal and reads the new text. The rule is the same for a
-  method of a program, of a perk and of the stdlib. A written `peek` or `poke`, a plain
-  argument and a `poke self` receiver keep their borrow for the statement, so
-  `W(n: count(s), s: s)` is CE2401. Rust gives the same answer for the receiver: a borrow
-  ends at its last use.
+  method of a program, of a perk and of the stdlib. A written `peek`, a plain argument and a
+  `poke self` receiver keep their borrow for the statement, so `W(n: count(s), s: s)` is
+  CE2401. A written `poke` argument ends when its call returns, unless the answer holds a loan
+  of that place (#1443): `two(rebind(poke names), names[0])` is legal when `rebind` answers an
+  `i32`. So a read in a later call beside a `poke` receiver whose call returned is legal too.
+  Rust gives the same answer for the receiver: a borrow ends at its last use.
+- **A `poke` reference that begins is a change of its place.** For each other live view of the
+  place, the begin of a `poke` reference (a `let poke`, a `poke` binder) is a change, as a write
+  is: a use of that view after it is CE2412. Beside a live reference of the same storage, a
+  second `poke` reference is CE2403, and a `peek` and a `poke` one are CE2407. The one check is
+  the check of a view on SLIR (`slir/borrowck/views.py`).
 - **A view reads each binding and each reference that its sources name.** The answer of a call
   with a `peek` return reads the storage of its sources (section 10h), so with
   `let peek string v = s`, the operand `v.sleft(9)` is a use of `v`, as the operand `v` is.
-  `both(v.sleft(9), poke s)` is CE2412, as `both(v, poke s)` is. The pass finds the root of
-  each source, and of each source of a source (`_places_read`, `passes/borrow/calls.py`): for a
+  `both(v.sleft(9), poke s)` is CE2412, as `both(v, poke s)` is. The check finds the root of
+  each source, and of each source of a source (the `Loan` rows, through each view): for a
   `let` view, a `peek` or a `poke` reference and a binder, in an argument, a hole, a base, a
   repeat value, an operand and a part of a tuple literal. A lent iterator (section 10g) reads
   what its producer, its clone or its adapters read (`iterator_inputs`), also as the receiver
@@ -279,8 +286,8 @@ deriving it in several.
   view, section 10h, or a binding) is CE2412. A use of the moved owner in a later part of the
   same expression, in the call or outside it, gives no second error (no CE2405 after the
   CE2401 or the CE2412). Rust gives two errors there (E0505 and E0382); Sushi gives one,
-  because the second follows from the first. The reports of the expression wait for its end
-  (`logged_changes`), so the order of the parts does not matter. Each other change, each other
+  because the second follows from the first. The check of a view groups the faults of one
+  change (`slir/borrowck/report.py`), so the order of the parts does not matter. Each other change, each other
   owner and each use in a later statement keeps its own error. A call whose body changes two
   `var`s makes two changes, so it gives an error for each `var` that an operand reads; an
   operand that borrows the two has one error. When a later part changes the place of an operand that
@@ -464,8 +471,7 @@ field of the owner) does not end the nested binder, and neither does it end a `l
 of the outer binder. A change that overlaps it (the walked field, an element of it, or the
 whole owner) ends it, and a later use is [CE2412](../error-catalog.md#ce2412). The rule is the
 same when the outer form is a `foreach` and when it is a `match`. The bare binder of an outer
-`match` itself freezes its whole owner, so a use of that binder after a change of a sibling
-field is CE2412.
+`match` reads its own part only (ruling R5, #1614): a change of a sibling field does not end it.
 
 ```sushi
 foreach(p in h.xs.iter()):
@@ -630,11 +636,11 @@ A `let`-borrow, a destructure binder of a borrowed tuple, a reference binding an
 owner that such a binding reads out of (`BorrowState.borrows_from`, a set), and each owner
 is frozen until the last use of the binding (#1258):
 
-- a change of ANY owner in the set invalidates the binding, and a use after the change is
+- a change of ANY owner in the set is a change of the binding, and a use after the change is
   [CE2412](../error-catalog.md#ce2412);
 - the diagnostic names the owner that changed, not the first owner in the set;
 - a destructure binder of a borrowed tuple reads out of every owner of the whole;
-- the invalidation is a fact of a path. Each path that changes an owner and then uses the binding
+- the change is a fact of a path. Each path that changes an owner and then uses the binding
   is an error, also when another path changed the owner too.
 
 **A change goes on through a binder and through a reference (#1607, #1610).** A view can come out
@@ -845,7 +851,8 @@ element that is read out of the answer (`s.trim()[0]`) is a copy too, and a `let
 nothing. A change of a field in the same statement is refused only when a source reads that
 field: `p.left.grow(p.right[0].trim())` and `"{p.a.trim()} {change(poke p.b)}"` are legal, when
 the call itself makes the change and when a later part of the statement makes it. A source
-that reads through a `let` view, a binder of a `match` or a reference freezes the whole owner. The
+that reads through a `let` view, a binder of a `match` or a reference holds the part that the
+binding reads (ruling R5, #1614). The
 typecheck pass
 writes where the sources stand in the call (the source row of `TypeckResults`,
 `docs/design/ir.md` 7.3), and the borrow pass reads the owners there.
