@@ -51,7 +51,7 @@ fn grow_n_map(poke HashMap@(string, i32) xs) i32:
 fn main() i32:
     let HashMap@(string, i32) names = make_map()
     foreach(x in names.keys()):
-        let fn() -> i32 f = |~| names.len() as i32
-        f()
+        let fn() -> i32 fc = |~| names.len() as i32
+        fc()
         println(x)
     return 0

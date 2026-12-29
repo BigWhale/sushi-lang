@@ -5,6 +5,6 @@ main is what the compiler of main does: green (each program gives its expected r
 A red program is red_err_mx_<id>.sushi or red_mx_<id>.sushi: the runner does not run it. Its header has the correct directives and a line "# MAIN:" with what main does.
 expect is the correct codes of the error program. ruling names the ruling that decides a cell (P1-R1, P1-R5). note tells why one of the two programs is missing.
 Each program holds the base program and the helpers: struct P, eat, grow, two, two2, fresh, pick. two and two2 read b in an assert, so that no warning stops a success program.
-A program declares p only when it uses it, because an unused local is a warning. The owner is names, a unit var g (C9) or a field q.xs (C11).
+A program declares p only when it uses it, because an unused local is a warning. The owner is names, a unit var g (C9), a field q.xs (C11), an enum (C6nomname, C6matchnom) or the variadic parameter args (S12).
 Groups: starts_x_changes (list 1 x list 2), paths, timing, parts, escapes (lists 3 to 6 against the bases), starts_x_timing, paths_x_timing (lists 1 and 3 x list 4).
 Run the matrix with: uv run python tests/run_tests.py --filter matrix

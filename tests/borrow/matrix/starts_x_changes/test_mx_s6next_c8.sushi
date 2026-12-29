@@ -1,7 +1,6 @@
-# Matrix cell S2pokexC3. Start: a `let poke` of a part. Change: a write through a `poke` name of the owner.
+# Matrix cell S6nextxC8. Start: the item of a `foreach` over a user type with `next()`. Change: the free of a temporary owner at the end of its statement.
 # No use of the view follows a change of its storage, so the program is legal.
-# MAIN: the success program is refused with CE2403: 'names' already has an active poke borrow (only one exclusive borrow allowed)
-# EXPECT_STDOUT_EXACT: "ann\n"
+# EXPECT_STDOUT_EXACT: "zed\n"
 # EXPECT_NO_LEAKS: true
 
 struct P:
@@ -32,10 +31,18 @@ fn grow_n(poke string[] xs) i32:
     xs.push("eve".concat(""))
     return 0
 
+struct Cur:
+    string[] xs
+    i32 i
+
+extend Cur next(poke self) Maybe@(string):
+    if (self.i >= self.xs.len() as i32):
+        return Maybe.None
+    let string s = self.xs[self.i].clone()
+    self.i := self.i + 1
+    return Maybe.Some(s)
+
 fn main() i32:
-    let string[] names = from(["ann".concat(""), "bob".concat("")])
-    let poke string x = names[0]
-    println(x)
-    let poke string[] w = names
-    w := fresh()
+    foreach(x in Cur(fresh(), 0)):
+        println(x)
     return 0

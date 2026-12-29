@@ -33,7 +33,7 @@ fn grow_n(poke string[] xs) i32:
 fn main() i32:
     let string[] names = from(["ann".concat(""), "bob".concat("")])
     let poke string x = names[0]
-    let fn() -> i32 f = |~| names.len() as i32
-    f()
+    let fn() -> i32 fc = |~| names.len() as i32
+    fc()
     println(x)
     return 0

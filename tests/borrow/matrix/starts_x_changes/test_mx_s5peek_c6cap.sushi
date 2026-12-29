@@ -37,6 +37,6 @@ fn main() i32:
         Maybe.Some(peek x) ->
             println(x)
         Maybe.None -> ~
-    let fn() -> i32 f = |~| names.len() as i32
-    f()
+    let fn() -> i32 fc = |~| names.len() as i32
+    fc()
     return 0

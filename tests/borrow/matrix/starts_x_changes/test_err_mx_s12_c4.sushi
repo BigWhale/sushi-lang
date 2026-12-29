@@ -1,8 +1,6 @@
-# Matrix cell S2xC3. Start: a `let peek` of a part. Change: a write through a `poke` name of the owner.
-# No use of the view follows a change of its storage, so the program is legal.
-# MAIN: the success program is refused with CE2407: cannot have peek and poke borrows of 'names' simultaneously
-# EXPECT_STDOUT_EXACT: "ann\n"
-# EXPECT_NO_LEAKS: true
+# Matrix cell S12xC4. Start: a typed variadic parameter, filled by a bloom. Change: a method that writes the owner.
+# The view is used after the change, so the program is refused.
+# EXPECT_ERROR_CODES_EXACT: CE2422
 
 struct P:
     string n
@@ -32,10 +30,13 @@ fn grow_n(poke string[] xs) i32:
     xs.push("eve".concat(""))
     return 0
 
+fn run12(...string args) ~:
+    let string x = args[0]
+    args.push("eve".concat(""))
+    println(x)
+    return ~
+
 fn main() i32:
     let string[] names = from(["ann".concat(""), "bob".concat("")])
-    let peek string x = names[0]
-    println(x)
-    let poke string[] w = names
-    w := fresh()
+    run12(names...)
     return 0

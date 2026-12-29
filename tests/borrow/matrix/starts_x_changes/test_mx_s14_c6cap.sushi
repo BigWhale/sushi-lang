@@ -36,7 +36,7 @@ const string[2] K = ["ann", "bob"]
 fn main() i32:
     let string[] names = from(["ann".concat(""), "bob".concat("")])
     let string x = K[0]
-    let fn() -> i32 f = |~| names.len() as i32
-    f()
+    let fn() -> i32 fc = |~| names.len() as i32
+    fc()
     println(x)
     return 0

@@ -1,0 +1,43 @@
+# Matrix cell S12xC3. Start: a typed variadic parameter, filled by a bloom. Change: a write through a `poke` name of the owner.
+# The view is used after the change, so the program is refused.
+# EXPECT_ERROR_CODES_EXACT: CE2422
+
+struct P:
+    string n
+    string m
+
+fn eat(nom string[] xs) i32:
+    return xs.len() as i32
+
+fn grow(poke string[] xs) ~:
+    xs.push("eve".concat(""))
+
+fn two(string a, i32 b) ~:
+    assert(b >= 0)
+    println(a)
+
+fn two2(i32 b, string a) ~:
+    assert(b >= 0)
+    println(a)
+
+fn fresh() string[]:
+    return from(["zed".concat("")])
+
+fn pick(peek string[] xs) peek string:
+    return xs[0]
+
+fn grow_n(poke string[] xs) i32:
+    xs.push("eve".concat(""))
+    return 0
+
+fn run12(...string args) ~:
+    let string x = args[0]
+    let poke string[] w = args
+    w := fresh()
+    println(x)
+    return ~
+
+fn main() i32:
+    let string[] names = from(["ann".concat(""), "bob".concat("")])
+    run12(names...)
+    return 0

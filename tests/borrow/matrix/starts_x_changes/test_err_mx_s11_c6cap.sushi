@@ -45,8 +45,8 @@ fn grow_n_res(poke Result@(string, E)[] xs) i32:
 fn run() i32 | E:
     let Result@(string, E)[] names = from([Result.Ok("ann".concat("")), Result.Ok("bob".concat(""))])
     foreach(x?? in names.iter()):
-        let fn() -> i32 f = |~| names.len() as i32
-        f()
+        let fn() -> i32 fc = |~| names.len() as i32
+        fc()
         println(x)
     return Result.Ok(0)
 

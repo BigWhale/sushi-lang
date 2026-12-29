@@ -34,8 +34,8 @@ fn main() i32:
     let string[] names = from(["ann".concat(""), "bob".concat("")])
     match names.get(0):
         Maybe.Some(x) ->
-            let fn() -> i32 f = |~| names.len() as i32
-            f()
+            let fn() -> i32 fc = |~| names.len() as i32
+            fc()
             println(x)
         Maybe.None -> ~
     return 0

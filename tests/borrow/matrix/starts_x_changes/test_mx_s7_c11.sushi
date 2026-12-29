@@ -35,10 +35,6 @@ struct Q:
     string[] xs
     string m
 
-fn f7n(string a, nom string[] b) ~:
-    println(a)
-    println(b.len())
-
 fn main() i32:
     let Q q = Q(from(["ann".concat(""), "bob".concat("")]), "m".concat(""))
     two(q.xs[0], 0)

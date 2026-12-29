@@ -34,8 +34,8 @@ fn run9@(...Ts)(...Ts args) ~:
     let string[] names = from(["ann".concat(""), "bob".concat("")])
     expand(_ in args):
         let string x = names[0]
-        let fn() -> i32 f = |~| names.len() as i32
-        f()
+        let fn() -> i32 fc = |~| names.len() as i32
+        fc()
         println(x)
     return ~
 

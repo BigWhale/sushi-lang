@@ -47,8 +47,8 @@ fn run() i32 | E:
     let Result@(string, E)[] names = from([Result.Ok("ann".concat("")), Result.Ok("bob".concat(""))])
     foreach(x?? in names.iter()):
         println(x)
-    let fn() -> i32 f = |~| names.len() as i32
-    f()
+    let fn() -> i32 fc = |~| names.len() as i32
+    fc()
     return Result.Ok(0)
 
 fn main() i32:

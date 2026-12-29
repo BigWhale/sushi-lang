@@ -31,10 +31,6 @@ fn grow_n(poke string[] xs) i32:
     xs.push("eve".concat(""))
     return 0
 
-fn f7n(string a, nom string[] b) ~:
-    println(a)
-    println(b.len())
-
 fn main() i32:
     let string[] names = from(["ann".concat(""), "bob".concat("")])
     two(names[0], 0)

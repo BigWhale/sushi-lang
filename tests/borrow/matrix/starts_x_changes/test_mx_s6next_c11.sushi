@@ -1,0 +1,55 @@
+# Matrix cell S6nextxC11. Start: the item of a `foreach` over a user type with `next()`. Change: a take of the field that is the owner.
+# No use of the view follows a change of its storage, so the program is legal.
+# EXPECT_STDOUT_EXACT: "ann\nbob\n"
+# EXPECT_NO_LEAKS: true
+
+struct P:
+    string n
+    string m
+
+fn eat(nom string[] xs) i32:
+    return xs.len() as i32
+
+fn grow(poke string[] xs) ~:
+    xs.push("eve".concat(""))
+
+fn two(string a, i32 b) ~:
+    assert(b >= 0)
+    println(a)
+
+fn two2(i32 b, string a) ~:
+    assert(b >= 0)
+    println(a)
+
+fn fresh() string[]:
+    return from(["zed".concat("")])
+
+fn pick(peek string[] xs) peek string:
+    return xs[0]
+
+fn grow_n(poke string[] xs) i32:
+    xs.push("eve".concat(""))
+    return 0
+
+struct Q:
+    string[] xs
+    string m
+
+struct Cur:
+    string[] xs
+    i32 i
+
+extend Cur next(poke self) Maybe@(string):
+    if (self.i >= self.xs.len() as i32):
+        return Maybe.None
+    let string s = self.xs[self.i].clone()
+    self.i := self.i + 1
+    return Maybe.Some(s)
+
+fn main() i32:
+    let Q q = Q(from(["ann".concat(""), "bob".concat("")]), "m".concat(""))
+    let Cur cur = Cur(q.xs.clone(), 0)
+    foreach(x in cur):
+        println(x)
+    eat(nom q.xs)
+    return 0

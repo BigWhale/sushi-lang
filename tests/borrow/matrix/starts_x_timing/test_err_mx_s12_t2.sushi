@@ -1,6 +1,6 @@
-# Matrix cell S12xT2. Start: a typed variadic parameter, filled by a bloom. Timing: the change is in a later part of the same expression.
+# Matrix cell S12xT2. Start: a typed variadic parameter, filled by a bloom. The callee rebinds its variadic parameter. Timing: the change is in a later part of the same expression.
 # The view is used after the change, so the program is refused.
-# EXPECT_ERROR_CODES_EXACT: CE2412
+# EXPECT_ERROR_CODES_EXACT: CE2422
 
 struct P:
     string n
@@ -26,19 +26,20 @@ fn fresh() string[]:
 fn pick(peek string[] xs) peek string:
     return xs[0]
 
-var string[] g = from([])
+fn grow_n(poke string[] xs) i32:
+    xs.push("eve".concat(""))
+    return 0
 
-fn reset() ~:
-    g := fresh()
+fn rebind(poke string[] xs) i32:
+    xs := fresh()
+    return 0
 
-fn show9(...string args) ~:
-    reset()
-    println(args[0])
-
-fn show(...string args) ~:
-    println(args[0])
+fn run12(...string args) ~:
+    let string x = args[0]
+    two(x, rebind(poke args))
+    return ~
 
 fn main() i32:
-    g := from(["ann".concat(""), "bob".concat("")])
-    show9(g...)
+    let string[] names = from(["ann".concat(""), "bob".concat("")])
+    run12(names...)
     return 0
