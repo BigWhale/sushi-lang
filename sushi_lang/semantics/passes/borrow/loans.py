@@ -13,11 +13,11 @@ class (gate `tests/unit/test_borrow_loans_of_is_total.py`):
 - a literal and a constant: no loan, the program keeps the storage;
 - any other value: a temporary (`TemporaryOwner`), freed at the end of its statement.
 
-R1 (a view of a whole value is another name for it) is not in the name arm. It is in two
-places: the owner sets of the pass (the kind column `KindRow.judged_by_its_owners`, and
-`name_behind`), and the `Loan` rows that SLIR reads (`loan_closure`, kept by `note_view` and
-written by `write_loans`): the rows of a view are the closure over the views, with the places
-composed.
+R1 (a view of a whole value is another name for it) is not in the name arm. The pass spells
+it one time, `_whole_view_of`, which `name_behind` and `is_a_name_for` walk; the kind column
+`KindRow.judged_by_its_owners` names the kinds that are such views. The `Loan` rows that SLIR
+reads are the closure over the views, with the places composed (`loan_closure`, kept by
+`note_view` and written by `write_loans`).
 
 Each place where a view starts gives the answer to `state.record_loans`. No other code builds
 an owner set. The private functions below are the arms and their walks.
@@ -540,40 +540,41 @@ def adapts_a_view(checker: 'BorrowChecker', value: object) -> bool:
 # What a clone only copies
 
 
+def _whole_view_of(checker: 'BorrowChecker', local: 'Owner') -> frozenset['Owner']:
+    """The names whose whole value `local` views (R1: such a view is another name for each of
+    them). Empty for a name that owns its value, a lent iterator included, and for a view
+    of a part."""
+    state = checker.borrow_state.get(local)
+    if state is None or row_of(state).owns_value_and_borrows or row_of(
+            state).iterator_borrows in (IteratorBorrows.OWNERS, IteratorBorrows.OWNERS_AND_VIEWS):
+        return frozenset()
+    held = [view for view in state.places if view.owner != local]
+    if not held or any(view.place != Place(exact=True) for view in held):
+        return frozenset()
+    return frozenset(view.owner for view in held)
+
+
 def name_behind(checker: 'BorrowChecker', local: 'Owner') -> 'Owner':
     """The name that `local` is another name for (R1): through each view of the whole of one
     other name, to a name that is no such view. A name that owns its value is itself."""
     seen = {local}
     while True:
-        state = checker.borrow_state.get(local)
-        if state is None or row_of(state).owns_value_and_borrows:
+        behind = _whole_view_of(checker, local)
+        if len(behind) != 1:
             return local
-        held = {view.owner for view in state.places if view.owner != local}
-        if len(held) != 1 or not all(view.place == Place(exact=True) for view in state.places
-                                     if view.owner != local):
+        (owner,) = behind
+        if owner in seen or isinstance(owner, TemporaryOwner):
             return local
-        behind = held.pop()
-        if behind in seen or isinstance(behind, TemporaryOwner):
-            return local
-        seen.add(behind)
-        local = behind
+        seen.add(owner)
+        local = owner
 
 
 def is_a_name_for(checker: 'BorrowChecker', local: 'Owner', names: AbstractSet['Owner']) -> bool:
     """Is `local` one of `names`, or a view of the whole of one, through each view (R1)?"""
-    return _views_one_of(checker, local, names)
-
-
-def _views_one_of(checker: 'BorrowChecker', local: 'Owner', params: AbstractSet['Owner']) -> bool:
-    if local in params:
+    if local in names:
         return True
-    state = checker.borrow_state.get(local)
-    if not params or state is None or row_of(state).iterator_borrows in (
-            IteratorBorrows.OWNERS, IteratorBorrows.OWNERS_AND_VIEWS):
-        return False
-    held = [view for view in state.places if view.owner != local]
-    return bool(held) and all(view.place == Place(exact=True)
-                              and _views_one_of(checker, view.owner, params) for view in held)
+    behind = _whole_view_of(checker, local) if names else frozenset()
+    return bool(behind) and all(is_a_name_for(checker, owner, names) for owner in behind)
 
 
 def clone_copies(checker: 'BorrowChecker', value: e.ShirExpr,
@@ -607,7 +608,7 @@ def _reads_the_storage_of(checker: 'BorrowChecker', value: e.ShirExpr, owner: 'O
     if _is_clone(checker, value):
         root = walk_place(value, Step.CALL,
                           crosses_call=lambda call: _is_clone(checker, call)).node
-        if isinstance(root, e.LocalRef) and _views_one_of(checker, root.local, {owner}):
+        if isinstance(root, e.LocalRef) and is_a_name_for(checker, root.local, {owner}):
             return False
         return _reads_the_storage_of(checker, root, owner)
     callee = _builtin_of(checker, value)
@@ -617,7 +618,7 @@ def _reads_the_storage_of(checker: 'BorrowChecker', value: e.ShirExpr, owner: 'O
     if callee is not None and callee.method.name == "clone" and answers_a_payload(checker, value):
         # The clone of a `Result` that holds an iterator clones the iterator (#1658).
         return any(not (isinstance(source, e.LocalRef)
-                        and _views_one_of(checker, source.local, {owner}))
+                        and is_a_name_for(checker, source.local, {owner}))
                    and _reads_the_storage_of(checker, source, owner)
                    for source in payload_inputs(checker, value, callee))
     return True
