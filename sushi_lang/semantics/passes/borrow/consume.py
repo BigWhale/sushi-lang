@@ -377,7 +377,7 @@ def bind(checker: 'BorrowChecker', node: s.Assign, dest: BorrowState) -> None:
     a new value is adopted, and a read of a borrow makes the binding a `let`-borrow of
     the owner, so the owner is frozen while the binding lives. A marked field take hands
     the field to the binding and spends its receiver; any other `Take` binds its place,
-    and the `Take` gets the decision of its place (#1661).
+    and the `Take` is decided with the provenance of its place (#1661).
     """
     value = node.value
     if isinstance(value, e.Take):
@@ -385,20 +385,20 @@ def bind(checker: 'BorrowChecker', node: s.Assign, dest: BorrowState) -> None:
         if root is not None:
             take(checker, value, root, value.place)
             return
-        _bind_value(checker, node, value.place, dest)
-        _decide_as_the_place(checker, value)
-        return
+        decide(checker, value, _let_provenance(checker, value.place),
+               source_class(checker, value))
+        value = value.place
     _bind_value(checker, node, value, dest)
 
 
-def _decide_as_the_place(checker: 'BorrowChecker', node: e.Take) -> None:
-    """The inert marker: the `Take` has the decision that its place got. A place with no
-    decision gives the `Take` the decision of its provenance."""
-    decision = checker.table().ownership_of(node.place.shir_id)
-    if decision is None:
-        decide(checker, node, source_provenance(checker, node), source_class(checker, node))
-    elif not checker.discovery_rounds and not checker.typecheck_failed:
-        checker.table().record_ownership(node.shir_id, decision)
+def _let_provenance(checker: 'BorrowChecker', value: e.ShirExpr) -> Provenance:
+    """The provenance that a `let` decides its value with. A lent iterator borrows its owners
+    and owns its value: the binding takes it (a `let` of a `let` that holds one moves it), so
+    it is no read through an owner. An inert `Take` is decided with the provenance of its
+    place, so the two decisions agree (#1661)."""
+    if is_lent(checker, value):
+        return Provenance.OWNED if isinstance(value, e.LocalRef) else Provenance.FRESH
+    return source_provenance(checker, value)
 
 
 def _bind_value(checker: 'BorrowChecker', node: s.Assign, value: e.ShirExpr,
@@ -412,14 +412,14 @@ def _bind_value(checker: 'BorrowChecker', node: s.Assign, value: e.ShirExpr,
         # A `let` of a `let` that holds a lent iterator moves it (ruling R-BA).
         source = checker.borrow_state[value.local]
         held = source.lent_value
-        consume_named(checker, value, Provenance.OWNED, value.loc)
+        consume_named(checker, value, _let_provenance(checker, value), value.loc)
         record_lent_binding(checker, dest, value, node.loc)
         if held is not None:    # a `nom` parameter has none, so its name stays
             dest.lent_value = held
         return
     if lent:
         # A lent iterator borrows its owners and owns its value, so the binding drops it.
-        decide(checker, value, Provenance.FRESH, source_class(checker, value))
+        decide(checker, value, _let_provenance(checker, value), source_class(checker, value))
         record_lent_binding(checker, dest, value, node.loc)
         return
     provenance = source_provenance(checker, value)
