@@ -1,7 +1,7 @@
 # A name of a `match` and an item of a `foreach` that read a temporary: a view of each one
 # that is used only in the arm or in the loop is legal. The temporary lives until the end of
 # the `match` or of the loop.
-# EXPECT_STDOUT_EXACT: "bob\nbo\nx\nbob:x\nbo\neve\nbo\nev\n"
+# EXPECT_STDOUT_EXACT: "bob\nbo\nx\nbob:x\nbo\neve\nbo\nev\nbo\nev\nzed\nzed\n"
 # EXPECT_NO_LEAKS: true
 use <collections/iter>
 
@@ -33,4 +33,11 @@ fn main() i32:
     foreach(y in make().iter().skip(0)):
         let string s = y
         println(s[0..2])
+    foreach(peek p in make().iter()):
+        let string t = p
+        println(t[0..2])
+    foreach(poke q in make().iter()):
+        q := "zed".concat("")
+        let string u = q
+        println(u)
     return 0

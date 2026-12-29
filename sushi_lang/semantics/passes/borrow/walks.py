@@ -253,7 +253,11 @@ def _declare_item(checker: 'BorrowChecker', node: s.Loop, source: s.Items,
                         bound_at_span=at, declared_at_span=written)
     checker.declare(state)
     frame_storage.note_item(checker, state, receiver)
-    if not _refuses_a_poke_item(checker, source, receiver, written, temporary) and not temporary:
+    refused = _refuses_a_poke_item(checker, source, receiver, written, temporary)
+    if temporary:
+        record_owners(checker.borrow_state, state, temporaries_of_root(checker, receiver),
+                      written, frame)
+    elif not refused:
         freeze_reference(checker, state, receiver, written, is_item=True, frame=frame,
                          writes=_item_can_free(checker, ty, receiver), bound_at=at,
                          siblings=frozenset() if walk is None else frozenset((walk.local,)))
