@@ -114,8 +114,8 @@ def view(low: Lowering, base: p.Place, node: e.Slice) -> p.Place:
     span = node.loc
     ty = low.type_of(node.base)
     if low.owns(ty):
-        bounds = [bound for bound in (node.start, node.end) if bound is not None]
-        settled = agg.settled(low, node.base, p.Copy(base), bounds)
+        written_bounds = [bound for bound in (node.start, node.end) if bound is not None]
+        settled = agg.settled(low, node.base, p.Copy(base), written_bounds)
         base = settled.place if isinstance(settled, p.Copy) else base
     start = index_operand(low, node.start)
     written = None if node.end is None else index_operand(low, node.end)
