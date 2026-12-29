@@ -31,7 +31,7 @@ The rules of the text are L1 to L17 of the migration plan, and the golden
   `closure(<parts>)`, and of an iterator `iterator(<parts>)`.
 - A statement: `<place> = <rvalue>`, `<place> = call <callee>(<operand> @<convention>, ...)`,
   `Drop(<place>)`, `DropIfSet(<place>, _F)`, `BeginBorrow(bN, [<loan>, ...], peek|poke, for _V)`
-  for the region of the local `_V`, `StorageLive(_N)`, `StorageDead(_N)`.
+  for the region of the local `_V` (`peek spine` for a region that reads the length only), `StorageLive(_N)`, `StorageDead(_N)`.
 - A terminator: `goto -> bbN`, `switchInt(<operand>) -> [<value>: bbN, ..., otherwise: bbN]`
   with `otherwise: unreachable` when no other value can reach it, `choice -> [bbN, ...]`,
   `return`,
@@ -245,7 +245,7 @@ PRINTERS: dict[type, Render] = {
     st.Drop: lambda n: f"Drop({show(n.place)})",
     st.DropIfSet: lambda n: f"DropIfSet({show(n.place)}, {_local(n.flag)})",
     st.BeginBorrow: lambda n: f"BeginBorrow({_borrow(n.id)}, [{', '.join(show(loan) for loan in n.loans)}], "
-                              f"{_MODES[n.mode]}, for {_local(n.view)})",
+                              f"{_MODES[n.mode]}{' spine' if n.spine else ''}, for {_local(n.view)})",
     st.StorageLive: lambda n: f"StorageLive({_local(n.local)})",
     st.StorageDead: lambda n: f"StorageDead({_local(n.local)})",
     # terminators (ir.md 8.8)

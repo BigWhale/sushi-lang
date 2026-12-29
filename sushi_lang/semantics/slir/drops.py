@@ -331,16 +331,18 @@ class DropPlacement:
     # -- borrow regions (ir.md 8.6) ------------------------------------------------------
 
     def begin_region(self, view: LocalId, owners: Sequence[p.Place], span: Span,
-                     mode: BorrowMode = BorrowMode.PEEK) -> list[st.SlirStatement]:
+                     mode: BorrowMode = BorrowMode.PEEK,
+                     spine: bool = False) -> list[st.SlirStatement]:
         """The region of `view` over the loans `owners`: one `BeginBorrow`, with the mode
-        `mode`. A region with no loan reads storage that the program keeps: it has none."""
+        `mode`, and the `spine` mark of a region that reads their length only. A region with
+        no loan reads storage that the program keeps: it has none."""
         if not owners:
             return []
         ident = BorrowId(self._borrows)
         self._borrows += 1
         self._open = [region for region in self._open if region.view != view]
         self._open.append(OpenRegion(view, ident, tuple(owners)))
-        return [st.BeginBorrow(ident, tuple(owners), mode, view, span)]
+        return [st.BeginBorrow(ident, tuple(owners), mode, view, span, spine)]
 
     def open_regions(self) -> tuple[OpenRegion, ...]:
         return tuple(self._open)

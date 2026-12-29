@@ -165,7 +165,9 @@ def test_a_call_that_changes_another_owner_of_its_argument_is_no_fault():
 def test_the_length_of_a_walk_is_reached_by_a_change_of_the_container_only():
     zero = p.Index(_local(1), p.Const(k.Int(0, I32)))
     types: list[Type] = [BLANK, STRINGS, I64, BLANK]
-    walk = [_live(2), _begin(2, _local(1)), _set(2, r.Len(_local(1)))]
+    spine = st.BeginBorrow(BorrowId(0), (_local(1),), BorrowMode.PEEK, LocalId(2), SPAN,
+                           spine=True)
+    walk = [_live(2), spine, _set(2, r.Len(_local(1)))]
     assert _check(*walk, _poke(zero), _read(READS[0]), types=types) == []
     assert len(_check(*walk, _poke(_local(1)), _read(READS[0]), types=types)) == 1
 
@@ -214,3 +216,10 @@ def test_a_call_that_changes_another_var_than_it_takes_inout_is_no_fault():
                     ((other, True),))
     function = _function([BLANK, STRING, STRING, BLANK], set(), _block(0, _ret(), grown))
     assert check_views(function, var_changes=lambda call: call.vars_changed) == []
+
+
+def test_a_region_with_no_spine_mark_is_reached_by_a_change_of_a_part():
+    zero = p.Index(_local(1), p.Const(k.Int(0, I32)))
+    types: list[Type] = [BLANK, STRINGS, I64, BLANK]
+    walk = [_live(2), _begin(2, _local(1)), _set(2, r.Len(_local(1)))]
+    assert len(_check(*walk, _poke(zero), _read(READS[0]), types=types)) == 1

@@ -30,7 +30,6 @@ from sushi_lang.semantics.slir.borrowck.touches import Touch, through, touches
 from sushi_lang.semantics.slir.function import SlirBlock, SlirFunction
 from sushi_lang.semantics.slir.ids import BlockId, LocalId
 from sushi_lang.semantics.slir.verify_flow import overlaps, successors
-from sushi_lang.semantics.typesys import BuiltinType
 
 #: The code of a change of an owner while a view of it is live.
 CHANGED_WHILE_VIEWED = "CE2412"
@@ -97,12 +96,12 @@ def check_views(function: SlirFunction, *,
                         found = [change for change in changes if change.frees or change.is_move]
                     else:
                         continue
-                    if _reads_the_spine(function, view):
+                    spine = all(begins[at].spine for at in regions)
+                    if spine:
                         found = [] if _keeps_the_storage(node) else [
                             change for change in found if change.frees or change.is_move]
                     hit = _first_hit(found, [begins[at] for at in sorted(regions)], addresses,
-                                     _reads_the_spine(function, view),
-                                     _loans_of_views(begun, begins))
+                                     spine, _loans_of_views(begun, begins))
                     if hit is None:
                         continue
                     seen.add(view)
@@ -252,21 +251,14 @@ def _first_hit(changes: list[Touch], regions: list[st.BeginBorrow],
 def _reaches(change: Touch, loan: p.Place, spine: bool = False) -> bool:
     """Whether `change` reaches the storage that `loan` names. A write that frees nothing
     and moves nothing, of a part under the loan (a plain element or field), keeps the
-    storage of the view: the view reads the new value. A view of the `spine` of its loans
-    (the length that a walk reads) is reached by no change of a part under them."""
+    storage of the view: the view reads the new value. A `spine` region (the length that a
+    walk reads, `BeginBorrow.spine`) is reached by no change of a part under its loans."""
     if not same_storage(change.place, loan):
         return False
     under = _under(_blind(change.place), _blind(loan))
     if spine and under:
         return False
     return change.frees or change.is_move or not under
-
-
-def _reads_the_spine(function: SlirFunction, view: LocalId) -> bool:
-    """Whether the region of `view` is over the container of a walk only: the view is a
-    plain number (the length that each round reads), which holds no part."""
-    ty = function.locals[view.index].ty
-    return isinstance(ty, BuiltinType) and ty is not BuiltinType.STRING
 
 
 def _keeps_the_storage(node: st.SlirStatement | tm.SlirTerminator) -> bool:

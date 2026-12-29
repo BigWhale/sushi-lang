@@ -3339,7 +3339,7 @@ Assign(Place, Rvalue, origin)
 Call(dest: Place, callee: SlirCallee, args: [(Operand, Convention)], origin)  # a STATEMENT (8.1)
 Drop(Place, origin)                  # RAII, unconditional
 DropIfSet(Place, flag: LocalId, origin)  # the conditional move, with a REAL bool local
-BeginBorrow(id: BorrowId, loans: [Place], mode: BorrowMode, view: LocalId)
+BeginBorrow(id: BorrowId, loans: [Place], mode: BorrowMode, view: LocalId, spine: bool)
 StorageLive(LocalId)
 StorageDead(LocalId)
 ```
@@ -3369,7 +3369,10 @@ last use (`iteration.md`, ruling 10). The pass that knows what a view reads writ
 (the `Loan` rows of `OwnershipResults`, 7.9), as it writes `Copy` / `Move`, and the lowering
 writes the rows into the `BeginBorrow`. `view` is a view local, an address local (8.2) or a
 local that holds a lent iterator. No statement ends a region: the region is open while a
-later read of `view` can come.
+later read of `view` can come. A `spine` region (printed `peek spine`) reads the length of
+its loans only: the length local of a direct walk. A change of a part under its loans, which
+moves no storage, does not reach it, and neither does a built-in that writes its receiver in
+place (#956).
 
 **The loans.** A loan is a FIELD PLACE: the owner, and each step of the loan row that names
 a field of a struct or a slot of an enum variant (`lower_views.loan_places`). A step that

@@ -213,7 +213,7 @@ not unwind, so a call needs no unwind edge and `Call` is a statement.
 | `Call` | `dest`, `callee`, `args`, `span`, `origin` | Call. `args` is a tuple of `(Operand, Convention)`. The result goes into `dest`. |
 | `Drop` | `place`, `span`, `origin` | An unconditional drop (RAII). |
 | `DropIfSet` | `place`, `flag`, `span`, `origin` | The drop of a conditionally moved local. `flag` is a `bool` local. |
-| `BeginBorrow` | `id`, `loans`, `mode`, `view`, `span` | The begin of the borrow region of the local `view` over the places `loans`. No statement ends it: it is open while a later read of `view` can come. |
+| `BeginBorrow` | `id`, `loans`, `mode`, `view`, `span`, `spine` | The begin of the borrow region of the local `view` over the places `loans`. No statement ends it: it is open while a later read of `view` can come. A `spine` region reads the length of its loans only (the length local of a walk). |
 
 `origin` (`ChangeOrigin`, default None) is the source form of a change (a rebind, a write of
 a place, a method, a `poke` argument, a move, the end of a scope or of a statement, a call

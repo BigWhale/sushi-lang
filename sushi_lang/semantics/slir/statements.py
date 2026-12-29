@@ -108,12 +108,15 @@ class BeginBorrow:
     """The begin of the region `id` of the local `view`, over `loans`: each place that the
     value of `view` reads (ir.md 8.6). `view` is a view local, an address local or a local
     that holds a lent iterator. No statement ends the region: it is open while a later read
-    of `view` can come (`borrowck/liveness.py`)."""
+    of `view` can come (`borrowck/liveness.py`). A `spine` region reads the length of its
+    loans only (the length local of a walk): a change of a part under them, which moves no
+    storage, does not reach it."""
     id: BorrowId
     loans: tuple[Place, ...]
     mode: BorrowMode
     view: LocalId
     span: Span
+    spine: bool = False
 
 
 @dataclass(frozen=True, slots=True)

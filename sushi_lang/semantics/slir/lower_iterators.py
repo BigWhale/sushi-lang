@@ -94,7 +94,8 @@ def _cursor(low: Lowering, stmt: s.Loop, source: s.Items) -> None:
         root = p.root_of(base)
         viewed = isinstance(root, p.Local) and low.locals[root.id.index].view
         low.emit(low.placement.begin_region(
-            count.place.id, views.owners_of(low, base) if viewed else [base], stmt.loc))
+            count.place.id, views.owners_of(low, base) if viewed else [base], stmt.loc,
+            spine=True))
     ctl.counted_walk(low, stmt, count, lambda at: _binds(source, p.Index(base, at)))
 
 
