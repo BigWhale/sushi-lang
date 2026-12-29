@@ -21,6 +21,7 @@ from sushi_lang.semantics.shir import stmts as s
 from sushi_lang.semantics.shir.callee import (
     Builtin, Callee, Conversion, Free, Indirect, Intrinsic, Method, Static)
 from sushi_lang.semantics.shir.loop_kind import IteratorValue, Protocol
+from sushi_lang.semantics.shir.ownership import VarRow
 from sushi_lang.semantics.conversions import CONVERSION_METHOD
 from sushi_lang.semantics.shir.typeck import ResolvedCall
 from sushi_lang.semantics.typesys import ReferenceType, deref_type
@@ -243,7 +244,8 @@ def _change(checker: 'BorrowChecker', node: e.ShirExpr, what: str, changes: tupl
     reaches share one diagnostic. `what` names the change, with `{}` for the text of `node`."""
     if not changes:
         return
-    checker.table().record_var_changes(node.shir_id, tuple(change.symbol for change in changes))
+    checker.table().record_var_changes(node.shir_id, tuple(
+        VarRow(change.symbol, change.place.fields, change.moves_storage) for change in changes))
     what = what.replace("{}", spelled(checker, node))
     with calls.logged_changes(checker) as log:
         unchanged = calls.unchanged_borrowed_roots(checker, (*operands, *written))

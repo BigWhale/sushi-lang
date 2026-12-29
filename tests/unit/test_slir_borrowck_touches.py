@@ -20,7 +20,7 @@ from tests.unit.test_slir_verifier import GUARANTEED, I32, SPAN, _copy, _local, 
 NONE: dict[LocalId, tuple[p.Place, ...]] = {}
 
 
-def _no_var(_call: st.Call) -> tuple[str, ...]:
+def _no_var(_call: st.Call) -> tuple[tuple[p.Place, bool], ...]:
     return ()
 
 
@@ -63,9 +63,16 @@ def test_a_write_through_an_address_local_touches_the_place_of_its_ref():
     assert Touch(p.Field(target, 0), False, False, SPAN, st.ChangeOrigin.PLACE_WRITE) in found
 
 
-def test_a_call_that_changes_a_var_touches_the_var():
+def test_a_call_that_changes_a_var_touches_the_place_of_its_row():
     stmt = st.Call(_local(3), st.Direct("unit$bump", "bump"), (), SPAN)
-    found = _of(stmt, var_changes=lambda call: ("unit$G",))
-    assert [touch for touch in found if isinstance(touch.place, p.Global)] == [
-        Touch(found[-1].place, True, False, SPAN, st.ChangeOrigin.VAR_BY_CALL)]
-    assert found[-1].place.symbol == "unit$G"
+    field = p.Field(p.Global("unit$G", I32), 0)
+    found = _of(stmt, var_changes=lambda call: ((field, True),))
+    assert [touch for touch in found if p.root_of(touch.place) != _local(3)] == [
+        Touch(field, True, False, SPAN, st.ChangeOrigin.VAR_BY_CALL)]
+
+
+def test_a_call_that_writes_a_plain_part_of_a_var_frees_nothing():
+    stmt = st.Call(_local(3), st.Direct("unit$bump", "bump"), (), SPAN)
+    field = p.Field(p.Global("unit$G", I32), 1)
+    found = _of(stmt, var_changes=lambda call: ((field, False),))
+    assert Touch(field, False, False, SPAN, st.ChangeOrigin.VAR_BY_CALL) in found

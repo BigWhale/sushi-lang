@@ -161,7 +161,7 @@ class SlirStage:
         self.slir.record(body.fn_id, function)
 
 
-def _var_rows(call: st.Call) -> tuple[str, ...]:
+def _var_rows(call: st.Call) -> tuple[tuple[p.Place, bool], ...]:
     """The unit `var`s that a call can change: the row of `borrow` that the lowering wrote."""
     return call.vars_changed
 

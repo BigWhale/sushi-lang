@@ -49,7 +49,8 @@ class Fault:
 
 
 def check_views(function: SlirFunction, *,
-                var_changes: Callable[[st.Call], tuple[str, ...]]) -> list[Fault]:
+                var_changes: Callable[[st.Call], tuple[tuple[p.Place, bool], ...]]
+                ) -> list[Fault]:
     """Each fault of `function`, in the order of its blocks and statements."""
     begins: dict[_At, st.BeginBorrow] = {
         (block.id.index, at): stmt for block in function.blocks

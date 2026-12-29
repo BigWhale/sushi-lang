@@ -77,7 +77,8 @@ def call(low: Lowering, node: e.Call) -> Value:
         return iters.new_value(low, node, next_row, callee(low, node, next_row))
     target = callee(low, node, resolved)
     value = CallValue(target, receiver(low, resolved.callee, node) + arguments(low, node, resolved),
-                      low.answers.ownership.var_changes_of(node.shir_id))
+                      views.var_change_places(
+                          low, low.answers.ownership.var_changes_of(node.shir_id), node.loc))
     if isinstance(resolved.callee, Builtin) and divides(resolved.callee):
         division.check_division(low, value.args[0][0], value.args[1][0], low.type_of(node),
                                 node.loc)
@@ -268,7 +269,8 @@ def interp(low: Lowering, node: e.Interp) -> Value:
                          Convention.GUARANTEED))
             types.append(display_type(low, node.shir_id, index, part.loc))
     return CallValue(st.Builtin(Intrinsic("interp"), tuple(types)), tuple(args),
-                     low.answers.ownership.var_changes_of(node.shir_id))
+                     views.var_change_places(
+                          low, low.answers.ownership.var_changes_of(node.shir_id), node.loc))
 
 
 def display_type(low: Lowering, node: ShirId, part: int, span: Span) -> Type:

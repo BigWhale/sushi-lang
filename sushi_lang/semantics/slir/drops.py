@@ -353,19 +353,21 @@ class DropPlacement:
     def meet_binders(self, states: Sequence[FlowState], flagged: frozenset[LocalId]) -> bool:
         """The paths `states` of an arm with alternatives meet at its body (ir.md 8.9): each
         path gives the same moved and unknown locals, but the temporaries `flagged` that the
-        caller gives a flag, and the same regions by their ids, and the owners of a region
-        are the owners of every path (the parts of a tuple literal are two owners). False
-        when two paths give two states."""
+        caller gives a flag. The regions are those of any path, by their ids, and the owners
+        of a region are the owners of every path that began it (the parts of a tuple literal
+        are two owners; a binder of a constant on one path has no region there). False when
+        two paths give two states."""
         first = states[0]
-        shape = [(region.view, region.id) for region in first.regions]
-        if any(state.moved - flagged != first.moved - flagged
-               or state.unknown != first.unknown
-               or [(region.view, region.id) for region in state.regions] != shape
+        if any(state.moved - flagged != first.moved - flagged or state.unknown != first.unknown
                for state in states):
             return False
-        self._open = [replace(region, owners=tuple(dict.fromkeys(
-            owner for state in states for owner in state.regions[at].owners)))
-            for at, region in enumerate(first.regions)]
+        met: dict[tuple[LocalId, BorrowId], OpenRegion] = {}
+        for state in states:
+            for region in state.regions:
+                known = met.get((region.view, region.id))
+                met[(region.view, region.id)] = region if known is None else replace(
+                    known, owners=tuple(dict.fromkeys((*known.owners, *region.owners))))
+        self._open = list(met.values())
         return True
 
     def next_region(self) -> int:

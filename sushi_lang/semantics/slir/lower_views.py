@@ -19,7 +19,7 @@ it (`DropPlacement.end_before_change`). Each arm is a free function that takes t
 """
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Literal, Optional, TypeAlias, cast
+from typing import TYPE_CHECKING, Literal, Optional, Sequence, TypeAlias, cast
 
 from sushi_lang.internals import errors as er
 from sushi_lang.internals.report import Span
@@ -34,6 +34,7 @@ from sushi_lang.semantics.shir import stmts as s
 from sushi_lang.semantics.shir.callee import Builtin, BuiltinMethod
 from sushi_lang.semantics.shir.ids import LocalId as ShirLocalId
 from sushi_lang.semantics.shir.ids import ShirId
+from sushi_lang.semantics.shir.ownership import VarRow
 from sushi_lang.semantics.shir.nodes import ShirNode
 from sushi_lang.semantics.slir import lower_aggregate as agg
 from sushi_lang.semantics.slir import lower_calls as calls
@@ -326,6 +327,14 @@ def loan_places(low: Lowering, local: ShirLocalId, span: Span, *,
         return [_owner(low, owner, span) for owner in region.owners]
     return list(dict.fromkeys(_loan_place(low, loan.owner, loan.steps, span)
                               for loan in loans if isinstance(loan.owner, (ShirLocalId, str))))
+
+
+def var_change_places(low: Lowering, rows: Sequence[VarRow],
+                      span: Span) -> tuple[tuple[p.Place, bool], ...]:
+    """The place of each `var` changes row (`OwnershipResults.var_changes_of`), with whether
+    the change frees there. A `var` that the body does not name has no view here: no row."""
+    return tuple(dict.fromkeys((_loan_place(low, row.symbol, row.fields, span), row.frees)
+                               for row in rows if low.typeck.global_type(row.symbol) is not None))
 
 
 def _loan_place(low: Lowering, owner: ShirLocalId | str, steps: tuple[str, ...],

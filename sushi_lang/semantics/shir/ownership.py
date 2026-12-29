@@ -68,6 +68,16 @@ class Loan:
     exact: bool
 
 
+@dataclass(frozen=True, slots=True)
+class VarRow:
+    """One change of a unit `var` by the bodies that a node runs: the symbol of the global,
+    the fields from it out (`Place.fields` of the borrow pass), and whether the change can
+    free or move the storage there."""
+    symbol: str
+    fields: tuple[str, ...]
+    frees: bool
+
+
 @dataclass(slots=True)
 class OwnershipResults(SideTable):
     """The answers of `borrow` for one body, one row kind for each decision of ir.md 7.9."""
@@ -82,7 +92,7 @@ class OwnershipResults(SideTable):
     _taken_owners: dict[ShirId, tuple[Owner, ...]] = row_table()
     _regions: dict[LocalId, Region] = row_table()
     _loans: dict[LocalId, tuple[Loan, ...]] = row_table()
-    _var_changes: dict[ShirId, tuple[str, ...]] = row_table()
+    _var_changes: dict[ShirId, tuple[VarRow, ...]] = row_table()
 
     # -- the read API ----------------------------------------------------------------
 
@@ -136,8 +146,8 @@ class OwnershipResults(SideTable):
         """The loans of the view that `view` holds, or None."""
         return self._loans.get(view)
 
-    def var_changes_of(self, node: ShirId) -> tuple[str, ...]:
-        """The symbol of each unit `var` that the bodies which `node` runs can change."""
+    def var_changes_of(self, node: ShirId) -> tuple[VarRow, ...]:
+        """Each part of a unit `var` that the bodies which `node` runs can change."""
         return self._var_changes.get(node, ())
 
     def regions(self) -> tuple[tuple[LocalId, Region], ...]:
@@ -180,7 +190,6 @@ class OwnershipResults(SideTable):
     def record_loans(self, view: LocalId, loans: tuple[Loan, ...]) -> None:
         write_once(self._loans, view, loans, "borrow", "loans of a view")
 
-    def record_var_changes(self, node: ShirId, symbols: tuple[str, ...]) -> None:
-        """A second walk of one node (a loop) adds its symbols to the row."""
-        self._var_changes[node] = tuple(dict.fromkeys(
-            (*self._var_changes.get(node, ()), *symbols)))
+    def record_var_changes(self, node: ShirId, rows: tuple[VarRow, ...]) -> None:
+        """A second walk of one node (a loop) adds its rows to the row."""
+        self._var_changes[node] = tuple(dict.fromkeys((*self._var_changes.get(node, ()), *rows)))

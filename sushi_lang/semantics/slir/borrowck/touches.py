@@ -20,7 +20,6 @@ from sushi_lang.semantics.slir import rvalues as r
 from sushi_lang.semantics.slir import statements as st
 from sushi_lang.semantics.slir import terminators as tm
 from sushi_lang.semantics.slir.ids import LocalId
-from sushi_lang.semantics.typesys import UnknownType
 
 
 @dataclass(frozen=True, slots=True)
@@ -37,7 +36,8 @@ class Touch:
 
 def touches(node: st.SlirStatement | tm.SlirTerminator, *,
             addresses: Mapping[LocalId, tuple[p.Place, ...]],
-            var_changes: Callable[[st.Call], tuple[str, ...]]) -> Iterator[Touch]:
+            var_changes: Callable[[st.Call], tuple[tuple[p.Place, bool], ...]]
+            ) -> Iterator[Touch]:
     """Each place that `node` changes. A place under the `Deref` of an address local is also
     the same part of each place that its `Ref`s name."""
     if isinstance(node, (st.Drop, st.DropIfSet)):
@@ -57,9 +57,8 @@ def touches(node: st.SlirStatement | tm.SlirTerminator, *,
         for operand, convention in node.args:
             if isinstance(operand, p.Copy) and convention is Convention.INOUT:
                 yield from _each(operand.place, True, False, node.span, origin, addresses)
-        for symbol in var_changes(node):
-            yield Touch(p.Global(symbol, UnknownType("var")), True, False, node.span,
-                        st.ChangeOrigin.VAR_BY_CALL)
+        for place, frees in var_changes(node):
+            yield Touch(place, frees, False, node.span, st.ChangeOrigin.VAR_BY_CALL)
 
 
 def _each(place: p.Place, frees: bool, is_move: bool, span: Span,

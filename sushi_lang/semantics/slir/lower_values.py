@@ -32,7 +32,7 @@ class CallValue:
     """A call, before lowering knows the place that takes its value."""
     callee: st.SlirCallee
     args: tuple[tuple[p.Operand, Convention], ...]
-    vars_changed: tuple[str, ...] = ()
+    vars_changed: tuple[tuple[p.Place, bool], ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
