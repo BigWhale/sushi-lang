@@ -148,12 +148,15 @@ def receiver(low: Lowering, callee: Callee,
     if isinstance(callee, Builtin) and callee.method.family in CONTRACT_FAMILIES:
         return ((_by_convention(low, callee.recv, Convention.GUARANTEED, node.args, node),
                  Convention.GUARANTEED),)
+    later = [arg.value for arg in node.args]
     if isinstance(callee, Builtin):
-        return ((low.operand(callee.recv, in_place=True),
-                 receiver_convention(callee.method)),)
+        convention = receiver_convention(callee.method)
+        return ((agg.held_receiver(low, callee.recv, low.operand(callee.recv, in_place=True),
+                                   convention, later, built_in=True), convention),)
     if isinstance(callee, Method):
-        return ((_by_convention(low, callee.recv, callee.receiver, node.args, node),
-                 callee.receiver),)
+        operand = _by_convention(low, callee.recv, callee.receiver, node.args, node)
+        return ((agg.held_receiver(low, callee.recv, operand, callee.receiver, later,
+                                   built_in=False), callee.receiver),)
     return ()
 
 
@@ -301,7 +304,8 @@ def interp(low: Lowering, node: e.Interp) -> Value:
             types.append(BuiltinType.STRING)
         else:
             later = [each for each in node.parts[index + 1:] if not isinstance(each, str)]
-            args.append((agg.settled(low, part, low.operand(part), later),
+            operand = low.operand(part, in_place=agg.any_calls(low, later))
+            args.append((agg.settled(low, part, operand, later, read_at_the_end=True),
                          Convention.GUARANTEED))
             types.append(display_type(low, node.shir_id, index, part.loc))
     return CallValue(st.Builtin(Intrinsic("interp"), tuple(types)), tuple(args),

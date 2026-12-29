@@ -35,6 +35,7 @@ from sushi_lang.semantics.places import Step, walk_place
 from sushi_lang.semantics.shir import exprs as e
 from sushi_lang.semantics.shir import stmts as s
 from sushi_lang.semantics.shir.callee import Builtin
+from sushi_lang.semantics.shir.ids import ShirId
 from sushi_lang.semantics.shir.ownership import OwnershipResults
 from sushi_lang.semantics.typesys import IteratorType, ReferenceType, deref_type
 
@@ -373,12 +374,14 @@ def take_lent_iterator(checker: 'BorrowChecker', callee: object, source: e.ShirE
     return True
 
 
-def hold_owners_for_the_call(checker: 'BorrowChecker', source: e.ShirExpr) -> bool:
+def hold_owners_for_the_call(checker: 'BorrowChecker', source: e.ShirExpr,
+                             call: Optional[ShirId] = None) -> bool:
     """The shared borrow of each owner of a lent iterator that a callee takes, for the
     statement: an argument of the same call cannot change the owner (CE2407). The iterator
     of a producer holds the field place of its container (`Place.fields`), so a sibling field
     is free (#1461). A lent parameter that the call forwards borrows itself, and the call
-    takes it whole. An owner that the iterator reads through a clone is free (`loans.clone_copies`). An owner that an argument moved is in the change log of the call. False
+    takes it whole. An owner that the iterator reads through a clone is free (`loans.clone_copies`). An owner that an argument moved is in the change log of the call. The
+    borrow is of `call`, so a `poke` receiver of the same call conflicts with it. False
     when a borrow conflicts."""
     from .borrows import acquire_borrow
     callee = _builtin_of(checker, source) if is_producer(checker, source) else None
@@ -394,7 +397,8 @@ def hold_owners_for_the_call(checker: 'BorrowChecker', source: e.ShirExpr) -> bo
             path = (loans.place_of(checker, container).fields
                     if container is not None and loans.owner_of(checker, container) == owner
                     else ())
-            free &= acquire_borrow(checker, state, source.loc, is_poke=False, path=path)
+            free &= acquire_borrow(checker, state, source.loc, is_poke=False, path=path,
+                                   call=call)
     return free
 
 

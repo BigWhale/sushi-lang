@@ -88,14 +88,20 @@ def array_init(low: Lowering, node: e.ArrayInit) -> Value:
 def element(low: Lowering, base: p.Place, node: e.Index) -> p.Place:
     """`Index(base, i)`: the index into a local of the statement, then the bounds check. An
     index of a string is the `char` of the characters `i..i+1`, and its check goes to
-    RE2020 as an array index does."""
+    RE2020 as an array index does. An index that can call reads the array after it: the
+    array is then in a view local first (`agg.settled`), and the bounds check reads the length
+    through it, so the check of a view sees a change of the array by the index (#1408)."""
+    held = base
+    if deref_type(low.type_of(node.base)) != BuiltinType.STRING:
+        settled = agg.settled(low, node.base, p.Copy(base), [node.index], read_at_the_end=True)
+        held = settled.place if isinstance(settled, p.Copy) else base
     index = index_operand(low, node.index)
     if deref_type(low.type_of(node.base)) == BuiltinType.STRING:
         found = _char_range(low, base, index, _add(low, index, True, node.loc),
                             None if node.unchecked else ("RE2020", (index,)), node.loc)
         return p.Local(low.temporary(_decode(base, found), BuiltinType.CHAR, node.loc))
     if not node.unchecked:
-        length = length_of(low, base, low.type_of(node.base), node.loc)
+        length = length_of(low, held, low.type_of(node.base), node.loc)
         at, size = int_of(index), int_of(length)
         if at is None or size is None or not 0 <= at < size:
             ok = _compare(low, "<", index, length, node.loc)

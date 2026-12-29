@@ -45,7 +45,8 @@ from sushi_lang.semantics.slir.function import STAGE
 from sushi_lang.semantics.slir.ids import BlockId, LocalId
 from sushi_lang.semantics.slir.lower_control import (
     Binds, arm, maybe_of, meet, taken_roots, variant_of)
-from sushi_lang.semantics.typesys import BuiltinType, EnumType, PointerType, Type
+from sushi_lang.semantics.typesys import (BuiltinType, DynamicArrayType, EnumType, PointerType,
+                                          Type, deref_type)
 
 if TYPE_CHECKING:
     from sushi_lang.semantics.slir.lower import Arrival, Block, Lowering
@@ -129,14 +130,31 @@ def _in_place(low: Lowering, stmt: s.Match, parts: tuple[Part, ...]) -> _Operand
     """The operand of each leaf of an in-place tuple literal, from left to right, in the
     shape of the literal: a nested tuple literal builds no tuple either. A plain leaf has its
     value at its position (`lower_aggregate.settled`), but a leaf that a `poke` binder writes
-    stays where it is (docs/design/tuples.md, ruling 3)."""
+    stays where it is (docs/design/tuples.md, ruling 3). A written leaf in the heap storage
+    of an array is at an address that a later leaf which can call cannot free unseen
+    (`lower_aggregate.held_receiver`)."""
     order, written = leaves(parts), written_leaves(stmt)
     operands: dict[ShirId, p.Operand] = {}
     for at, leaf in enumerate(order):
         operand = _scrutinee(low, leaf, place=True)
-        operands[leaf.shir_id] = (operand if leaf.shir_id in written else
-                                  agg.settled(low, leaf, operand, order[at + 1:]))
+        if leaf.shir_id not in written:
+            operand = agg.settled(low, leaf, operand, order[at + 1:])
+        elif _in_an_array(low, leaf):
+            operand = agg.held_receiver(low, leaf, operand, Convention.INOUT, order[at + 1:],
+                                        built_in=False)
+        operands[leaf.shir_id] = operand
     return _shaped(parts, operands)
+
+
+def _in_an_array(low: Lowering, leaf: e.ShirExpr) -> bool:
+    """Whether the place `leaf` is in the heap storage of an array: a step of it indexes an
+    array that is not fixed."""
+    while isinstance(leaf, (e.Field, e.Index)):
+        if isinstance(leaf, e.Index) and isinstance(deref_type(low.type_of(leaf.base)),
+                                                    DynamicArrayType):
+            return True
+        leaf = leaf.base
+    return False
 
 
 def _shaped(parts: tuple[Part, ...], operands: dict[ShirId, p.Operand]) -> _Operands:

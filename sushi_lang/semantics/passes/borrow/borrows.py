@@ -151,7 +151,7 @@ def acquire_borrow(checker: 'BorrowChecker', state: BorrowState, span: Optional[
     blocking = [held for held in state.statement_borrows
                 if (is_poke or held.is_poke) and places_overlap(held.path, path)
                 and (not by_receiver or held.call == call)
-                and (is_poke or not held.read_after_it)]
+                and (is_poke or not held.read_after_it or held.call == call)]
     pokes = [held for held in blocking if held.is_poke]
     if is_poke and pokes:
         return _conflict(checker, er.ERR.CE2403, state, span, pokes[0].span)
@@ -178,7 +178,8 @@ def _conflict(checker: 'BorrowChecker', code: ErrorMessage, state: BorrowState,
 
 
 def register_implicit_borrow(checker: 'BorrowChecker', arg: e.ShirExpr, *,
-                             receiver_of: Optional[ShirId] = None) -> bool:
+                             receiver_of: Optional[ShirId] = None,
+                             of_call: Optional[ShirId] = None) -> bool:
     """Count an unmarked argument of an owning local as the shared borrow it now is.
 
     A field read, an element read and a slice whose value owns a resource are a shared
@@ -187,15 +188,16 @@ def register_implicit_borrow(checker: 'BorrowChecker', arg: e.ShirExpr, *,
     method with a `peek` return answers, and a lent iterator, are a shared borrow of each
     place that they read (`_viewed_places`). A plain field and a plain element are a copy. A
     `var` that owns is counted on its state (`storage_state`). With `receiver_of`, `arg` is the
-    plain receiver of that call, and not an argument. True when the borrow conflicts with a
-    live one, and the conflict is reported one time (CE2407).
+    plain receiver of that call, and not an argument; `of_call` is the call that `arg` is an
+    argument of. True when the borrow conflicts with a live one, and the conflict is reported
+    one time (CE2407).
     """
-    return any(_share(checker, arg, place, receiver_of)
+    return any(_share(checker, arg, place, receiver_of, of_call)
                for place in _viewed_places(checker, arg))
 
 
 def _share(checker: 'BorrowChecker', arg: e.ShirExpr, place: e.ShirExpr,
-           receiver_of: Optional[ShirId]) -> bool:
+           receiver_of: Optional[ShirId], of_call: Optional[ShirId] = None) -> bool:
     """The shared borrow that `arg` takes of `place`, which it reads. True when it
     conflicts."""
     walked = walk_place(place, Step.MEMBER | Step.INDEX | Step.CALL,
@@ -216,7 +218,8 @@ def _share(checker: 'BorrowChecker', arg: e.ShirExpr, place: e.ShirExpr,
     if owns is not TypeClass.MOVE:
         return False
     return not acquire_borrow(checker, state, arg.loc, is_poke=False,
-                              path=place_of(checker, place).fields, call=receiver_of,
+                              path=place_of(checker, place).fields,
+                              call=receiver_of if receiver_of is not None else of_call,
                               by_receiver=receiver_of is not None)
 
 

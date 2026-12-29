@@ -135,9 +135,9 @@ def _check_call(checker: 'BorrowChecker', node: e.Call, callee: Callee) -> None:
     for arg, convention, mode in zip(node.args, conventions, modes, strict=True):
         if (mode is None and convention is not Convention.OWNED
                 and arg.value.shir_id not in refused_args):
-            apply_convention(checker, arg.value, convention)
+            apply_convention(checker, arg.value, convention, node.shir_id)
     for value in lent_taken.values():
-        hold_owners_for_the_call(checker, value)
+        hold_owners_for_the_call(checker, value, node.shir_id)
     for arg, convention, mode in zip(node.args, conventions, modes, strict=True):
         if (mode is None and convention is Convention.OWNED
                 and arg.value.shir_id not in refused_args
@@ -425,7 +425,7 @@ def _convention_of(checker: 'BorrowChecker', node: e.Call,
 
 
 def apply_convention(checker: 'BorrowChecker', value: e.ShirExpr,
-                     convention: Optional[Convention]) -> bool:
+                     convention: Optional[Convention], call: Optional[ShirId] = None) -> bool:
     """Apply the convention of ONE argument to its value.
 
     An `Owned` argument is a consuming use. A `Guaranteed` argument is the implicit
@@ -435,7 +435,7 @@ def apply_convention(checker: 'BorrowChecker', value: e.ShirExpr,
     if convention is Convention.OWNED:
         consume(checker, value)
     elif convention is Convention.GUARANTEED:
-        return register_implicit_borrow(checker, value)
+        return register_implicit_borrow(checker, value, of_call=call)
     return False
 
 

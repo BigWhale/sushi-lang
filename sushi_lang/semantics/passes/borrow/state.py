@@ -95,8 +95,8 @@ class HeldBorrow(NamedTuple):
     the call and for its receiver. The borrow of a read-only receiver (`by_receiver`) ends
     when the call returns (`borrows.end_receiver_borrow`), and so does the `poke` of a marked
     argument (`ends_with_the_call`). The `poke` of a receiver (`read_after_it`) is a change
-    that ended when its call returned: a later read of the owner in the statement is no second
-    borrow, and a later `poke` still is (CE2403)."""
+    that ended when its call returned: a read of the owner by another call of the statement is
+    no second borrow, and a later `poke` still is (CE2403)."""
     path: tuple[str, ...]
     is_poke: bool
     span: Optional[Span]

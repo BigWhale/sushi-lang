@@ -38,7 +38,8 @@ from sushi_lang.semantics.slir import rvalues as r
 from sushi_lang.semantics.slir import statements as st
 from sushi_lang.semantics.slir.function import STAGE
 from sushi_lang.semantics.slir.lower_values import ShortCircuit, Value, ViewValue
-from sushi_lang.semantics.typesys import Type
+from sushi_lang.semantics.param_modes import Convention
+from sushi_lang.semantics.typesys import BorrowMode, Type
 
 if TYPE_CHECKING:
     from sushi_lang.semantics.slir.lower import Lowering
@@ -78,21 +79,54 @@ def in_written_order(low: Lowering, values: Sequence[e.ShirExpr],
 
 
 def settled(low: Lowering, value: e.ShirExpr, operand: p.Operand,
-            later: Sequence[e.ShirExpr]) -> p.Operand:
+            later: Sequence[e.ShirExpr], *, read_at_the_end: bool = False) -> p.Operand:
     """`operand`, or its copy in a temporary when it reads a place of a plain value (a `var`
     that it reads where it is included) and a later value of the statement can call a
     function: the call can change the place through a `poke`, or move its root, before the
     reader of the operand runs. A place of an owning value goes into a view local, in a
     region over the owners of the place: a temporary would drop a copy that it does not own,
-    and the region lets the check of a view see a later change of the place (CE2412)."""
+    and the region lets the check of a view see a later change of the place (CE2412). A
+    place of a local or a `var` that its reader reads at the end of the statement
+    (`read_at_the_end`: a hole of an interpolation, which reads each hole when it joins
+    them) goes into a view local also when it is plain (#1408); a plain part of the answer of
+    a call is a copy."""
     if (isinstance(operand, p.Copy)
             and (isinstance(value, (e.LocalRef, e.Field, e.Index))
                  or isinstance(operand.place, p.Global))
-            and any(_calls(low, each) for each in later)):
-        if low.owns(low.type_of(value)):
+            and any_calls(low, later)):
+        named = isinstance(walk_place(value, Step.MEMBER | Step.INDEX).node,
+                           (e.LocalRef, e.StorageRef))
+        if (read_at_the_end and named) or low.owns(low.type_of(value)):
             return _viewed(low, value, operand)
         return _copied(low, value, operand)
     return operand
+
+
+def held_receiver(low: Lowering, value: e.ShirExpr, operand: p.Operand, convention: Convention,
+                  later: Sequence[e.ShirExpr], *, built_in: bool) -> p.Operand:
+    """The receiver `operand` of a call, which the call reads or writes where it is, after
+    each later argument ran (#1406, #1408). When a later argument can call a function, the
+    receiver is in a region from its position on, so the check of a view sees a change of its
+    owner by the argument (CE2412): a built-in method reads a value receiver at the end
+    (`settled`), and a receiver by address is an address local of the statement. A bare local
+    or `var` that the call writes keeps its address, and an address local is a region already."""
+    if not isinstance(operand, p.Copy) or not any_calls(low, later):
+        return operand
+    if not convention.by_address:
+        return settled(low, value, operand, later, read_at_the_end=built_in)
+    root = p.root_of(operand.place)
+    if isinstance(root, p.Local) and low.placement.is_address(root.id):
+        return operand
+    if convention is Convention.INOUT and isinstance(value, (e.LocalRef, e.StorageRef)):
+        return operand
+    mode = BorrowMode.POKE if convention is Convention.INOUT else BorrowMode.PEEK
+    ident = low.new_local(low.type_of(value), None, None, False)
+    low.placement.temporary(ident, False)
+    owners = list(dict.fromkeys((operand.place, *views.owners_of(low, operand.place))))
+    low.emit([st.StorageLive(ident, value.loc),
+              *low.placement.begin_region(ident, owners, value.loc, mode),
+              st.Assign(p.Local(ident), r.Ref(operand.place, mode), value.loc)])
+    return p.Copy(p.Local(ident))
 
 
 def read_beside_a_writer(low: Lowering, value: e.ShirExpr, operand: p.Operand) -> p.Operand:
@@ -139,6 +173,11 @@ def _viewed(low: Lowering, value: e.ShirExpr, operand: p.Copy) -> p.Operand:
 
 def _copied(low: Lowering, value: e.ShirExpr, operand: p.Operand) -> p.Operand:
     return p.Copy(p.Local(low.temporary(r.Use(operand), low.type_of(value), value.loc)))
+
+
+def any_calls(low: Lowering, values: Sequence[e.ShirExpr]) -> bool:
+    """Whether a value of `values` can call a function (`_calls`)."""
+    return any(_calls(low, each) for each in values)
 
 
 def _calls(low: Lowering, expr: e.ShirExpr) -> bool:
