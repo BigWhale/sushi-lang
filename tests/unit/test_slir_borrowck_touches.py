@@ -76,3 +76,9 @@ def test_a_call_that_writes_a_plain_part_of_a_var_frees_nothing():
     field = p.Field(p.Global("unit$G", I32), 1)
     found = _of(stmt, var_changes=lambda call: ((field, False),))
     assert Touch(field, False, False, SPAN, st.ChangeOrigin.VAR_BY_CALL) in found
+
+
+def test_a_user_operator_that_changes_a_var_touches_the_place_of_its_row():
+    stmt = st.Assign(_local(3), r.Binary("==", _copy(1), _copy(2), user=True), SPAN)
+    found = _of(stmt, var_changes=lambda node: ((p.Global("unit$G", I32), True),))
+    assert Touch(p.Global("unit$G", I32), True, False, SPAN, st.ChangeOrigin.VAR_BY_CALL) in found

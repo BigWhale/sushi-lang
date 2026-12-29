@@ -161,9 +161,12 @@ class SlirStage:
         self.slir.record(body.fn_id, function)
 
 
-def _var_rows(call: st.Call) -> tuple[tuple[p.Place, bool], ...]:
-    """The unit `var`s that a call can change: the row of `borrow` that the lowering wrote."""
-    return call.vars_changed
+def _var_rows(node: st.Assign | st.Call) -> tuple[tuple[p.Place, bool], ...]:
+    """The unit `var`s that a call or a user operator can change: the row of `borrow` that
+    the lowering wrote."""
+    if isinstance(node, st.Call):
+        return node.vars_changed
+    return node.rvalue.vars_changed if isinstance(node.rvalue, r.Binary) else ()
 
 
 @dataclass(slots=True)
@@ -625,7 +628,8 @@ class Lowering:
         rhs = self.operand(node.rhs)
         if node.op in DIVISION_OPS:
             division.check_division(self, lhs, rhs, self.type_of(node), node.loc)
-        return r.Binary(node.op, lhs, rhs, user=True)
+        return r.Binary(node.op, lhs, rhs, user=True, vars_changed=views.var_change_places(
+            self, self.answers.ownership.var_changes_of(node.shir_id), node.loc))
 
     def unary(self, node: e.Unary) -> Value:
         if negated_int_literal(node) is not None:
