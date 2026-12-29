@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import re
 
-from typing import Optional, Sequence
+from typing import AbstractSet, Optional, Sequence
 
 from sushi_lang.internals import errors as er
 from sushi_lang.internals.report import Reporter, Span
@@ -25,7 +25,8 @@ from sushi_lang.semantics.typesys import BorrowMode, holds_declared_resource
 
 
 def report(reporter: Reporter, function: SlirFunction, faults: Sequence[Fault],
-           told: Optional[set[tuple[object, ...]]] = None) -> None:
+           told: Optional[set[tuple[object, ...]]] = None,
+           drops: AbstractSet[str] = frozenset()) -> None:
     """One CE2412 for each change of `faults`, in their order: a statement that changes two
     owners (a call that changes two `var`s) makes two changes. A change that `told` holds
     was told for another copy of the same source (a template and its instances carry the
@@ -44,7 +45,7 @@ def report(reporter: Reporter, function: SlirFunction, faults: Sequence[Fault],
             if key in told:
                 continue
             told.add(key)
-        _emit(reporter, function, group)
+        _emit(reporter, function, group, drops)
 
 
 def _emit_second_reference(reporter: Reporter, function: SlirFunction, fault: Fault,
@@ -65,7 +66,8 @@ def _emit_second_reference(reporter: Reporter, function: SlirFunction, fault: Fa
     diag.emit()
 
 
-def _emit(reporter: Reporter, function: SlirFunction, faults: list[Fault]) -> None:
+def _emit(reporter: Reporter, function: SlirFunction, faults: list[Fault],
+          drops: AbstractSet[str]) -> None:
     """One CE2412 with the notes of each fault. A view that a `let` names has a note where it
     borrows and a note at each read after the change. A view that no `let` names is a read
     of a place by a later reader of the statement (#1408): it has one note at the place,
@@ -76,7 +78,7 @@ def _emit(reporter: Reporter, function: SlirFunction, faults: list[Fault]) -> No
     name = _view_name(lines, function, first)
     walked = _walked(lines, first)
     if walked is not None:
-        _emit_walk(reporter, function, first, owner, walked)
+        _emit_walk(reporter, function, first, owner, walked, drops)
         return
     diag = er.emit_with(reporter, er.ERR.CE2412, first.change.span, owner=owner, name=name)
     during = f"by the call that changes '{owner}'"
@@ -109,7 +111,7 @@ def _emit(reporter: Reporter, function: SlirFunction, faults: list[Fault]) -> No
 
 
 def _emit_walk(reporter: Reporter, function: SlirFunction, fault: Fault, owner: str,
-               walked: str) -> None:
+               walked: str, drops: AbstractSet[str]) -> None:
     """CE2412 for a change of the container that a walk of a `foreach` still walks (#956),
     with the words of the borrow pass: a note at the loop header, and the help to walk an
     independent value of a container iterator; in a template, the help names the type
@@ -121,6 +123,9 @@ def _emit_walk(reporter: Reporter, function: SlirFunction, fault: Fault, owner: 
     param = _opaque_parameter(function, fault.change.place) if function.check_only else None
     if container is None:
         diag.help(f"{what} after the loop")
+    elif param is None and _holds_a_resource(function, fault.change.place, drops):
+        diag.help(f"{what} after the loop: '{container.group(1)}' owns a resource and cannot "
+                  f"be cloned")
     elif param is not None:
         diag.help(f"{what} after the loop: '{container.group(1)}' holds the type parameter "
                   f"'{param.written()}', which has a clone only with 'Clone' in its "
@@ -129,6 +134,14 @@ def _emit_walk(reporter: Reporter, function: SlirFunction, fault: Fault, owner: 
         diag.help(f"{what} after the loop, or walk an independent value: "
                   f"`{container.group(1)}.clone().{container.group(2)}()`")
     diag.emit()
+
+
+def _holds_a_resource(function: SlirFunction, place: p.Place, drops: AbstractSet[str]) -> bool:
+    """Whether the type of the root of `place` declares a resource, which has no clone
+    (CE2431)."""
+    root = p.root_of(place)
+    return isinstance(root, p.Local) and holds_declared_resource(
+        function.locals[root.id.index].ty, drops)
 
 
 def _opaque_parameter(function: SlirFunction, place: p.Place) -> Optional[TypeParameter]:

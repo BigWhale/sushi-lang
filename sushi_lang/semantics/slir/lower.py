@@ -156,7 +156,7 @@ class SlirStage:
             faults = check_views(each, var_changes=_var_rows(each, self.var_changes),
                                  owns=_owns_place(each, drops))
             if faults and self.reporter is not None:
-                report(self.reporter, each, faults, self.told)
+                report(self.reporter, each, faults, self.told, drops)
             faulty = faulty or bool(faults)
         if faulty:
             return
