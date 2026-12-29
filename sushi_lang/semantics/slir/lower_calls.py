@@ -167,8 +167,9 @@ def receiver(low: Lowering, callee: Callee,
 
 def _destroys_receiver(low: Lowering, callee: Callee) -> bool:
     """A `destroy` method that the program declares (an extension or a perk method), called
-    on a whole local."""
+    on a whole local with a `poke self` receiver. A `peek self` method only reads it."""
     return (isinstance(callee, Method) and isinstance(callee.recv, e.LocalRef)
+            and callee.receiver is Convention.INOUT
             and low.decls.name_of(callee.decl).rpartition(".")[2] == "destroy")
 
 
