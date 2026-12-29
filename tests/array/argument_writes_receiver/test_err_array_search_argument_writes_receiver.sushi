@@ -1,7 +1,7 @@
 # The argument of an array search method changes the array. Each method reads the array
 # where it is, after its arguments, so each call is refused (#1408).
 # EXPECT_ERROR_CODES_EXACT: CE2412, CE2412, CE2412, CE2412, CE2412, CE2412
-# EXPECT_STDERR_CONTAINS: test_err_array_search_argument_writes_receiver.sushi:27:38: error [CE2412]
+# EXPECT_STDERR_CONTAINS: test_err_array_search_argument_writes_receiver.sushi:27:33: error [CE2412]
 # EXPECT_STDERR_CONTAINS: is read here, by `a.contains(...)`, after the change
 # EXPECT_STDERR_CONTAINS: test_err_array_search_argument_writes_receiver.sushi:27:22
 # EXPECT_STDERR_CONTAINS: is read here, by `b.index_of(...)`, after the change

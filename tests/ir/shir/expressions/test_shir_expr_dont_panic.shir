@@ -9,7 +9,7 @@ ShirBody third
 ShirBody pair
   params : [(_0 "xs": i32[], Guaranteed)]
   locals : [_1 "view": i32[]]
-  regions : [_1: {_0} until #7]
+  loans  : [_1: {_0}]
   block  :
     Assign(LocalRef(_1), reject Slice(LocalRef(_0), Lit(2), Lit(4), inclusive: false), is_init: true)
     Return(adopt Binary(*, Cast(adopt Call(Builtin(LocalRef(_1), "len"), []), i32), Index(LocalRef(_0), Lit(0), unchecked: true)))

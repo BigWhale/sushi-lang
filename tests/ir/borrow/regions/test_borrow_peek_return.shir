@@ -9,7 +9,7 @@ ShirBody first
 ShirBody main
   params : []
   locals : [_0 "s": Store, _1 "f": i32[], _2 "x": i32]
-  regions : [_1: {_0} until #13]
+  loans  : [_1: {_0..}]
   block  :
     Assign(LocalRef(_0), adopt StructInit(@Store, [adopt ArrayInit(Dynamic, [Single(adopt Lit(7)), Single(adopt Lit(8)), Single(adopt Lit(9))])], written_order: [0]), is_init: true)
     Assign(LocalRef(_1), reject Call(Method(LocalRef(_0), @Store.front, Guaranteed), [(Lit(2), Guaranteed)], borrows: [-1]), is_init: true)

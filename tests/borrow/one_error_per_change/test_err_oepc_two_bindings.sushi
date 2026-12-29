@@ -1,7 +1,7 @@
 # One change that ends two bindings of the owner is one error in a statement that uses the
 # two, also beside a place and a view, and in an interpolation (#1640).
 # EXPECT_ERROR_CODES_EXACT: CE2412 CE2412 CE2412 CE2412 CE2412 CE2412
-# EXPECT_STDERR_CONTAINS: "'it' is read here, by the call that changes 'a'"
+# EXPECT_STDERR_CONTAINS: "'it' borrows from 'a' here"
 # EXPECT_STDERR_CONTAINS: "'v' borrows from 'a' here"
 # EXPECT_STDERR_CONTAINS: "'v' is used here, after the change"
 use <collections/iter>

@@ -20,6 +20,7 @@ from sushi_lang.semantics.param_modes import Convention
 from sushi_lang.semantics.shir import exprs as e
 from sushi_lang.semantics.shir import stmts as s
 from sushi_lang.semantics.shir.callee import Builtin
+from sushi_lang.semantics.slir import lower_aggregate as agg
 from sushi_lang.semantics.slir import lower_calls as calls
 from sushi_lang.semantics.slir import lower_views as views
 from sushi_lang.semantics.slir import places as p
@@ -99,7 +100,10 @@ def concat_in_place(low: Lowering, stmt: s.Assign, target: e.LocalRef,
     An argument that is a view of the local (`views_local`: `s.trim()`, `s[0..4]`, the
     answer of a call with a `peek` return over `s`) opens a region over it for the
     statement, so that rebind takes the general path too: the call, then the rebind, as
-    `borrow` reads it. Answers False for any other rebind, which takes the general path."""
+    `borrow` reads it. An argument that can call takes the general path too: the call reads
+    its receiver after the argument, in a region (`lower_aggregate.held_receiver`), so the
+    check of a view sees a change of the local by the argument (#1408). Answers False for any
+    other rebind, which takes the general path."""
     node = stmt.value
     if not isinstance(node, e.Call) or len(node.args) != 1:
         return False
@@ -109,7 +113,8 @@ def concat_in_place(low: Lowering, stmt: s.Assign, target: e.LocalRef,
             and callee.method.name == "concat" and isinstance(callee.recv, e.LocalRef)
             and callee.recv.local == target.local):
         return False
-    if views.views_local(low, node.args[0].value, target.local):
+    if views.views_local(low, node.args[0].value, target.local) or agg.any_calls(
+            low, [node.args[0].value]):
         return False
     held = p.Local(ident)
     if not low.placement.holds_own_value(ident) or low.placement.is_lent(held):

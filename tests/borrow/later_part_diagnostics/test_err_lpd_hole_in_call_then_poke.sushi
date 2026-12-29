@@ -2,7 +2,7 @@
 # and then changes it in a later hole. The change is one fault: one CE2412 at the change,
 # with a note for the hole and a note for the operand of the call (#1458).
 # EXPECT_ERROR_CODES_EXACT: CE2412
-# EXPECT_STDERR_CONTAINS: test_err_lpd_hole_in_call_then_poke.sushi:20:26: error [CE2412]
+# EXPECT_STDERR_CONTAINS: test_err_lpd_hole_in_call_then_poke.sushi:20:19: error [CE2412]
 # EXPECT_STDERR_CONTAINS: is read here, when the interpolation joins its holes, after the change
 # EXPECT_STDERR_CONTAINS: test_err_lpd_hole_in_call_then_poke.sushi:20:15
 # EXPECT_STDERR_CONTAINS: is read here, by `show(...)`, after the change

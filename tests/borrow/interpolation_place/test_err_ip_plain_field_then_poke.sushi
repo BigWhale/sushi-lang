@@ -1,7 +1,7 @@
 # A hole that reads a field of a plain type, and a later hole of the same interpolation
 # that changes the owner of the field, is refused as a hole of a local is (#1408).
 # EXPECT_ERROR_CODES_EXACT: CE2412
-# EXPECT_STDERR_CONTAINS: test_err_ip_plain_field_then_poke.sushi:17:29: error [CE2412]
+# EXPECT_STDERR_CONTAINS: test_err_ip_plain_field_then_poke.sushi:17:23: error [CE2412]
 # EXPECT_STDERR_CONTAINS: is read here, when the interpolation joins its holes, after the change
 # EXPECT_STDERR_CONTAINS: test_err_ip_plain_field_then_poke.sushi:17:15
 

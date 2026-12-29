@@ -147,8 +147,15 @@ def _cut(low: Lowering, node: e.Lambda, symbol: str, env: StructType,
     blocks = tuple(block.closed() for block in lowering.blocks)
     function = SlirFunction(symbol, symbol, low.unit, ((environment, Convention.IN_GUARANTEED),
                                                        *params),
-                            tuple(lowering.locals), blocks, blocks[0].id, environment)
+                            tuple(lowering.locals), blocks, blocks[0].id, environment,
+                            capture_names=tuple(_name_of_capture(low, local)
+                                                for local in captures))
     return [function, *lowering.lifted]
+
+
+def _name_of_capture(low: Lowering, local: ShirLocalId) -> str:
+    shir_local = low.shir_locals.get(local)
+    return "a captured value" if shir_local is None else shir_local.name
 
 
 def expression_return(low: Lowering, stmt: s.Return) -> None:

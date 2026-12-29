@@ -3,7 +3,7 @@ unit test_shir_match_own
 ShirBody main
   params : []
   locals : [_0 "o": Own@(i32), _1 "h": Holder, _2 "inner": i32, _3 "v": i32, _4 "v": i32]
-  regions : [_2: {_1} until #14, _3: {_1} until #29]
+  loans  : [_2: {_1.Full.0[]}, _3: {_1.Full.0[]}]
   block  :
     Assign(LocalRef(_0), adopt Call(BuiltinStatic(Own@(i32), "alloc"), [(adopt Lit(7), Owned)]), is_init: true)
     Assign(LocalRef(_1), adopt EnumInit(@Holder, "Full", [move LocalRef(_0)]), is_init: true)

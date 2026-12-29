@@ -22,7 +22,7 @@ ShirBody eat
 ShirBody main
   params : []
   locals : [_0 "s": Slot, _1 "note": Note, _2 "n": i32, _3 "n": i32, _4 "note": Note, _5 "n": i32, _6 "note": Note]
-  regions : [_1: {_0} until #10, _3: {_0} until #25, _4: {_0} until #39]
+  loans  : [_1: {_0.Full.0}, _3: {_0.Full.1}, _4: {_0.Full.0}]
   block  :
     Assign(LocalRef(_0), adopt Call(Free(@make), [(Lit(1), Guaranteed)]), is_init: true)
     Match(LocalRef(_0), [Arm(Variant(@Slot, "Full", [(_1, Bare), (_2, Bare)]), [ExprStmt(Call(Free(@show), [(LocalRef(_1), InGuaranteed), (LocalRef(_2), Guaranteed)]))]), Arm(Variant(@Slot, "Empty", []), [ExprStmt(Call(Intrinsic("println"), [(Lit("empty"), Guaranteed)]))])], consumes: false)

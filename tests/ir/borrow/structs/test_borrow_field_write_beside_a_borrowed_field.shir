@@ -1,9 +1,9 @@
-unit test_err_borrow_field_write_while_a_field_is_borrowed
+unit test_borrow_field_write_beside_a_borrowed_field
 
 ShirBody main
   params : []
   locals : [_0 "b": Box, _1 "n": string]
-  regions : [_1: {_0} until #14]
+  loans  : [_1: {_0.name}]
   block  :
     Assign(LocalRef(_0), adopt StructInit(@Box, [adopt Lit("Mostly Harmless"), adopt Lit(1)], written_order: [0, 1]), is_init: true)
     Assign(LocalRef(_1), reject Field(LocalRef(_0), "name"), is_init: true)

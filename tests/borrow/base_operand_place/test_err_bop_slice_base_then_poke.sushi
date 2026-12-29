@@ -1,7 +1,7 @@
 # A slice reads its array where it is, after its bounds. A bound that changes the array
 # is refused (#1408).
 # EXPECT_ERROR_CODES_EXACT: CE2412
-# EXPECT_STDERR_CONTAINS: test_err_bop_slice_base_then_poke.sushi:14:31: error [CE2412]
+# EXPECT_STDERR_CONTAINS: test_err_bop_slice_base_then_poke.sushi:14:25: error [CE2412]
 # EXPECT_STDERR_CONTAINS: is read here, by `xs[...]`, after the change
 # EXPECT_STDERR_CONTAINS: test_err_bop_slice_base_then_poke.sushi:14:22
 

@@ -1,0 +1,17 @@
+# EXPECT_STDOUT_EXACT: "Mostly Harmless\n"
+# EXPECT_NO_LEAKS: true
+# EXPECT_DUMP_SHIR: test_borrow_field_write_beside_a_borrowed_field.shir
+#
+# A `let` of a string field is a let-borrow of the root (`reject`, no error). The view
+# reads its own field only, so a write of a sibling field is no change of what it reads, and
+# a use of the binding after the write is legal.
+struct Box:
+    string name
+    i32 n
+
+fn main() i32:
+    let Box b = Box("Mostly Harmless", 1)
+    let string n = b.name
+    b.n := 2
+    println(n)
+    return 0

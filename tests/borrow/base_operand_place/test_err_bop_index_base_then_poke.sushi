@@ -1,7 +1,7 @@
 # An index reads its array where it is, after its index. An index that changes the array
 # is refused (#1408).
 # EXPECT_ERROR_CODES_EXACT: CE2412
-# EXPECT_STDERR_CONTAINS: test_err_bop_index_base_then_poke.sushi:15:26: error [CE2412]
+# EXPECT_STDERR_CONTAINS: test_err_bop_index_base_then_poke.sushi:15:20: error [CE2412]
 # EXPECT_STDERR_CONTAINS: cannot mutate 'xs' while 'xs[...]' borrows from it
 # EXPECT_STDERR_CONTAINS: is read here, by `xs[...]`, after the change
 # EXPECT_STDERR_CONTAINS: test_err_bop_index_base_then_poke.sushi:15:17

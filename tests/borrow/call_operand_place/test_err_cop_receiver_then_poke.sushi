@@ -2,7 +2,7 @@
 # that changes the receiver is refused (#1408).
 # EXPECT_ERROR_CODES_EXACT: CE2412
 # EXPECT_STDERR_CONTAINS: cannot mutate 'x' while 'x.find(...)' borrows from it
-# EXPECT_STDERR_CONTAINS: test_err_cop_receiver_then_poke.sushi:15:39: error [CE2412]
+# EXPECT_STDERR_CONTAINS: test_err_cop_receiver_then_poke.sushi:15:32: error [CE2412]
 # EXPECT_STDERR_CONTAINS: is read here, by `x.find(...)`, after the change
 # EXPECT_STDERR_CONTAINS: test_err_cop_receiver_then_poke.sushi:15:25
 

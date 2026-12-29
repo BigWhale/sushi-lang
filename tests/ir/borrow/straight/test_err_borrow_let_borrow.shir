@@ -9,7 +9,7 @@ ShirBody keep
 ShirBody look
   params : [(_0 "text": string, Guaranteed), (_1 "kept": Result@(string, StdError), Guaranteed)]
   locals : [_2 "view": string, _3 "got": string]
-  regions : [_2: {_0} until #8, _3: {_1} until #11]
+  loans  : [_2: {_0}, _3: {_1..}]
   block  :
     Assign(LocalRef(_2), reject LocalRef(_0), is_init: true)
     Assign(LocalRef(_3), reject Try(reject LocalRef(_1)), is_init: true)
@@ -20,7 +20,7 @@ ShirBody look
 ShirBody change
   params : [(_0 "text": string, Guaranteed)]
   locals : [_1 "view": string]
-  regions : [_1: {_0} until #8]
+  loans  : [_1: {_0}]
   block  :
     Assign(LocalRef(_1), reject LocalRef(_0), is_init: true)
     Assign(LocalRef(_0), adopt Interp(["", Lit(1), " towels"]), is_init: false)

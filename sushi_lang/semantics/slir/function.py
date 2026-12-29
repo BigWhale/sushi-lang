@@ -53,7 +53,8 @@ class SlirFunction:
     from a lambda. `lifted` holds each function that lowering cut from the lambdas of the
     body, a lambda in a lambda too, in the order of its symbol. `check_only` is true for
     the SLIR of a template body and of its lambdas: no code is made from it, and a type
-    parameter in it is an owning type with an unknown drop."""
+    parameter in it is an owning type with an unknown drop. `capture_names` holds the source
+    name of each capture of a function cut from a lambda, for a diagnostic."""
     symbol: str
     name: str
     unit: str
@@ -64,6 +65,7 @@ class SlirFunction:
     environment: Optional[LocalId] = None
     lifted: tuple[SlirFunction, ...] = ()
     check_only: bool = False
+    capture_names: tuple[str, ...] = ()
 
 
 def address_locals(function: SlirFunction) -> frozenset[LocalId]:
