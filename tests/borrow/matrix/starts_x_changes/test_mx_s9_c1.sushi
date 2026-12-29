@@ -1,0 +1,44 @@
+# Matrix cell S9xC1. Start: a `let` in an `expand` body. Change: a rebind of the owner.
+# No use of the view follows a change of its storage, so the program is legal.
+# EXPECT_STDOUT_EXACT: "ann\n"
+# EXPECT_NO_LEAKS: true
+
+struct P:
+    string n
+    string m
+
+fn eat(nom string[] xs) i32:
+    return xs.len() as i32
+
+fn grow(poke string[] xs) ~:
+    xs.push("eve".concat(""))
+
+fn two(string a, i32 b) ~:
+    assert(b >= 0)
+    println(a)
+
+fn two2(i32 b, string a) ~:
+    assert(b >= 0)
+    println(a)
+
+fn fresh() string[]:
+    return from(["zed".concat("")])
+
+fn pick(peek string[] xs) peek string:
+    return xs[0]
+
+fn grow_n(poke string[] xs) i32:
+    xs.push("eve".concat(""))
+    return 0
+
+fn run9@(...Ts)(...Ts args) ~:
+    let string[] names = from(["ann".concat(""), "bob".concat("")])
+    expand(_ in args):
+        let string x = names[0]
+        println(x)
+    names := fresh()
+    return ~
+
+fn main() i32:
+    run9(1)
+    return 0

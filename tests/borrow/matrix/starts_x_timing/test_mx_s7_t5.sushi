@@ -1,0 +1,49 @@
+# Matrix cell S7xT5. Start: a parameter, seen from the call. Timing: the change is in the other arm of an `if`.
+# No use of the view follows a change of its storage, so the program is legal.
+# EXPECT_STDOUT_EXACT: "ann\n"
+# EXPECT_NO_LEAKS: true
+
+struct P:
+    string n
+    string m
+
+fn eat(nom string[] xs) i32:
+    return xs.len() as i32
+
+fn grow(poke string[] xs) ~:
+    xs.push("eve".concat(""))
+
+fn two(string a, i32 b) ~:
+    assert(b >= 0)
+    println(a)
+
+fn two2(i32 b, string a) ~:
+    assert(b >= 0)
+    println(a)
+
+fn fresh() string[]:
+    return from(["zed".concat("")])
+
+fn pick(peek string[] xs) peek string:
+    return xs[0]
+
+fn rebind(poke string[] xs) i32:
+    xs := fresh()
+    return 0
+
+fn f7p(string a, poke string[] b) ~:
+    println(a)
+    println(b.len())
+
+fn f7q(poke string[] b, string a) ~:
+    println(a)
+    println(b.len())
+
+fn main() i32:
+    let string[] names = from(["ann".concat(""), "bob".concat("")])
+    let bool c = names.len() > 5
+    if (c):
+        names := fresh()
+    else:
+        two(names[0], 0)
+    return 0

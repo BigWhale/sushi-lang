@@ -1,0 +1,46 @@
+# Matrix cell P7xB2. Path: the view reads the owner through `??` or the payload of a `Result`. Base: B2 (a name in a `match` arm, a move of the owner).
+# No use of the view follows a change of its storage, so the program is legal.
+# EXPECT_STDOUT_EXACT: "ann\n"
+# EXPECT_NO_LEAKS: true
+
+struct P:
+    string n
+    string m
+
+fn eat(nom string[] xs) i32:
+    return xs.len() as i32
+
+fn grow(poke string[] xs) ~:
+    xs.push("eve".concat(""))
+
+fn two(string a, i32 b) ~:
+    assert(b >= 0)
+    println(a)
+
+fn two2(i32 b, string a) ~:
+    assert(b >= 0)
+    println(a)
+
+fn fresh() string[]:
+    return from(["zed".concat("")])
+
+fn pick(peek string[] xs) peek string:
+    return xs[0]
+
+error E:
+    Fail
+
+fn eat_res(nom Result@(string, E)[] xs) i32:
+    return xs.len() as i32
+
+fn run() i32 | E:
+    let Result@(string, E)[] names = from([Result.Ok("ann".concat("")), Result.Ok("bob".concat(""))])
+    match names[0]:
+        Result.Ok(x) ->
+            println(x)
+        Result.Err(_) -> ~
+    eat_res(nom names)
+    return Result.Ok(0)
+
+fn main() i32:
+    return run().realise(1)

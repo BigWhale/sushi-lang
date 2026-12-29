@@ -1,0 +1,40 @@
+# Matrix cell S15xT6. Start: a parameter of a lambda. Timing: the change is after the last use of the view.
+# No use of the view follows a change of its storage, so the program is legal.
+# EXPECT_STDOUT_EXACT: "ann 0\n"
+# EXPECT_NO_LEAKS: true
+
+struct P:
+    string n
+    string m
+
+fn eat(nom string[] xs) i32:
+    return xs.len() as i32
+
+fn grow(poke string[] xs) ~:
+    xs.push("eve".concat(""))
+
+fn two(string a, i32 b) ~:
+    assert(b >= 0)
+    println(a)
+
+fn two2(i32 b, string a) ~:
+    assert(b >= 0)
+    println(a)
+
+fn fresh() string[]:
+    return from(["zed".concat("")])
+
+fn pick(peek string[] xs) peek string:
+    return xs[0]
+
+fn rebind(poke string[] xs) i32:
+    xs := fresh()
+    return 0
+
+fn main() i32:
+    let string[] names = from(["ann".concat(""), "bob".concat("")])
+    let fn(peek string[], i32) -> ~ f = |peek string[] s, i32 n|:
+        println("{s[0]} {n}")
+    f(peek names, 0)
+    names := fresh()
+    return 0

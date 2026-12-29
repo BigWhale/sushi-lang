@@ -1,0 +1,48 @@
+# Matrix cell S14xE1. Start: a view of a constant. Escape: a `peek` return of an iterator over the constant and of a slice of it (issue #1659).
+# A constant lives for the whole run, so the returns are legal.
+# MAIN: the success program is refused with CE2443: cannot return 'K.iter()' from a borrowed return: it borrows a temporary, which is freed at the end of the statement
+# EXPECT_STDOUT_EXACT: "z\n2\nz\n1\n2\n3\n4\n"
+# EXPECT_NO_LEAKS: true
+
+use <collections/iter>
+
+struct P:
+    string n
+    string m
+
+fn eat(nom string[] xs) i32:
+    return xs.len() as i32
+
+fn grow(poke string[] xs) ~:
+    xs.push("eve".concat(""))
+
+fn two(string a, i32 b) ~:
+    assert(b >= 0)
+    println(a)
+
+fn two2(i32 b, string a) ~:
+    assert(b >= 0)
+    println(a)
+
+fn fresh() string[]:
+    return from(["zed".concat("")])
+
+fn pick(peek string[] xs) peek string:
+    return xs[0]
+
+const i32[4] K = [1, 2, 3, 4]
+
+fn whole(peek string s) peek Iterator@(i32):
+    println(s)
+    return K.iter()
+
+fn part(peek string s) peek i32[]:
+    println(s)
+    return K[0..2]
+
+fn main() i32:
+    let string z = "z".concat("")
+    println(part(peek z)[1])
+    foreach(i in whole(peek z)):
+        println(i)
+    return 0

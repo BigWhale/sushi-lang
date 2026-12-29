@@ -1,0 +1,46 @@
+# Matrix cell P7xS6. Path: a `let` of an iterator over an inline array field of a `??` answer (issue #1655).
+# The program makes no change, so it is legal.
+# MAIN: the success program is refused with CE0158: the SLIR of the function 'g' breaks the verifier rule 'an iterator value': the iterator value takes Copy(place=Field(base=Local(id=LocalId(index=6)), index=0)), which is no Move
+# EXPECT_STDOUT_EXACT: "1\n2\n3\n4\n1\n"
+# EXPECT_NO_LEAKS: true
+
+use <collections/iter>
+
+struct P:
+    string n
+    string m
+
+fn eat(nom string[] xs) i32:
+    return xs.len() as i32
+
+fn grow(poke string[] xs) ~:
+    xs.push("eve".concat(""))
+
+fn two(string a, i32 b) ~:
+    assert(b >= 0)
+    println(a)
+
+fn two2(i32 b, string a) ~:
+    assert(b >= 0)
+    println(a)
+
+fn fresh() string[]:
+    return from(["zed".concat("")])
+
+fn pick(peek string[] xs) peek string:
+    return xs[0]
+
+struct R:
+    i32[4] a
+
+fn g(List@(R) x) i32 | StdError:
+    let Iterator@(i32) it = x.get(0).or_err(nom StdError.Error)??.a.iter()
+    foreach(i in it):
+        println(i)
+    return Result.Ok(1)
+
+fn main() i32:
+    let List@(R) x = List.new()
+    x.push(R([1, 2, 3, 4]))
+    println(g(x).expect("no"))
+    return 0

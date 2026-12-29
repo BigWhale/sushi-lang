@@ -1,0 +1,51 @@
+# Matrix cell S4xC6self. Start: a name of a `let` destructure. Change: a move of the owner to a `nom self` receiver.
+# No use of the view follows a change of its storage, so the program is legal.
+# EXPECT_STDOUT_EXACT: "bob\n"
+# EXPECT_NO_LEAKS: true
+
+struct P:
+    string n
+    string m
+
+fn eat(nom string[] xs) i32:
+    return xs.len() as i32
+
+fn grow(poke string[] xs) ~:
+    xs.push("eve".concat(""))
+
+fn two(string a, i32 b) ~:
+    assert(b >= 0)
+    println(a)
+
+fn two2(i32 b, string a) ~:
+    assert(b >= 0)
+    println(a)
+
+fn fresh() string[]:
+    return from(["zed".concat("")])
+
+fn pick(peek string[] xs) peek string:
+    return xs[0]
+
+fn fresh_pairs() (string, string)[]:
+    return from([("zed".concat(""), "zoe".concat(""))])
+
+fn eat_pairs(nom (string, string)[] xs) i32:
+    return xs.len() as i32
+
+fn grow_pairs(poke (string, string)[] xs) ~:
+    xs.push(("eve".concat(""), "fay".concat("")))
+
+fn grow_n_pairs(poke (string, string)[] xs) i32:
+    xs.push(("eve".concat(""), "fay".concat("")))
+    return 0
+
+extend@(T) T[] gone(nom self) i32:
+    return 0
+
+fn main() i32:
+    let (string, string)[] names = from([("ann".concat(""), "bob".concat(""))])
+    let (_, string x) = names[0]
+    println(x)
+    names.gone()
+    return 0

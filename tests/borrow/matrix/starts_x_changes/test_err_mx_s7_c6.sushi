@@ -1,0 +1,40 @@
+# Matrix cell S7xC6. Start: a parameter, seen from the call. Change: a move of the owner to a `nom` parameter.
+# The view is used after the change, so the program is refused.
+# EXPECT_ERROR_CODES_EXACT: CE2401
+
+struct P:
+    string n
+    string m
+
+fn eat(nom string[] xs) i32:
+    return xs.len() as i32
+
+fn grow(poke string[] xs) ~:
+    xs.push("eve".concat(""))
+
+fn two(string a, i32 b) ~:
+    assert(b >= 0)
+    println(a)
+
+fn two2(i32 b, string a) ~:
+    assert(b >= 0)
+    println(a)
+
+fn fresh() string[]:
+    return from(["zed".concat("")])
+
+fn pick(peek string[] xs) peek string:
+    return xs[0]
+
+fn grow_n(poke string[] xs) i32:
+    xs.push("eve".concat(""))
+    return 0
+
+fn f7n(string a, nom string[] b) ~:
+    println(a)
+    println(b.len())
+
+fn main() i32:
+    let string[] names = from(["ann".concat(""), "bob".concat("")])
+    f7n(names[0], nom names)
+    return 0

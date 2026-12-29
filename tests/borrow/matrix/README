@@ -1,0 +1,10 @@
+The matrix of the borrow check: each cell is one start of a view, one change and one timing.
+ROWS.toml has one [[cell]] for each cell. The id joins the list ids with "x" (S1xC1); B1, B2 and B3 are the base programs S1+C1, S5+C6 and S6+C4.
+A cell has an error program (test_err_mx_<id>.sushi: view, change, use) and a success program (test_mx_<id>.sushi: view, last use, change), or one of the two.
+main is what the compiler of main does: green (each program gives its expected result), red, or none (the language cannot write the cell; reason tells why).
+A red program is red_err_mx_<id>.sushi or red_mx_<id>.sushi: the runner does not run it. Its header has the correct directives and a line "# MAIN:" with what main does.
+expect is the correct codes of the error program. ruling names the ruling that decides a cell (P1-R1, P1-R5). note tells why one of the two programs is missing.
+Each program holds the base program and the helpers: struct P, eat, grow, two, two2, fresh, pick. two and two2 read b in an assert, so that no warning stops a success program.
+A program declares p only when it uses it, because an unused local is a warning. The owner is names, a unit var g (C9) or a field q.xs (C11).
+Groups: starts_x_changes (list 1 x list 2), paths, timing, parts, escapes (lists 3 to 6 against the bases), starts_x_timing, paths_x_timing (lists 1 and 3 x list 4).
+Run the matrix with: uv run python tests/run_tests.py --filter matrix

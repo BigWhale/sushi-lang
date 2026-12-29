@@ -1,0 +1,43 @@
+# Matrix cell S5pokexC6tuple. Start: a `poke` name in a `match` arm. Change: a move of the owner into a tuple.
+# The view is used after the change, so the program is refused.
+# EXPECT_ERROR_CODES_EXACT: CE2412
+
+struct P:
+    string n
+    string m
+
+fn eat(nom string[] xs) i32:
+    return xs.len() as i32
+
+fn grow(poke string[] xs) ~:
+    xs.push("eve".concat(""))
+
+fn two(string a, i32 b) ~:
+    assert(b >= 0)
+    println(a)
+
+fn two2(i32 b, string a) ~:
+    assert(b >= 0)
+    println(a)
+
+fn fresh() string[]:
+    return from(["zed".concat("")])
+
+fn pick(peek string[] xs) peek string:
+    return xs[0]
+
+fn grow_n(poke string[] xs) i32:
+    xs.push("eve".concat(""))
+    return 0
+
+fn eat_t(nom (string[], i32) t) i32:
+    return t.1
+
+fn main() i32:
+    let string[] names = from(["ann".concat(""), "bob".concat("")])
+    match names.get(0):
+        Maybe.Some(poke x) ->
+            eat_t(nom (names, 1))
+            println(x)
+        Maybe.None -> ~
+    return 0
