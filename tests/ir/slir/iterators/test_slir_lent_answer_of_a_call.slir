@@ -41,9 +41,10 @@ fn main() -> i32 {
     BeginBorrow(b1, [((_2 as Ok).0)], peek, for _4)
     _4 = copy ((_2 as Ok).0)
     StorageLive(_5)
-    BeginBorrow(b2, [((_2 as Ok).0)], peek, for _5)
+    BeginBorrow(b2, [_1], peek, for _5)
     _5 = clone(copy _4)
     StorageLive(_6)
+    BeginBorrow(b3, [_1], peek, for _6)
     _6 = move _5
     StorageLive(_7)
     goto -> bb3
@@ -63,7 +64,7 @@ fn main() -> i32 {
   bb4:
     StorageDead(_8)
     StorageLive(_9)
-    BeginBorrow(b3, [_6], peek, for _9)
+    BeginBorrow(b4, [_6], peek, for _9)
     _9 = copy ((_7 as Some).0)
     StorageLive(_10)
     _10 = call builtin println@(string)(copy _9 @guaranteed)

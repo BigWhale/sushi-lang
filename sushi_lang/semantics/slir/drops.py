@@ -153,6 +153,9 @@ class DropPlacement:
         if owning:
             self._owning_addresses.add(local)
 
+    def is_address(self, local: LocalId) -> bool:
+        return local in self._addresses
+
     def temporary(self, local: LocalId, owning: bool) -> None:
         """A temporary of the statement that lowering is in. It is live."""
         if not self._scopes or not self._scopes[-1].statement:

@@ -64,7 +64,7 @@ fn main() -> i32 {
     StorageLive(_5)
     _5 = copy _3
     StorageLive(_6)
-    BeginBorrow(b2, [_2], peek, for _6)
+    BeginBorrow(b2, [_1], peek, for _6)
     _6 = clone(copy _4)
     StorageLive(_7)
     _7 = call @total(move _6 @owned, copy _5 @guaranteed)

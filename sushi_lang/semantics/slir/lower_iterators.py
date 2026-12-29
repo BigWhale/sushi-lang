@@ -154,13 +154,15 @@ class _Step:
 
 
 def _header_step(low: Lowering, stmt: s.Loop, stepped: LocalId, callee: st.SlirCallee,
-                 args: tuple[tuple[p.Operand, Convention], ...]) -> _Step:
-    """The header, which calls the step into `stepped` and reads the tag of its answer."""
+                 args: tuple[tuple[p.Operand, Convention], ...],
+                 vars_changed: tuple[tuple[p.Place, bool], ...] = ()) -> _Step:
+    """The header, which calls the step into `stepped` and reads the tag of its answer. The
+    step of a walk of a value can change a `var` (`vars_changed`, the row of the walk)."""
     span = stmt.loc
     header = ctl.enter_header(low, stmt)
     state = ctl.header_state(low, stmt)
     low.placement.open_statement()
-    low.emit([st.Call(p.Local(stepped), callee, args, span)])
+    low.emit([st.Call(p.Local(stepped), callee, args, span, vars_changed=vars_changed)])
     tag = low.temporary(r.Discriminant(p.Local(stepped)), BuiltinType.I32, span)
     low.placement.detach(tag)
     low.emit(low.placement.close_scope(span))
@@ -325,7 +327,8 @@ def _value_walk(low: Lowering, stmt: s.Loop, source: s.Items,
     takes_item = low.owns(item) and not peeks
     stepped = _step_local(low, answer, low.owns(item) and not takes_item and not owned_parts,
                           iterator, span)
-    step = _header_step(low, stmt, stepped, target, args)
+    step = _header_step(low, stmt, stepped, target, args, views.var_change_places(
+        low, low.answers.ownership.var_changes_of(source.iterable.shir_id), span))
     if takes_item or owned_parts:
         step.done.statements.append(low.placement.drop_step(stepped, span))
     payload: p.Place = p.Field(p.Downcast(p.Local(stepped), "Some"), 0)

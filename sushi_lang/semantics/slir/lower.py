@@ -584,25 +584,55 @@ class Lowering:
         """The owners of the container of a lent producer: its temporary walks their storage
         after the statement goes on, so it has a region over them. The clone of a lent
         iterator walks the same storage: its region is over the owners of the iterator. A
-        call that answers a lent iterator names the owners that it walks (`lent_owners`)."""
+        call that answers a lent iterator names the owners that it walks (`lent_owners`). An
+        adapter, and a move into a temporary, walk the owners of each iterator that they
+        move."""
         if (isinstance(value, r.Clone) and isinstance(value.operand, p.Copy)
                 and isinstance(value.operand.place, p.Local)
                 and isinstance(self.locals[value.operand.place.id.index].ty, IteratorType)):
             return self._owners_of_a_lent(value.operand.place.id)
         if isinstance(value, CallValue):
             return list(value.lent_owners)
-        if not (isinstance(value, r.Aggregate) and isinstance(value.kind, r.AggIterator)
-                and getattr(value.kind.source, "lent", False) and value.parts
-                and isinstance(value.parts[0], p.Copy)):
+        if (isinstance(value, r.Use) and isinstance(value.operand, p.Move)
+                and isinstance(value.operand.place, p.Local)):
+            return self._owners_of_a_lent(value.operand.place.id)
+        if not (isinstance(value, r.Aggregate) and isinstance(value.kind, r.AggIterator)):
             return []
+        if not (getattr(value.kind.source, "lent", False) and value.parts
+                and isinstance(value.parts[0], p.Copy)):
+            return list(dict.fromkeys(
+                owner for part in value.parts
+                if isinstance(part, p.Move) and isinstance(part.place, p.Local)
+                for owner in self._owners_of_a_lent(part.place.id)))
         return views.owners_of(self, value.parts[0].place)
 
     def _owners_of_a_lent(self, local: LocalId) -> list[p.Place]:
         """The owners that a lent iterator in `local` walks: the owners of the open regions
-        of the local (a view of it, or an owning lent iterator in a region of its own). A
-        clone has a cursor of its own, so a move of `local` does not reach it (#1646)."""
-        return list(dict.fromkeys(owner for region in self.placement.open_regions()
-                                  if region.view == local for owner in region.owners))
+        of the local (a view of it, or an owning lent iterator in a region of its own). The
+        iterator that a view local or an address local views is read through: a clone has a cursor and a copy
+        of the storage of its own, so a change of that iterator does not reach it (#1646,
+        #1647). An owning lent iterator walks its owners: they stay."""
+        found: list[p.Place] = []
+        seen: set[LocalId] = set()
+        work = [local]
+        while work:
+            each = work.pop()
+            if each in seen:
+                continue
+            seen.add(each)
+            for region in self.placement.open_regions():
+                if region.view != each:
+                    continue
+                for owner in region.owners:
+                    root = p.root_of(owner)
+                    viewing = (self.locals[each.index].view
+                               or self.placement.is_address(each))
+                    if (viewing and isinstance(root, p.Local)
+                            and answers_an_iterator(deref_type(self.locals[root.id.index].ty))):
+                        work.append(root.id)
+                    elif owner not in found:
+                        found.append(owner)
+        return found
 
     # -- values and operands -------------------------------------------------------------
 
