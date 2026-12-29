@@ -243,6 +243,7 @@ def _change(checker: 'BorrowChecker', node: e.ShirExpr, what: str, changes: tupl
     reaches share one diagnostic. `what` names the change, with `{}` for the text of `node`."""
     if not changes:
         return
+    checker.table().record_var_changes(node.shir_id, tuple(change.symbol for change in changes))
     what = what.replace("{}", spelled(checker, node))
     with calls.logged_changes(checker) as log:
         unchanged = calls.unchanged_borrowed_roots(checker, (*operands, *written))

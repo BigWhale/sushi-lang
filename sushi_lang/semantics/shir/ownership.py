@@ -82,6 +82,7 @@ class OwnershipResults(SideTable):
     _taken_owners: dict[ShirId, tuple[Owner, ...]] = row_table()
     _regions: dict[LocalId, Region] = row_table()
     _loans: dict[LocalId, tuple[Loan, ...]] = row_table()
+    _var_changes: dict[ShirId, tuple[str, ...]] = row_table()
 
     # -- the read API ----------------------------------------------------------------
 
@@ -135,6 +136,10 @@ class OwnershipResults(SideTable):
         """The loans of the view that `view` holds, or None."""
         return self._loans.get(view)
 
+    def var_changes_of(self, node: ShirId) -> tuple[str, ...]:
+        """The symbol of each unit `var` that the bodies which `node` runs can change."""
+        return self._var_changes.get(node, ())
+
     def regions(self) -> tuple[tuple[LocalId, Region], ...]:
         """The borrow regions of the body, in the order of the view locals."""
         return tuple(sorted(self._regions.items(), key=lambda item: item[0]))
@@ -174,3 +179,8 @@ class OwnershipResults(SideTable):
 
     def record_loans(self, view: LocalId, loans: tuple[Loan, ...]) -> None:
         write_once(self._loans, view, loans, "borrow", "loans of a view")
+
+    def record_var_changes(self, node: ShirId, symbols: tuple[str, ...]) -> None:
+        """A second walk of one node (a loop) adds its symbols to the row."""
+        self._var_changes[node] = tuple(dict.fromkeys(
+            (*self._var_changes.get(node, ()), *symbols)))

@@ -427,6 +427,7 @@ parameter from the function type.
 | item view | `it.next()` call id | `bool` (the item views the iterator) | `item_views_iterator` |
 | owners of the taken iterators | id of a `peek` call with a `nom Iterator@(T)` argument | the owners that its answer views through those arguments | `taken_owners_of` |
 | borrow region | view `LocalId` | `Region` | `region_of`, `regions` |
+| `var` changes | id of a call, an operator, an interpolation or a conversion | the symbol of each unit `var` that the bodies it runs can change (`passes/var_changes.py`); the lowering writes it on the SLIR `Call` | `var_changes_of` |
 
 `Ownership` is in `sushi_lang/semantics/ownership.py`. Its values are MOVE, ADOPT and
 REJECT. A conditionally moved local gets a drop flag in SLIR lowering. `Region` (`owners`,

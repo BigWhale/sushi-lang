@@ -3392,7 +3392,9 @@ line 3 of the borrow rule:
 
 - `touches.py` gives each place that a statement writes, moves or frees: a write of a place,
   a `Move` operand, a `Drop` or a `DropIfSet`, an `Inout` argument, a write through an
-  address local (the place of each of its `Ref`s), and a unit `var` that a call changes.
+  address local (the place of each of its `Ref`s), and a unit `var` that a call changes
+  (the `var` changes row of `borrow`, which the lowering writes on the `Call` as
+  `vars_changed`; a change of a `var` is a change of the whole `var`).
 - `liveness.py` gives the locals that a path reads after a statement (a backward dataflow;
   a write of the whole local and its storage markers end its life, a `Drop` of the whole
   local is no read).

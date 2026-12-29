@@ -83,6 +83,7 @@ class Call:
     args: tuple[tuple[Operand, Convention], ...]
     span: Span
     origin: Optional[ChangeOrigin] = field(default=None, compare=False)
+    vars_changed: tuple[str, ...] = field(default=(), compare=False)
 
 
 @dataclass(frozen=True, slots=True)

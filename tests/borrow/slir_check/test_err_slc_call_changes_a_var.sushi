@@ -1,0 +1,17 @@
+# The check of a view on SLIR: a call whose body rebinds a unit `var` is a change of the
+# `var`, so it ends a view of the `var` that a later read uses (#1608).
+# EXPECT_ERROR_CODES_EXACT: CE2412
+# EXPECT_STDERR_CONTAINS: "test_err_slc_call_changes_a_var.sushi:16:5"
+
+var string G = ""
+
+fn bump() i64:
+    G := "zzzz".repeat(8)
+    return 4
+
+fn main() i32:
+    G := "abcd".repeat(8)
+    let string v = G.trim()
+    bump()
+    println(v)
+    return 0

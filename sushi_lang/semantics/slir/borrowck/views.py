@@ -122,12 +122,6 @@ def _places_of(defs: Iterable[tuple[LocalId, p.Place]]) -> dict[LocalId, tuple[p
     return found
 
 
-def address_places(function: SlirFunction) -> dict[LocalId, tuple[p.Place, ...]]:
-    """The places of the `Ref`s of each address local, and a slot of the container of each
-    local that an `address_of` row answers (ir.md 8.6), on any path."""
-    return _places_of(_address_defs(function).values())
-
-
 def _address_defs(function: SlirFunction) -> dict[_At, tuple[LocalId, p.Place]]:
     """Each statement that gives an address local its address, with the local and the place:
     the place of a `Ref`, or any slot of the container of an `address_of` row."""

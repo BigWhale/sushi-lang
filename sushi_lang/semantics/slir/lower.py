@@ -150,7 +150,7 @@ class SlirStage:
                                   overflow=self.overflow)
         faulty = False
         for each in (function, *function.lifted):
-            faults = check_views(each, var_changes=_no_var_rows)
+            faults = check_views(each, var_changes=_var_rows)
             if faults and self.reporter is not None:
                 report(self.reporter, each, faults)
             faulty = faulty or bool(faults)
@@ -161,9 +161,9 @@ class SlirStage:
         self.slir.record(body.fn_id, function)
 
 
-def _no_var_rows(_call: st.Call) -> tuple[str, ...]:
-    """The unit `var`s that a call changes: no call carries a row yet."""
-    return ()
+def _var_rows(call: st.Call) -> tuple[str, ...]:
+    """The unit `var`s that a call can change: the row of `borrow` that the lowering wrote."""
+    return call.vars_changed
 
 
 @dataclass(slots=True)
@@ -496,7 +496,8 @@ class Lowering:
             if any(convention is Convention.INOUT for _, convention in value.args):
                 origin = (st.ChangeOrigin.METHOD if isinstance(value.callee, st.Builtin)
                           else st.ChangeOrigin.POKE_ARGUMENT)
-            self.emit([st.Call(place, value.callee, value.args, span, origin)])
+            self.emit([st.Call(place, value.callee, value.args, span, origin,
+                               value.vars_changed)])
         else:
             self.emit([st.Assign(place, value, span, origin)])
         for root in dict.fromkeys(root_of_move(moved) for moved in moves):
