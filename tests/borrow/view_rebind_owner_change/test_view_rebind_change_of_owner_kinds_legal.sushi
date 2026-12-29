@@ -1,6 +1,8 @@
-# The owner is a `var`, a reference, a binder, a parameter or one of two owners. A change that
-# names the owner is the fault, also after a change that does not name it.
-# EXPECT_ERROR_CODES_EXACT: CE2412, CE2412, CE2412, CE2412, CE2412, CE2412, CE2412
+# The owner is a `var`, a reference, a binder, a parameter or one of two owners, and the new
+# value changes it. The old view is not read after the change, and the
+# rebound view reads only its new place, so no read gets storage that the change freed
+# (#1616).
+# EXPECT_STDOUT_EXACT: "ef\nefgh\nefgh\nef\nef\nkkkk\nef\n"
 struct Guide:
     string a
     string b

@@ -2005,7 +2005,9 @@ The rows of `OwnershipResults`:
   There it is a borrowed view with no error:
   - the value of an `Assign` with `is_init`: a let-borrow of the owner;
   - the value of an `Assign` that rebinds the local of such a `let` to a view of a part of
-    its owners (rule S9 of `slices.md`): the local keeps its owners and its region. A
+    its owners (rule S9 of `slices.md`): the new value begins a region of its own, and the
+    old value is dead from the rebind on, so a change of an old owner that no later read
+    of the old value reaches is legal (#1616). A
     place of a rebind form of a `Destructure` gets no such exception;
   - the value of a `Destructure`: in the `let` form each binder borrows its element (see
     "A destructure in `borrow`" below); a rebind form refuses each place of an owning
@@ -2733,8 +2735,8 @@ an owner keeps. Lowering writes it with a `Copy` of the place that it views, or 
 time on each path, and nothing writes it again on that path: a binder of an alternative of a
 pattern is written one time on each path of its arm (8.9). The one exception is the rebind
 of a `let` of a view to a view of a part of its owners (rule S9 of `slices.md`,
-`rebind_view`): it writes the local again in the region that its `let` began, and drops
-nothing. Four sources make a view local:
+`rebind_view`): it writes the local again, in a region of its own over the owners of the
+new value, and drops nothing. Four sources make a view local:
 a `REJECT` row at a position of a borrowed view (7.9), a bare binder over an owning payload
 (8.9), the answer of a call that is a view (7.9), and the answer of a call of a function
 with a `peek` return (8.9). A binder of the `let` form of a `Destructure` that borrows (7.9,

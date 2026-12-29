@@ -1,0 +1,19 @@
+# The argument of the new value changes an owner of the old view that the rebind writes. The old view is not read after the change, and the
+# rebound view reads only its new place, so no read gets storage that the change freed
+# (#1616).
+# EXPECT_STDOUT_EXACT: "ef\n"
+# EXPECT_NO_LEAKS: true
+struct Guide:
+    string a
+    string b
+
+fn chs(poke string s) i64:
+    s := "zz".clone()
+    return 2
+
+fn main() i32:
+    let Guide g = Guide("abcd".repeat(8), "efgh".repeat(8))
+    let string v = g.a.trim()
+    v := g.b.sleft(chs(poke g.a))
+    println(v)
+    return 0
