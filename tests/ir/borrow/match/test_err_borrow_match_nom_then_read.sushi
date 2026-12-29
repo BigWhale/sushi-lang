@@ -1,0 +1,16 @@
+# EXPECT_ERROR_CODES_EXACT: CE2405
+# EXPECT_STDERR_CONTAINS: "cannot borrow moved variable 'w'"
+#
+# `match nom w:` takes the local over, as `f(nom w)` does. A read of `w` after the match
+# is CE2405.
+
+fn later() i32:
+    let string w = "{2} towels"
+    match nom w:
+        "x" -> println("x")
+        _ -> println("y")
+    println(w)
+    return 0
+
+fn main() i32:
+    return later()

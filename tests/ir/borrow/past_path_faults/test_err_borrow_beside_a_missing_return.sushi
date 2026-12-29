@@ -1,8 +1,8 @@
-# EXPECT_ERROR_CODES_EXACT: CE2405, CE0107
-# EXPECT_STDERR_CONTAINS: "cannot borrow moved variable 's'"
+# EXPECT_ERROR_CODES_EXACT: CE0107
 #
-# The body can reach its end with no `return` (CE0107). The walk of typecheck has no
-# error, so the borrow pass walks the body: the second `nom s` is CE2405.
+# The body can reach its end with no `return` (CE0107). The check of a move runs on SLIR,
+# and a program with this error has no SLIR. So the second `nom s` gives no CE2405 until
+# the CE0107 is fixed.
 
 fn eat(nom string s) i32:
     return s.len() as i32

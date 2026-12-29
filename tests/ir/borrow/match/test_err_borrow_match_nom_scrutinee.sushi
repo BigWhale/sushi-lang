@@ -1,13 +1,13 @@
-# EXPECT_ERROR_CODES_EXACT: CE2411, CE2405
+# EXPECT_ERROR_CODES_EXACT: CE2411
 # EXPECT_STDERR_CONTAINS: "cannot consume 'word': another owner keeps this value."
-# EXPECT_STDERR_CONTAINS: "cannot borrow moved variable 'w'"
 # EXPECT_DUMP_SHIR: test_err_borrow_match_nom_scrutinee.shir
 #
 # `match nom r:` takes the scrutinee over, a consuming use, as `f(nom r)` does.
 # - `hand_over` takes a local string: the scrutinee is a move, with no error.
 # - `code` takes a plain `i32` parameter: a plain value is copied, so it is no error.
 # - `take` takes a parameter that borrows the value of the caller: CE2411.
-# - `later` reads the local after the match took it: CE2405.
+# A read of the local after the match is test_err_borrow_match_nom_then_read: the check
+# of a move on SLIR does not run in a program with CE2411.
 
 fn hand_over() i32:
     let string w = "{1} towels"
@@ -25,16 +25,8 @@ fn take(string word) i32:
         "get" -> return 1
         _ -> return 2
 
-fn later() i32:
-    let string w = "{2} towels"
-    match nom w:
-        "x" -> println("x")
-        _ -> println("y")
-    println(w)
-    return 0
-
 fn main() i32:
     println(hand_over())
     println(code(0))
     println(take("get"))
-    return later()
+    return 0

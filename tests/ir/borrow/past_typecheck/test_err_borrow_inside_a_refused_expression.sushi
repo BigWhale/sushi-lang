@@ -1,9 +1,8 @@
-# EXPECT_ERROR_CODES_EXACT: CE2509, CE2405
-# EXPECT_STDERR_CONTAINS: "cannot borrow moved variable 's'"
+# EXPECT_ERROR_CODES_EXACT: CE2509
 #
-# The `+` of an integer and a string has no answer of typecheck, so the borrow pass does
-# not run its arm. It reads each expression that the `+` holds through its own arm: the
-# call in it takes `s` after the move, and that is CE2405.
+# The `+` of an integer and a string has no answer of typecheck (CE2509). The check of a
+# move runs on SLIR, and a body with an error of typecheck has no SLIR. So the call in the
+# `+` that takes `s` after the move gives no CE2405 until the CE2509 is fixed.
 
 fn take(nom string s) i32:
     return s.len() as i32
