@@ -1,7 +1,8 @@
 """The expression arms of the borrow pass over SHIR (docs/design/ir.md 7.4, 7.9).
 
-A read of a local reports a use after a move (CE2405, CE2435) and after a destroy (CE2406).
-A use of a view after a change of its owner is the check of a view on SLIR (CE2412). A literal, a constant and a
+A use of a local after a move (CE2405, CE2435) or a destroy (CE2406) is the check of a move
+on SLIR, and a use of a view after a change of its owner is the check of a view on SLIR
+(CE2412). A literal, a constant and a
 `var` read nothing that the body owns. An operator reads its operands after both ran (the
 right operand of `and` and `or` runs on some paths only), a field reads its base, and an element and a slice read
 their array and their index or bounds. An interpolation is a call (`calls.py`). Each field
@@ -14,10 +15,8 @@ its place for the statement.
 """
 
 from __future__ import annotations
-from typing import Optional, Sequence, TYPE_CHECKING
+from typing import Sequence, TYPE_CHECKING
 
-from sushi_lang.internals import errors as er
-from sushi_lang.internals.report import Span
 from sushi_lang.semantics.generics.type_display import display_type
 from sushi_lang.semantics.ownership import Provenance, TypeClass
 from sushi_lang.semantics.param_modes import Convention
@@ -29,14 +28,13 @@ from . import arms
 from .borrows import BY_ADDRESS, check_borrow as borrow_place
 from .calls import read_in_order
 from .consume import (
-    StatementTakes, consume, consume_named, consume_once, decide, unwrap_place)
-from .diagnostics import (CopyUse, emit_use_after_move)
-from .flow import FlowFacts, record_exit, restore_flow, snapshot_flow
+    consume, consume_named, consume_once, decide, unwrap_place)
+from .diagnostics import CopyUse
+from .flow import FlowFacts, restore_flow, snapshot_flow
 from .iterators import is_lent_name
 from .loans import is_lent
 
 if TYPE_CHECKING:
-    from sushi_lang.semantics.shir.ids import LocalId
 
     from . import BorrowChecker
 
@@ -47,19 +45,9 @@ def check_leaf(_checker: 'BorrowChecker',
     owns, and a `var` always holds its value."""
 
 
-def check_local_ref(checker: 'BorrowChecker', node: e.LocalRef) -> None:
-    read_local(checker, node.local, node.loc)
-
-
-def read_local(checker: 'BorrowChecker', local: LocalId, span: Optional[Span]) -> None:
-    """A read of a local: a use after a move or after a destroy."""
-    state = checker.borrow_state.get(local)
-    if state is None:
-        return
-    if state.is_moved:
-        emit_use_after_move(checker, state.name, span, state)
-    elif state.is_destroyed:
-        checker.err.emit(er.ERR.CE2406, span, name=state.name)
+def check_local_ref(_checker: 'BorrowChecker', _node: e.LocalRef) -> None:
+    """A read of a local: the pass decides nothing here. A use after a move is the check of
+    a move on SLIR."""
 
 
 def check_unary(checker: 'BorrowChecker', node: e.Unary) -> None:
@@ -93,8 +81,8 @@ def check_cast(checker: 'BorrowChecker', node: e.Cast) -> None:
 
 
 def check_field(checker: 'BorrowChecker', node: e.Field) -> None:
-    """A field read reads its base, so a read of a field of a moved local is CE2405 at the
-    local. The value is a borrow of the root: a position that takes it decides that."""
+    """A field read reads its base. The value is a borrow of the root: a position that takes
+    it decides that."""
     arms.check(checker, node.base)
 
 
@@ -173,9 +161,8 @@ def _take_args(checker: 'BorrowChecker', args: Sequence[e.Arg]) -> None:
         else:
             arms.check(checker, arg.value)
             owned.append(arg)
-    taken: StatementTakes = {}
     for arg in owned:
-        consume_once(checker, arg.value, arg.marker is Convention.OWNED, taken)
+        consume_once(checker, arg.value, arg.marker is Convention.OWNED)
 
 
 def check_take(checker: 'BorrowChecker', node: e.Take) -> None:
@@ -186,8 +173,8 @@ def check_take(checker: 'BorrowChecker', node: e.Take) -> None:
 
 def check_try(checker: 'BorrowChecker', node: e.Try) -> None:
     """`r??` is a consuming position of its own: an owned wrapper is spent here (#548), and
-    a use of `r` after it is CE2405. Its error path returns, so it is an exit of each block
-    (`flow.record_exit`). Its operand is the one position of a read-through `or_err`."""
+    a use of `r` after it is CE2405 (the check of a move on SLIR). Its operand is the one
+    position of a read-through `or_err`."""
     checker.try_operands.add(node.inner.shir_id)
     arms.check(checker, node.inner)
     if is_lent_name(checker, node.inner):
@@ -198,7 +185,6 @@ def check_try(checker: 'BorrowChecker', node: e.Try) -> None:
         decide(checker, node.inner, Provenance.FRESH, TypeClass.MOVE)
     else:
         unwrap_place(checker, node)
-    record_exit(checker)
 
 
 def check_borrow(checker: 'BorrowChecker', node: e.Borrow) -> None:

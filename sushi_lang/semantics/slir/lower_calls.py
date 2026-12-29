@@ -151,13 +151,26 @@ def receiver(low: Lowering, callee: Callee,
     later = [arg.value for arg in node.args]
     if isinstance(callee, Builtin):
         convention = receiver_convention(callee.method)
-        return ((agg.held_receiver(low, callee.recv, low.operand(callee.recv, in_place=True),
-                                   convention, later, built_in=True), convention),)
+        operand = _taken_by(low, callee.recv, low.operand(callee.recv, in_place=True),
+                            callee.method.name)
+        return ((agg.held_receiver(low, callee.recv, operand, convention, later,
+                                   built_in=True), convention),)
     if isinstance(callee, Method):
-        operand = _by_convention(low, callee.recv, callee.receiver, node.args, node)
+        operand = _taken_by(low, callee.recv,
+                            _by_convention(low, callee.recv, callee.receiver, node.args, node),
+                            low.decls.name_of(callee.decl).rpartition(".")[2])
         return ((agg.held_receiver(low, callee.recv, operand, callee.receiver, later,
                                    built_in=False), callee.receiver),)
     return ()
+
+
+def _taken_by(low: Lowering, recv: e.ShirExpr, operand: p.Operand, method: str) -> p.Operand:
+    """A receiver that a `nom self` method takes names the method, for the text of a use
+    after the move (CE2435). An iterator receiver is taken as a `nom` argument is: it can
+    hold a lent iterator, which the callee takes whole (CE2405)."""
+    if not isinstance(operand, p.Move) or answers_an_iterator(deref_type(low.type_of(recv))):
+        return operand
+    return replace(operand, method=method)
 
 
 def callee(low: Lowering, node: e.Call, resolved: ResolvedCall) -> st.SlirCallee:

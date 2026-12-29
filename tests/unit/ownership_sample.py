@@ -236,7 +236,6 @@ def ownership(made: Sample, *, skip: str | None = None,
     for label, write in rows.items():
         if label != skip:
             write()
-    table.record_conditional_move(LocalId(5))
     return table
 
 

@@ -22,8 +22,6 @@ from sushi_lang.semantics.shir.walk import walk
 from sushi_lang.semantics.typesys import BorrowMode, ReferenceType
 
 from .consume import consume_named, name_provenance
-from .expressions import read_local
-from .flow import record_exit, terminates
 from .kinds import BindingKind, row_of
 from .state import BorrowState
 from .statements import check_block
@@ -45,7 +43,6 @@ def _capture(checker: 'BorrowChecker', node: e.Lambda, local: LocalId) -> None:
     state = checker.borrow_state.get(local)
     span = (_first_use(node, local)
             if state is not None and row_of(state).read_through_environment else node.loc)
-    read_local(checker, local, span)
     use = e.LocalRef(node.shir_id, node.loc, local)
     decision = consume_named(checker, use, name_provenance(checker, local), span, write=False)
     if not checker.discovery_rounds and not checker.typecheck_failed:
@@ -61,11 +58,12 @@ def _first_use(node: e.Lambda, local: LocalId) -> Span:
 
 def _walk_body(checker: 'BorrowChecker', node: e.Lambda,
                environment: tuple[LocalId, ...]) -> None:
-    saved = (checker.borrow_state, checker.active_borrows, checker.scope_loans,
-             checker.block_locals, checker.loop_frames,
+    saved = (checker.borrow_state, checker.active_borrows, checker.moved_in_statement,
+             checker.scope_loans, checker.loop_frames,
              checker.borrowed_return, checker.is_main)
     checker.borrow_state, checker.active_borrows = {}, set()
-    checker.scope_loans, checker.block_locals = [], []
+    checker.moved_in_statement = set()
+    checker.scope_loans = []
     checker.loop_frames = []
     checker.borrowed_return, checker.is_main = None, False
     try:
@@ -77,13 +75,10 @@ def _walk_body(checker: 'BorrowChecker', node: e.Lambda,
             declared = ShirParam(param.local, ty, convention,
                                  _param_span(checker.locals[param.local]) or node.loc, False)
             checker._declare_param(declared, has_receiver=False, located=True)
-        checker.block_locals.append([param.local for param in node.params])
         check_block(checker, node.body)
-        if not terminates(node.body, calls=checker.typeck):
-            record_exit(checker)
     finally:
-        (checker.borrow_state, checker.active_borrows, checker.scope_loans,
-         checker.block_locals, checker.loop_frames,
+        (checker.borrow_state, checker.active_borrows, checker.moved_in_statement,
+         checker.scope_loans, checker.loop_frames,
          checker.borrowed_return, checker.is_main) = saved
 
 

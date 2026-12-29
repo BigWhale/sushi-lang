@@ -22,10 +22,7 @@ condition and then its body in each of two rounds (`check_loop_body`): the paths
 `continue` and of the end of the body go round the back edge, and the paths of a `break`
 leave the loop. A counted loop reads the bounds of its range once, and declares its binder
 as a read-only view before its body. A direct walk has its own arm (`walks.py`). A loop over
-an `IteratorValue` or a `Protocol` too. The end of a block that the path
-reaches, a `return`, a `break` and a `continue` are exits of the blocks that they leave
-(`flow.record_exit`), and a rebind is an exit of the old value of its local
-(`flow.record_rebind`).
+an `IteratorValue` or a `Protocol` too.
 """
 
 from __future__ import annotations
@@ -61,15 +58,7 @@ from .consume import (
     bind, binds_a_bare_literal_string, consume, consume_named, decide, reject_part_of_temporary,
     settle_function_value, settle_rebound_function_value, source_provenance)
 from .diagnostics import emit_consume_of_borrow, emit_owned_store, spelled
-from .flow import (
-    FlowFacts,
-    LoopFrame,
-    record_exit,
-    record_rebind,
-    reinitialize,
-    restore_flow,
-    snapshot_flow,
-)
+from .flow import FlowFacts, LoopFrame, restore_flow, snapshot_flow
 from .iterators import adds_owned_storage, is_lent_name
 from .loans import (
     keep_view, note_view,
@@ -92,11 +81,9 @@ if TYPE_CHECKING:
 
 
 def check_block(checker: 'BorrowChecker', block: ShirBlock,
-                declared: Sequence[LocalId] = (),
                 frozen: Sequence[ScopeLoan] = ()) -> None:
-    """Check a block, ending the scope loans that it opened on the way out. `declared` are
-    the locals of the block that come before its statements: the `nom` binders of an arm.
-    `frozen` are the loans of the binders of an arm, which the end of the arm ends.
+    """Check a block, ending the scope loans that it opened on the way out. `frozen` are the
+    loans of the binders of an arm, which the end of the arm ends.
 
     The walk reads each statement that a path reaches (`reached_statements`).
     """
@@ -104,16 +91,12 @@ def check_block(checker: 'BorrowChecker', block: ShirBlock,
         er.raise_internal_error("CE0000", span=block.loc,
                                 detail="the borrow pass walks a block of no body")
     checker.scope_loans.append(list(frozen))
-    checker.block_locals.append(list(declared))
     try:
         for _index, statement in reached_statements(block, checker.body, checker.typeck):
             errors = checker.err.errors
             arms.check(checker, statement)
             reject_marked_local(checker, statement, errors)
-        if not terminates(block, leaves_round=True, calls=checker.typeck):
-            record_exit(checker, len(checker.block_locals) - 1)
     finally:
-        checker.block_locals.pop()
         checker.scope_loans.pop()
 
 
@@ -150,8 +133,6 @@ def _check_let(checker: 'BorrowChecker', node: s.Assign, local: LocalId) -> None
     frame_storage.note_value(checker, state, node.value)
     settle_function_value(checker, state, node.value)
     note_view(checker, node, state)
-    # The local is in its scope from here: an exit in its value comes before it.
-    checker.block_locals[-1].append(local)
 
 
 def _check_rebind(checker: 'BorrowChecker', node: s.Assign, local: LocalId) -> None:
@@ -170,7 +151,6 @@ def _check_rebind(checker: 'BorrowChecker', node: s.Assign, local: LocalId) -> N
     else:
         consume(checker, node.value)
         _reject_owned_store(checker, node.target, node.loc, node.value, offered)
-    _reinitialize(checker, local)
     state = checker.borrow_state.get(local)
     if state is not None:
         settle_rebound_function_value(checker, state, node.value)
@@ -255,17 +235,6 @@ def _reject_readonly_rebind(checker: 'BorrowChecker', target: e.LocalRef,
     # on a value that owns heap.
     state.owns_no_heap = binds_a_bare_literal_string(state.var_type, value)
     return False
-
-
-def _reinitialize(checker: 'BorrowChecker', local: LocalId) -> None:
-    """The rebind drops the old value, so it is an exit of that value: one moved on some
-    paths only needs the drop flag (`flow.record_rebind`). A rebind RE-INITIALIZES, so a
-    previous move no longer holds. The value was checked before, so `s := "{s}-x"` still
-    reports the moved `s`."""
-    record_rebind(checker, local)
-    state = checker.borrow_state.get(local)
-    if state is not None:
-        reinitialize(state)
 
 
 def _check_place_write(checker: 'BorrowChecker', node: s.Assign,
@@ -398,7 +367,6 @@ def _declare_binder(checker: 'BorrowChecker', local: LocalId) -> BorrowState:
     state = BorrowState(name=checker.name_of(local), local=local, var_type=ty,
                         declared_at_span=shir_local.loc if shir_local else None)
     checker.declare(state)
-    checker.block_locals[-1].append(local)
     return state
 
 
@@ -415,7 +383,6 @@ def _rebind_place(checker: 'BorrowChecker', place: e.ShirExpr) -> None:
     if not isinstance(place, e.LocalRef):
         arms.unhandled(checker, place)
     _reject_readonly_rebind(checker, place, place.loc, None)
-    _reinitialize(checker, place.local)
 
 
 def check_return(checker: 'BorrowChecker', node: s.Return) -> None:
@@ -427,19 +394,12 @@ def check_return(checker: 'BorrowChecker', node: s.Return) -> None:
         arms.check(checker, node.value)
         consume(checker, node.value)
     clear_borrows(checker)
-    record_exit(checker)
 
 
 def check_expr_stmt(checker: 'BorrowChecker', node: s.ExprStmt) -> None:
-    """A value that the statement reads and drops. `x.destroy()` releases what the local
-    `x` holds, so every later use of `x` is CE2406."""
+    """A value that the statement reads and drops. A use after a `destroy` of a local is
+    the check of a move on SLIR (CE2406)."""
     arms.check(checker, node.value)
-    value = node.value
-    if (isinstance(value, e.Call) and isinstance(value.target, e.Dotted)
-            and value.target.name == "destroy" and isinstance(value.target.recv, e.LocalRef)):
-        state = checker.borrow_state.get(value.target.recv.local)
-        if state is not None:
-            state.is_destroyed = True
     clear_borrows(checker)
 
 
@@ -467,10 +427,9 @@ def join_exclusive_paths(
     binders there, and answers the binders that are locals of its block and the owners
     that its binders froze.
 
-    A local is moved after the join when it is moved on ANY path, and moved on every path
-    when it is moved on each one. Only the paths that reach the code after the blocks
-    contribute: a block that ends in a `return`, a `break` or a `continue` leaves by its
-    own exit, so its move reaches no other block and no statement below (#287).
+    Only the paths that reach the code after the blocks contribute: a block that ends in a
+    `return`, a `break` or a `continue` leaves by its own exit, so its facts reach no other
+    block and no statement below (#287).
     """
     entry = snapshot_flow(checker)
     paths: list[FlowFacts] = []
@@ -479,8 +438,8 @@ def join_exclusive_paths(
         if block is None:
             paths.append(entry)
             continue
-        declared, frozen = enter(index) if enter is not None else ((), ())
-        check_block(checker, block, declared, frozen)
+        _declared, frozen = enter(index) if enter is not None else ((), ())
+        check_block(checker, block, frozen)
         if not terminates(block, leaves_round=True, calls=checker.typeck):
             paths.append(snapshot_flow(checker))
     restore_flow(checker, FlowFacts.join(paths))
@@ -699,7 +658,6 @@ def check_expand(checker: 'BorrowChecker', node: s.Expand) -> None:
 
 def check_loop_body(checker: 'BorrowChecker', body: ShirBlock,
                     *, per_round: frozenset[LocalId] = frozenset(),
-                    walk: Optional[BorrowState] = None,
                     leaves_to_outer: bool = False,
                     head: Optional[Callable[[], None]] = None) -> None:
     """Check a loop body to a fixed point, so that the back edge is honoured.
@@ -714,9 +672,7 @@ def check_loop_body(checker: 'BorrowChecker', body: ShirBlock,
     `head` is the condition of a `while` loop: it is the first step of each round, and the
     code after the loop sees the facts after it.
     `per_round` holds the locals that each round makes again, so their facts do not go round
-    the back edge. `walk` is the state of a walk (`walks.py`): a move of its owner that comes
-    round the back edge is a change under the walk, which the check of a view on SLIR
-    reports (CE2412), so the pass gives no use after a move for it. With `leaves_to_outer`
+    the back edge. With `leaves_to_outer`
     (the body of an `expand`) a `break` and a `continue` belong to the enclosing loop.
     """
     outer = checker.loop_frames[-1] if leaves_to_outer and checker.loop_frames else None
@@ -739,41 +695,12 @@ def check_loop_body(checker: 'BorrowChecker', body: ShirBlock,
         checker.discovery_rounds -= 1
         checker.err.suppressed = suppressed
     restore_flow(checker, fixed_point)
-    reported = _move_reported_by_walk(checker, walk, entry, first_back)
-    if reported is not None and walk is not None:
-        reported.move_reported_by = walk.local
     leaves = fixed_point
     if head is not None:
         head()
         leaves = snapshot_flow(checker)
-    try:
-        _back, breaks = _check_round(checker, body, per_round, leaves_to_outer, outer)
-    finally:
-        if reported is not None:
-            reported.move_reported_by = None
+    _back, breaks = _check_round(checker, body, per_round, leaves_to_outer, outer)
     restore_flow(checker, leaves if breaks is None else leaves | breaks)
-
-
-def _move_reported_by_walk(checker: 'BorrowChecker', walk: Optional[BorrowState],
-                           entry: FlowFacts, first_back: FlowFacts | None
-                           ) -> Optional[BorrowState]:
-    """The owner of `walk`, through each view that it reads out of, whose move came round
-    the back edge, or None."""
-    if walk is None or first_back is None:
-        return None
-    seen: set[Owner] = set()
-    work = list(walk.borrows_from)
-    while work:
-        owner = work.pop(0)
-        if owner in seen:
-            continue
-        seen.add(owner)
-        if owner in first_back.moved and owner not in entry.moved:
-            return checker.borrow_state.get(owner)
-        state = checker.borrow_state.get(owner)
-        if state is not None:
-            work.extend(state.borrows_from)
-    return None
 
 
 def _check_round(checker: 'BorrowChecker', body: ShirBlock,
@@ -785,17 +712,17 @@ def _check_round(checker: 'BorrowChecker', body: ShirBlock,
     that kind exists, because `FlowFacts.join` of no path is no identity. With
     `leaves_to_outer`, the `break` and `continue` paths go to `outer` (none in a discovery
     round), and the round has only the path to its end."""
-    frame = LoopFrame(len(checker.block_locals))
+    frame = LoopFrame()
     checker.loop_frames.append(frame)
     try:
-        check_block(checker, body, declared=tuple(per_round))
+        check_block(checker, body)
     finally:
         checker.loop_frames.pop()
     if leaves_to_outer:
         if outer is not None:
             outer.breaks.extend(path.without(per_round) for path in frame.breaks)
             outer.continues.extend(path.without(per_round) for path in frame.continues)
-        frame = LoopFrame(frame.blocks)
+        frame = LoopFrame()
     back = list(frame.continues)
     if not terminates(body, leaves_round=True, calls=checker.typeck):
         back.append(snapshot_flow(checker))
@@ -805,18 +732,16 @@ def _check_round(checker: 'BorrowChecker', body: ShirBlock,
 
 def check_break(checker: 'BorrowChecker', node: s.Break) -> None:
     """A `break` path leaves the loop: it joins the code after the loop."""
-    _innermost_loop(checker, node).breaks.append(_leave_round(checker, node))
+    _innermost_loop(checker, node).breaks.append(_leave_round(checker))
 
 
 def check_continue(checker: 'BorrowChecker', node: s.Continue) -> None:
     """A `continue` path goes round the back edge to the next round."""
-    _innermost_loop(checker, node).continues.append(_leave_round(checker, node))
+    _innermost_loop(checker, node).continues.append(_leave_round(checker))
 
 
-def _leave_round(checker: 'BorrowChecker', node: s.Break | s.Continue) -> FlowFacts:
-    """The exit of each block of the loop body, and the facts of the path."""
-    blocks = _innermost_loop(checker, node).blocks
-    record_exit(checker, blocks)
+def _leave_round(checker: 'BorrowChecker') -> FlowFacts:
+    """The facts of the path that leaves the round."""
     return snapshot_flow(checker)
 
 

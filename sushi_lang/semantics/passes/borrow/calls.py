@@ -37,7 +37,7 @@ from .iterators import (
 from .loans import (
     borrowed_call, is_lent, owner_of, owns_itself_and_borrows, read_walk)
 from .consume import (
-    StatementTakes, consume, consume_once, decide, read_through_receiver)
+    consume, consume_once, decide, read_through_receiver)
 from .diagnostics import (
     CopyUse, emit_borrowing_value_at_type_parameter, spelled)
 from .reads import read_type, string_view_receiver, view_receiver
@@ -131,7 +131,6 @@ def _check_call(checker: 'BorrowChecker', node: e.Call, callee: Callee) -> None:
         register_implicit_borrow(checker, kept, receiver_of=node.shir_id)
     if isinstance(callee, Builtin):
         settle_iterator_call(checker, node, callee)
-    taken: StatementTakes = {}
     for arg, convention, mode in zip(node.args, conventions, modes, strict=True):
         if (mode is None and convention is not Convention.OWNED
                 and arg.value.shir_id not in refused_args):
@@ -141,21 +140,19 @@ def _check_call(checker: 'BorrowChecker', node: e.Call, callee: Callee) -> None:
     for arg, convention, mode in zip(node.args, conventions, modes, strict=True):
         if (mode is None and convention is Convention.OWNED
                 and arg.value.shir_id not in refused_args
-                and not take_lent_iterator(checker, callee, arg.value, taken,
+                and not take_lent_iterator(checker, callee, arg.value,
                                            lent_position=arg.value.shir_id in lent_taken)):
-            consume_once(checker, arg.value, arg.marker is Convention.OWNED, taken)
+            consume_once(checker, arg.value, arg.marker is Convention.OWNED)
     if isinstance(callee, Method) and callee.receiver is Convention.OWNED:
-        if not take_lent_iterator(checker, callee, callee.recv, taken,
+        if not take_lent_iterator(checker, callee, callee.recv,
                                   lent_position=callee.recv.shir_id in lent_taken):
-            take_receiver(checker, node, callee.recv, _method_name(checker, callee), taken)
+            take_receiver(checker, node, callee.recv, _method_name(checker, callee))
     elif isinstance(callee, Builtin) and receiver_convention(callee.method) is Convention.OWNED:
-        _take_builtin_receiver(checker, node, callee, taken)
+        _take_builtin_receiver(checker, node, callee)
     if writes_receiver:
         _write_builtin_receiver(checker, node, callee)
     var_calls.change_by_the_call(checker, node, callee)
     end_receiver_borrow(checker, node.shir_id)
-    if isinstance(callee, Free):
-        apply_destroy_effects(checker, node, callee)
     settle_borrowed_iterator(checker, node)
     settle_taken_iterators(checker, node, _errors_offered(checker) != offered)
 
@@ -245,27 +242,20 @@ def _write_receiver(checker: 'BorrowChecker', node: e.Call, callee: Method) -> N
 
 
 def take_receiver(checker: 'BorrowChecker', node: e.Call, receiver: e.ShirExpr,
-                  method: str, taken: StatementTakes) -> None:
+                  method: str) -> None:
     """A `nom self` receiver is a consuming use of what the method was called on.
 
     The mode is a fact of the declaration, so nothing at the call says `nom`, and the
-    diagnostic names the method (ruling R27): a later use is CE2435. The name is recorded
-    on the state only when this call is the move: a receiver that an earlier move took
-    keeps the facts of that move. `taken` holds what the arguments of the call moved
-    (`consume_once`).
+    diagnostic of a later use names the method (ruling R27, CE2435): SLIR lowering writes
+    the method on the operand, and the check of a move on SLIR reports the use.
     """
-    state = (checker.borrow_state.get(receiver.local)
-             if isinstance(receiver, e.LocalRef) else None)
-    already_moved = state is not None and state.is_moved
     arguments = _arguments_text(checker, [arg.value for arg in node.args])
-    consume_once(checker, receiver, False, taken,
+    consume_once(checker, receiver, False,
                  CopyUse(f"call '{method}' on the copy", f".{method}({arguments})"))
-    if state is not None and state.is_moved and not already_moved:
-        state.consumed_by_method = method
 
 
 def _take_builtin_receiver(checker: 'BorrowChecker', node: e.Call, callee: Builtin,
-                           taken: StatementTakes) -> None:
+                           ) -> None:
     """The `Owned` receiver of a built-in method that declares `nom self` (`map_err`,
     `or_err`; docs/design/ir.md 8.3) is taken as the receiver of a `nom self` extension
     method is (`take_receiver`): a borrowed owning `Result` under `map_err` is CE2411 with
@@ -274,10 +264,10 @@ def _take_builtin_receiver(checker: 'BorrowChecker', node: e.Call, callee: Built
     `REJECT` row is on the receiver, and the call stands only as the operand of a `??`
     (CE2522)."""
     receiver = callee.recv
-    if take_lent_iterator(checker, callee, receiver, taken):
+    if take_lent_iterator(checker, callee, receiver):
         return
     if read_through_receiver(checker, node) is None:
-        take_receiver(checker, node, receiver, callee.method.name, taken)
+        take_receiver(checker, node, receiver, callee.method.name)
         return
     decide(checker, receiver, Provenance.BORROWED, TypeClass.MOVE)
     if node.shir_id in checker.try_operands:
@@ -545,16 +535,3 @@ def _arguments_text(checker: 'BorrowChecker', args) -> str:
     """The arguments of a call as source text, or `...` when one has no short spelling."""
     texts = [spelled(checker, arg) for arg in args or ()]
     return "..." if "<expression>" in texts else ", ".join(texts)
-
-
-def apply_destroy_effects(checker: 'BorrowChecker', node: e.Call, callee: Free) -> None:
-    """Mark each argument the callee destroys through a `poke` parameter (#168).
-
-    The summary of the `effects` pass is keyed by the written name of the function.
-    """
-    for index in checker.destroy_effects.get(checker.decl_name(callee.decl), ()):
-        if index >= len(node.args):
-            continue
-        value = node.args[index].value
-        if isinstance(value, e.LocalRef) and value.local in checker.borrow_state:
-            checker.borrow_state[value.local].is_destroyed = True

@@ -35,7 +35,6 @@ from sushi_lang.internals.report import Reporter
 from sushi_lang.semantics.error_reporter import PassErrorReporter
 from sushi_lang.semantics.lent_iterator_params import holds_lent_iterator
 from sushi_lang.semantics.namespaces import NamespaceTable
-from sushi_lang.semantics.ownership import TypeClass
 from sushi_lang.semantics.param_modes import Convention
 from sushi_lang.semantics.passes.collect.functions import GenericFuncDef
 from sushi_lang.semantics.shir.body import TemplateCheck
@@ -47,7 +46,7 @@ from . import arms  # noqa: F401
 from .borrowed_returns import BodyReturn, body_return
 from .borrows import BY_ADDRESS
 from .consume import binds_a_bare_literal_string
-from .flow import FlowFacts, LoopFrame, record_exit, terminates
+from .flow import FlowFacts, LoopFrame
 from .methods import MUTATING_METHODS
 from .iterators import declare_lent_iterator_param, write_heap_decisions
 from .loans import View, write_loans
@@ -111,17 +110,10 @@ class BorrowChecker:
         # One frame per open block; `check_block` pops it, which is what gives a
         # `let`-borrow a LEXICAL lifetime. `active_borrows` clears per statement.
         self.scope_loans: list[list[ScopeLoan]] = []
-        # The locals that each open block declared, the parameters in the first: an exit
-        # of a block is an exit of each of them (`flow.record_exit`).
-        self.block_locals: list[list[LocalId]] = []
         # One frame per loop that the walk is in: the paths of its `break` and `continue`.
         self.loop_frames: list[LoopFrame] = []
         # The count of the discovery rounds of loops that the walk is in.
         self.discovery_rounds = 0
-        # Conditional-move tracking (#414): the locals moved on some path, and the locals
-        # that an exit of their scope sees not moved on every path.
-        self.moved_locals: Set[LocalId] = set()
-        self.kept_at_an_exit: Set[LocalId] = set()
         # Each view of the body, with its loans (`loans.keep_view`).
         self.views: Dict[LocalId, View] = {}
         # Each lent iterator call of the body, True for a state that is on the heap anyway,
@@ -134,6 +126,12 @@ class BorrowChecker:
         # Each call of a built-in method whose write of its receiver the gate refused: a
         # reference into its answer has that one error.
         self.refused_writes: Set[ShirId] = set()
+        # The locals that a consuming use of the open statement moved: a later borrow of one
+        # in the statement is no borrow, and a later use is the check of a move on SLIR.
+        self.moved_in_statement: Set[Owner] = set()
+        # Each `nom` iterator parameter that a consuming use took, in the order of the walk:
+        # the taker holds its storage, so no later loan is over it (iteration.md ruling 10).
+        self.taken_params: Set[Owner] = set()
         # Each call that CE2444 refuses at the call: its answer views storage that it freed.
         self.freed_answers: Set[ShirId] = set()
         # The new values of the statement that a `Drop` body can change a `var` for, and the
@@ -164,10 +162,7 @@ class BorrowChecker:
             params = [param for param in body.params if not param.pack]
             for param in params:
                 self._declare_param(param, has_receiver=has_receiver, located=located)
-            self.block_locals.append([param.local for param in params])
             check_block(self, body.block)
-            if not terminates(body.block, calls=self.typeck):
-                record_exit(self)
         except AfterAnError:
             return
         finally:
@@ -176,8 +171,6 @@ class BorrowChecker:
         if typecheck_failed or new:
             return
         ownership = self.shir.ownership_table_of(body)
-        for local in sorted(self.moved_locals & self.kept_at_an_exit):
-            ownership.record_conditional_move(local)
         write_loans(self.views, ownership)
         write_heap_decisions(self, ownership)
         check_ownership(body, self.shir.typeck_of(body), self.shir.lift_table_of(body),
@@ -203,16 +196,15 @@ class BorrowChecker:
         self.borrow_state = {}
         self.active_borrows = set()
         self.scope_loans = []
-        self.block_locals = []
         self.loop_frames = []
         self.discovery_rounds = 0
-        self.moved_locals = set()
-        self.kept_at_an_exit = set()
         self.views = {}
         self.lent_calls = {}
         self.leaving_calls = set()
         self.try_operands = set()
         self.refused_writes = set()
+        self.moved_in_statement = set()
+        self.taken_params = set()
         self.freed_answers = set()
 
     def _leave(self) -> None:
@@ -287,11 +279,6 @@ class BorrowChecker:
         # main's `string[] args` is a borrowed view of process argv (the runtime owns and
         # frees it): a by-value move of it is CE2410 (N2).
         state.is_argv_view = self.is_main and _is_argv_view(ty)
-        # A by-value parameter that owns holds the value of the caller until a rebind
-        # (docs/design/ir.md 8.10, rule 5).
-        caller = (param.convention is Convention.GUARANTEED
-                  and self.types.type_class(ty) is TypeClass.MOVE)
-        state.holds_caller_value = state.holds_caller_value_on_every_path = caller
         # The receiver of an iterator extension has the written target as its type: no
         # other target gives `self` an iterator type.
         written = ty if receiver else self.locals[param.local].declared

@@ -402,16 +402,10 @@ _add(ErrorMessage("CE0149", Severity.ERROR,
     "did not find. This is a fault in the compiler. The text holds the code and the "
     "message that the copy reported, so the user can still see the fault."))
 
-_add(ErrorMessage("CE0150", Severity.ERROR,
-    "the borrow pass has no move location for the moved variable '{name}'",
-    Category.INTERNAL,
-    "A use-after-move error (CE2405, CE2435) is relational: it shows the use, and a note "
-    "shows where the value moved. The borrow pass records the location with the moved "
-    "flag, and every branch join and loop join keeps the two together. A moved variable "
-    "with no location means that a path set the flag and lost the location. Before "
-    "#1200, a join kept the flag and dropped the location when a later path rebound the "
-    "name, and the error showed no note. This is a fault in the compiler, not in the "
-    "program; please report the program."))
+# CE0150 ("the borrow pass has no move location for the moved variable") is retired. The
+# borrow pass kept a moved flag with its location, and the code named a flag with no
+# location. A use after a move is now the check of a move on SLIR (`slir/borrowck/moves.py`):
+# each fault holds the span of its move, so no flag can lose it. The number is not reused.
 
 _add(ErrorMessage("CE0153", Severity.ERROR,
     "the scope pass recorded no binding for the {what} '{name}'",

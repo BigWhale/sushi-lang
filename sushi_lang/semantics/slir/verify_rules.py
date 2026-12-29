@@ -10,7 +10,6 @@ from __future__ import annotations
 
 TYPED_LOCALS = "typed locals"
 TYPED_PLACES = "typed places"
-USE_AFTER_MOVE = "no use after a move"
 IN_STORAGE = "no use of a local outside its storage"
 RETURN_SLOT = "a written return slot"
 GLOBAL_MOVE = "no move out of a global"

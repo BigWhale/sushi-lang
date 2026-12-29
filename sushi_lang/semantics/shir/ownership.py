@@ -70,7 +70,6 @@ class OwnershipResults(SideTable):
     """The answers of `borrow` for one body, one row kind for each decision of ir.md 7.9."""
     _ownerships: dict[ShirId, Ownership] = row_table()
     _capture_ownerships: dict[tuple[ShirId, LocalId], Ownership] = row_table()
-    _conditional_moves: dict[LocalId, bool] = row_table()
     _lent_iterators: dict[ShirId, bool] = row_table()
     _lent_on_heap: dict[ShirId, bool] = row_table()
     _clone_owners: dict[ShirId, tuple[Owner, ...]] = row_table()
@@ -90,14 +89,6 @@ class OwnershipResults(SideTable):
     def capture_ownership_of(self, lam: ShirId, local: LocalId) -> Optional[Ownership]:
         """The `Ownership` of the capture of `local` by the lambda `lam`, or None."""
         return self._capture_ownerships.get((lam, local))
-
-    def is_conditionally_moved(self, local: LocalId) -> bool:
-        """Whether `local` is moved on some paths and not on others."""
-        return local in self._conditional_moves
-
-    def conditionally_moved(self) -> tuple[LocalId, ...]:
-        """The conditionally moved locals of the body, in id order."""
-        return tuple(sorted(self._conditional_moves))
 
     def lent_of(self, call: ShirId) -> Optional[bool]:
         """True for a LENT iterator, False for an OWNED one, None with no answer."""
@@ -150,9 +141,6 @@ class OwnershipResults(SideTable):
     def record_capture_ownership(self, lam: ShirId, local: LocalId,
                                  ownership: Ownership) -> None:
         write_once(self._capture_ownerships, (lam, local), ownership, "borrow", "capture ownership")
-
-    def record_conditional_move(self, local: LocalId) -> None:
-        write_once(self._conditional_moves, local, True, "borrow", "conditional move")
 
     def record_lent(self, call: ShirId, lent: bool) -> None:
         write_once(self._lent_iterators, call, lent, "borrow", "iterator state")

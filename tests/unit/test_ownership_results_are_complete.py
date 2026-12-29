@@ -262,11 +262,10 @@ def test_the_first_gap_is_the_one_that_the_error_names() -> None:
 @pytest.mark.parametrize("write", [
     lambda table: table.record_ownership(ShirId(0), Ownership.MOVE),
     lambda table: table.record_capture_ownership(ShirId(0), LocalId(1), Ownership.ADOPT),
-    lambda table: table.record_conditional_move(LocalId(0)),
     lambda table: table.record_lent(ShirId(0), True),
     lambda table: table.record_lent_on_heap(ShirId(0), False),
     lambda table: table.record_in_place(ShirId(0), True),
-], ids=["ownership", "capture", "conditional move", "lent", "heap", "in place"])
+], ids=["ownership", "capture", "lent", "heap", "in place"])
 def test_a_second_answer_for_one_key_is_an_internal_error(write) -> None:
     table = OwnershipResults()
     write(table)
@@ -282,14 +281,3 @@ def test_a_read_of_a_key_with_no_answer_is_none() -> None:
     assert table.lent_of(ShirId(3)) is None
     assert table.lent_on_heap(ShirId(3)) is None
     assert table.in_place_of(ShirId(3)) is None
-    assert table.is_conditionally_moved(LocalId(3)) is False
-    assert table.conditionally_moved() == ()
-
-
-def test_the_conditionally_moved_locals_read_in_id_order() -> None:
-    table = OwnershipResults()
-    table.record_conditional_move(LocalId(7))
-    table.record_conditional_move(LocalId(2))
-    assert table.conditionally_moved() == (LocalId(2), LocalId(7))
-    assert table.is_conditionally_moved(LocalId(7)) is True
-    assert table.is_conditionally_moved(LocalId(3)) is False

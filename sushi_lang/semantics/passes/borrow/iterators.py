@@ -45,7 +45,6 @@ from .state import TemporaryOwner, owners_of
 
 if TYPE_CHECKING:
     from . import BorrowChecker
-    from .consume import StatementTakes
     from .state import BorrowState, Owner
 
 
@@ -348,7 +347,7 @@ def _adapts_as_lent(callee: object, source: e.ShirExpr) -> bool:
 
 
 def take_lent_iterator(checker: 'BorrowChecker', callee: object, source: e.ShirExpr,
-                       taken: 'StatementTakes', *, lent_position: bool = False) -> bool:
+                       *, lent_position: bool = False) -> bool:
     """A built-in adapter (#1228), a `nom self` method of a `Result` (`map_err`) and a
     `nom Iterator@(T)` parameter or receiver of any callee (`lent_position`) take a lent
     iterator with `nom`. True when it did: the callee holds it as lent, so the borrow does
@@ -357,18 +356,14 @@ def take_lent_iterator(checker: 'BorrowChecker', callee: object, source: e.ShirE
     (`hold_owners_for_the_call`). Any other position that takes a lent iterator refuses it
     (CE2411)."""
     from sushi_lang.semantics.ownership import Provenance, TypeClass
-    from .consume import consume_named, decide, record_take, refuse_second_take
+    from .consume import consume_named, decide
     adapter = _adapts_as_lent(callee, source)
     if not (adapter or lent_position) or not loans.is_lent(checker, source):
         return False
-    if (isinstance(source, e.LocalRef)
-            and refuse_second_take(checker, source, None, source.loc, taken)):
-        return True
     if not adapter:
         lend_to_the_caller(checker, source)
     if isinstance(source, e.LocalRef):
         consume_named(checker, source, Provenance.OWNED, source.loc)
-        record_take(checker, source, None, taken)
     else:
         decide(checker, source, Provenance.FRESH, TypeClass.MOVE)
     return True
@@ -392,7 +387,8 @@ def hold_owners_for_the_call(checker: 'BorrowChecker', source: e.ShirExpr,
     copied = loans.clone_copies(checker, source, found)
     for owner in owners:
         state = checker.borrow_state.get(owner)
-        if (state is not None and not state.is_moved and owner not in copied
+        if (state is not None and owner not in checker.moved_in_statement
+                and owner not in copied
                 and not is_lent_iterator_param(checker, owner)):
             path = (loans.place_of(checker, container).fields
                     if container is not None and loans.owner_of(checker, container) == owner
@@ -430,10 +426,10 @@ def is_lent_iterator_param(checker: 'BorrowChecker', owner: 'Owner') -> bool:
 
 
 def went_on(checker: 'BorrowChecker', owner: 'Owner') -> bool:
-    """Is `owner` a `nom` parameter whose iterator moved on? The taker holds the storage of the
-    parameter, so no region is over the parameter, and a use of the parameter ends no binding
-    (iteration.md ruling 10)."""
-    return is_lent_iterator_param(checker, owner) and checker.borrow_state[owner].is_moved
+    """Is `owner` a `nom` parameter whose iterator a consuming use took? The taker holds the
+    storage of the parameter, so no region is over the parameter, and a use of the parameter
+    ends no binding (iteration.md ruling 10)."""
+    return owner in checker.taken_params
 
 
 LENT_HELP = ("this iterator borrows {owners}, so it cannot leave the function or be kept: "

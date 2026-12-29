@@ -70,7 +70,7 @@ def check_direct_walk(checker: 'BorrowChecker', node: s.Loop, source: s.Items) -
         _declare_item(checker, node, source, receiver, temporary, frame)
 
     try:
-        check_loop_body(checker, node.body, per_round=frozenset(item), walk=walk)
+        check_loop_body(checker, node.body, per_round=frozenset(item))
     finally:
         checker.scope_loans.remove(frame)
         if walk is not None:
@@ -119,7 +119,7 @@ def check_value_walk(checker: 'BorrowChecker', node: s.Loop, source: s.Items) ->
         change_by_the_walk(checker, node, iterable)
 
     try:
-        check_loop_body(checker, node.body, per_round=frozenset(item), walk=walk)
+        check_loop_body(checker, node.body, per_round=frozenset(item))
     finally:
         checker.scope_loans.remove(frame)
         if walk is not None:

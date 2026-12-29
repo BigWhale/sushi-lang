@@ -194,20 +194,14 @@ def meet(low: Lowering, join: Block, arrivals: list[Arrival], among: tuple[Local
 def learn(low: Lowering, locals_: tuple[LocalId, ...], span: Span,
           loop: Optional[ShirId] = None) -> None:
     """Record a local that needs a flag (rule 4), found at a join, and with `loop` that
-    the header of the loop does not know its state. Such a local must be marked
-    conditionally moved by `borrow` (rule 3). The walk goes on; its output is not used,
-    and the body is lowered again with what it found."""
+    the header of the loop does not know its state: it is moved on some paths. The walk
+    goes on; its output is not used, and the body is lowered again with what it found."""
     for local in locals_:
         shir = low.shir_of.get(local)
         if shir is None:
             er.raise_internal_error(
                 "CE0000", span=span,
                 detail=f"two paths give the temporary _{local.index} two states")
-        if not low.answers.ownership.is_conditionally_moved(shir):
-            er.raise_internal_error(
-                "CE0000", span=span,
-                detail=f"two paths give _{local.index} two states, and borrow does not "
-                       f"mark it conditionally moved")
         low.found_flags.add(shir)
         if loop is not None:
             low.found_unknown.add((loop, shir))

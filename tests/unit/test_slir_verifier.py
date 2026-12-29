@@ -212,34 +212,6 @@ def test_a_place_that_names_no_local_of_the_function_is_refused():
              "typed places")
 
 
-def test_a_use_after_a_move_is_refused():
-    _refused(_function(
-        [BLANK, STRING, STRING, I32],
-        _block(0, _ret(), _set(2, r.Use(_move(1))), _set(3, r.Len(_local(1)), BAD), _drop(2)),
-        params=((1, OWNED),),
-    ), "no use after a move")
-
-
-def test_a_use_after_a_move_on_one_path_is_refused():
-    _refused(_function(
-        [BLANK, BOOL, STRING, STRING, I32],
-        _block(0, _switch(1, 2, 1), _live(2), _text(2)),
-        _block(1, _goto(2), _set(3, r.Use(_move(2)))),
-        _block(2, _ret(), _set(4, r.Len(_local(2)), BAD)),
-        params=((1, GUARANTEED),),
-    ), "no use after a move")
-
-
-def test_a_move_of_a_payload_moves_its_whole_local():
-    payload = p.Move(p.Field(p.Downcast(_local(1), "Ok"), 0))
-    _refused(_function(
-        [BLANK, RESULT_STRING, STRING, I32],
-        _block(0, _ret(), _set(2, r.Use(payload)), _set(3, r.Discriminant(_local(1)), BAD),
-               _drop(2)),
-        params=((1, OWNED),),
-    ), "no use after a move")
-
-
 def test_a_move_out_of_a_global_is_refused():
     _refused(_function([BLANK, STRING],
                        _block(0, _ret(), _set(1, r.Use(p.Move(p.Global("unit$log", STRING))),
@@ -1349,23 +1321,13 @@ def test_a_write_of_a_field_of_a_local_that_holds_no_value_is_refused():
              "no use of a local outside its storage")
 
 
-def test_a_move_of_a_field_moves_its_whole_local():
-    """No local is moved in part: a read of a sibling field after the move is refused."""
-    _refused(_function(
-        [BLANK, NAMED, STRING, I32],
-        _block(0, _ret(), _set(2, r.Use(p.Move(p.Field(_local(1), 0)))),
-               _set(3, r.Use(p.Copy(p.Field(_local(1), 1))), BAD), _drop(2)),
-        params=((1, OWNED),),
-    ), "no use after a move")
-
-
 def test_a_drop_of_a_local_after_a_move_of_its_field_is_refused():
     _refused(_function(
         [BLANK, NAMED, STRING],
         _block(0, _ret(), _set(2, r.Use(p.Move(p.Field(_local(1), 0)))), _drop(2),
                _drop(1, BAD), _set(0, r.Use(p.Const(k.Blank())))),
         params=((1, OWNED),),
-    ), "no use after a move")
+    ), "one drop or move on every path")
 
 
 # -- the element of an owning array (ir.md 8.10 rule 6, 8.13) ---------------------------
@@ -1394,12 +1356,6 @@ def test_a_drop_of_a_plain_element_is_refused():
         st.Drop(p.Index(_local(1), ZERO), BAD))), "drop of an owning type")
 
 
-def test_a_drop_of_an_element_after_a_move_of_its_array_is_refused():
-    _refused(_function([BLANK, STRINGS, STRINGS], _block(
-        0, _ret(), _live(1), _strings(1), _live(2), _set(2, r.Use(_move(1))),
-        st.Drop(p.Index(_local(1), ZERO), BAD))), "no use after a move")
-
-
 # -- the field of an owning struct (ir.md 8.10 rule 6, 8.13) -----------------------------
 
 def _named(index: int) -> list[st.SlirStatement]:
@@ -1421,12 +1377,6 @@ def test_the_write_of_an_owning_field_drops_the_old_field_and_passes():
 def test_a_drop_of_a_plain_field_is_refused():
     _refused(_function([BLANK, NAMED, STRING], _block(
         0, _ret(), *_named(1), st.Drop(p.Field(_local(1), 1), BAD))), "drop of an owning type")
-
-
-def test_a_drop_of_a_field_after_a_move_of_its_struct_is_refused():
-    _refused(_function([BLANK, NAMED, STRING, NAMED], _block(
-        0, _ret(), *_named(1), _live(3), _set(3, r.Use(_move(1))),
-        st.Drop(p.Field(_local(1), 0), BAD))), "no use after a move")
 
 
 def test_a_drop_of_a_field_of_a_view_is_refused():
@@ -1686,40 +1636,6 @@ def _take_both(*moves: st.SlirStatement, after: tuple[st.SlirStatement, ...] = (
 
 def test_two_moves_of_the_disjoint_parts_of_one_root_in_one_block_pass():
     _passes(_take_both(_set(4, r.Use(_part(1, 0))), _set(5, r.Use(_part(1, 1)))))
-
-
-def test_a_second_move_of_the_same_part_is_refused():
-    _refused(_take_both(_set(4, r.Use(_part(1, 0))), _set(5, r.Use(_part(1, 0)), BAD)),
-             "no use after a move")
-
-
-def test_a_move_of_a_part_of_a_moved_part_is_refused():
-    nested = StructType(name="$Tuple<$Tuple<string, string>, string>",
-                        fields=(("0", TWO), ("1", STRING)))
-    _refused(_function([BLANK, nested, TWO, STRING, STRING, STRING, TWO, STRING], _block(
-        0, _ret(), *_two(2), _live(5), _text(5), _live(1),
-        _set(1, r.Aggregate(r.AggTuple(nested), (_move(2), _move(5)))), _dead(5), _dead(2),
-        _live(6), _set(6, r.Use(_part(1, 0))),
-        _live(7), _set(7, r.Use(p.Move(p.Field(p.Field(_local(1), 0), 1))), BAD))),
-        "no use after a move")
-
-
-def test_a_read_of_the_root_between_two_part_moves_is_refused():
-    function = _function([BLANK, TWO, STRING, STRING, STRING, STRING, STRING], _block(
-        0, _ret(), *_two(1), _live(4), _live(5), _set(4, r.Use(_part(1, 0))),
-        _live(6), _set(6, r.Use(p.Copy(p.Field(_local(1), 1))), BAD),
-        _set(5, r.Use(_part(1, 1)))))
-    _refused(function, "no use after a move")
-
-
-def test_a_part_move_in_a_later_block_is_refused():
-    function = _function([BLANK, TWO, STRING, STRING, STRING, STRING],
-                         _block(0, _goto(1), *_two(1), _live(4), _live(5),
-                                _set(4, r.Use(_part(1, 0)))),
-                         _block(1, _ret(), _set(5, r.Use(_part(1, 1)), BAD),
-                                _drop(5), _dead(5), _drop(4), _dead(4), _dead(1),
-                                _set(0, r.Use(p.Const(k.Blank())))))
-    _refused(function, "no use after a move")
 
 
 def _take_one(*drops: st.SlirStatement) -> SlirFunction:

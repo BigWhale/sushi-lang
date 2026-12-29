@@ -5,7 +5,7 @@ statement that touches a place that overlaps a loan of a view (`touches.py`), wh
 read of the view can come (`liveness.py`), is a fault: the read gets storage that the change
 wrote, moved or freed. A view has ONE fault, at the first change that reaches it (in the
 order of the blocks), with each read of the view that the change reaches: a later change
-of the same view is not reported again. Each view is exact to its part (a sibling field is no overlap), and
+of the same view is not reported again, but a move of another owner of the view is (#1637). Each view is exact to its part (a sibling field is no overlap), and
 two elements of one array overlap: two indexes can name one slot. A write of a plain part
 under a loan frees and moves nothing, so the view stays (a plain element of an array).
 
@@ -77,7 +77,7 @@ def check_views(function: SlirFunction, *,
     blocks = {block.id: block for block in function.blocks}
     at_top = _worlds_at_top(function, defs)
     faults: list[Fault] = []
-    seen: set[LocalId] = set()
+    seen: dict[LocalId, set[p.Place]] = {}
     reported: set[LocalId] = set()
     for block in function.blocks:
         if block.id not in at_top:
@@ -105,7 +105,7 @@ def check_views(function: SlirFunction, *,
                 live_here = live(block.id, index) if changes or taken else frozenset()
                 during = _read_by_the_callee(node) if changes else frozenset()
                 for view, regions in begun.items():
-                    if view in seen:
+                    if view in seen and not any(change.is_move for change in changes):
                         continue
                     every = changes if view in address_locals or view == getattr(
                         node, "view", None) else [*changes, *taken]
@@ -130,9 +130,8 @@ def check_views(function: SlirFunction, *,
                             change for change in found if change.frees or change.is_move]
                     hit = _first_hit(found, [begins[at] for at in sorted(regions)], addresses,
                                      spine, _loans_of_views(begun, begins))
-                    if hit is None:
+                    if hit is None or not _first_of_its_owner(seen, view, hit[0]):
                         continue
-                    seen.add(view)
                     reads = _reads_after(blocks, block.id, index, view)
                     if view in during or own is not None:
                         reads = tuple(sorted([node.span, *(read for read in reads
@@ -141,6 +140,18 @@ def check_views(function: SlirFunction, *,
             worlds = frozenset(_apply(world, node, (block.id.index, index), defs)
                                for world in worlds)
     return sorted([*_one_fault_each(faults), *aliases], key=lambda fault: _key(fault.change.span))
+
+
+def _first_of_its_owner(seen: dict[LocalId, set[p.Place]], view: LocalId,
+                        change: Touch) -> bool:
+    """Whether `change` is the first fault of `view`, or a move of an owner of the view that
+    no fault of the view named yet: each such move is a fault of its own (#1637). Record it."""
+    root = p.root_of(change.place)
+    known = seen.get(view)
+    if known is not None and (not change.is_move or root in known):
+        return False
+    seen.setdefault(view, set()).add(root)
+    return True
 
 
 def _one_fault_each(faults: list[Fault]) -> list[Fault]:
@@ -179,7 +190,7 @@ def _taken_by_a_writer(node: st.SlirStatement | tm.SlirTerminator,
 
 def _second_reference(node: st.BeginBorrow, begun: dict[LocalId, list[_At]],
                       begins: dict[_At, st.BeginBorrow], address_locals: frozenset[LocalId],
-                      live_here: frozenset[LocalId], seen: set[LocalId],
+                      live_here: frozenset[LocalId], seen: dict[LocalId, set[p.Place]],
                       addresses: dict[LocalId, tuple[p.Place, ...]]) -> list[Fault]:
     """The region of a reference that begins beside the region of a live reference of the
     same storage: CE2403 for two `poke` references, CE2407 for a `peek` and a `poke` one.
@@ -207,7 +218,7 @@ def _second_reference(node: st.BeginBorrow, begun: dict[LocalId, list[_At]],
                 continue
             code = (TWO_WRITERS if node.mode is BorrowMode.POKE and begin.mode is BorrowMode.POKE
                     else WRITER_AND_READER)
-            seen.add(node.view)
+            seen.setdefault(node.view, set()).add(p.root_of(node.loans[0]))
             change = Touch(node.loans[0], False, False, node.span, None)
             return [Fault(code, change, other, begin.span, ())]
     return []

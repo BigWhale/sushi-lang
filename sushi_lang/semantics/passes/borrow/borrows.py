@@ -24,7 +24,7 @@ from sushi_lang.semantics.shir import exprs as e
 from sushi_lang.semantics.shir.callee import Method
 from sushi_lang.semantics.typesys import BorrowMode
 from . import arms
-from .diagnostics import emit_use_after_move, temporary_spelled
+from .diagnostics import temporary_spelled
 from .iterators import is_lent_name, iterator_inputs
 from .loans import borrowed_call, owner_of, place_of
 from .reads import (
@@ -78,11 +78,7 @@ def check_borrow(checker: 'BorrowChecker', place: e.ShirExpr, mode: BorrowMode,
         return
 
     state = checker.borrow_state.get(root.local)
-    if state is None:
-        return
-
-    if state.is_moved:
-        emit_use_after_move(checker, state.name, span, state)
+    if state is None or root.local in checker.moved_in_statement:
         return
 
     if is_poke:
@@ -210,7 +206,7 @@ def _share(checker: 'BorrowChecker', arg: e.ShirExpr, place: e.ShirExpr,
         return False
     else:
         state = checker.borrow_state.get(walked.local)
-    if state is None or state.is_moved:
+    if state is None or state.local in checker.moved_in_statement:
         return False
     owns = (checker.types.type_class(read_type(checker, arg))
             if walked.path or place is not arg
@@ -236,7 +232,8 @@ def borrow_receiver_place(checker: 'BorrowChecker', receiver: e.ShirExpr, call: 
                                   path=place_of(checker, place).fields, call=call,
                                   by_receiver=not is_poke, read_after_it=is_poke)
                for place in places
-               if (state := owner_state(checker, place)) is not None and not state.is_moved)
+               if (state := owner_state(checker, place)) is not None
+               and state.local not in checker.moved_in_statement)
 
 
 def end_receiver_borrow(checker: 'BorrowChecker', call: ShirId) -> None:
@@ -284,3 +281,4 @@ def clear_borrows(checker: 'BorrowChecker') -> None:
         if state is not None:
             state.statement_borrows.clear()
     checker.active_borrows.clear()
+    checker.moved_in_statement.clear()

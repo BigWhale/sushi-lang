@@ -99,7 +99,8 @@ from sushi_lang.semantics.slir.lower_signature import return_type_of, symbol_of
 from sushi_lang.semantics.slir.lower_values import (
     CallValue, Learned, ShortCircuit, Value, ViewValue, holds, moves_of, root_of_move,
     until_stable)
-from sushi_lang.semantics.slir.borrowck.report import report
+from sushi_lang.semantics.slir.borrowck.moves import Destroys, check_moves, one_error_per_move
+from sushi_lang.semantics.slir.borrowck.report import report, report_moves, walks
 from sushi_lang.semantics.slir.borrowck.views import check_views
 from sushi_lang.semantics.slir.verify import SlirVerifier
 from sushi_lang.semantics.generics.types import TypeParameter
@@ -132,6 +133,8 @@ class SlirStage:
     var_changes: Optional[VarChangeSummary] = None
     #: The changes that the check of a view told, for all the units of the program.
     told: set[tuple[object, ...]] = field(default_factory=set)
+    #: The arguments that the callee of a call destroys (`passes/effects.py`).
+    destroys: Optional[Destroys] = None
 
     def lower_body(self, decl: object, body: ShirBody, *, tables: SymbolTables,
                    filename: Optional[str]) -> None:
@@ -153,11 +156,19 @@ class SlirStage:
                                   overflow=self.overflow)
         faulty = False
         for each in (function, *function.lifted):
+            moves = check_moves(each, self.destroys)
             faults = check_views(each, var_changes=_var_rows(each, self.var_changes),
                                  owns=_owns_place(each, drops))
-            if faults and self.reporter is not None:
-                report(self.reporter, each, faults, self.told, drops)
-            faulty = faulty or bool(faults)
+            moves, reads = one_error_per_move(moves, [
+                (root.id, fault.change.span,
+                 fault.loan_span if self.reporter is not None and walks(self.reporter, fault)
+                 else None)
+                for fault in faults
+                if isinstance(root := p.root_of(fault.change.place), p.Local)])
+            if self.reporter is not None:
+                report_moves(self.reporter, each, moves, self.told)
+                report(self.reporter, each, faults, self.told, drops, reads)
+            faulty = faulty or bool(faults) or bool(moves)
         if faulty:
             return
         for each in (function, *function.lifted):
@@ -339,6 +350,8 @@ class Lowering:
     packs: dict[str, ShirLocalId] = field(default_factory=dict)
     # The source form of the store that lowering writes now (`lower_rebind.store_over`).
     store_origin: Optional[st.ChangeOrigin] = None
+    # The span of the SHIR statement that lowering is in, for the text of a diagnostic.
+    at_statement: Optional[Span] = None
 
     def __post_init__(self) -> None:
         self.block = self.blocks[0]
@@ -501,7 +514,11 @@ class Lowering:
         if arm is None:
             dispatch.unhandled(STAGE, stmt)
         self.placement.open_statement(stmt.shir_id)
-        arm(self, stmt)
+        outer, self.at_statement = self.at_statement, stmt.loc
+        try:
+            arm(self, stmt)
+        finally:
+            self.at_statement = outer
         if self.alive:
             self.emit(self.placement.flush())
             self.emit(self.placement.close_scope(stmt.loc))
@@ -715,11 +732,11 @@ class Lowering:
                 isinstance(expr, (*NAMED_PLACES, e.Slice)) and row is not Ownership.MOVE):
             place = agg.place_of(self, expr)
             if row is Ownership.MOVE:
-                return p.Move(place)
+                return p.Move(place, expr.loc, self.at_statement)
             root = walk_place(expr, Step.MEMBER | Step.INDEX).node
             if in_place or isinstance(expr, e.Slice) or not isinstance(root, e.StorageRef) \
                     or self.owns(self.type_of(expr)):
-                return p.Copy(place)
+                return p.Copy(place, expr.loc)
             return p.Copy(p.Local(self.temporary(r.Use(p.Copy(place)), self.type_of(expr),
                                                  expr.loc)))
         if row is Ownership.MOVE and isinstance(expr, e.Field):

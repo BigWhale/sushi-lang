@@ -67,7 +67,7 @@ def take_field(low: Lowering, place: e.ShirExpr) -> p.Move:
     taken = p.Field(root, index)
     low.takes[taken] = tuple(p.Field(root, other) for other, (_name, ty)
                              in enumerate(receiver.fields) if other != index and low.owns(ty))
-    return p.Move(taken)
+    return p.Move(taken, place.loc, low.at_statement)
 
 
 def destructure(low: Lowering, stmt: s.Destructure) -> None:

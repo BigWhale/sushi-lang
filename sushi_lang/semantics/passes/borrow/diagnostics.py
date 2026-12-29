@@ -12,7 +12,7 @@ from sushi_lang.semantics.generics.types import TypeParameter, substitute_type_p
 from sushi_lang.semantics.places import Step, walk_place
 from sushi_lang.semantics.shir import exprs as e
 from sushi_lang.semantics.source_text import source_text
-from sushi_lang.semantics.typesys import ReferenceType, Type
+from sushi_lang.semantics.typesys import ReferenceType
 
 from .reads import read_type
 from .kinds import row_of
@@ -24,48 +24,6 @@ if TYPE_CHECKING:
 
     from . import BorrowChecker
     from .state import Owner
-
-
-def emit_use_after_move(checker: 'BorrowChecker', name: str, use_span: Optional[Span],
-                        state: BorrowState) -> None:
-    """Report a use after the value left, pointing at where it left as well as the use.
-
-    Two codes, and the method name is what tells them apart (ruling R27). A `nom`
-    ARGUMENT is a real move with a visible marker, so it keeps CE2405. A consuming
-    RECEIVER has no marker anywhere on the page -- a receiver's mode is
-    declaration-only -- so CE2435 has to carry what the syntax cannot, and it names the
-    method.
-
-    A move that a foreach iterator reports is not reported again at its use on the next
-    round (#995).
-    """
-    if state.move_reported_by is not None:
-        return
-    moved_at = state.moved_at_span
-    if moved_at is None:
-        er.raise_internal_error("CE0150", name=name)
-    _emit_use_after_move(checker, name, use_span, moved_at, state.consumed_by_method,
-                         state.var_type)
-
-
-def _emit_use_after_move(checker: 'BorrowChecker', name: str, use_span: Optional[Span],
-                         moved_at: Span, method: Optional[str], ty: Optional[Type]) -> None:
-    if method is not None:
-        diag = checker.err.emit_with(er.ERR.CE2435, use_span,
-                                     name=name, method=method)
-        diag.note_at(f"'{name}' was consumed by '{method}' here", moved_at)
-        diag.emit()
-        return
-    diag = checker.err.emit_with(er.ERR.CE2405, use_span, name=name)
-    diag.note_at(f"'{name}' was moved here", moved_at)
-    param = opaque_without_clone(checker, ty)
-    if param is not None:
-        note_opaque(diag, param).help(
-            f"a value of the type parameter '{param.written()}' moves, because a type "
-            f"argument can own; add 'Clone' to {bound_place(param)} "
-            f"({bound_hint(param, 'Clone')}) and hand over `{name}.clone()` before "
-            f"the move")
-    diag.emit()
 
 
 def refuses_clone(checker: 'BorrowChecker', ty) -> bool:

@@ -24,7 +24,8 @@ from sushi_lang.semantics.slir.ids import LocalId
 
 @dataclass(frozen=True, slots=True)
 class Touch:
-    """A change of `place` at `span`. `frees` says that the change can free storage under
+    """A change of `place` at `span`: the span of the operand of a move where lowering knows
+    it, else the span of the statement. `frees` says that the change can free storage under
     the place (a drop, an `Inout` argument, a call that changes a `var`), and `is_move` that
     it moves the value out. `origin` is the source form, for the text of a diagnostic."""
     place: p.Place
@@ -53,7 +54,7 @@ def touches(node: st.SlirStatement | tm.SlirTerminator, *,
     origin = node.origin
     for part in st.operands_of(node):
         if isinstance(part, p.Move):
-            yield from _each(part.place, False, True, node.span, origin, addresses)
+            yield from _each(part.place, False, True, part.span or node.span, origin, addresses)
     written = node.place if isinstance(node, st.Assign) else node.dest
     if _makes_an_address(node):
         yield Touch(written, False, False, node.span, origin)

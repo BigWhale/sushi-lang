@@ -4,7 +4,6 @@ The answers that the dump shows, where the table has a row:
 
 - the `Ownership` of a consuming use, as a word before the node (`move LocalRef(_0)`,
   `adopt Lit(2)`, `reject ...`), the name of the answer in lower case;
-- the conditionally moved locals, on a `cond_moved` line after the `locals` line;
 - LENT or OWNED for an iterator call (`iterator: lent`) and its heap decision
   (`heap: false`), after the arguments of the `Call`;
 - the walk in place of a loop (`in_place: true`), after the body of the `Loop`;
@@ -28,7 +27,6 @@ ShirBody sample
   params : [(_0 "s": string, Owned), (_1 "b": Box, Guaranteed), (_2 "xs": i32[], Guaranteed), \
 (_3 "it": Lines, Inout), (_4 "k": i32, Guaranteed)]
   locals : [_5 "t", _6 "u", _7 "ys", _8 "e", _9 "x", _10 "y", _11 "line", _12 "g", _13 "v"]
-  cond_moved : [_5]
   block  :
     Assign(LocalRef(_5), move LocalRef(_0), is_init: true)
     Assign(LocalRef(_5), adopt Call(Named(GlobalRef(@keep)), [(adopt LocalRef(_5), Owned), \

@@ -3,8 +3,10 @@
 A dataflow over the CFG gives each local, at each point, the set of states that the paths to
 that point can give it: uninit, live, moved or dropped, with the value of its drop flag for
 a local that a `DropIfSet` reads. A join takes the union. A read or a move of a local that a
-path moved is refused, and so is a read or a move of a local that holds no value on a path:
-before its first write, or after its `StorageLive` or its `StorageDead`. The `return` needs
+path moved is no rule here: it is the check of a move (`borrowck/moves.py`), which runs
+before the verifier and gives a diagnostic. A read or a move of a local that holds no value
+on a path is refused: before its first write, or after its `StorageLive` or its
+`StorageDead`, and so is a read after a drop. The `return` needs
 a value in `_0` on each path. An owning local must be moved or dropped exactly one time on
 each path from its write to the end of its storage, to a write over it, and to the
 `return`: a `DropIfSet` drops on the paths where its flag is true, and the paths where the
@@ -47,7 +49,7 @@ from sushi_lang.semantics.slir.function import SlirBlock
 from sushi_lang.semantics.slir.ids import BlockId, LocalId
 from sushi_lang.semantics.slir.printer import show
 from sushi_lang.semantics.slir.verify_rules import (
-    DROP_ONCE, IN_STORAGE, RETURN_SLOT, USE_AFTER_MOVE,
+    DROP_ONCE, IN_STORAGE, RETURN_SLOT,
 )
 from sushi_lang.semantics.typesys import (
     EnumType, IteratorType, StructType, deref_type, owns_resource,
@@ -228,10 +230,8 @@ class Flow:
         states = {state for state, _ in configs[local.index]}
         if _UNINIT in states:
             self.violate(IN_STORAGE, f"{what} where _{local.index} holds no value", span)
-        if _MOVED in states:
-            self.violate(USE_AFTER_MOVE, f"{what} after a move of _{local.index}", span)
         if _DROPPED in states:
-            self.violate(USE_AFTER_MOVE, f"{what} after a drop of _{local.index}", span)
+            self.violate(DROP_ONCE, f"{what} after a drop of _{local.index}", span)
 
     def move(self, configs: _State, place: p.Place, span: Span) -> None:
         local = self.root(configs, place, span)
@@ -292,7 +292,7 @@ class Flow:
             self.violate(DROP_ONCE, f"drops the parameter _{local.index}, which the function "
                                     f"borrows", span)
         if _MOVED in states:
-            self.violate(USE_AFTER_MOVE, f"drops _{local.index} after a move", span)
+            self.violate(DROP_ONCE, f"drops _{local.index} after a move", span)
         if _DROPPED in states:
             self.violate(DROP_ONCE, f"drops _{local.index} two times", span)
         if _UNINIT in states:

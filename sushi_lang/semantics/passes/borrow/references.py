@@ -63,7 +63,6 @@ def check_let_reference(checker: 'BorrowChecker', node: s.Assign, local: LocalId
         arms.check(checker, value.place)
         frame_storage.note_reference(checker, state, value.place)
     checker.declare(state)
-    checker.block_locals[-1].append(local)
     if not isinstance(value, e.Borrow) or borrow_of_constant(checker, value.place, mode):
         keep_view(checker, state)
         return

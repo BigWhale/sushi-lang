@@ -54,6 +54,7 @@ _NOT_A_ROOT_WALK = {
     # Every local that a read of a SLIR place reads: its root and the local of each index.
     # A SLIR place is no expression, so `walk_place` does not read it.
     ("sushi_lang/semantics/slir/places.py", "locals_read"),
+    ("sushi_lang/semantics/slir/places.py", "in_an_element"),
     # The root of a SLIR place, for the same reason.
     ("sushi_lang/semantics/slir/places.py", "root_of"),
     # Whether one SLIR place is a projection of another, for the same reason.

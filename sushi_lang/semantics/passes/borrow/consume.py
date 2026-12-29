@@ -27,7 +27,6 @@ from .diagnostics import (
     CopyUse,
     emit_consume_of_borrow,
     emit_consume_of_read,
-    emit_use_after_move,
     no_clone_reason,
     refuses_clone,
 )
@@ -275,51 +274,17 @@ def consume_marked(checker: 'BorrowChecker', node: e.ShirExpr) -> Ownership:
     return consume(checker, node)
 
 
-#: The parts of each local that the consuming uses of one statement moved: a field name,
-#: or None for the whole local.
-StatementTakes = dict[object, set[Optional[str]]]
-
-
 def consume_once(checker: 'BorrowChecker', value: e.ShirExpr, marked: bool,
-                 taken: StatementTakes, use_of_copy: Optional[CopyUse] = None) -> None:
+                 use_of_copy: Optional[CopyUse] = None) -> None:
     """A consuming use of a statement that reads all its values first (a call, a
     construction): `consume_marked` for a `nom` value, else `consume`. A second move of
-    the same local, or of the same field, in the statement is CE2405 at the second value,
-    as a use after a move. Takes of DISJOINT fields of one local are one take
-    (docs/design/ir.md 8.9, `Take`)."""
-    place = value.place if isinstance(value, e.Take) else value
-    root = field_take(checker, place) if marked else None
-    part = place.name if root is not None and isinstance(place, e.Field) else None
-    if root is None and isinstance(value, e.LocalRef):
-        root = value
-    if root is not None and refuse_second_take(checker, root, part, value.loc, taken):
-        return
+    the same local, or of the same field, in the statement is a use after a move, which the
+    check of a move on SLIR reports (CE2405). Takes of DISJOINT fields of one local are one
+    take (docs/design/ir.md 8.9, `Take`)."""
     if marked:
         consume_marked(checker, value)
     else:
         consume(checker, value, use_of_copy)
-    if root is not None:
-        record_take(checker, root, part, taken)
-
-
-def refuse_second_take(checker: 'BorrowChecker', root: e.LocalRef, part: Optional[str],
-                       at: Optional[Span], taken: StatementTakes) -> bool:
-    """CE2405 at `at` when `taken` has `part` of `root`, or the whole of it. True when it
-    refused."""
-    seen = taken.get(root.local)
-    state = checker.borrow_state.get(root.local)
-    if seen is None or state is None or not (part is None or None in seen or part in seen):
-        return False
-    emit_use_after_move(checker, state.name, at, state)
-    return True
-
-
-def record_take(checker: 'BorrowChecker', root: e.LocalRef, part: Optional[str],
-                taken: StatementTakes) -> None:
-    """Keep the take of `part` of `root` in `taken`, when the take moved the local."""
-    state = checker.borrow_state.get(root.local)
-    if state is not None and state.is_moved:
-        taken.setdefault(root.local, set()).add(part)
 
 
 def _consume_take(checker: 'BorrowChecker', node: e.Take,
@@ -390,23 +355,19 @@ def consume_named(checker: 'BorrowChecker', node: e.LocalRef, provenance: Proven
                           f"position needs: `{name}.clone()`")
             diag.emit()
             return decision
-        _move_out(checker, state, use_span)
+        _moved(checker, node.local)
     elif decision is Ownership.REJECT:
         emit_consume_of_borrow(checker, state.name, use_span, state, use_of_copy)
     return decision
 
 
-def _move_out(checker: 'BorrowChecker', state: BorrowState,
-              use_span: Optional[Span]) -> None:
-    """Hand a local away: a `nom` argument, a `??`, and a `let` initializer alike."""
-    state.is_moved = True
-    state.is_moved_on_every_path = True
-    state.moved_at_span = state.moved_at_span or use_span
-    state.move_reported_by = None
-    # A local moved here and not moved on every path at an exit of its scope is
-    # conditionally moved (`flow.record_exit`, #414).
-    if state.local is not None:
-        checker.moved_locals.add(state.local)
+def _moved(checker: 'BorrowChecker', local) -> None:
+    """A consuming use moved `local`: a later borrow of it in the statement is no borrow, and
+    a `nom` iterator parameter is taken (`BorrowChecker.taken_params`)."""
+    from .iterators import is_lent_iterator_param
+    checker.moved_in_statement.add(local)
+    if is_lent_iterator_param(checker, local):
+        checker.taken_params.add(local)
 
 
 def bind(checker: 'BorrowChecker', node: s.Assign, dest: BorrowState) -> None:
@@ -455,7 +416,7 @@ def bind(checker: 'BorrowChecker', node: s.Assign, dest: BorrowState) -> None:
     if isinstance(value, (e.ConstRef, e.StorageRef)):
         reject_move_of_storage(checker, value, decision)
     elif decision is Ownership.MOVE and src_state is not None:
-        _move_out(checker, src_state, value.loc)
+        _moved(checker, value.local)
     elif decision is Ownership.REJECT:
         record_borrowed_binding(checker, node, dest)
     elif binds_the_answer(checker, value) is not None:

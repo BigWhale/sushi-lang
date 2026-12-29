@@ -93,7 +93,8 @@ def lambda_value(low: Lowering, node: e.Lambda) -> Value:
     for local in captures:
         place = low.local_place(local, node.loc)
         moves = low.answers.ownership.capture_ownership_of(node.shir_id, local) is Ownership.MOVE
-        parts.append(p.Move(place) if moves else p.Copy(place))
+        parts.append(p.Move(place, node.loc, low.at_statement) if moves
+                     else p.Copy(place, node.loc))
     return r.Aggregate(r.AggClosure(low.type_of(node), env), tuple(parts))
 
 

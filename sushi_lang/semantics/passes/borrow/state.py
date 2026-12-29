@@ -11,7 +11,8 @@ of owners, and `places` the places under them that the binding reads. It is not 
 binding out of a temporary records no owner name.
 
 The state holds facts of one place in the source, and no order of events: whether a change
-of an owner reaches a live view is the check of a view on SLIR (`slir/borrowck/`). Every
+of an owner reaches a live view, and whether a use comes after a move, are the checks on
+SLIR (`slir/borrowck/`). Every
 span here is the SECOND location of a relational diagnostic.
 
 The borrows of the statement (`statement_borrows`) clear per statement; each one holds
@@ -113,22 +114,12 @@ class BorrowState:
     local: Optional[Owner] = None       # the key of the state
     var_type: Optional[Type] = None
     statement_borrows: list[HeldBorrow] = field(default_factory=list)
-    is_moved: bool = False              # moved on some path
-    is_moved_on_every_path: bool = False
-    # A by-value parameter that owns holds the value of the caller until a rebind: it is
-    # moved for the exits, on some path and on every path (docs/design/ir.md 7.9).
-    holds_caller_value: bool = False
-    holds_caller_value_on_every_path: bool = False
-    is_destroyed: bool = False          # released by an explicit `.destroy()`
     is_argv_view: bool = False          # main's `string[] args`; moving it frees argv
     kind: BindingKind = BindingKind.OWNED
     is_method_param: bool = False       # CE2422 names the callable: a method or a function
     owns_no_heap: bool = False
     bound_at_span: Optional[Span] = None      # where the binding was introduced
     declared_at_span: Optional[Span] = None   # where the variable was introduced
-    moved_at_span: Optional[Span] = None      # where ownership was transferred away
-    consumed_by_method: Optional[str] = None  # the `nom self` method that took it (R27)
-    move_reported_by: Optional[Owner] = None  # the walk that reports it
     borrows_from: tuple[Owner, ...] = ()      # the root owners a `let`-borrow reads out of
     places: tuple[HeldPlace, ...] = ()        # the places under them that it reads out of
     extra_owners: tuple[Owner, ...] = ()      # of a reference: the owners of the owner of its place
