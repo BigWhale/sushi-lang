@@ -121,7 +121,10 @@ def _changed_while_taken(function: SlirFunction, addresses: dict[LocalId, tuple[
                          ) -> list[Fault]:
     """A call that takes a `var` by address (`peek` or `poke`) while its body changes the
     `var` by its name: the callee reads or writes the `var` through its argument while the
-    body changes it. One fault for each call, with no view: the argument is the view."""
+    body changes it. A `Guaranteed` copy of an owning `var` (the lowering reads it where it is,
+    and a plain one goes into a temporary first) is a view of its storage too: a change of
+    the `var` that frees the storage is a fault. One fault for each call, with no view: the
+    argument is the view."""
     found: list[Fault] = []
     for block in function.blocks:
         for stmt in block.statements:
@@ -130,8 +133,13 @@ def _changed_while_taken(function: SlirFunction, addresses: dict[LocalId, tuple[
             taken = [place for operand, convention in stmt.args
                      if isinstance(operand, p.Copy) and convention.by_address
                      for place in (operand.place, *through(operand.place, addresses))]
+            shared = [operand.place for operand, convention in stmt.args
+                      if isinstance(operand, p.Copy) and convention is Convention.GUARANTEED
+                      and isinstance(p.root_of(operand.place), p.Global)]
             hit = next(((changed, frees) for changed, frees in var_changes(stmt)
-                        if any(same_storage(changed, place) for place in taken)), None)
+                        if any(same_storage(changed, place) for place in taken)
+                        or frees and any(same_storage(changed, place) for place in shared)),
+                       None)
             if hit is not None:
                 change = Touch(hit[0], hit[1], False, stmt.span, st.ChangeOrigin.VAR_BY_CALL)
                 found.append(Fault(CHANGED_WHILE_VIEWED, change, None, stmt.span, (stmt.span,)))

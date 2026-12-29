@@ -7,12 +7,10 @@ loop, and its items are read-only views. Any other item is owned by the round, a
 answer of a `next()`.
 
 A `Cursor` or a `HashMapCursor` makes no value. The walk reads the storage of its container
-on each round, so it is a `let`-borrow of the container with a key that no source can spell:
-a change that can move or free that storage and that reaches the next round is CE2412 at
-the change (#956). The next round reads the container again, so a container that is a view
-(a `let`, a binder, a `peek` reference) and whose owner the body changes is CE2412 too. A walk of
-the answer of a call with a `peek` return freezes the owners of its sources. A walk of any other
-temporary reads what only the loop keeps, and it freezes nothing (#1014).
+on each round, so it is a `let`-borrow of the container with a key that no source can spell.
+A change in the body that moves or frees that storage is the check of a view on SLIR (CE2412,
+#956). A walk of the answer of a call with a `peek` return records the owners of its sources.
+A walk of any other temporary reads what only the loop keeps, and it records nothing (#1014).
 
 A bare binder is a read-only view of its element (CE2414): an owning item freezes the
 owner of the container to its last use, and it has a borrow region. A `peek` or a `poke`
@@ -27,33 +25,31 @@ from sushi_lang.internals.report import Span
 from sushi_lang.semantics.ownership import Provenance, TypeClass
 from sushi_lang.semantics.shir import exprs as e
 from sushi_lang.semantics.shir import stmts as s
-from sushi_lang.semantics.param_modes import Convention
-from sushi_lang.semantics.shir.callee import Builtin, Method
+from sushi_lang.semantics.shir.callee import Builtin
 from sushi_lang.semantics.shir.loop_kind import Protocol
 from sushi_lang.semantics.typesys import BorrowMode, ReferenceType
 
 from . import arms, frame_storage
-from .bindings import declare_bare_binders, release_binding_borrow
+from .bindings import declare_bare_binders
 from .borrows import clear_borrows
 from .consume import consume, decide, source_class
-from .diagnostics import emit_change_under_iterator, spelled
-from .expressions import reject_a_use_after_the_change
+from .diagnostics import spelled
 from .iterators import (
     holds_owned_storage, is_lent_iterator_param, is_producer, owns_its_items, walks_in_place)
-from .loans import clone_copies, is_lent, loans_of, names_an_owner, owner_of, place_of
-from .reads import read_type, readonly_view_on_path, reads_a_refused_write
+from .loans import (
+    clone_copies, is_lent, keep_view, loans_of, names_an_owner, owner_of, place_of)
+from .reads import readonly_view_on_path, reads_a_refused_write
 from .references import freeze_reference
-from .regions import note_binder
 from .kinds import BindingKind
 from .state import (
     ANY_SLOT, BorrowState, HeldPlace, Place, TemporaryOwner, owners_of, record_loans)
-from .var_calls import change_by_a_drop, change_by_the_walk
+from .var_calls import change_by_the_walk
 from .writes import (
-    check_owner_not_borrowed, reject_readonly_write, reject_write_through_view)
+    reject_readonly_write, reject_write_through_view)
 
 if TYPE_CHECKING:
     from . import BorrowChecker
-    from .state import Owner
+    from .state import Owner, ScopeLoan
 
 
 def check_direct_walk(checker: 'BorrowChecker', node: s.Loop, source: s.Items) -> None:
@@ -65,27 +61,18 @@ def check_direct_walk(checker: 'BorrowChecker', node: s.Loop, source: s.Items) -
     arms.check(checker, receiver)
     clear_borrows(checker)
     temporary = not names_an_owner(checker, receiver)
-    frame: list[tuple[Owner, Owner]] = []
+    frame: list[ScopeLoan] = []
+    checker.scope_loans.append(frame)
     walk = (_freeze_owners(checker, node, iterable, frame, source=receiver, exact=False)
             if temporary else _freeze_owner(checker, node, receiver, iterable, frame))
     item = () if isinstance(source.binder, s.Discard) else (source.binder,)
     if item:
         _declare_item(checker, node, source, receiver, temporary, frame, walk)
-        if walk is not None:
-            checker.borrow_state[source.binder].covered_by = walk.local
-
-    def at_the_back_edge() -> None:
-        if walk is not None and walk.invalidated_at is not None:
-            emit_change_under_iterator(checker, walk, iterable, node.loc)
-        elif not temporary:
-            reject_a_use_after_the_change(checker, owner_of(checker, receiver), receiver.loc)
 
     try:
-        check_loop_body(checker, node.body, at_the_back_edge, per_round=frozenset(item),
-                        walk=walk)
+        check_loop_body(checker, node.body, per_round=frozenset(item), walk=walk)
     finally:
-        for owner, binding in frame:
-            release_binding_borrow(checker.borrow_state.get(owner), binding)
+        checker.scope_loans.remove(frame)
         if walk is not None:
             checker.borrow_state.pop(walk.local, None)
 
@@ -93,7 +80,7 @@ def check_direct_walk(checker: 'BorrowChecker', node: s.Loop, source: s.Items) -
 def check_value_walk(checker: 'BorrowChecker', node: s.Loop, source: s.Items) -> None:
     """The iterable, the freeze of what it lends, the binder, then the body. A walk in place
     that freezes no owner reads its place again at the back edge."""
-    from .statements import check_loop_body, read_views_again
+    from .statements import check_loop_body
 
     iterable = source.iterable
     arms.check(checker, iterable)
@@ -105,16 +92,15 @@ def check_value_walk(checker: 'BorrowChecker', node: s.Loop, source: s.Items) ->
     if in_place:
         what = f"walk '{spelled(checker, iterable)}'"
         owner = owner_of(checker, iterable)
-        if (not reject_readonly_write(checker, owner, iterable.loc, what, receiver=iterable)
-                and _steps_in_place(checker, node)):
-            check_owner_not_borrowed(checker, owner, iterable.loc, what, place=iterable)
+        reject_readonly_write(checker, owner, iterable.loc, what, receiver=iterable)
     elif not lent:
         consume(checker, iterable)
     else:
         decide(checker, iterable, Provenance.FRESH, source_class(checker, iterable))
     clear_borrows(checker)
     frozen = tuple(owner for owner in owners if owner not in copied)
-    frame: list[tuple[Owner, Owner]] = []
+    frame: list[ScopeLoan] = []
+    checker.scope_loans.append(frame)
     walk = (_freeze_owners(checker, node, iterable, frame, source=iterable, exact=True,
                            copied=copied) if lent else None)
     item = () if isinstance(source.binder, s.Discard) else (source.binder,)
@@ -126,41 +112,22 @@ def check_value_walk(checker: 'BorrowChecker', node: s.Loop, source: s.Items) ->
                 else frozen)
         _declare_value_item(checker, node, source, frozenset(read), walked,
                             not lent and not in_place, frame, dies)
-        if walk is not None:
-            checker.borrow_state[source.binder].covered_by = walk.local
 
     # A producer of the language over a text or a container runs no body of the program.
     runs_a_body = not is_producer(checker, iterable)
     if runs_a_body:
         change_by_the_walk(checker, node, iterable)
 
-    def at_the_back_edge() -> None:
-        if walk is not None and walk.invalidated_at is not None:
-            emit_change_under_iterator(checker, walk, iterable, node.loc)
-        if in_place and walk is None:
-            read_views_again(checker, iterable)
-
     try:
-        check_loop_body(checker, node.body, at_the_back_edge, per_round=frozenset(item),
-                        walk=walk)
+        check_loop_body(checker, node.body, per_round=frozenset(item), walk=walk)
     finally:
-        for owner, binding in frame:
-            release_binding_borrow(checker.borrow_state.get(owner), binding)
+        checker.scope_loans.remove(frame)
         if walk is not None:
             checker.borrow_state.pop(walk.local, None)
-    if runs_a_body and not in_place:
-        change_by_a_drop(checker, read_type(checker, iterable), iterable.loc, "end the loop")
-
-
-def _steps_in_place(checker: 'BorrowChecker', node: s.Loop) -> bool:
-    """Does each round of the walk change the walked place? A `next(poke self)` does."""
-    kind = checker.answers().loop_kind_of(node.shir_id)
-    return (isinstance(kind, Protocol) and isinstance(kind.next.callee, Method)
-            and kind.next.callee.receiver is Convention.INOUT)
 
 
 def _freeze_owners(checker: 'BorrowChecker', node: s.Loop, iterable: e.ShirExpr,
-                   frame: list[tuple['Owner', 'Owner']], *, source: e.ShirExpr, exact: bool,
+                   frame: list['ScopeLoan'], *, source: e.ShirExpr, exact: bool,
                    copied: frozenset['Owner'] = frozenset()) -> Optional[BorrowState]:
     """The state of a walk that lends: it freezes each owner that `source` reads for the whole
     loop, but an owner that the iterator only copies. A walk of a temporary container reads
@@ -179,7 +146,7 @@ def _freeze_owners(checker: 'BorrowChecker', node: s.Loop, iterable: e.ShirExpr,
 
 def _declare_value_item(checker: 'BorrowChecker', node: s.Loop, source: s.Items,
                         read: frozenset['Owner'], walked: Optional['Owner'], temporaries: bool,
-                        frame: list[tuple['Owner', 'Owner']], dies: bool) -> None:
+                        frame: list['ScopeLoan'], dies: bool) -> None:
     """The binder of a value walk: a read-only view of a lent item, else an owned local of
     the body. The answer of a `next()` is owned. The item reads the owners `read` of the
     iterable, and the `temporaries` of an iterable that the loop takes. The item of a walk in
@@ -199,7 +166,7 @@ def _declare_value_item(checker: 'BorrowChecker', node: s.Loop, source: s.Items,
              *(() if walked is None else (HeldPlace(walked, place_of(checker, source.iterable)),)))
     for state in declare_bare_binders(checker, [(source.binder, at)], node.body):
         record_loans(checker.borrow_state, state, loans, at, frame)
-        note_binder(checker, state, node.body)
+        keep_view(checker, state)
     if dies:
         checker.borrow_state[source.binder].kind = BindingKind.LOOP_ITEM
 
@@ -221,7 +188,7 @@ def _receiver(checker: 'BorrowChecker', iterable: e.Call) -> e.ShirExpr:
 
 
 def _freeze_owner(checker: 'BorrowChecker', node: s.Loop, receiver: e.ShirExpr,
-                  iterable: e.ShirExpr, frame: list[tuple['Owner', 'Owner']]
+                  iterable: e.ShirExpr, frame: list['ScopeLoan']
                   ) -> Optional[BorrowState]:
     """The state of the walk, which freezes the owner of the container for the whole loop.
     None for a container that no local owns: a constant does not change."""
@@ -229,7 +196,7 @@ def _freeze_owner(checker: 'BorrowChecker', node: s.Loop, receiver: e.ShirExpr,
     if owner is None or checker.borrow_state.get(owner) is None:
         return None
     walk = BorrowState(name=f"<walk {node.shir_id.index}>", local=f"<walk {node.shir_id.index}>",
-                       bound_at_span=iterable.loc, views_storage_of=receiver)
+                       bound_at_span=iterable.loc)
     checker.declare(walk)
     record_loans(checker.borrow_state, walk,
                  tuple(held for held in loans_of(checker, receiver) if held.owner == owner),
@@ -239,7 +206,7 @@ def _freeze_owner(checker: 'BorrowChecker', node: s.Loop, receiver: e.ShirExpr,
 
 def _declare_item(checker: 'BorrowChecker', node: s.Loop, source: s.Items,
                   receiver: e.ShirExpr, temporary: bool,
-                  frame: list[tuple['Owner', 'Owner']], walk: Optional[BorrowState]) -> None:
+                  frame: list['ScopeLoan'], walk: Optional[BorrowState]) -> None:
     """The binder of the walk, in the state of its mode. A `poke` item writes an element of
     the container for each view of it, and spares its own `walk` (#1598)."""
     binder = checker.locals.get(source.binder)
@@ -251,11 +218,7 @@ def _declare_item(checker: 'BorrowChecker', node: s.Loop, source: s.Items,
                       if not temporary or isinstance(held.owner, TemporaryOwner))
         for state in declare_bare_binders(checker, [(source.binder, at)], node.body):
             record_loans(checker.borrow_state, state, loans, at, frame)
-            note_binder(checker, state, node.body)
-        item = checker.borrow_state.get(source.binder)
-        owner = owner_of(checker, receiver)
-        if item is not None and owner is not None and not temporary:
-            item.held_place = (owner, place_of(checker, receiver).fields)
+            keep_view(checker, state)
         return
     written = source.by.loc or at
     ty = checker.local_type(source.binder)
@@ -273,7 +236,7 @@ def _declare_item(checker: 'BorrowChecker', node: s.Loop, source: s.Items,
         freeze_reference(checker, state, receiver, written, is_item=True, frame=frame,
                          writes=_item_can_free(checker, ty, receiver), bound_at=at,
                          siblings=frozenset() if walk is None else frozenset((walk.local,)))
-    note_binder(checker, state, node.body)
+    keep_view(checker, state)
 
 
 def _item_can_free(checker: 'BorrowChecker', ty: object, receiver: e.ShirExpr) -> bool:

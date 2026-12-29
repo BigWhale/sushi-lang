@@ -208,7 +208,6 @@ class KindRow:
     # Is a use of the name a use of a borrow (`Provenance.BORROWED`)?
     reads_a_borrow: bool
     # Is the name declared as a borrow, in a signature or a pattern? It never owns its value.
-    declared_as_a_borrow: bool
     # Is a return of a view out of the name judged by the owners of the name? Each view kind
     # is: a view of the whole of it is another name for it (R1).
     judged_by_its_owners: bool
@@ -233,7 +232,7 @@ def _binder(iterator_borrows: IteratorBorrows = IteratorBorrows.VIEWS, *,
         lends_its_owners=False, write_through=_view(PATTERN_BINDING),
         rebind_through=_view(PATTERN_BINDING), owns_value_and_borrows=False,
         may_leave_function=may_leave_function, views_owner_storage=False,
-        reads_a_borrow=True, declared_as_a_borrow=False, judged_by_its_owners=True,
+        reads_a_borrow=True, judged_by_its_owners=True,
         consume_notes=_NOTES, through_receiver=False, read_through_environment=False,
         iterator_borrows=iterator_borrows, borrows_itself=False)
 
@@ -248,7 +247,7 @@ def _declared_borrow(write_through: Callable[[BorrowState], Optional[ReadOnlyRec
     return KindRow(
         lends_its_owners=False, write_through=write_through, rebind_through=_peek,
         owns_value_and_borrows=False, may_leave_function=True, views_owner_storage=False,
-        reads_a_borrow=True, declared_as_a_borrow=True,
+        reads_a_borrow=True,
         judged_by_its_owners=judged_by_its_owners,
         consume_notes=consume_notes, through_receiver=through_receiver,
         read_through_environment=read_through_environment,
@@ -258,7 +257,7 @@ def _declared_borrow(write_through: Callable[[BorrowState], Optional[ReadOnlyRec
 _LENT_ITERATOR = KindRow(
     lends_its_owners=False, write_through=_writable, rebind_through=_view(LET_BORROW),
     owns_value_and_borrows=True, may_leave_function=True, views_owner_storage=True,
-    reads_a_borrow=True, declared_as_a_borrow=False, judged_by_its_owners=False,
+    reads_a_borrow=True, judged_by_its_owners=False,
     consume_notes=_NOTES, through_receiver=False, read_through_environment=False,
     iterator_borrows=IteratorBorrows.OWNERS, borrows_itself=False)
 
@@ -267,7 +266,7 @@ KINDS: dict[BindingKind, KindRow] = {
     BindingKind.OWNED: KindRow(
         lends_its_owners=False, write_through=_peek, rebind_through=_peek,
         owns_value_and_borrows=False, may_leave_function=True, views_owner_storage=False,
-        reads_a_borrow=False, declared_as_a_borrow=False, judged_by_its_owners=False,
+        reads_a_borrow=False, judged_by_its_owners=False,
         consume_notes=_NOTES, through_receiver=False, read_through_environment=False,
         iterator_borrows=IteratorBorrows.VIEWS, borrows_itself=False),
     BindingKind.MATCH_BINDER: _binder(),
@@ -277,7 +276,7 @@ KINDS: dict[BindingKind, KindRow] = {
         lends_its_owners=True, write_through=_view(LET_BORROW),
         rebind_through=_view(LET_BORROW), owns_value_and_borrows=False,
         may_leave_function=True, views_owner_storage=True, reads_a_borrow=True,
-        declared_as_a_borrow=False, judged_by_its_owners=True, consume_notes=_NOTES,
+        judged_by_its_owners=True, consume_notes=_NOTES,
         through_receiver=False, read_through_environment=False,
         iterator_borrows=IteratorBorrows.VIEWS, borrows_itself=False),
     BindingKind.LENT_ITERATOR: _LENT_ITERATOR,
@@ -285,7 +284,7 @@ KINDS: dict[BindingKind, KindRow] = {
     BindingKind.LET_REFERENCE: KindRow(
         lends_its_owners=False, write_through=_peek, rebind_through=_peek,
         owns_value_and_borrows=False, may_leave_function=True, views_owner_storage=False,
-        reads_a_borrow=False, declared_as_a_borrow=False, judged_by_its_owners=True,
+        reads_a_borrow=False, judged_by_its_owners=True,
         consume_notes=_NOTES, through_receiver=False, read_through_environment=False,
         iterator_borrows=IteratorBorrows.VIEWS, borrows_itself=False),
     BindingKind.BORROW_PARAM: _declared_borrow(_param, IteratorBorrows.ITSELF),

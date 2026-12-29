@@ -394,8 +394,7 @@ def hold_owners_for_the_call(checker: 'BorrowChecker', source: e.ShirExpr) -> bo
             path = (loans.place_of(checker, container).fields
                     if container is not None and loans.owner_of(checker, container) == owner
                     else ())
-            free &= acquire_borrow(checker, state, source.loc, is_poke=False, path=path,
-                                   read=source)
+            free &= acquire_borrow(checker, state, source.loc, is_poke=False, path=path)
     return free
 
 

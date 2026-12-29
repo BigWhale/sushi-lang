@@ -2,38 +2,34 @@
 8.6, 8.13).
 
 A view local (8.2) is written by a `Copy` or a `Slice` of a place, or by a call whose answer
-is a view, by one statement on each path (`_one_write_on_each_path`), and again by a view of
-a part of its owners (`_rewrites_a_part`). The `_0` of a function with a `peek` return is a
-view local too. A view local is never the place of a `Drop` or a `DropIfSet` and never
-`Move`d, at its root or at a projection of it, and no `Owned` argument takes an owning part
-of it: a `Copy` of a plain part takes nothing. A region (`BeginBorrow`) names one local. One
-`Ref` writes an address local on each path (8.2), and it is never dropped as a whole and
-never moved. The `Ref` comes before each use of the address local on every path (a
+is a view. The `_0` of a function with a `peek` return is a view local too. A view local owns
+nothing (rule `VIEW`): it is never the place of a `Drop` or a `DropIfSet` and never `Move`d,
+at its root or at a projection of it, and no `Owned` argument takes an owning part of it: a
+`Copy` of a plain part takes nothing. One `Ref` writes an address local on each path (8.2),
+and it is never dropped as a whole and never moved. The `Ref` comes before each use of the address local on every path (a
 dataflow: a block knows the address locals that each path into it wrote). An address local
 is the place of a `Drop` as a whole only at a rebind through it: the next statement of its
 block writes the local (8.10, rules 6 and 8).
 
-No statement ends a region. Where a region ends, and a change of an owner in it, are the
-check of a view (`borrowck/`), which runs before the verifier and reports to the user.
+No statement ends a region. Where a region ends, a change of an owner in it, and a write of
+a view local, are the check of a view (`borrowck/`), which runs before the verifier and
+reports to the user.
 """
 from __future__ import annotations
 
 from typing import TYPE_CHECKING, Callable, Iterator, NoReturn, Optional, Sequence, get_args
 
 from sushi_lang.internals.report import Span
-from sushi_lang.semantics.method_effects import answers_view
-from sushi_lang.semantics.shir.callee import BuiltinMethod
 from sushi_lang.semantics.param_modes import Convention
 from sushi_lang.semantics.slir import places as p
 from sushi_lang.semantics.slir import rvalues as r
 from sushi_lang.semantics.slir import statements as st
 from sushi_lang.semantics.slir import terminators as tm
 from sushi_lang.semantics.slir.function import SlirFunction, address_locals
-from sushi_lang.semantics.slir.ids import BlockId, BorrowId, LocalId
+from sushi_lang.semantics.slir.ids import BlockId, LocalId
 from sushi_lang.semantics.slir.printer import show
 from sushi_lang.semantics.slir.verify_flow import successors
-from sushi_lang.semantics.slir.verify_rules import (
-    ADDRESS_LOCAL, VIEW_LOCAL)
+from sushi_lang.semantics.slir.verify_rules import ADDRESS_LOCAL, VIEW
 
 if TYPE_CHECKING:
     from typing import TypeAlias
@@ -49,31 +45,11 @@ def check_regions(check: Check, function: SlirFunction) -> None:
     views = {local.id for local in function.locals if local.view}
     if views:
         _view_locals(check, function, views)
-    regions = _regions_of_views(function, views, fail)
     addresses = address_locals(function)
     if addresses:
         _address_locals(function, addresses, fail)
         _written_before_use(function, addresses, fail)
-    if views or addresses:
-        _one_write_on_each_path(function, frozenset(views), addresses, fail,
-                                _view_owners(function, regions))
-
-
-def _regions_of_views(function: SlirFunction, views: set[LocalId],
-                      fail: Fail) -> dict[LocalId, frozenset[BorrowId]]:
-    """The regions of each view local: the `BeginBorrow`s that name it (ir.md 8.6). A region
-    has one local. A view that no region names reads a value that no local owns."""
-    named: dict[BorrowId, LocalId] = {}
-    regions: dict[LocalId, set[BorrowId]] = {}
-    for block in function.blocks:
-        for stmt in block.statements:
-            if not isinstance(stmt, st.BeginBorrow):
-                continue
-            if named.setdefault(stmt.id, stmt.view) != stmt.view:
-                fail(VIEW_LOCAL, f"b{stmt.id.index} names two views", stmt.span)
-            if stmt.view in views:
-                regions.setdefault(stmt.view, set()).add(stmt.id)
-    return {view: frozenset(ids) for view, ids in regions.items()}
+        _one_ref_on_each_path(function, addresses, fail)
 
 
 # Every kind of place, from the one union: a new kind is read here with no edit.
@@ -113,17 +89,14 @@ def _written_before_use(function: SlirFunction, addresses: frozenset[LocalId],
                 work.append(target)
 
 
-def _one_write_on_each_path(function: SlirFunction, views: frozenset[LocalId],
-                            addresses: frozenset[LocalId], fail: Fail,
-                            owners: dict[LocalId, frozenset[p.Place]]) -> None:
-    """ONE statement writes a view local on each path, and one `Ref` an address local: a
-    block knows the statements that each path into it wrote each local with (the meet is
-    the union), and the storage markers of the local forget them. Two paths that each wrote
-    the local one time can meet (the binders of an alternative, ir.md 8.9), and a later
-    round of a loop writes it again with the same statement (the step of a walk). A view
-    local is written again by a view of its owners (`_rewrites_a_part`)."""
+def _one_ref_on_each_path(function: SlirFunction, addresses: frozenset[LocalId],
+                          fail: Fail) -> None:
+    """ONE `Ref` writes an address local on each path: a block knows the statements that each
+    path into it wrote each local with (the meet is the union), and the storage markers of the
+    local forget them. Two paths that each wrote the local one time can meet (the binders of
+    an alternative, ir.md 8.9), and a later round of a loop writes it again with the same
+    statement."""
     blocks = {block.id: block for block in function.blocks}
-    writes = _writes_of(function)
     at_top: dict[BlockId, dict[LocalId, frozenset[tuple[int, int]]]] = {function.entry: {}}
     work = [function.entry]
     while work:
@@ -134,16 +107,13 @@ def _one_write_on_each_path(function: SlirFunction, views: frozenset[LocalId],
                 writers.pop(stmt.local, None)
                 continue
             target = _written(stmt)
-            if target is None or not (target.id in views or (
-                    target.id in addresses and isinstance(stmt, st.Assign)
-                    and isinstance(stmt.rvalue, r.Ref))):
+            if target is None or not (target.id in addresses and isinstance(stmt, st.Assign)
+                                      and isinstance(stmt.rvalue, r.Ref)):
                 continue
             here = (block.id.index, at)
-            if writers.get(target.id, frozenset()) - {here} and not (
-                    target.id in views and _rewrites_a_part(stmt, target.id, owners, writes)):
-                rule, what = ((VIEW_LOCAL, "written") if target.id in views
-                              else (ADDRESS_LOCAL, "written by a Ref"))
-                fail(rule, f"{show(target)} is {what} two times on a path", stmt.span)
+            if writers.get(target.id, frozenset()) - {here}:
+                fail(ADDRESS_LOCAL, f"{show(target)} is written by a Ref two times on a path",
+                     stmt.span)
             writers[target.id] = frozenset({here})
         for target_id in successors(block.terminator):
             known = at_top.get(target_id)
@@ -153,89 +123,6 @@ def _one_write_on_each_path(function: SlirFunction, views: frozenset[LocalId],
             if meet != known:
                 at_top[target_id] = meet
                 work.append(target_id)
-
-
-def _view_owners(function: SlirFunction,
-                 regions: dict[LocalId, frozenset[BorrowId]]) -> dict[LocalId, frozenset[p.Place]]:
-    """The owners of the regions of each view local."""
-    begun: dict[BorrowId, set[p.Place]] = {}
-    for block in function.blocks:
-        for stmt in block.statements:
-            if isinstance(stmt, st.BeginBorrow):
-                begun.setdefault(stmt.id, set()).update(p.root_of(loan) for loan in stmt.loans)
-    return {view: frozenset(owner for ident in ids for owner in begun.get(ident, ()))
-            for view, ids in regions.items()}
-
-
-def _writes_of(function: SlirFunction) -> dict[LocalId, list[st.SlirStatement]]:
-    """The statements that write each local as a whole."""
-    writes: dict[LocalId, list[st.SlirStatement]] = {}
-    for block in function.blocks:
-        for stmt in block.statements:
-            target = _written(stmt)
-            if target is not None:
-                writes.setdefault(target.id, []).append(stmt)
-    return writes
-
-
-def _rewrites_a_part(stmt: st.SlirStatement, view: LocalId,
-                     owners: dict[LocalId, frozenset[p.Place]],
-                     writes: dict[LocalId, list[st.SlirStatement]]) -> bool:
-    """Whether `stmt` writes the view local `view` again with a view of a part of its owners
-    (ir.md 8.13): through copies of locals that one statement writes, the value comes from
-    a `Slice`, or from a call that answers a view, of `view` itself, of an owner of it
-    (`_all_owners`), or of a view local whose regions are over those owners only (a chain
-    of views, `v := v.trim().sleft(2)`). A `Direct` call has no source row here, so one
-    operand that reads such a place is sufficient: the borrow pass checked each source."""
-    allowed = _all_owners(view, owners) | {p.Local(view)}
-    seen: set[LocalId] = set()
-    while isinstance(stmt, st.Assign) and isinstance(stmt.rvalue, r.Use):
-        operand = stmt.rvalue.operand
-        if not (isinstance(operand, p.Copy) and isinstance(operand.place, p.Local)):
-            return False
-        local = operand.place.id
-        if local in seen or len(writes.get(local, [])) != 1:
-            return False
-        seen.add(local)
-        stmt = writes[local][0]
-    reads: list[p.Operand | p.Place] = []
-    if isinstance(stmt, st.Assign) and isinstance(stmt.rvalue, r.Slice):
-        reads = [stmt.rvalue.place]
-    elif isinstance(stmt, st.Call) and isinstance(stmt.callee, st.Direct):
-        reads = [operand for operand, _ in stmt.args]
-    elif (isinstance(stmt, st.Call) and stmt.args and isinstance(stmt.callee, st.Builtin)
-            and isinstance(stmt.callee.method, BuiltinMethod)
-            and answers_view(stmt.callee.method)):
-        reads = [stmt.args[0][0]]
-    return any(_reads_a_part(read, view, allowed, owners) for read in reads)
-
-
-def _all_owners(view: LocalId,
-                owners: dict[LocalId, frozenset[p.Place]]) -> frozenset[p.Place]:
-    """The owners of the regions of `view`, and the owners of each view local among them: a
-    view of a binder is over the binder, which is over the owner of the value it matched."""
-    found: set[p.Place] = set()
-    work = list(owners.get(view, ()))
-    while work:
-        owner = work.pop()
-        if owner in found:
-            continue
-        found.add(owner)
-        if isinstance(owner, p.Local):
-            work.extend(owners.get(owner.id, ()))
-    return frozenset(found)
-
-
-def _reads_a_part(read: p.Operand | p.Place, view: LocalId, allowed: frozenset[p.Place],
-                  owners: dict[LocalId, frozenset[p.Place]]) -> bool:
-    """Whether `read` is a place under `allowed`, or a view local whose owners are."""
-    place = read.place if isinstance(read, (p.Copy, p.Move)) else read
-    if isinstance(place, p.Const):
-        return False
-    root = p.root_of(place)
-    return root in allowed or (isinstance(root, p.Local) and root.id != view
-                               and bool(owners.get(root.id))
-                               and owners[root.id] <= allowed)
 
 
 def _uses(node: st.SlirStatement | tm.SlirTerminator) -> Iterator[LocalId]:
@@ -278,11 +165,11 @@ def _view_locals(check: Check, function: SlirFunction, views: set[LocalId]) -> N
             target = _written(stmt)
             if target is not None and target.id in views:
                 if isinstance(stmt, st.Assign) and not _copied(stmt.rvalue, target.id.index == 0):
-                    check.fail(VIEW_LOCAL, f"{show(target)} is written by no copy", stmt.span)
+                    check.fail(VIEW, f"{show(target)} is written by no copy", stmt.span)
             for place, what in _spends(check, stmt):
                 local = p.root_of(place)
                 if isinstance(local, p.Local) and local.id in views:
-                    check.fail(VIEW_LOCAL, f"{what} the view {show(place)}, which owns "
+                    check.fail(VIEW, f"{what} the view {show(place)}, which owns "
                                            f"nothing", stmt.span)
 
 

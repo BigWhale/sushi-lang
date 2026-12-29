@@ -29,14 +29,6 @@ if TYPE_CHECKING:
     from . import BorrowChecker
 
 
-def release_binding_borrow(owner_state: Optional[BorrowState], binding: str) -> None:
-    """Drop one binding from the list of live `let`-borrows out of an owner."""
-    if owner_state is not None:
-        owner_state.binding_borrows = [
-            entry for entry in owner_state.binding_borrows if entry[0] != binding
-        ]
-
-
 def bare_binders(pattern: p.ShirPattern | p.PatBinding,
                  at: Optional[Span] = None) -> Optional[list[tuple[LocalId, Span]]]:
     """The bare binders of a pattern, each with the span of the variant name or of the tuple
@@ -83,9 +75,8 @@ def declare_bare_binders(checker: 'BorrowChecker', binders: Iterable[tuple[Local
 
     The note of CE2414 points at the name of the variant or at the tuple pattern that binds
     it, as on `main`. A binder of a payload that owns views the storage of its root: the
-    caller records its loans (`state.record_loans`), which it freezes while it lives
-    (CE2412), and its borrow region over the statements of `body`, the arm
-    (`regions.note_binder`, docs/design/ir.md 7.9).
+    caller records its loans (`state.record_loans`) and keeps them for SLIR
+    (`loans.keep_view`, docs/design/ir.md 7.9). With no `body` no binder is a view.
     """
     views: list[BorrowState] = []
     for local, at in binders:

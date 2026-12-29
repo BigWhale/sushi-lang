@@ -1,7 +1,7 @@
 """The expression arms of the borrow pass over SHIR (docs/design/ir.md 7.4, 7.9).
 
-A read of a local reports a use after a move (CE2405, CE2435), after a destroy (CE2406)
-and after a change of the owner of a `let`-borrow (CE2412). A literal, a constant and a
+A read of a local reports a use after a move (CE2405, CE2435) and after a destroy (CE2406).
+A use of a view after a change of its owner is the check of a view on SLIR (CE2412). A literal, a constant and a
 `var` read nothing that the body owns. An operator reads its operands after both ran (the
 right operand of `and` and `or` runs on some paths only), a field reads its base, and an element and a slice read
 their array and their index or bounds. An interpolation is a call (`calls.py`). Each field
@@ -27,11 +27,10 @@ from sushi_lang.semantics.operators import SHORT_CIRCUIT_OPS
 
 from . import arms
 from .borrows import BY_ADDRESS, check_borrow as borrow_place
-from .calls import read_in_order, report_ended_binding
+from .calls import read_in_order
 from .consume import (
     StatementTakes, consume, consume_named, consume_once, decide, unwrap_place)
-from .diagnostics import (CopyUse, emit_use_after_move,
-                          spelled)
+from .diagnostics import (CopyUse, emit_use_after_move)
 from .flow import FlowFacts, record_exit, restore_flow, snapshot_flow
 from .iterators import is_lent_name
 from .loans import is_lent
@@ -53,7 +52,7 @@ def check_local_ref(checker: 'BorrowChecker', node: e.LocalRef) -> None:
 
 
 def read_local(checker: 'BorrowChecker', local: LocalId, span: Optional[Span]) -> None:
-    """A read of a local: a use after a move, after a destroy, or after an invalidation."""
+    """A read of a local: a use after a move or after a destroy."""
     state = checker.borrow_state.get(local)
     if state is None:
         return
@@ -61,21 +60,6 @@ def read_local(checker: 'BorrowChecker', local: LocalId, span: Optional[Span]) -
         emit_use_after_move(checker, state.name, span, state)
     elif state.is_destroyed:
         checker.err.emit(er.ERR.CE2406, span, name=state.name)
-    else:
-        reject_a_use_after_the_change(checker, local, span)
-
-
-def reject_a_use_after_the_change(checker: 'BorrowChecker', local: LocalId,
-                                  span: Optional[Span]) -> bool:
-    """Report CE2412 for a use of a binding whose owner changed; True when reported.
-
-    A read and a store through a `poke` reference are both uses (#242, #1026).
-    """
-    state = checker.borrow_state.get(local)
-    if state is None or state.invalidated_at is None:
-        return False
-    report_ended_binding(checker, span, state)
-    return True
 
 
 def check_unary(checker: 'BorrowChecker', node: e.Unary) -> None:
@@ -85,11 +69,9 @@ def check_unary(checker: 'BorrowChecker', node: e.Unary) -> None:
 def check_binary(checker: 'BorrowChecker', node: e.Binary) -> None:
     """The right operand of `and` and of `or` runs on some paths only: the path that
     skips it and the path through it join, as the two blocks of an `if` do. Any other
-    operator reads its two operands after both ran: a right operand that changes an owner of
-    the left one is CE2412, unless the left one is a copy that its position made."""
+    operator reads its two operands after both ran."""
     if node.op not in SHORT_CIRCUIT_OPS:
-        read_in_order(checker, (node.lhs, node.rhs),
-                      lambda: f"{spelled(checker, node.lhs)} {node.op} ...")
+        read_in_order(checker, (node.lhs, node.rhs))
         return
     arms.check(checker, node.lhs)
     skips = snapshot_flow(checker)
@@ -119,14 +101,12 @@ def check_field(checker: 'BorrowChecker', node: e.Field) -> None:
 def check_array_init(checker: 'BorrowChecker', node: e.ArrayInit) -> None:
     """An array construction takes each element of a `Single` run by POSITION, in the
     written order. A repeated value is read, then its count (ruling R2), and each slot
-    takes its own copy after the count: a count that changes an owner of a view in the
-    value is CE2412. A range run reads its bounds."""
+    takes its own copy after the count. A range run reads its bounds."""
     for run in node.runs:
         if isinstance(run, e.Single):
             _take_by_position(checker, run.value)
         elif isinstance(run, e.Repeat):
-            read_in_order(checker, (run.value, run.count),
-                          lambda run=run: f"[{spelled(checker, run.value)}; ...]", read_value)
+            read_in_order(checker, (run.value, run.count), read_value)
         else:
             read_value(checker, run.range)
 
@@ -143,22 +123,16 @@ def read_value(checker: 'BorrowChecker', value: e.ShirExpr) -> None:
 def check_index(checker: 'BorrowChecker', node: e.Index) -> None:
     """An element read reads its array, then its index. The value is a borrow of the root
     of the array, as a field is: a position that takes it decides that, and a plain
-    element is a copy. The element is read after the index, so an index that changes an
-    owner of a view in the base is CE2412."""
-    read_in_order(checker, (node.base, node.index),
-                  lambda: f"{spelled(checker, node.base)}[...]",
-                  late=lambda value: value is node.base)
+    element is a copy. The element is read after the index."""
+    read_in_order(checker, (node.base, node.index))
 
 
 def check_slice(checker: 'BorrowChecker', node: e.Slice) -> None:
     """A slice reads its array, then its bounds. The value is a view of the storage of the
     array (docs/design/slices.md): a `let` of it is a let-borrow of the root, and a
-    position that takes it over is refused (CE2411). The view is made after the bounds, so
-    a bound that changes an owner of a view in the base is CE2412."""
+    position that takes it over is refused (CE2411). The view is made after the bounds."""
     read_in_order(checker, (node.base, node.start) if node.end is None
-                  else (node.base, node.start, node.end),
-                  lambda: f"{spelled(checker, node.base)}[...]",
-                  late=lambda value: value is node.base)
+                  else (node.base, node.start, node.end))
 
 
 def check_struct_init(checker: 'BorrowChecker', node: e.StructInit) -> None:

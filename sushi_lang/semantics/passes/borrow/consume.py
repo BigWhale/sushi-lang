@@ -37,7 +37,6 @@ from .reads import (
 from .kinds import BindingKind, row_of
 from .state import BorrowState, record_loans
 from .takes import field_take, take
-from .writes import check_owner_not_borrowed
 
 if TYPE_CHECKING:
     from . import BorrowChecker
@@ -153,7 +152,6 @@ def decide(checker: 'BorrowChecker', node: e.ShirExpr, provenance: Provenance,
     """
     if unknown(checker, node):
         return Ownership.ADOPT
-    checker.taken_values.add(node.shir_id)
     decision = classify(provenance, type_class)
     if write and not checker.discovery_rounds and not checker.typecheck_failed:
         checker.table().record_ownership(node.shir_id, decision)
@@ -401,9 +399,6 @@ def consume_named(checker: 'BorrowChecker', node: e.LocalRef, provenance: Proven
 def _move_out(checker: 'BorrowChecker', state: BorrowState,
               use_span: Optional[Span]) -> None:
     """Hand a local away: a `nom` argument, a `??`, and a `let` initializer alike."""
-    # Handing the owner away leaves every binding reading out of it pointing at
-    # storage the new owner frees (#242).
-    check_owner_not_borrowed(checker, state.local, use_span, "move", is_move=True)
     state.is_moved = True
     state.is_moved_on_every_path = True
     state.moved_at_span = state.moved_at_span or use_span
@@ -467,7 +462,7 @@ def bind(checker: 'BorrowChecker', node: s.Assign, dest: BorrowState) -> None:
         # A plain answer is a copy, and it still freezes the owners of its sources: the
         # source set of a template is the same at every type argument (#1229).
         record_loans(checker.borrow_state, dest, loans_of(checker, value), node.loc,
-                     checker._scope_binding_borrows[-1])
+                     checker.scope_loans[-1])
 
 
 def record_borrowed_binding(checker: 'BorrowChecker', node: s.Assign,
@@ -479,7 +474,7 @@ def record_borrowed_binding(checker: 'BorrowChecker', node: s.Assign,
         record_lent_binding(checker, dest, node.value, node.loc)
         return
     record_loans(checker.borrow_state, dest, loans_of(checker, node.value), node.loc,
-                 checker._scope_binding_borrows[-1])
+                 checker.scope_loans[-1])
 
 
 def record_lent_binding(checker: 'BorrowChecker', dest: BorrowState, value: e.ShirExpr,
@@ -492,7 +487,7 @@ def record_lent_binding(checker: 'BorrowChecker', dest: BorrowState, value: e.Sh
     dest.lent_value = value
     loans = loans_of(checker, value)
     record_loans(checker.borrow_state, dest, loans, at,
-                 checker._scope_binding_borrows[-1] if frame is None else frame)
+                 checker.scope_loans[-1] if frame is None else frame)
     dest.copies = clone_copies(checker, value, loans)
 
 

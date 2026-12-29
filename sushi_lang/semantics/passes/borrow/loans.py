@@ -15,8 +15,8 @@ class (gate `tests/unit/test_borrow_loans_of_is_total.py`):
 
 R1 (a view of a whole value is another name for it) is not in the name arm. It is in two
 places: the owner sets of the pass (the kind column `KindRow.judged_by_its_owners`, and
-`name_behind`), and the `Loan` rows that SLIR reads (`loan_closure`, written by
-`regions._keep`): the rows of a view are the closure over the views, with the places
+`name_behind`), and the `Loan` rows that SLIR reads (`loan_closure`, kept by `note_view` and
+written by `write_loans`): the rows of a view are the closure over the views, with the places
 composed.
 
 Each place where a view starts gives the answer to `state.record_loans`. No other code builds
@@ -24,14 +24,17 @@ an owner set. The private functions below are the arms and their walks.
 """
 
 from __future__ import annotations
-from typing import AbstractSet, Callable, Iterable, Optional, TYPE_CHECKING
+from typing import AbstractSet, Callable, Iterable, NamedTuple, Optional, TYPE_CHECKING
 
 from sushi_lang.internals import errors as er
 from sushi_lang.semantics.borrowed_return import RECEIVER_POSITION, call_sources
 from sushi_lang.semantics.method_effects import gets_a_slot
+from sushi_lang.semantics.ownership import Ownership
 from sushi_lang.semantics.places import Walked, is_place_call, walk_place, Step
 from sushi_lang.semantics.shir import exprs as e
+from sushi_lang.semantics.shir import stmts as s
 from sushi_lang.semantics.shir.callee import Builtin
+from sushi_lang.semantics.shir.ownership import Loan
 from sushi_lang.semantics.typesys import IteratorType, deref_type
 
 from .iterators import (
@@ -43,8 +46,11 @@ from .reads import OWNER_STEPS, read_type, storage_state, view_receiver
 from .state import ANY_SLOT, HeldPlace, Place, TemporaryOwner, fresh_temporary, owners_of
 
 if TYPE_CHECKING:
+    from sushi_lang.semantics.shir.ids import LocalId
+    from sushi_lang.semantics.shir.ownership import OwnershipResults
+
     from . import BorrowChecker
-    from .state import Owner
+    from .state import BorrowState, Owner
 
 Loans = tuple[HeldPlace, ...]
 
@@ -615,3 +621,50 @@ def _reads_the_storage_of(checker: 'BorrowChecker', value: e.ShirExpr, owner: 'O
                    and _reads_the_storage_of(checker, source, owner)
                    for source in payload_inputs(checker, value, callee))
     return True
+
+
+class View(NamedTuple):
+    """A view of the body, kept until `write_loans`: its loans, through each view that it
+    reads out of (`loan_closure`), and the extra owners of a reference."""
+    loans: tuple[Loan, ...]
+    extra_owners: tuple['Owner', ...]
+
+
+def note_view(checker: 'BorrowChecker', node: s.Assign, state: 'BorrowState') -> None:
+    """Keep the view that the `let` `node` makes (a `REJECT` row at its value), or the lent
+    iterator that it holds. The first walk of the `let` gives the loans."""
+    if (checker.table().ownership_of(node.value.shir_id) is not Ownership.REJECT
+            and not row_of(state).owns_value_and_borrows):
+        return
+    keep_view(checker, state)
+
+
+def keep_view(checker: 'BorrowChecker', state: 'BorrowState') -> None:
+    """Keep the view that a binder makes: a binder of a destructure of a borrowed value, a
+    bare binder of an owning payload, or a reference."""
+    from .iterators import went_on
+    if state.local is None:
+        return
+
+    def counts(view: 'BorrowState', owner: 'Owner') -> bool:
+        return owner not in view.copies and not went_on(checker, owner)
+
+    def behind(owner: 'Owner') -> Optional[tuple[tuple[HeldPlace, ...], bool]]:
+        view = checker.borrow_state.get(owner)
+        if view is None or not view.places:
+            return None
+        return (tuple(held for held in view.places if counts(view, held.owner)),
+                row_of(view).owns_value_and_borrows)
+
+    owners = tuple(owner for owner in state.borrows_from if counts(state, owner))
+    loans = tuple(Loan(held.owner, held.place.steps, held.place.exact)
+                  for held in loan_closure(
+                      (held for held in state.places if held.owner in owners), behind)
+                  if counts(state, held.owner))
+    checker.views.setdefault(state.local, View(loans, state.extra_owners))
+
+
+def write_loans(views: dict['LocalId', View], table: 'OwnershipResults') -> None:
+    """The `Loan` rows of each view of the body, in `table`."""
+    for view, kept in views.items():
+        table.record_loans(view, kept.loans, kept.extra_owners)

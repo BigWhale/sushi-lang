@@ -1434,7 +1434,7 @@ def test_a_drop_of_a_field_of_a_view_is_refused():
         0, _ret(), *_named(1), _live(3), _set(3, r.Use(_copy(1))),
         st.Drop(p.Field(_local(3), 0), BAD)))
     locals_ = tuple(replace(local, view=local.id == LocalId(3)) for local in function.locals)
-    _refused(replace(function, locals=locals_), "a view local")
+    _refused(replace(function, locals=locals_), "a view")
 
 
 # -- the drop of a payload, a drop through a reference, a flag of a part (ir.md 8.13) -----
@@ -1648,13 +1648,13 @@ def test_a_view_return_slot_written_on_each_of_two_paths_passes():
 
 
 def test_a_drop_of_a_view_return_slot_is_refused():
-    _refused(_view_return(_returns_param(_drop(0, BAD))), "a view local")
+    _refused(_view_return(_returns_param(_drop(0, BAD))), "a view")
 
 
 def test_a_move_into_a_view_return_slot_is_refused():
     _refused(_view_return(_function([STRING, STRING], _block(
         0, _ret(), _live(1), _text(1), _set(0, r.Use(_move(1)), BAD), _dead(1)))),
-        "a view local")
+        "a view")
 
 
 # -- one take of two or more parts of one root (ir.md 8.13) -------------------------------

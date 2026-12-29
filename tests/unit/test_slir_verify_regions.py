@@ -25,7 +25,7 @@ from tests.unit.test_slir_verifier import (
     _goto, _live, _local, _move, _passes, _refused, _ret, _set, _switch, _text,
 )
 
-VIEW = "a view local"
+VIEW = "a view"
 POKE = {"unit$poke": DeclaredParams((Convention.INOUT,)),
         "unit$eat": DeclaredParams((OWNED,))}
 
@@ -132,10 +132,6 @@ def test_a_view_local_that_no_copy_writes_is_refused():
              VIEW)
 
 
-def test_a_view_local_that_two_statements_write_is_refused():
-    _refused(_viewed(_set(2, r.Use(_copy(1)), BAD)), VIEW)
-
-
 # -- the read of a view local in its region (ir.md 8.13) -------------------------------
 
 READ = {"unit$read": DeclaredParams((GUARANTEED,))}
@@ -179,16 +175,6 @@ def _apart(*after: object) -> SlirFunction:
 
 def test_a_read_of_a_view_local_in_a_region_that_names_it_passes():
     _passes(_apart(_read_view(), _end(0)), READ)
-
-
-def test_a_region_that_names_two_views_is_refused():
-    _refused(_function(
-        [BLANK, STRING, STRING, STRING, BLANK], {2, 3},
-        _block(0, _ret(), _live(1), _text(1), _live(2), _begin(0, 1, 2),
-               _set(2, r.Use(_copy(1))), _end(0), _live(3), _begin(0, 1, 3, BAD),
-               _set(3, r.Use(_copy(1))), _end(0), _dead(3), _dead(2), _drop(1), _dead(1),
-               _blank())),
-        VIEW)
 
 
 # -- the uses of an address local (ir.md 8.2, 8.13) -------------------------------------
@@ -257,12 +243,6 @@ def test_two_paths_that_each_write_a_view_local_one_time_pass():
     _passes(_alternatives(write, write), READ)
 
 
-def test_one_path_that_writes_a_view_local_two_times_is_refused():
-    _refused(_alternatives(
-        (_begin(0, 2, 3), _set(3, r.Use(_copy(2))), _set(3, r.Use(_copy(2)), BAD)),
-        (_begin(0, 2, 3), _set(3, r.Use(_copy(2))))), VIEW, declared=READ)
-
-
 def _slice_of(source: int) -> st.Assign:
     """`_4 = slice(_source, 0, 1)`: a view of a part of `_source`."""
     zero, one = p.Const(k.Int(0, BuiltinType.I64)), p.Const(k.Int(1, BuiltinType.I64))
@@ -288,10 +268,6 @@ def test_a_view_local_written_again_with_a_slice_of_its_owner_passes():
     _passes(_rewritten(1))
 
 
-def test_a_view_local_written_again_with_a_slice_of_another_owner_is_refused():
-    _refused(_rewritten(3), VIEW)
-
-
 def test_a_view_local_that_one_statement_writes_in_each_round_of_a_loop_passes():
     """The answer of the step of a walk: its storage starts before the loop, and the header
     writes it in each round."""
@@ -302,16 +278,6 @@ def test_a_view_local_that_one_statement_writes_in_each_round_of_a_loop_passes()
         _block(2, _goto(1), _read_view(3)),
         _block(3, _ret(), _dead(3), _drop(2), _dead(2), _blank()),
         params=((1, GUARANTEED),)), READ)
-
-
-def test_a_view_local_that_a_later_round_writes_with_another_statement_is_refused():
-    _refused(_function(
-        [BLANK, BOOL, STRING, STRING, BLANK], {3},
-        _block(0, _goto(1), _live(2), _text(2), _live(3), _set(3, r.Use(_copy(2)))),
-        _block(1, _switch(1, 3, 2), _read_view(3)),
-        _block(2, _goto(1), _set(3, r.Use(_copy(2)), BAD)),
-        _block(3, _ret(), _dead(3), _drop(2), _dead(2), _blank()),
-        params=((1, GUARANTEED),)), VIEW, declared=READ)
 
 
 def _poke_alternatives(left: tuple[object, ...], right: tuple[object, ...],
@@ -344,5 +310,3 @@ def test_two_paths_that_write_an_address_local_into_two_owners_in_one_region_pas
     """Each path points into its own part of a tuple literal, in the region `b0` over that
     part: at the body, `b0` is open over both owners."""
     _passes(_poke_alternatives((_begin(0, 1), _ref(3, 1)), (_begin(0, 5), _ref(3, 5))))
-
-

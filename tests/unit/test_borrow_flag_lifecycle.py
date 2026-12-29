@@ -24,7 +24,7 @@ _IDS: IdAllocator[ShirId] = IdAllocator(ShirId)
 # The join algebra, asserted directly. A field's join rule is the whole design.
 
 def test_monotone_facts_join_by_union():
-    """Moved / destroyed / invalidated on ANY path hold after the join (conservative)."""
+    """Moved / destroyed on ANY path hold after the join (conservative)."""
     left = FlowFacts(moved=frozenset({A}), destroyed=frozenset({B}))
     right = FlowFacts(moved=frozenset({C}), destroyed=frozenset({D}))
     joined = left | right
@@ -61,13 +61,6 @@ def test_join_of_one_path_is_that_path():
     assert FlowFacts.join([only]) == only
 
 
-def test_invalidation_carries_its_span_through_a_join():
-    """Restoring the flag without the span renders CE2412 with no location."""
-    left = FlowFacts(invalidation=((A, _SPAN, (C, "assign")),))
-    joined = left | FlowFacts()
-    assert joined.invalidation == ((A, _SPAN, (C, "assign")),)
-
-
 # Snapshot / restore must cover the SAME fields. A field in one and not the other
 # is exactly how a fact leaks across arms.
 
@@ -98,8 +91,7 @@ def test_every_flow_fact_field_is_restored():
 # about WHERE THE STORAGE IS stands, because no rebind moves storage (#590).
 
 _LIVE = {"is_moved": True, "is_moved_on_every_path": True, "moved_at_span": _SPAN,
-         "is_destroyed": True, "invalidated_at": _SPAN,
-         "invalidated_by": (C, "assign"),
+         "is_destroyed": True,
          "kind": BindingKind.LET_VIEW,
          "borrows_from": (C,)}
 
@@ -108,8 +100,6 @@ _REBIND_CLEARS = [
     ("is_moved_on_every_path", False),
     ("moved_at_span", None),
     ("is_destroyed", False),
-    ("invalidated_at", None),
-    ("invalidated_by", ()),
 ]
 
 # Clearing these let one rebind launder a binding into a writable local (#590).

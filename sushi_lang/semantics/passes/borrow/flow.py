@@ -14,7 +14,7 @@ it is moved where no rebind came before (rule 5).
 
 from __future__ import annotations
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Optional
+from typing import TYPE_CHECKING
 
 from sushi_lang.semantics.shir.paths import terminates as terminates
 
@@ -30,8 +30,8 @@ if TYPE_CHECKING:
 class FlowFacts:
     """The per-variable facts that must survive a branch join or a loop back edge.
 
-    Which join rule a field takes is the whole design. `moved`, `destroyed` and
-    `invalidation` are monotone and join by UNION, so one discovery round finds them.
+    Which join rule a field takes is the whole design. `moved` and `destroyed` are
+    monotone and join by UNION, so one discovery round finds them.
     `owns_no_heap` GRANTS permission, so it joins by INTERSECTION -- believable after the
     join only if it held on every path; union would be unsound. Because it shrinks, a loop
     discovers again while it changes (`check_loop_body`). `moved_on_every_path`
@@ -39,8 +39,8 @@ class FlowFacts:
     only. Because intersection has no empty identity, paths go through `join()` over the
     surviving list, never a fold into a blank `FlowFacts()`.
 
-    `moved_at` and `invalidation` hold one `(local, span, cause)` entry per local, so a join
-    keeps the location with the flag. A path that rebinds the local has no entry, and the
+    `moved_at` holds one `(local, span, method)` entry per local, so a join keeps the
+    location with the flag. A path that rebinds the local has no entry, and the
     join keeps the entry of the path that moved it.
     """
     moved: frozenset[LocalId] = frozenset()
@@ -50,10 +50,9 @@ class FlowFacts:
     caller_value: frozenset[LocalId] = frozenset()
     caller_value_on_every_path: frozenset[LocalId] = frozenset()
     # Tuples, not frozensets: `Span` is an unfrozen dataclass and so unhashable. The span
-    # must travel with the flag, or CE2405, CE2435 and CE2412 render with no location.
+    # must travel with the flag, or CE2405 and CE2435 render with no location.
     # A `moved_at` entry is (name, where it moved, the `nom self` method that took it).
     moved_at: tuple = ()
-    invalidation: tuple = ()
     # (name, storage): the views that hold an address of the frame (`frame_storage.py`). A
     # rebind of a view reads no other view that a round can rebind: rule S9 freezes it. So
     # one discovery round finds each entry.
@@ -70,7 +69,6 @@ class FlowFacts:
             caller_value_on_every_path=(self.caller_value_on_every_path
                                         & other.caller_value_on_every_path),
             moved_at=_union_by_name(self.moved_at, other.moved_at),
-            invalidation=_union_by_name(self.invalidation, other.invalidation),
             frame_views=_union_by_name(self.frame_views, other.frame_views),
         )
 
@@ -91,16 +89,8 @@ class FlowFacts:
             caller_value=self.caller_value - names,
             caller_value_on_every_path=self.caller_value_on_every_path - names,
             moved_at=tuple(e for e in self.moved_at if e[0] not in names),
-            invalidation=tuple(e for e in self.invalidation if e[0] not in names),
             frame_views=tuple(e for e in self.frame_views if e[0] not in names),
         )
-
-    def invalidation_of(self, name: LocalId) -> Optional[tuple]:
-        """The span and the cause of the change that invalidated `name`, or None."""
-        for entry_name, span, by in self.invalidation:
-            if entry_name == name:
-                return span, by
-        return None
 
     @staticmethod
     def join(paths: list["FlowFacts"]) -> "FlowFacts":
@@ -135,8 +125,6 @@ def reinitialize(state: BorrowState) -> None:
     state.consumed_by_method = None
     state.move_reported_by = None
     state.is_destroyed = False
-    state.invalidated_at = None
-    state.invalidated_by = ()
 
 
 @dataclass
@@ -165,8 +153,6 @@ def snapshot_flow(checker: 'BorrowChecker') -> FlowFacts:
                                              if s.holds_caller_value_on_every_path),
         moved_at=tuple((n, s.moved_at_span, s.consumed_by_method)
                        for n, s in states if s.is_moved),
-        invalidation=tuple((n, s.invalidated_at, s.invalidated_by)
-                           for n, s in states if s.invalidated_at is not None),
         frame_views=tuple((n, s.frame_view) for n, s in states if s.frame_view is not None),
     )
 
@@ -174,7 +160,6 @@ def snapshot_flow(checker: 'BorrowChecker') -> FlowFacts:
 def restore_flow(checker: 'BorrowChecker', facts: FlowFacts) -> None:
     """Set every path-sensitive flag to exactly what `facts` says."""
     moved_at = {name: (span, method) for name, span, method in facts.moved_at}
-    invalidation = {name: (span, by) for name, span, by in facts.invalidation}
     frame_views = dict(facts.frame_views)
     for name, state in checker.borrow_state.items():
         state.is_moved = name in facts.moved
@@ -184,10 +169,6 @@ def restore_flow(checker: 'BorrowChecker', facts: FlowFacts) -> None:
         state.moved_at_span, state.consumed_by_method = moved_at.get(name, (None, None))
         state.is_destroyed = name in facts.destroyed
         state.owns_no_heap = name in facts.owns_no_heap
-        span, by = ((None, ()) if state.change_is_reported
-                    else invalidation.get(name, (None, ())))
-        state.invalidated_at = span
-        state.invalidated_by = by
         state.frame_view = frame_views.get(name)
 
 

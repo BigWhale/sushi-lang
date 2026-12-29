@@ -112,7 +112,9 @@ def _binds(source: s.Items, element: p.Place) -> tuple[ctl.Binds, ...]:
 def _map_cursor(low: Lowering, stmt: s.Loop, source: s.Items, kind: HashMapCursor) -> None:
     """The hidden cursor, then a header that steps it and switches on the tag of the answer,
     the body, which binds the payload, and the exit. A key of a walk of `.keys()` is in a
-    region over the keys of the map (`KEY_SLOT`): a write of a value slot reaches no key. The blocks are made in the order
+    region over the keys of the map (`KEY_SLOT`): a write of a value slot reaches no key. The
+    cursor is in a region over the map, as the length of a `Cursor` walk is: a change that
+    moves the storage of the map makes it stale (#956). The blocks are made in the order
     header, body, the block of the tag on the `None` edge, exit."""
     span = stmt.loc
     producer = _producer(low, source.iterable)
@@ -122,6 +124,10 @@ def _map_cursor(low: Lowering, stmt: s.Loop, source: s.Items, kind: HashMapCurso
     if isinstance(kind.view, Keys):
         low.walk_owners[stepped] = p.Index(low.walk_owners[stepped], p.KEY_SLOT)
     cursor = low.temporary(r.Use(ctl.i64(0)), BuiltinType.I64, span)
+    root = p.root_of(owner)
+    viewed = isinstance(root, p.Local) and low.locals[root.id.index].view
+    low.emit(low.placement.begin_region(
+        cursor, views.owners_of(low, owner) if viewed else [owner], span, spine=True))
     method = replace(producer.method, name=f"{CURSOR_NEXT}{kind.view.name}")
     step = _header_step(low, stmt, stepped, st.Builtin(method, ()), (
         (p.Copy(owner), Convention.IN_GUARANTEED),

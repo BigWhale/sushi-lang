@@ -7,17 +7,15 @@ diagnostic.
 
 The kind of the binding is ONE field, `kind` (`kinds.py`): each question that the pass
 asks of a kind is a column of its row, read through `kinds.row_of`. `borrows_from` is a SET
-of owners: each one is frozen while the binding lives, and CE2412 names the one that
-changed. It is not the kind: a binding out of a temporary records no owner name.
+of owners, and `places` the places under them that the binding reads. It is not the kind: a
+binding out of a temporary records no owner name.
 
-Every span here is the SECOND location of a relational diagnostic; without it the tier-3
-ladder renders a use-after-move with no move. `invalidated_at` is set rather than
-reported, which is what makes CE2412 a non-lexical lifetime rather than a ban.
+The state holds facts of one place in the source, and no order of events: whether a change
+of an owner reaches a live view is the check of a view on SLIR (`slir/borrowck/`). Every
+span here is the SECOND location of a relational diagnostic.
 
 The borrows of the statement (`statement_borrows`) clear per statement; each one holds
 its field place (`places_overlap`), so a borrow of one field is no borrow of a sibling.
-`binding_borrows` does not: it sits on the OWNER and lives to the end of the lexical
-scope, so `check_block` releases it, not `clear_borrows`.
 
 `owns_no_heap` is option B, on the BINDING rather than the type because
 `BuiltinType.STRING` is an enum member with nowhere to put a flag -- do not "fix" it with
@@ -26,10 +24,10 @@ a string subtype. Re-derived on every rebind, never inherited.
 
 from __future__ import annotations
 import itertools
-from typing import TYPE_CHECKING, Callable, Iterable, NamedTuple, Optional
+from typing import TYPE_CHECKING, Iterable, NamedTuple, Optional
 from dataclasses import dataclass, field
 
-from sushi_lang.semantics.typesys import ReferenceType, Type
+from sushi_lang.semantics.typesys import Type
 from sushi_lang.internals.report import Span
 from sushi_lang.semantics.generics.monomorphize.unroll import WrittenLet
 
@@ -49,8 +47,6 @@ if TYPE_CHECKING:
 
     from sushi_lang.semantics.shir.exprs import ShirExpr
     from sushi_lang.semantics.shir.ids import LocalId, ShirId
-
-    from .calls import ChangedRead
 
     #: The key of a state: a local, or the symbol of the global of a `var`. A temporary
     #: owns what a view reads too, and it has no state.
@@ -86,26 +82,6 @@ class Place(NamedTuple):
         """The place `part` under this place."""
         return Place(self.steps + part.steps, part.exact) if self.exact else self
 
-    def seen_from(self, base: Place) -> Optional[Place]:
-        """A change of this place, as a place under a binding that reads `base`: the steps
-        after `base`, or the whole when the change holds `base` or when `base` is not exact.
-        None when the two are siblings."""
-        if not places_overlap(self.steps, base.steps):
-            return None
-        if not base.exact or len(self.steps) < len(base.steps):
-            return Place()
-        return Place(self.steps[len(base.steps):], self.exact)
-
-    def can_move_storage_of(self, walked: Place, moves_storage: bool) -> bool:
-        """Can a change here move or free the storage of the container `walked`? A change of
-        an element does not, and a change of the container itself does when it moves
-        storage."""
-        if not places_overlap(self.steps, walked.steps):
-            return False
-        if not walked.exact or len(self.steps) < len(walked.steps):
-            return True
-        return len(self.steps) == len(walked.steps) and (moves_storage or not self.exact)
-
 
 class HeldPlace(NamedTuple):
     """A place that a binding reads out of."""
@@ -123,50 +99,6 @@ class HeldBorrow(NamedTuple):
     span: Optional[Span]
     call: Optional[ShirId] = None
     by_receiver: bool = False
-
-
-class OwnerChange(NamedTuple):
-    """One change of an owner while a call or a join reads its operands: the owner, the
-    span of the change, what the change was (`calls.check_interp`), whether it moved
-    the owner, and the field path under the owner that it writes (`Place.fields`;
-    empty for the whole owner). `call` is the call that borrows the owner to change it, as in
-    `HeldBorrow`."""
-    owner: Owner
-    span: Optional[Span]
-    what: str
-    is_move: bool = False
-    path: tuple[str, ...] = ()
-    through: Optional[OwnerChange] = None   # the write of a reference into the owner
-    call: Optional[ShirId] = None
-
-    @property
-    def fault(self) -> int:
-        """The identity of the write: the changes that one write makes are one fault."""
-        return id(self.through or self)
-
-    def reaches(self, owner: Owner, path: tuple[str, ...]) -> bool:
-        """Does the change write the storage at `path` under `owner`? A field path that is
-        not a prefix of the other is a sibling, and a write of one is no change of the
-        other."""
-        return self.owner == owner and places_overlap(path, self.path)
-
-
-@dataclass
-class ChangeReport:
-    """What the log of an expression holds for one change (`calls.logged_changes`): each read
-    that the change reaches (`calls.ChangedRead`), and each later use of an owner that the
-    change moved, as the function that reports it. One change is one fault, so a use after
-    the move has an error only when the change reaches no read."""
-    reads: list[ChangedRead] = field(default_factory=list)
-    uses_after_move: list[Callable[[], None]] = field(default_factory=list)
-
-
-class ChangeCause(NamedTuple):
-    """What ended a binding: the owner that changed and what the change was. `rebound_at` is
-    the rebind whose value made the change (`statements._keep_the_change_of_the_value`)."""
-    owner: Owner
-    what: str
-    rebound_at: Optional[Span] = None
 
 
 @dataclass
@@ -194,8 +126,6 @@ class BorrowState:
     move_reported_by: Optional[Owner] = None  # the walk that reports it
     borrows_from: tuple[Owner, ...] = ()      # the root owners a `let`-borrow reads out of
     places: tuple[HeldPlace, ...] = ()        # the places under them that it reads out of
-    # Of a `poke` reference: the bindings that a write through it does not reach.
-    spares: frozenset[Owner] = frozenset()
     extra_owners: tuple[Owner, ...] = ()      # of a reference: the owners of the owner of its place
     # The temporaries that this binding reads out of, itself or through an owner.
     temporaries: tuple[TemporaryOwner, ...] = ()
@@ -206,17 +136,6 @@ class BorrowState:
     # points at, and the storage that the value of the name holds an address of.
     frame_place: Optional[Owner] = None
     frame_view: Optional[Owner] = None
-    views_storage_of: Optional[ShirExpr] = None  # a direct walk: the container it walks
-    # A bare foreach item: the owner of its container and the field place under it.
-    held_place: Optional[tuple[Owner, tuple[str, ...]]] = None
-    covered_by: Optional[Owner] = None        # the walk whose freeze covers this one
-    invalidated_at: Optional[Span] = None     # where that owner changed or was released
-    invalidated_by: tuple = ()                # the `ChangeCause`, empty with no change
-    change_is_reported: bool = False          # a fact of the body, and not of one path
-    # The first change that names an owner, since the start of the last rebind.
-    named_change: Optional[OwnerChange] = None
-    # A tuple per entry, not a set: `Span` is an unfrozen dataclass and so unhashable.
-    binding_borrows: list = field(default_factory=list)
     # The `let` as written in an `expand` body, when this is one of its copies (#1022).
     written: Optional[WrittenLet] = None
 
@@ -236,13 +155,6 @@ class BorrowState:
         return self.statement_borrows[0].span if self.statement_borrows else None
 
 
-def is_poke_reference(state: Optional[BorrowState]) -> bool:
-    """Whether `state` is a `poke` parameter or a `poke` binding: a store through it reaches
-    the storage of its owner."""
-    return (state is not None and isinstance(state.var_type, ReferenceType)
-            and state.var_type.is_poke())
-
-
 def fresh_temporary(borrow_state: dict[Owner, BorrowState],
                     owners: Iterable[Owner]) -> Optional[ShirExpr]:
     """The first temporary of `owners` that this statement makes, or None. A temporary that a
@@ -258,15 +170,23 @@ def owners_of(loans: Iterable[HeldPlace]) -> tuple[Owner, ...]:
     return tuple(dict.fromkeys(held.owner for held in loans))
 
 
+class ScopeLoan(NamedTuple):
+    """A binding that reads out of `owner`, in the scope that declared it, and the span where
+    it was bound. The scope ends it (`statements.check_block`)."""
+    owner: Owner
+    binding: Owner
+    span: Optional[Span]
+
+
 def record_loans(borrow_state: dict[Owner, BorrowState], binding: BorrowState,
                  loans: tuple[HeldPlace, ...], span: Optional[Span],
-                 frame: list[tuple[Owner, Owner]]) -> None:
-    """Freeze each owner that `binding` reads out of (`loans.loans_of`), until `frame` is
-    released.
+                 frame: list[ScopeLoan]) -> None:
+    """Record each owner that `binding` reads out of (`loans.loans_of`) in the open scope
+    `frame`.
 
-    The one writer of `borrows_from`, of `places`, of `temporaries` and of the owner's
-    `binding_borrows`. A temporary and the temporaries of an owner go to `temporaries`: SLIR
-    makes no region from them. Any other owner with no state is not recorded.
+    The one writer of `borrows_from`, of `places` and of `temporaries`. A temporary and the
+    temporaries of an owner go to `temporaries`: SLIR makes no region from them. Any other
+    owner with no state is not recorded.
     """
     if binding.local is None:
         return
@@ -281,5 +201,4 @@ def record_loans(borrow_state: dict[Owner, BorrowState], binding: BorrowState,
         if owner in binding.borrows_from:
             continue
         binding.borrows_from = (*binding.borrows_from, owner)
-        owner_state.binding_borrows.append((binding.local, span))
-        frame.append((owner, binding.local))
+        frame.append(ScopeLoan(owner, binding.local, span))

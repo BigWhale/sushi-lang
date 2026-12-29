@@ -28,7 +28,7 @@ if TYPE_CHECKING:
     from sushi_lang.semantics.shir.ids import LocalId
 
     from . import BorrowChecker
-    from .state import Owner
+    from .state import ScopeLoan
 
 
 def taken_binders(pattern: p.ShirPattern | p.PatBinding) -> list[LocalId]:
@@ -116,7 +116,7 @@ def declare_taken_binders(checker: 'BorrowChecker', binders: Iterable[LocalId]) 
 
 
 def hold_lent_payload(checker: 'BorrowChecker', binders: Iterable[LocalId],
-                      root: e.ShirExpr, frame: list[tuple[Owner, Owner]]) -> None:
+                      root: e.ShirExpr, frame: list[ScopeLoan]) -> None:
     """A `nom` binder that takes the lent iterator of `root` owns the iterator and borrows its
     owners, as a `let` of it does. `frame` holds the owners that the end of the arm
     releases."""

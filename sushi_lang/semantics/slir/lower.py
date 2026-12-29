@@ -68,7 +68,6 @@ from sushi_lang.semantics.shir.ids import LocalId as ShirLocalId
 from sushi_lang.semantics.shir.ids import ShirId
 from sushi_lang.semantics.shir.literals import negated_int_literal
 from sushi_lang.semantics.shir.typeck import TypeckResults
-from sushi_lang.semantics.shir.value_ends import held_parts
 from sushi_lang.semantics.slir import constants as k
 from sushi_lang.semantics.slir import lower_aggregate as agg
 from sushi_lang.semantics.slir import lower_arrays as arrays
@@ -135,14 +134,13 @@ class SlirStage:
     told: set[tuple[object, ...]] = field(default_factory=set)
 
     def lower_body(self, decl: object, body: ShirBody, *, tables: SymbolTables,
-                   filename: Optional[str], refused: bool = False) -> None:
+                   filename: Optional[str]) -> None:
         """Lower the SHIR body of `decl`, check its views, and record the outcome. An
         initializer body has no outcome, and neither has a body of a program with an error
         that the check of a view does not give (`failed`, docs/design/ir.md 7.9).
 
         The check of a view (`borrowck/`) runs on the function and on each function cut
-        from its lambdas, and reports each fault. A function with a fault, or of a body that
-        the borrow pass `refused` with an error of the check, is not recorded. The verifier
+        from its lambdas, and reports each fault. A function with a fault is not recorded. The verifier
         checks any other function (ir.md 8.13), and the program keeps it for the emitter.
         """
         if isinstance(body.origin, Initializer) or self.failed():
@@ -159,7 +157,7 @@ class SlirStage:
             if faults and self.reporter is not None:
                 report(self.reporter, each, faults, self.told)
             faulty = faulty or bool(faults)
-        if faulty or refused:
+        if faulty:
             return
         for each in (function, *function.lifted):
             self.verifier.verify(each, tables=tables, drops=drops, filename=filename)
@@ -666,12 +664,12 @@ class Lowering:
 
     def _spend_parts(self, expr: e.ShirExpr, first: int) -> None:
         """After the evaluation of `expr`: a copy, and a value that holds no part
-        (`value_ends.held_parts`), spend each temporary view made for them, from the local
+        (`lower_views.held_parts`), spend each temporary view made for them, from the local
         index `first` on. A name is no new value."""
         if len(self.locals) > first and not isinstance(
                 expr, (e.LocalRef, e.StorageRef)) and not (
                 self.owns(cast(Type, deref_type(self.type_of(expr))))
-                and held_parts(expr, self.typeck, self.answers.ownership)):
+                and views.held_parts(expr, self.typeck, self.answers.ownership)):
             self.placement.spend_views(first)
 
     def operand(self, expr: e.ShirExpr, *, in_place: bool = False) -> p.Operand:

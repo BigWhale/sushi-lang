@@ -179,9 +179,9 @@ class DropPlacement:
     def move(self, local: LocalId, span: Span) -> None:
         """A move out of `local`. A move of a parameter that the function does not own is an
         internal error: `borrow` refuses it, and such a body does not lower. A second move,
-        or a move of a local that may be moved, changes no state: a program that the borrow
-        pass refused with an error of the check of a view (CE2412) can make one (a move in a
-        later round of a loop), and its function then goes to no verifier. In any other
+        or a move of a local that may be moved, changes no state: a function with a fault of
+        the check of a view (CE2412) can make one (a move in a later round of a loop), and it
+        then goes to no verifier. In any other
         function the verifier refuses it (`USE_AFTER_MOVE`)."""
         if local in self._never_moved:
             er.raise_internal_error(

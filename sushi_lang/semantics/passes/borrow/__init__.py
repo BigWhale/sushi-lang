@@ -19,12 +19,11 @@ A construct that the pass does not check is an internal error; after an error, t
 the body ends there (`AfterAnError`). The body of a constant or `var`
 initializer is walked as any other body: the constant evaluator makes its value, so a
 constant that it names is read, not moved (`consume.source_provenance`). A body that the
-walk finished with no error, or with only errors that the check of a view on SLIR gives too
-(`slir/borrowck/`, CE2412), writes its conditionally moved locals and the region of each
-view (`regions.py`), has its table
+walk finished with no error writes its conditionally moved locals and the loans of each view
+(`loans.write_loans`), has its table
 checked (`check_ownership`, CE0157), and goes to the stage after the pass, the SLIR
-lowering (`slir/lower.py`). A body with any other error does not go there: it gives only
-the error of the pass, and no error of the order of a view from SLIR.
+lowering (`slir/lower.py`), where the check of a view runs (`slir/borrowck/`). A body with
+an error does not go there: it gives only the error of the pass.
 """
 
 from __future__ import annotations
@@ -41,7 +40,6 @@ from sushi_lang.semantics.param_modes import Convention
 from sushi_lang.semantics.passes.collect.functions import GenericFuncDef
 from sushi_lang.semantics.shir.body import TemplateCheck
 from sushi_lang.semantics.shir.ownership_check import check_ownership
-from sushi_lang.semantics.slir.borrowck import errors_beyond_the_check
 from sushi_lang.semantics.typesys import BuiltinType, DynamicArrayType, ReferenceType, Type
 
 # The table of arms first: the arm modules import it, and it imports them.
@@ -52,8 +50,8 @@ from .consume import binds_a_bare_literal_string
 from .flow import FlowFacts, LoopFrame, record_exit, terminates
 from .methods import MUTATING_METHODS
 from .iterators import declare_lent_iterator_param, write_heap_decisions
-from .regions import View, write_regions
-from .state import BorrowState, ChangeReport, OwnerChange
+from .loans import View, write_loans
+from .state import BorrowState, ScopeLoan
 from .statements import check_block
 from .types import TypeQueries
 from .kinds import READONLY_RECEIVERS, BindingKind
@@ -64,7 +62,6 @@ if TYPE_CHECKING:
     from sushi_lang.semantics.shir.body import ShirBody, ShirLocal, ShirParam
     from sushi_lang.semantics.shir.ids import DeclId, LocalId, ShirId
     from sushi_lang.semantics.shir.lowering import LoweredProgram
-    from sushi_lang.semantics.shir.nodes import ShirBlock
     from sushi_lang.semantics.shir.ownership import OwnershipResults
     from sushi_lang.semantics.shir.typeck import TypeckResults
     from sushi_lang.semantics.tables import SymbolTables
@@ -113,7 +110,7 @@ class BorrowChecker:
         self.active_borrows: Set[Owner] = set()
         # One frame per open block; `check_block` pops it, which is what gives a
         # `let`-borrow a LEXICAL lifetime. `active_borrows` clears per statement.
-        self._scope_binding_borrows: list[list[tuple[Owner, Owner]]] = []
+        self.scope_loans: list[list[ScopeLoan]] = []
         # The locals that each open block declared, the parameters in the first: an exit
         # of a block is an exit of each of them (`flow.record_exit`).
         self.block_locals: list[list[LocalId]] = []
@@ -125,9 +122,7 @@ class BorrowChecker:
         # that an exit of their scope sees not moved on every path.
         self.moved_locals: Set[LocalId] = set()
         self.kept_at_an_exit: Set[LocalId] = set()
-        # The statement that the walk is in, one entry for each open block, and each view
-        # that a `let` made, with its owners and its statement (`regions.py`).
-        self.statement_at: list[tuple[ShirBlock, int]] = []
+        # Each view of the body, with its loans (`loans.keep_view`).
         self.views: Dict[LocalId, View] = {}
         # Each lent iterator call of the body, True for a state that is on the heap anyway,
         # and the lent calls that leave through a `peek` return (`iterators.py`).
@@ -143,14 +138,6 @@ class BorrowChecker:
         self.freed_answers: Set[ShirId] = set()
         # The new values of the statement that a `Drop` body can change a `var` for, and the
         # values that a position took (`var_calls.py`).
-        self.new_values: list[e.ShirExpr] = []
-        self.taken_values: Set[ShirId] = set()
-        # Each change of an owner while an interpolation is open, with its span and what
-        # it was (`calls.check_interp`); None when no interpolation is open.
-        self.owner_changes: Optional[list[OwnerChange]] = None
-        # The reports of that log, keyed by the change, which its outermost frame gives
-        # at its end (`calls.logged_changes`); None when no log is open.
-        self.change_reports: Optional[dict[int, ChangeReport]] = None
         # True when the walk of the body in typecheck reported an error.
         self.typecheck_failed = False
 
@@ -186,27 +173,22 @@ class BorrowChecker:
         finally:
             self._leave()
         new = self.reporter.errors_offered - offered
-        if typecheck_failed or errors_beyond_the_check(new):
+        if typecheck_failed or new:
             return
         ownership = self.shir.ownership_table_of(body)
         for local in sorted(self.moved_locals & self.kept_at_an_exit):
             ownership.record_conditional_move(local)
-        write_regions(self.views, ownership, self.shir.typeck_of(body))
+        write_loans(self.views, ownership)
         write_heap_decisions(self, ownership)
         check_ownership(body, self.shir.typeck_of(body), self.shir.lift_table_of(body),
                         ownership, self.shir.decls)
-        if new:
-            self.next_stage(decl, body, tables=tables, filename=filename, refused=True)
-            return
         self.next_stage(decl, body, tables=tables, filename=filename)
 
     def has_an_error(self) -> bool:
         """Whether the body, this unit or the program has an error so far. An error of
         another unit counts too (`program_failed`), so `dispatch.unhandled` then ends the
-        walk with no CE0000, and an internal fault of this unit stays hidden. So does an
-        error that waits for the end of its expression (`change_reports`)."""
+        walk with no CE0000, and an internal fault of this unit stays hidden."""
         return (self.typecheck_failed or self.reporter.has_offered_errors
-                or bool(self.change_reports)
                 or self.program_failed())
 
     def _enter(self, decl: object, body: ShirBody, tables: SymbolTables) -> None:
@@ -220,23 +202,18 @@ class BorrowChecker:
         self.is_main = self.shir.decls.name_of(body.fn_id) == "main"
         self.borrow_state = {}
         self.active_borrows = set()
-        self._scope_binding_borrows = []
+        self.scope_loans = []
         self.block_locals = []
         self.loop_frames = []
         self.discovery_rounds = 0
         self.moved_locals = set()
         self.kept_at_an_exit = set()
-        self.statement_at = []
         self.views = {}
         self.lent_calls = {}
         self.leaving_calls = set()
         self.try_operands = set()
         self.refused_writes = set()
         self.freed_answers = set()
-        self.new_values = []
-        self.taken_values = set()
-        self.owner_changes = None
-        self.change_reports = None
 
     def _leave(self) -> None:
         self.body = self.typeck = self.ownership = None

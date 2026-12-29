@@ -393,9 +393,6 @@ def missing_ownership(body: ShirBody, typeck: TypeckResults, lift: LiftResults,
                 and ownership.in_place_of(value.shir_id) is None):
             answers.append("walk in place")
         gaps.extend(MissingAnswer(answer, node, value.loc) for answer in answers)
-    gaps.extend(MissingAnswer("loans of a view", "view", None)
-                for view, _region in ownership.regions()
-                if ownership.loans_of_view(view) is None)
     return gaps
 
 

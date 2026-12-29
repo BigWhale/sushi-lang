@@ -61,12 +61,12 @@ def _first_use(node: e.Lambda, local: LocalId) -> Span:
 
 def _walk_body(checker: 'BorrowChecker', node: e.Lambda,
                environment: tuple[LocalId, ...]) -> None:
-    saved = (checker.borrow_state, checker.active_borrows, checker._scope_binding_borrows,
-             checker.block_locals, checker.loop_frames, checker.statement_at,
+    saved = (checker.borrow_state, checker.active_borrows, checker.scope_loans,
+             checker.block_locals, checker.loop_frames,
              checker.borrowed_return, checker.is_main)
     checker.borrow_state, checker.active_borrows = {}, set()
-    checker._scope_binding_borrows, checker.block_locals = [], []
-    checker.loop_frames, checker.statement_at = [], []
+    checker.scope_loans, checker.block_locals = [], []
+    checker.loop_frames = []
     checker.borrowed_return, checker.is_main = None, False
     try:
         for local in environment:
@@ -82,8 +82,8 @@ def _walk_body(checker: 'BorrowChecker', node: e.Lambda,
         if not terminates(node.body, calls=checker.typeck):
             record_exit(checker)
     finally:
-        (checker.borrow_state, checker.active_borrows, checker._scope_binding_borrows,
-         checker.block_locals, checker.loop_frames, checker.statement_at,
+        (checker.borrow_state, checker.active_borrows, checker.scope_loans,
+         checker.block_locals, checker.loop_frames,
          checker.borrowed_return, checker.is_main) = saved
 
 
