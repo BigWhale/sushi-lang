@@ -377,7 +377,7 @@ def bind(checker: 'BorrowChecker', node: s.Assign, dest: BorrowState) -> None:
     a new value is adopted, and a read of a borrow makes the binding a `let`-borrow of
     the owner, so the owner is frozen while the binding lives. A marked field take hands
     the field to the binding and spends its receiver; any other `Take` binds its place,
-    with the same decision on the `Take`.
+    and the `Take` gets the decision of its place (#1661).
     """
     value = node.value
     if isinstance(value, e.Take):
@@ -385,8 +385,26 @@ def bind(checker: 'BorrowChecker', node: s.Assign, dest: BorrowState) -> None:
         if root is not None:
             take(checker, value, root, value.place)
             return
-        decide(checker, value, source_provenance(checker, value), source_class(checker, value))
-        value = value.place
+        _bind_value(checker, node, value.place, dest)
+        _decide_as_the_place(checker, value)
+        return
+    _bind_value(checker, node, value, dest)
+
+
+def _decide_as_the_place(checker: 'BorrowChecker', node: e.Take) -> None:
+    """The inert marker: the `Take` has the decision that its place got. A place with no
+    decision gives the `Take` the decision of its provenance."""
+    decision = checker.table().ownership_of(node.place.shir_id)
+    if decision is None:
+        decide(checker, node, source_provenance(checker, node), source_class(checker, node))
+    elif not checker.discovery_rounds and not checker.typecheck_failed:
+        checker.table().record_ownership(node.shir_id, decision)
+
+
+def _bind_value(checker: 'BorrowChecker', node: s.Assign, value: e.ShirExpr,
+                dest: BorrowState) -> None:
+    """The decision of a `let` whose value is `value`: the value itself, or the place of an
+    inert `Take`."""
     if reject_part_of_temporary(checker, value) or reject_view_of_temporary(checker, value):
         return
     lent = is_lent(checker, value)
