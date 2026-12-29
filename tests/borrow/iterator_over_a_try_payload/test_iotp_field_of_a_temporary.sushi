@@ -1,0 +1,27 @@
+# A `let` of an iterator over an inline array field of a temporary of a plain element. The
+# iterator owns a copy of the array, so it outlives the statement. The same with `realise`.
+# EXPECT_STDOUT_EXACT: "1\n2\n1\n2\n0\n0\n"
+# EXPECT_NO_LEAKS: true
+use <collections/iter>
+
+struct R:
+    i32[2] a
+    string n
+
+fn mk() R:
+    return R([1, 2], "n".concat(""))
+
+fn main() i32:
+    let Iterator@(i32) it = mk().a.iter()
+    foreach(i in it):
+        println(i)
+    let List@(R) x = List.new()
+    x.push(mk())
+    let Iterator@(i32) r = x.get(0).realise(mk()).a.iter()
+    foreach(i in r):
+        println(i)
+    let List@(R) none = List.new()
+    let Iterator@(i32) z = none.get(0).realise(R([0, 0], "z".concat(""))).a.iter()
+    foreach(i in z):
+        println(i)
+    return 0

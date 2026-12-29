@@ -6252,13 +6252,14 @@ now = "green"
 id = "P7xS6"
 lists = ["P7", "S6"]
 error = ""
-success = "paths/red_mx_p7_s6.sushi"
+success = "paths/test_mx_p7_s6.sushi"
 main = "red"
 expect = ""
 main_result = "the success program is refused with CE0158: the SLIR of the function 'g' breaks the verifier rule 'an iterator value': the iterator value takes Copy(place=Field(base=Local(id=LocalId(index=6)), index=0)), which is no Move"
 reason = ""
 ruling = ""
 note = "error: the program makes no change; issue #1655"
+now = "green"
 
 [[cell]]
 id = "S14xE1"

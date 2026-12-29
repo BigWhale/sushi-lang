@@ -1,0 +1,17 @@
+# A `let` of an iterator over an inline array field of a temporary, whose items own, is
+# refused: the iterator cannot take the field out of the temporary, which keeps it. The
+# same as for a dynamic array field of a temporary.
+# EXPECT_ERROR_CODES_EXACT: CE2411
+use <collections/iter>
+
+struct R:
+    string[2] a
+
+fn mk() R:
+    return R(["x".concat(""), "y".concat("")])
+
+fn main() i32:
+    let Iterator@(peek string) it = mk().a.iter()
+    foreach(i in it):
+        println(i)
+    return 0

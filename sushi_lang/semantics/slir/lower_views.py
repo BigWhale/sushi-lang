@@ -384,6 +384,8 @@ def reference_place(low: Lowering, expr: e.ShirExpr, *, new_value: bool = False)
     elif new_value and isinstance(root, ShirNode):
         held = cast(e.ShirExpr, root)
         place = p.Local(low.temporary(low.value(held), low.type_of(held), held.loc))
+    elif isinstance(root, e.Try):
+        place = _payload_place(low, root)
     else:
         er.raise_internal_error("CE0000", span=expr.loc,
                                 detail="a reference into no place reached SLIR")
@@ -393,6 +395,17 @@ def reference_place(low: Lowering, expr: e.ShirExpr, *, new_value: bool = False)
         else:
             place = agg.project(low, place, [step])
     return place
+
+
+def _payload_place(low: Lowering, node: e.Try) -> p.Place:
+    """The place of the payload of a `??` that reads a borrowed wrapper through (#1655): the
+    payload is a view of the wrapper where it is."""
+    lowered = low.value(node)
+    if (not isinstance(lowered, ViewValue) or not isinstance(lowered.value, r.Use)
+            or not isinstance(lowered.value.operand, p.Copy)):
+        er.raise_internal_error("CE0000", span=node.loc,
+                                detail="a reference into no place reached SLIR")
+    return lowered.value.operand.place
 
 
 def _is_place_step(low: Lowering, call: e.Call) -> bool:
