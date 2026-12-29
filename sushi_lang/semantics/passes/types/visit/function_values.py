@@ -44,9 +44,11 @@ from sushi_lang.semantics.passes.types.visit.generic_calls import declared_or_la
 from sushi_lang.semantics.passes.types.visit.helpers import function_type_of_sig
 from sushi_lang.semantics.passes.types.visit.user_callees import user_callee
 from sushi_lang.semantics.shir import exprs as e
+from sushi_lang.semantics.shir import stmts as s
 from sushi_lang.semantics.shir.callee import Free, Indirect
-from sushi_lang.semantics.shir.ids import DeclId
+from sushi_lang.semantics.shir.ids import DeclId, LocalId
 from sushi_lang.semantics.shir.typeck import ResolvedCall
+from sushi_lang.semantics.shir.walk import walk
 from sushi_lang.semantics.typesys import FunctionType, Type, deref_type
 from sushi_lang.semantics.visibility import VALUE_VERB
 
@@ -158,20 +160,49 @@ def _reject_unwritten_lent_param(validator: TypeValidator, node: e.GlobalRef,
     """CE2093 when a parameter of the value's type holds an iterator and its written type binds
     a type parameter: a call of the value can give it a value that owns itself and borrows,
     and no call can refuse one there (CE2449). A copy of a template takes the value with no
-    error: the template took it at a type parameter, and a type parameter binds no such
-    value."""
-    if validator.in_template_copy:
+    error when the value stays in the copy: each call there gives it a value of a type
+    parameter, and a type parameter binds no such value."""
+    if validator.in_template_copy and _stays_in_body(validator, node):
         return False
     for param in sig.params:
         written = written_type_of(param)
         if answers_an_iterator(deref_type(param.ty)) and bound_type_parameter(written) is not None:
+            here = (f" (here '{display_type(deref_type(param.ty))}')"
+                    if validator.in_template_copy else "")
             er.emit(validator.reporter, er.ERR.CE2093, node.loc,
                     name=validator.decl_name(node.decl),
                     reason=f"the parameter '{param.name}' is written as "
-                           f"'{display_type(written)}', so a call of the value can give it "
-                           f"an iterator that borrows")
+                           f"'{display_type(written)}'{here}, so a call of the value can "
+                           f"give it an iterator that borrows")
             return True
     return False
+
+
+def _stays_in_body(validator: TypeValidator, node: e.GlobalRef) -> bool:
+    """True when `let f = node` binds the value and each other read of `f` is the target of
+    a call. A return, a field, an argument, a second name and a capture let it leave."""
+    body = validator.body
+    if body is None:
+        return False
+    bound: Optional[LocalId] = None
+    targets: set[int] = set()
+    reads: list[e.LocalRef] = []
+    captured: set[LocalId] = set()
+    for _path, value in walk(body.block, ""):
+        if (isinstance(value, s.Assign) and value.is_init and value.value is node
+                and isinstance(value.target, e.LocalRef)):
+            bound = value.target.local
+            targets.add(id(value.target))
+        elif isinstance(value, s.Assign) and isinstance(value.target, e.LocalRef):
+            targets.add(id(value.target))
+        elif isinstance(value, e.Call) and isinstance(value.target, e.Named):
+            targets.add(id(value.target.ref))
+        elif isinstance(value, e.Lambda):
+            captured.update(value.captures)
+        elif isinstance(value, e.LocalRef):
+            reads.append(value)
+    return (bound is not None and bound not in captured
+            and all(id(read) in targets for read in reads if read.local == bound))
 
 
 def function_behind_local(validator: TypeValidator, node: e.Call) -> Optional[e.GlobalRef]:

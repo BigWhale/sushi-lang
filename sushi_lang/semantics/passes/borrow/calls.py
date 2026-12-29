@@ -280,8 +280,8 @@ def reject_borrowing_value_at_type_parameter(checker: 'BorrowChecker', arg: e.Sh
     """CE2449 at `arg` when `written`, the written type of its parameter, binds a type
     parameter of the callee and `arg` owns itself and borrows (`owns_itself_and_borrows`).
     Answers whether it refused. A template is checked one time with `T` as a type that the
-    check knows nothing about, so the rule is at the call, in the caller, and a copy of a
-    template never holds a value that borrows."""
+    check knows nothing about, so the rule is at the call, in the caller, and no call gives a
+    copy of a template a value that borrows."""
     type_param = bound_type_parameter(written)
     if type_param is None or not owns_itself_and_borrows(checker, arg):
         return False

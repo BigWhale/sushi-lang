@@ -393,10 +393,11 @@ _add(ErrorMessage("CE0149", Severity.ERROR,
     Category.INTERNAL,
     "A generic template is checked one time, where it is written (#1070). Its copies "
     "then report only what each instance decides: E3 for a type argument in an error "
-    "position (R8), a lambda parameter that owns for this type argument (R7), and a call "
-    "that gives an iterator to a `peek T` return (CE2447). Every other rule ran on the "
+    "position (R8), a lambda parameter that owns for this type argument (R7), a call "
+    "that gives an iterator to a `peek T` return (CE2447), and a function value that "
+    "leaves the copy at an iterator type (CE2093). Every other rule ran on the "
     "template. A value that owns itself and borrows never binds "
-    "a type parameter (CE2449, at the call in the caller), so no copy holds one. "
+    "a type parameter (CE2449, at the call in the caller), so no call gives a copy one. "
     "A copy that reports another error has found a fault that the template check "
     "did not find. This is a fault in the compiler. The text holds the code and the "
     "message that the copy reported, so the user can still see the fault."))

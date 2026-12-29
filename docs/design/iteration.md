@@ -526,8 +526,11 @@ fn main() i32:
 - **A function value.** A call of a function value can give a lent iterator to each
   parameter of an iterator type. A function whose written parameter at that position is a
   type parameter (a generic `nom T`, `poke T` or `T` at `T = Iterator@(...)`) cannot become
-  such a value: [CE2093](../error-catalog.md#ce2093). A copy of a template takes such a value
-  with no error, because the template took it at a type parameter.
+  such a value: [CE2093](../error-catalog.md#ce2093), also when the program gives it only
+  owned iterators. A copy of a template takes such a value with no error only when the value
+  stays in the copy: the copy binds it to one name and only calls it, so each call gives it a
+  `T`, and a `T` is never a lent iterator. A value that the copy returns, stores, gives to a
+  call, binds to a second name or captures is CE2093 in the copy.
 
 **A store in an iterator parameter** (#1643). The caller reads the iterator that it gave as
 the value that its `let` was bound to, and it cannot see a store in the callee. So a store of an

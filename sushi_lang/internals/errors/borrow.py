@@ -467,10 +467,12 @@ _add(ErrorMessage("CE2449", Severity.ERROR,
     "value that borrows. So such a value cannot bind a type parameter: a parameter written as "
     "`T`, in each mode (plain, `peek`, `poke`, `nom`), or as `Result@(T, E)`, of a function, "
     "a method, a static and the target of a method. The check is at the call, in the caller, "
-    "so a copy of a template never holds a value that borrows. An iterator that owns its "
+    "so no call gives a copy of a template a value that borrows. An iterator that owns its "
     "storage (`0..3`, an iterator over a temporary) and a `string` are legal there. Write "
     "the parameter as `Iterator@(...)`: that parameter knows that its value borrows. Or "
     "clone the container first, so that the iterator owns the copy that it walks. A "
     "construction of a generic struct or enum refuses a lent iterator with CE2411, because "
-    "a field is a place that does not know that its value borrows. A function value of a "
-    "copy whose parameter is written as `T` at an iterator type is CE2093."))
+    "a field is a place that does not know that its value borrows. A function value whose "
+    "parameter is written as `T` at an iterator type is CE2093: a call of the value can "
+    "give it a lent iterator. A copy of a template can take such a value only when the "
+    "value stays in the copy."))

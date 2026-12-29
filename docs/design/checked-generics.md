@@ -38,7 +38,7 @@ language before this work.
 | **R4** | `Hashable`, `Eq`, `Ord`, `Display` and `Clone` stay structural for a concrete type. A user perk stays explicit, and so does `Drop` | 3.4 |
 | **R5** | `.clone()` on `T` is opt-in, through a new predefined structural perk `Clone`. Every type that holds no resource satisfies it. A handle does not, and `.share()` stays. An opaque `T` always moves | 3.3, 8 |
 | **R6** | An element of a pack is opaque and carries the constraints of the pack. The body of an `expand` is checked once | 6 |
-| **R7** | The per-instance remainder: the consume-or-copy of an owning value, the drop set and the order of `drop()`, the derived method of the concrete type, the layout, E3, and a call that gives an iterator to a `peek T` return. Every other rule runs once, on the template | 8 |
+| **R7** | The per-instance remainder: the consume-or-copy of an owning value, the drop set and the order of `drop()`, the derived method of the concrete type, the layout, E3, a call that gives an iterator to a `peek T` return, and a function value that leaves a copy at an iterator type. Every other rule runs once, on the template | 8 |
 | **R8** | E3 with an opaque `E` stays per instance, with a note at the template. `??` on an opaque `E` propagates the same `E` only | 7 |
 | **R9** | The constraints of a method-level type parameter were dropped. That is a separate fault, fixed as #1191 | 5.5 |
 | **P1** | An `expand` may run zero times, as a `foreach` may. A pack template whose only `return` is in its `expand` is [CE0107](../error-catalog.md#ce0107), at the template (2026-10-08) | 6.3 |
@@ -599,13 +599,15 @@ Some facts exist only for a concrete type. They stay per instance (R7):
 | E3 | section 7 |
 | a lambda parameter that owns for this type argument ([CE2094](../error-catalog.md#ce2094)) | `\|T y\|` owns when `T` is a `List@(i32)`; `\|List@(T) y\|` owns for every `T` and is refused at the template |
 | a call that gives an iterator, or a `Result` of one, to a `peek T` return ([CE2447](../error-catalog.md#ce2447)) | a view answers each other type, but an iterator owns its state. The signature is sufficient, so the call is refused and no copy is cut; a call in the body of a copy is refused in that copy |
+| a function value that leaves the copy, at a parameter written as `T` that is an iterator in this copy ([CE2093](../error-catalog.md#ce2093)) | the template sees no iterator type. A call of the value outside the copy can give it a lent iterator, and no call can refuse one there. A value that the copy binds to one name and only calls stays in the copy, and is legal |
 
 Every other rule runs once, on the template. A copy of a clean, checked template reports
 only the remainder:
 
 - an ERROR of the copy is E3 ([CE2084](../error-catalog.md#ce2084)), the lambda-parameter rule ([CE2094](../error-catalog.md#ce2094),
   through `owns_resource(..., opaque_owns=False)` at the template), a call that gives an
-  iterator to a `peek T` return ([CE2447](../error-catalog.md#ce2447)). Any other error of such
+  iterator to a `peek T` return ([CE2447](../error-catalog.md#ce2447)), a function value that
+  leaves the copy at an iterator type ([CE2093](../error-catalog.md#ce2093)). Any other error of such
   a copy is the internal error [CE0149](../error-catalog.md#ce0149): the template check missed a fault, and the
   message keeps the code and the text that the copy reported;
 - a WARNING of the copy is dropped only when it repeats a warning of the template at the
@@ -615,7 +617,9 @@ only the remainder:
 A value that owns itself and borrows (a lent iterator) is no part of the remainder: it never
 binds a type parameter. The call refuses it in the caller
 ([CE2449](../error-catalog.md#ce2449), section 9), so the body of a copy holds a `T` that owns
-or is plain, and never one that borrows. A name of the copy whose written type binds a type
+or is plain, and never one that borrows. A function value is the one way out: the copy can
+return or store a value whose parameter is a `T`, and a caller can then give it a lent iterator.
+So such a value stays in the copy, or it is CE2093 (see the table). A name of the copy whose written type binds a type
 parameter is judged as such a `T`, a lambda parameter included (it keeps the written type of
 the template). So no copy reports a fault of a value that borrows.
 

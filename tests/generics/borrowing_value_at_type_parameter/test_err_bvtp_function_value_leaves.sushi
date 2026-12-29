@@ -1,0 +1,44 @@
+# A function value leaves a copy of a template when the copy returns it, stores it in a
+# field, gives it to a call, or binds it to a second name. Each one keeps CE2093.
+# EXPECT_ERROR_CODES_EXACT: CE2093, CE2093, CE2093, CE2093
+use <collections/iter>
+
+struct Holder@(T):
+    fn(nom T) -> T run
+
+fn id@(T)(nom T a) T:
+    return a
+
+fn direct@(T)() fn(nom T) -> T:
+    return id
+
+fn stored@(T)() Holder@(T):
+    let fn(nom T) -> T f = id
+    return Holder(f)
+
+fn apply@(T)(fn(nom T) -> T f, nom T a) T:
+    return f(nom a)
+
+fn passed@(T)(nom T a) T:
+    let fn(nom T) -> T f = id
+    return apply(f, nom a)
+
+fn renamed@(T)() fn(nom T) -> T:
+    let fn(nom T) -> T f = id
+    let fn(nom T) -> T g = f
+    return g
+
+fn main() i32:
+    let fn(nom Iterator@(i32)) -> Iterator@(i32) f = direct@(Iterator@(i32))()
+    let Holder@(Iterator@(i32)) h = stored@(Iterator@(i32))()
+    let fn(nom Iterator@(i32)) -> Iterator@(i32) g = renamed@(Iterator@(i32))()
+    let Iterator@(i32) t = 0..3
+    foreach(i in passed(nom t)):
+        println(i)
+    foreach(i in f(nom 0..1)):
+        println(i)
+    foreach(i in h.run(nom 0..1)):
+        println(i)
+    foreach(i in g(nom 0..1)):
+        println(i)
+    return 0

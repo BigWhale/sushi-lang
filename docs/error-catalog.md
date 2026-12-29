@@ -852,7 +852,7 @@ The check of a generic template builds its instances over an opaque type paramet
 
 **Message:** `the check of the template '{template}' did not report a fault that a copy of it reports: [{original}] {message}`
 
-A generic template is checked one time, where it is written. Its copies then report only what each instance decides: an error type for a type argument in an error position, a lambda parameter that owns for this type argument, and a call that gives an iterator to a `peek T` return ([CE2447](#ce2447)). Every other rule ran on the template. A value that owns itself and borrows never binds a type parameter ([CE2449](#ce2449)), so no copy holds one. A copy that reports another error has found a fault that the template check did not find. This is a fault in the compiler. The text holds the code and the message that the copy reported, so you can still see the fault. Please report the program.
+A generic template is checked one time, where it is written. Its copies then report only what each instance decides: an error type for a type argument in an error position, a lambda parameter that owns for this type argument, a call that gives an iterator to a `peek T` return ([CE2447](#ce2447)), and a function value that leaves the copy at an iterator type ([CE2093](#ce2093)). Every other rule ran on the template. A value that owns itself and borrows never binds a type parameter ([CE2449](#ce2449)), so no call gives a copy one. A copy that reports another error has found a fault that the template check did not find. This is a fault in the compiler. The text holds the code and the message that the copy reported, so you can still see the fault. Please report the program.
 
 ### CE0150 {#ce0150}
 
@@ -1665,6 +1665,8 @@ A first-class function value must match the expected function type exactly: same
 - `state the function type at the position, for example 'let fn(i32) -> i32 g = {name}'`
 
 A top-level function is a function value. A generic function is a function value only where the position states a function type that solves its type arguments: a typed `let` (`let fn(i32) -> i32 g = identity`), a parameter of a function type, or a typed field. A position that states no function type (a `print` argument, a parameter of an unsolved generic callee), or a function type that does not solve the type arguments, is this error. An extension method, a perk method, an FFI external and a variadic function are not function values; a variadic function has no function type.
+
+A call of a function value can give a lent iterator to each parameter of an iterator type, and no call can refuse it at a type parameter of the function ([CE2449](#ce2449)). So a generic function whose parameter is written as `T`, in each mode, is no value at a function type that makes that parameter an iterator: `let fn(peek Iterator@(i32)) -> i32 f = look` with `fn look@(T)(peek T x) i32` is this error, also when the program only gives it an owned iterator. Write the parameter as `Iterator@(...)`. In a copy of a template, the error applies only to a value that leaves the copy: a value that the copy returns, stores in a field or in a unit variable, gives to a call, binds to a second name or captures. A value that the copy binds to one name and only calls is legal.
 
 ### CE2094 {#ce2094}
 
@@ -2562,7 +2564,7 @@ fn main() i32:
     return 0
 ```
 
-With `fn count@(T)(T items) i32`, `count(names.iter())` is CE2449. A construction of a generic struct or enum refuses a lent iterator with [CE2411](#ce2411): a field is a place that does not know that its value borrows. A function value of a copy whose parameter is written as `T` at an iterator type is [CE2093](#ce2093).
+With `fn count@(T)(T items) i32`, `count(names.iter())` is CE2449. A construction of a generic struct or enum refuses a lent iterator with [CE2411](#ce2411): a field is a place that does not know that its value borrows. A function value whose parameter is written as `T` at an iterator type is [CE2093](#ce2093): a call of the value can give it a lent iterator. A copy of a template can take such a value only when the value stays in the copy.
 
 ## CE25xx: Result, Maybe and conversion errors {#ce25xx}
 
