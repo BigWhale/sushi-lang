@@ -326,6 +326,7 @@ class Reporter:
         # template at the template's span, and only that repeat is dropped.
         self.template_warnings: set = set()
         self._template: object = None
+        self._instance_refused = False
         self.items: List[Diagnostic] = []
         self._identities: set = set()
         # The note of each file whose code the user did not write, by its name: the unit
@@ -348,7 +349,9 @@ class Reporter:
         not recorded. A copy of a template that checked clean is `instance_only`: it
         reports only the per-instance remainder (`PER_INSTANCE_CODES`), and any other
         error is CE0149; a warning of it is kept unless it repeats a warning that the
-        template reported (`template_warnings`). Any other body reports everything.
+        template reported (`template_warnings`). After a per-instance error, such a copy
+        is refused: a later error of it that is no per-instance error (in a lifted lambda
+        of the copy too) follows from that fault and is muted. Any other body reports everything.
         """
         template = getattr(func, "template_id", None)
         self.origin = None
@@ -356,6 +359,7 @@ class Reporter:
         self.muted = template in self.refused_templates
         self.instance_only = not self.muted and template in self.checked_templates
         self._template = template
+        self._instance_refused = False
 
     def leave_body(self) -> None:
         """Clear what `enter_body` set, for a walk that reads no function body."""
@@ -364,6 +368,7 @@ class Reporter:
         self.muted = False
         self.instance_only = False
         self._template = None
+        self._instance_refused = False
 
     def _record(self, d: Diagnostic) -> Diagnostic:
         # The one funnel every diagnostic passes: `error`, `warn` and the two builder
@@ -387,8 +392,11 @@ class Reporter:
             return d
         if d.kind == "error":
             self.errors_offered[d.code] += 1
-        if self.muted:
+        if self.muted or (self._instance_refused and d.kind == "error"
+                          and not _per_instance(d.code)):
             return d
+        if self.instance_only and d.kind == "error" and _per_instance(d.code):
+            self._instance_refused = True
         if self.instance_only and not _per_instance(d.code):
             # A warning at the site of a warning of the template is that warning again,
             # with a concrete type. Any other warning is decided by this instance.
