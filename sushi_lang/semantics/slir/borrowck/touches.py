@@ -13,7 +13,10 @@ from typing import Callable, Iterator, Mapping, Optional
 
 from sushi_lang.internals.report import Span
 from sushi_lang.semantics.param_modes import Convention
+from sushi_lang.semantics.method_effects import answers_address
+from sushi_lang.semantics.shir.callee import BuiltinMethod
 from sushi_lang.semantics.slir import places as p
+from sushi_lang.semantics.slir import rvalues as r
 from sushi_lang.semantics.slir import statements as st
 from sushi_lang.semantics.slir import terminators as tm
 from sushi_lang.semantics.slir.ids import LocalId
@@ -46,7 +49,10 @@ def touches(node: st.SlirStatement | tm.SlirTerminator, *,
         if isinstance(part, p.Move):
             yield from _each(part.place, False, True, node.span, origin, addresses)
     written = node.place if isinstance(node, st.Assign) else node.dest
-    yield from _each(written, False, False, node.span, origin, addresses)
+    if _makes_an_address(node):
+        yield Touch(written, False, False, node.span, origin)
+    else:
+        yield from _each(written, False, False, node.span, origin, addresses)
     if isinstance(node, st.Call):
         for operand, convention in node.args:
             if isinstance(operand, p.Copy) and convention is Convention.INOUT:
@@ -64,20 +70,42 @@ def _each(place: p.Place, frees: bool, is_move: bool, span: Span,
         yield Touch(target, frees, is_move, span, origin)
 
 
-def through(place: p.Place, addresses: Mapping[LocalId, tuple[p.Place, ...]]) -> list[p.Place]:
-    """The places that `place` names through the `Deref` of an address local: the place of
-    each `Ref` of the local, with the steps of `place` after the `Deref`."""
+def _makes_an_address(node: st.Assign | st.Call) -> bool:
+    """Whether `node` writes an address local with its address (a `Ref`, or the call of an
+    `address_of` row): that is no write through it."""
+    if isinstance(node, st.Assign):
+        return isinstance(node.rvalue, r.Ref)
+    return (isinstance(node.callee, st.Builtin) and isinstance(node.callee.method, BuiltinMethod)
+            and answers_address(node.callee.method))
+
+
+def through(place: p.Place, addresses: Mapping[LocalId, tuple[p.Place, ...]],
+            depth: int = 4) -> list[p.Place]:
+    """The places that `place` names through an address local (its `Deref`, or the local
+    itself as an `Inout` argument or the place of a write, which the backend reads as its
+    address): the place of
+    each `Ref` of the local (or the container of the slot that a call answers the address
+    of), with the steps of `place` after the `Deref`. An address in a part of the local (the
+    payload of a `Maybe` of an address) names any part of its place. An address local whose
+    place is under another address local is read through that one too."""
     steps: list[p.Field | p.Index | p.Downcast] = []
     while isinstance(place, (p.Field, p.Index, p.Downcast)):
         steps.append(place)
         place = place.base
-    if not (isinstance(place, p.Deref) and isinstance(place.base, p.Local)):
+    if isinstance(place, p.Local) and place.id in addresses:
+        place = p.Deref(place)
+    if not isinstance(place, p.Deref) or depth == 0:
+        return []
+    root = p.root_of(place.base)
+    if not isinstance(root, p.Local):
         return []
     found = []
-    for target in addresses.get(place.base.id, ()):
-        for step in reversed(steps):
-            target = _rebase(step, target)
+    for target in addresses.get(root.id, ()):
+        if place.base == root:
+            for step in reversed(steps):
+                target = _rebase(step, target)
         found.append(target)
+        found += through(target, addresses, depth - 1)
     return found
 
 

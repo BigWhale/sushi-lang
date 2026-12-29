@@ -22,10 +22,10 @@ fn main() -> i32 {
 
   bb1:
     StorageLive(_4)
-    BeginBorrow(b1, [_1, (((_2 as Some).0).0)], peek, for _4)
+    BeginBorrow(b1, [_1], peek, for _4)
     _4 = copy (((_2 as Some).0).0)
     StorageLive(_5)
-    BeginBorrow(b2, [_1, (((_2 as Some).0).1)], peek, for _5)
+    BeginBorrow(b2, [_1], peek, for _5)
     _5 = copy (((_2 as Some).0).1)
     StorageLive(_6)
     _6 = call builtin println@(string)(copy _4 @guaranteed)

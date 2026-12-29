@@ -209,12 +209,17 @@ not unwind, so a call needs no unwind edge and `Call` is a statement.
 
 | Class | Fields | Meaning |
 |---|---|---|
-| `Assign` | `place`, `rvalue`, `span` | Write an rvalue into a place. |
-| `Call` | `dest`, `callee`, `args`, `span` | Call. `args` is a tuple of `(Operand, Convention)`. The result goes into `dest`. |
-| `Drop` | `place`, `span` | An unconditional drop (RAII). |
-| `DropIfSet` | `place`, `flag`, `span` | The drop of a conditionally moved local. `flag` is a `bool` local. |
-| `BeginBorrow` | `id`, `place`, `mode`, `view`, `span` | The begin of a borrow region over `place`. `view` is the view local that the region lends to, or None. |
-| `EndBorrow` | `id`, `span` | The end of the region `id`. |
+| `Assign` | `place`, `rvalue`, `span`, `origin` | Write an rvalue into a place. |
+| `Call` | `dest`, `callee`, `args`, `span`, `origin` | Call. `args` is a tuple of `(Operand, Convention)`. The result goes into `dest`. |
+| `Drop` | `place`, `span`, `origin` | An unconditional drop (RAII). |
+| `DropIfSet` | `place`, `flag`, `span`, `origin` | The drop of a conditionally moved local. `flag` is a `bool` local. |
+| `BeginBorrow` | `id`, `loans`, `mode`, `view`, `span` | The begin of the borrow region of the local `view` over the places `loans`. No statement ends it: it is open while a later read of `view` can come. |
+
+`origin` (`ChangeOrigin`, default None) is the source form of a change (a rebind, a write of
+a place, a method, a `poke` argument, a move, the end of a scope or of a statement, a call
+that changes a `var`). It is for the text of CE2412 only: it takes no part in the identity
+of a statement, and only `borrowck/touches.py` and `borrowck/report.py` read it (gate
+`tests/unit/test_slir_change_origin_is_read_by_the_report.py`).
 | `StorageLive` | `local`, `span` | The storage of the local begins. |
 | `StorageDead` | `local`, `span` | The storage of the local ends. |
 
@@ -348,8 +353,10 @@ dataflow. The names of the rules are the constants of `verify_rules.py`.
 | one drop or move on every path | `verify_flow.py` | An owning local must be dropped or moved one time on each path. The verifier refuses:<br>A drop two times.<br>A drop of a local that holds no value.<br>A write or a `StorageDead` while the local holds a value.<br>A `return` while the local holds a value.<br>An `inout` parameter that holds no value at a `return`.<br>A move of a parameter that the function does not own.<br>A drop of a borrowed parameter.<br>A drop flag that does not agree with the state of its local.<br>A take that leaves an owning part with no `Drop`. |
 | a view local | `verify_regions.py` | A view local that is not written by one statement on each path, that drops or moves, or that gives an owning part to an owned argument. |
 | an address local | `verify_regions.py` | A `Ref` that does not come before each use, or an address local that moves or drops as a whole. |
-| a borrow region | `verify_regions.py` | A region that does not begin and end one time on each path, or that is open at a `return`. |
-| no change of an owner in its region | `verify_regions.py` | A write, a move, a drop or an `INOUT` argument of an owner while its region is open. The owner of a region is a field place: the root and its fields, to the first element step. A change of a sibling field is no change of the owner (#1440). |
+
+The verifier has no rule of an open region. A change of an owner while a view of it is live
+is the check of a view (`semantics/slir/borrowck/`, docs/design/ir.md 8.6). It runs before
+the verifier and reports CE2412 to the user; a function with a fault goes to no verifier.
 | no ptr at a public signature | `verify_quarantine.py` | A `ptr`, or a type that holds one, in a public signature. |
 
 ### Stated gaps
@@ -393,8 +400,8 @@ How a function is emitted:
 - Each local is a slot in the entry block (through `entry_alloca`). A `peek` or `poke`
   parameter has no slot: its local is the incoming address. An address local has a slot
   that holds a pointer.
-- Each SLIR block is one LLVM block, in order. `StorageLive`, `StorageDead`, `BeginBorrow`
-  and `EndBorrow` emit nothing. A `Drop` goes through the one destroy seam of the backend.
+- Each SLIR block is one LLVM block, in order. `StorageLive`, `StorageDead` and
+  `BeginBorrow` emit nothing. A `Drop` goes through the one destroy seam of the backend.
 - `CALL_EMITTERS` has one row for each variant of `SlirCallee`: `Direct`, `Builtin` and
   `Indirect`. Gate: `tests/unit/test_slir_call_dispatch_is_a_table.py`.
 - A `Builtin` call goes to `INTRINSICS` (by the name of an intrinsic) or to

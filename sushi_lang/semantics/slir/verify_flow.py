@@ -183,8 +183,7 @@ class Flow:
             self.storage(configs, stmt.local, span,
                          "starts" if isinstance(stmt, st.StorageLive) else "ends")
         elif isinstance(stmt, st.BeginBorrow):
-            for loan in stmt.loans:
-                self.read(configs, loan, span)
+            pass
         else:
             er.raise_internal_error("CE0000", span=span,
                                     detail=f"the dataflow of the SLIR verifier has no row for "

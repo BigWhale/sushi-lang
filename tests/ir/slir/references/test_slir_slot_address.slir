@@ -22,7 +22,7 @@ fn main() -> i32 {
     StorageLive(_3)
     _3 = call builtin hashmap.address_of.get_or_insert(copy _1 @inout, const 1_i32 @owned, move _2 @owned)
     StorageLive(_4)
-    BeginBorrow(b0, [_1, _3], poke, for _4)
+    BeginBorrow(b0, [_1, (*_3)], poke, for _4)
     _4 = ref poke (*_3)
     StorageDead(_2)
     StorageLive(_5)

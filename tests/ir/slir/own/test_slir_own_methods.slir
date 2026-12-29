@@ -88,7 +88,7 @@ fn main() -> i32 {
 
   bb1:
     StorageLive(_19)
-    BeginBorrow(b3, [_17, ((_17 as Full).0)], poke, for _19)
+    BeginBorrow(b3, [(*(((_17 as Full).0).0))], poke, for _19)
     _19 = ref poke (*(((_17 as Full).0).0))
     (_19.0) = user copy (_19.0) + const 41_i32
     StorageLive(_20)
@@ -111,7 +111,7 @@ fn main() -> i32 {
 
   bb4:
     StorageLive(_23)
-    BeginBorrow(b4, [_17, ((_17 as Full).0)], peek, for _23)
+    BeginBorrow(b4, [(*(((_17 as Full).0).0))], peek, for _23)
     _23 = copy (*(((_17 as Full).0).0))
     StorageLive(_24)
     _24 = call builtin interp@(string, string, i32)(copy (_23.1) @guaranteed, const " " @guaranteed, copy (_23.0) @guaranteed)

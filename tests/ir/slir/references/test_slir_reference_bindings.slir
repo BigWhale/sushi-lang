@@ -47,7 +47,7 @@ fn main() -> i32 {
     _2 = Holder(const 1_i32, move _1)
     StorageDead(_1)
     StorageLive(_3)
-    BeginBorrow(b0, [_2, (_2.0)], poke, for _3)
+    BeginBorrow(b0, [(_2.0)], poke, for _3)
     _3 = ref poke (_2.0)
     _3 = const 5_i32
     StorageLive(_4)
@@ -63,7 +63,7 @@ fn main() -> i32 {
 
   bb2:
     StorageLive(_8)
-    BeginBorrow(b1, [_4], peek, for _8)
+    BeginBorrow(b1, [(_4[const 1_i64]), _4], peek, for _8)
     _8 = ref peek (_4[const 1_i64])
     StorageDead(_5)
     StorageLive(_9)
@@ -85,7 +85,7 @@ fn main() -> i32 {
     StorageDead(_13)
     StorageDead(_12)
     StorageLive(_15)
-    BeginBorrow(b2, [_14], poke, for _15)
+    BeginBorrow(b2, [(*(_14.0)), _14], poke, for _15)
     _15 = ref poke (*(_14.0))
     (_15.0) = const 9_i32
     StorageLive(_16)
@@ -98,10 +98,10 @@ fn main() -> i32 {
 
   bb3:
     StorageLive(_19)
-    BeginBorrow(b3, [_17, ((_17 as Named).0)], poke, for _19)
+    BeginBorrow(b3, [((_17 as Named).0)], poke, for _19)
     _19 = ref poke ((_17 as Named).0)
     StorageLive(_20)
-    BeginBorrow(b4, [_17, ((_17 as Named).1)], peek, for _20)
+    BeginBorrow(b4, [((_17 as Named).1)], peek, for _20)
     _20 = ref peek ((_17 as Named).1)
     StorageLive(_21)
     _21 = copy _19

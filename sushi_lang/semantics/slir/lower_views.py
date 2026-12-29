@@ -210,18 +210,17 @@ def bind_view(low: Lowering, local: ShirLocalId, value: r.Rvalue, span: Span,
     if ident is None:
         ident = idents[local] = low.bind(local, span, view=True)[0]
         low.placement.declare(ident, False)
-    root = _region_root(low, value.operand.place)
-    owners = list(dict.fromkeys((*(owners_of(low, root) or [root]),
-                                 *loan_places(low, local, span, whole=False))))
+    place = value.operand.place
+    walked = _address_owner(low, place)
+    owners = (list(walked) if walked else owners_of(low, place)
+              if _is_view_local(low, place) else [place])
     return [st.StorageLive(ident, span), *low.placement.begin_region(ident, owners, span),
             st.Assign(p.Local(ident), value, span)]
 
 
-def _region_root(low: Lowering, place: p.Place) -> p.Place:
-    """The field place of `place` (`places.root_of`), as `borrow` keeps the field place of a
-    foreach item (`BorrowState.held_place`). The answer of a step of a map walk holds a copy
-    of a slot or its address, and its binder views the map too (`lower_iterators.py`)."""
-    return next(iter(_address_owner(low, place)), p.root_of(place, keep_fields=True))
+def _is_view_local(low: Lowering, place: p.Place) -> bool:
+    root = p.root_of(place)
+    return isinstance(root, p.Local) and low.locals[root.id.index].view
 
 
 def bind_part_view(low: Lowering, local: ShirLocalId, read: p.Copy,
@@ -258,8 +257,9 @@ def bind_address(low: Lowering, local: ShirLocalId, value: r.Ref, span: Span,
         ident, ty = low.bind(local, span)
         idents[local] = ident
         low.placement.address(ident, low.owns(ty))
-    owners = _reference_owners(low, local, region, (_region_root(low, value.place),
-                                                    p.root_of(value.place)), span)
+    owners = _reference_owners(low, local, region,
+                               (*_address_owner(low, value.place), value.place), span,
+                               rows=False)
     return [st.StorageLive(ident, span),
             *low.placement.begin_region(ident, owners, span, value.mode),
             st.Assign(p.Local(ident), value, span)]
@@ -282,7 +282,7 @@ def let_reference(low: Lowering, stmt: s.Assign, target: e.LocalRef) -> None:
     low.emit([st.StorageLive(ident, stmt.loc)])
     low.emit(low.placement.begin_region(
         ident, _reference_owners(low, target.local, region,
-                                 (*_address_owner(low, place), p.root_of(place)), stmt.loc),
+                                 (*_address_owner(low, place), place), stmt.loc),
         stmt.loc, borrow.mode))
     low.emit([st.Assign(p.Local(ident), r.Ref(place, borrow.mode), stmt.loc)])
 
@@ -297,14 +297,18 @@ def _address_owner(low: Lowering, place: p.Place) -> tuple[p.Place, ...]:
 
 
 def _reference_owners(low: Lowering, local: ShirLocalId, region: Region,
-                      roots: tuple[p.Place, ...], span: Span) -> list[p.Place]:
-    """The places that the region of a reference is over: the `roots` of its place, the
+                      roots: tuple[p.Place, ...], span: Span, *,
+                      rows: bool = True) -> list[p.Place]:
+    """The places that the region of a reference is over: its place (`roots`, with the
+    container of a slot that a call answers the address of), the
     extra owners of its region row (the owners of a `let`-borrow root), and its loans
     (`loan_places`). Each path of an arm with alternatives has its own root and the same
-    extra owners."""
+    extra owners; the loan rows of a binder are the same on each path, so a binder (`rows`
+    False) takes its root only."""
     return list(dict.fromkeys((*roots, *(_owner(low, owner, span)
                                          for owner in region.extra_owners),
-                               *loan_places(low, local, span, whole=False))))
+                               *(loan_places(low, local, span, whole=False)
+                                 if rows else ()))))
 
 
 def loan_places(low: Lowering, local: ShirLocalId, span: Span, *,

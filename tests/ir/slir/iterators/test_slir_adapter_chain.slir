@@ -56,7 +56,7 @@ fn main() -> i32 {
   bb2:
     StorageDead(_9)
     StorageLive(_10)
-    BeginBorrow(b0, [_7, _1], peek, for _10)
+    BeginBorrow(b0, [_7], peek, for _10)
     _10 = copy ((_8 as Some).0)
     StorageLive(_11)
     _11 = move (((_8 as Some).0).1)
@@ -104,7 +104,7 @@ fn main() -> i32 {
   bb6:
     StorageDead(_18)
     StorageLive(_19)
-    BeginBorrow(b1, [_16, _1], peek, for _19)
+    BeginBorrow(b1, [_16], peek, for _19)
     _19 = copy ((_17 as Some).0)
     StorageLive(_20)
     _20 = user copy (_19.0) == const 1_i64

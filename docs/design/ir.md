@@ -2084,7 +2084,8 @@ The rows of `OwnershipResults`:
   conflicts with a `poke` keeps its CE2407. A
   change of an owner after the last use and before the end of the scope is legal. A region
   that ends at the scope exit would refuse a correct program. SLIR lowering writes the
-  `BeginBorrow` and the `EndBorrow` statements of the region from the row (8.6). The
+  `BeginBorrow` of the region from the `Loan` rows, and no end: the check of a view on
+  SLIR reads the end from the liveness of the view (8.6). The
   writer is `passes/borrow/regions.py`. The pass keeps each `let` with a `REJECT` row at
   its value, with its owner set and its statement, and it writes the rows when the walk of
   the body ends with no error. A last use is a statement that uses the view, after which no
@@ -3334,12 +3335,11 @@ initializer with a range error. A signed constant whose radix literal fills its 
 ### 8.6 Statements
 
 ```
-Assign(Place, Rvalue)
-Call(dest: Place, callee: SlirCallee, args: [(Operand, Convention)])   # a STATEMENT (8.1)
-Drop(Place)                          # RAII, unconditional
-DropIfSet(Place, flag: LocalId)      # the conditional move, with a REAL bool local
-BeginBorrow(id: BorrowId, Place, mode: BorrowMode, view: LocalId | None)
-EndBorrow(id: BorrowId)
+Assign(Place, Rvalue, origin)
+Call(dest: Place, callee: SlirCallee, args: [(Operand, Convention)], origin)  # a STATEMENT (8.1)
+Drop(Place, origin)                  # RAII, unconditional
+DropIfSet(Place, flag: LocalId, origin)  # the conditional move, with a REAL bool local
+BeginBorrow(id: BorrowId, loans: [Place], mode: BorrowMode, view: LocalId)
 StorageLive(LocalId)
 StorageDead(LocalId)
 ```
@@ -3362,87 +3362,52 @@ name. It is visible, testable and optimizable.
 The place of a `Drop` is a local, or an element of an owning type (8.4). The place of a
 `DropIfSet` is a local.
 
-`BeginBorrow` / `EndBorrow` make a borrow REGION explicit.
-[CE2412](../error-catalog.md#ce2412), a change of an owner while a `let`-borrow is alive,
-is a question about a region, and a lent iterator freezes the owners of its place until
-its last use (`iteration.md`, ruling 10). Writing the region down is the same argument as
-`Copy` / `Move`: the pass that proved it records it, and nothing works it out twice. A
-region can hold a SET of owners, as a `zip` of two lent iterators does: one `BeginBorrow`
-per owner, under one region.
+`BeginBorrow` makes a borrow REGION explicit: the local `view` reads the places `loans`.
+[CE2412](../error-catalog.md#ce2412), a change of an owner while a view of it is alive, is
+a question about a region, and a lent iterator freezes the owners of its place until its
+last use (`iteration.md`, ruling 10). The pass that knows what a view reads writes it down
+(the `Loan` rows of `OwnershipResults`, 7.9), as it writes `Copy` / `Move`, and the lowering
+writes the rows into the `BeginBorrow`. `view` is a view local, an address local (8.2) or a
+local that holds a lent iterator. No statement ends a region: the region is open while a
+later read of `view` can come.
 
-A region keeps each owner as its FIELD PLACE: the root and its fields, to the first element
-step (`places.root_of`, with `keep_fields`). One rule of overlap (`verify_flow.overlaps`)
-says whether a change reaches a region, for drop placement (`DropPlacement.end_before_change`,
-`is_lent`) and for the verifier, and `borrow` has the same rule on the same places
-(`state.places_overlap`). So a change of a sibling field in a later part of the statement
-ends no region, and the view stays good: `"{p.a.trim()} {change(poke p.b)}"` is legal. The
-region of a `let` view is over its whole owner, and there `borrow` refuses that change
-(CE2412).
+**The loans.** A loan is a FIELD PLACE: the owner, and each step of the loan row that names
+a field of a struct or a slot of an enum variant (`lower_views.loan_places`). A step that
+names no such part (an element, a slot of a container) ends the place, so the place is all
+of its part. The rows are the closure over the views (ruling R1: a view of a whole value is
+another name for it), so a view of a part of a whole view also has a loan on the name
+behind the whole view. A view with no row (a temporary of a statement: the answer of a
+get-out, the payload of a `??` over a borrowed wrapper, the local that a `Slice` writes) has
+the field place that it reads, or the loans of the region of a view local that it reads (a
+slice of a slice). The region of a binder of a pattern and of a reference `let` is also
+over the root of the place of its `Ref`. A view of a constant has no loan and no region: a
+constant never changes.
 
-**Where the statements of a region stand.** The region row of `OwnershipResults` (7.9)
-decides them, and lowering derives nothing. At the statement that writes the view, lowering
-writes one `BeginBorrow` for each owner of the set, with the mode `peek`. Each `BeginBorrow`
-names the view local that its region lends to (`view`), and lowering writes it where it
-opens the region. A region with no view local, for example the region of a `peek` or `poke`
-argument, has no view (`None`). The printer writes the view as a fourth part,
-`BeginBorrow(b3, _2, peek, for _7)`; a region with no view keeps three parts,
-`BeginBorrow(b3, _2, peek)`. Lowering writes one
-`EndBorrow` for each of them after the statement of the last use of the view on each path,
-and at each exit that the region crosses: a `return`, a `break` or a `continue` out of the
-region, and the error path of a `Try`. When a later part of the statement of the last use
-changes an owner (the `Drop` of the old part of a write, which comes after the new value by
-rule 6 of 8.10; a `poke` argument, an `Inout` receiver or a `Move` after the argument that
-reads the view), the `EndBorrow` comes right after the evaluation of the last use, before
-the SLIR statement that makes that change, and not after the statement. A region does not
-end at the exit of the scope of the view: an owner can change after the last use and
-before the end of the scope. The `BeginBorrow` of the region of an address local (8.2) has
-the mode of its `Ref`, and no view: an address local is no view local. The
-region of a binder of a pattern and of a reference `let` is its region row, as the region
-of a view, over the root of the place of its `Ref`. A `Ref` of a constant reads a hidden
-local of the block that holds the value, and its region is over that local. The
-emitter emits nothing for `BeginBorrow` and `EndBorrow`, as for `StorageLive`. The verifier
-reads them (8.13).
+**The check (`semantics/slir/borrowck/`).** It runs on each function and on each function
+cut from its lambdas, after the lowering and before the verifier, and it is the one check of
+line 3 of the borrow rule:
 
-**How lowering places them.** The open regions are a part of the state of a path in the
-drop placement (`drops.py`): a branch restores them with the state of the locals, and the
-paths that meet at a join have the same open regions (else an internal error). After the
-statement of a last use, lowering ends the region (`lower_views.py`). At the top of an arm
-of an `if` or a `match`, after the binders of the arm, lowering ends each region whose
-last use is in the branch (in its condition, its scrutinee or another arm) and not in the
-arm; the zero edge of an `if` with no `else` goes to a block of its own for that end. The
-exit of a scope ends the region of each view local of the scope before its drops, so a
-`return`, a `break`, a `continue` and the error path of a `??` end each region that they
-cross. In a loop, the regions end at the leaving ends (7.9). When a loop has a `break`,
-each region whose last use is the loop also ends on the edge of the normal end, in the
-block of that edge or in a block of its own, because the paths meet at the exit block. A
-view that goes into a TEMPORARY (the answer of a get-out that is no `let`, the payload of
-a `??` over a borrowed wrapper in an argument) is a view local of the statement. Its
-region is over the field place that it reads (the receiver, the wrapper, or each source of a
-call with a `peek` return),
-and it ends with the storage of the temporary: at the end of the statement, at the end of
-the scope of a condition, before the switch, or at the top of each arm of a `match` whose
-scrutinee it is. A temporary view that a loop statement holds (the slice in
-`foreach(n in a[1..3].iter())`) is read at each step of the walk: it has the leaving ends of a view that
-only the header of the loop reads, and it ends on each path out of the loop
-(`DropPlacement.walk_temporaries`, `leave_loop`). A temporary view that no round reads ends
-before the header (`enter_header`, `semantics/slir/lower_control.py`): each one when
-`read_in_rounds` (7.9) is empty, as for a counted loop (`0..g[0][0..2].len()`), and else each
-one that is SPENT. Lowering makes a temporary view for the evaluation of a value, and the view
-is spent when that value is a copy or holds no part (`held_parts`, `Lowering._spend_parts`):
-the slice in `z.iter().take(v[0..2].len())` (#1613). A temporary view ends earlier, before a
-statement that
-changes a place that overlaps one of its owners and does not read it: the view ends at the end of the call or
-the join that consumes it (7.9), and `borrow` refuses a change of an owner before that
-end, so the change comes after it (`DropPlacement.end_before_change`). The verifier still
-checks each read of the view, so a read after that end is an internal error, never a read
-of changed storage. The view of a get-out of a temporary receiver (`make().get(0)`) has
-that temporary as its owner, and its region ends before the temporary drops. The local that a
-`Slice` writes is a view local of the statement too: its region is over the field place
-that it slices, or, when that root is a view local, over the owners of the open
-region of that root (a slice of a slice or of `trim()`), so a later part of the expression
-that changes the owner of the base of an index, a slice or a repeat ends the region before
-the read (#1425). A view of a
-constant has no owner and no region: a constant never changes.
+- `touches.py` gives each place that a statement writes, moves or frees: a write of a place,
+  a `Move` operand, a `Drop` or a `DropIfSet`, an `Inout` argument, a write through an
+  address local (the place of each of its `Ref`s), and a unit `var` that a call changes.
+- `liveness.py` gives the locals that a path reads after a statement (a backward dataflow;
+  a write of the whole local and its storage markers end its life, a `Drop` of the whole
+  local is no read).
+- `views.py` gives a `Fault` for each change that touches a loan of a view that is live
+  after it, with each later read of the view that the change reaches. The loans are those
+  of the `BeginBorrow`s that reach the change on a path. One overlap rule
+  (`verify_flow.overlaps`, with each index read as any slot, because two indexes can name one
+  slot) compares the places, so a change of a sibling field reaches no view (ruling R5). A
+  write of a plain part under a loan frees and moves nothing, so the view stays. A
+  statement that writes the whole view, and a write through the address local of the region
+  itself, are no change of that view.
+- `report.py` gives ONE CE2412 for each change, at the change, with a note where each view
+  borrows and at each read (#1443, #1640). The text of the change comes from `origin`, the
+  source form that the lowering writes on `Assign`, `Call`, `Drop` and `DropIfSet`
+  (`ChangeOrigin`): no rule reads it.
+
+A function with a fault goes to no verifier, and the program records no function of it.
+The emitter emits nothing for `BeginBorrow`, as for `StorageLive`.
 
 `Builtin` is a call to a per-type emitter family (9.7). The backend expands it with the
 existing emitter, which receives LLVM values for the operands and no AST node.
@@ -4353,14 +4318,14 @@ plain statements that a test can read. That is the design in one screen.
 | `??` control flow at emit time | `Discriminant` + `SwitchInt` |
 | mode resolution at emit time | one `Convention` on the call |
 | semantic type inference at emit time | every local is typed |
-| borrow-region derivation | `BeginBorrow` / `EndBorrow` |
+| borrow-region derivation | `BeginBorrow` with its loans |
 | iterator state placement read from two stamps | the `heap` field of `AggIterator`, written at lowering |
 
 The backend has none of the concerns of the left column.
 
-The borrow-region row comes from the region row of `OwnershipResults` (7.9): `borrow`
-decides the owner set and the last use of each view, and SLIR lowering writes the
-`BeginBorrow` and the `EndBorrow` statements from that row (8.6). The iterator-state row
+The borrow-region row comes from the `Loan` rows of `OwnershipResults` (7.9): `borrow`
+decides what each view reads, SLIR lowering writes the `BeginBorrow` from those rows, and
+the check of a view on SLIR (8.6) finds where each region ends. The iterator-state row
 comes from the heap decision of `OwnershipResults` (7.9): SLIR lowering writes it into the
 `heap` field of `AggIterator` (8.7), and the emitter of the row of the source builds the
 state on the stack or in a heap block (`backend/slir/iterators.py`,
@@ -4445,10 +4410,8 @@ CE0158. It checks:
   of the `Owned` argument: a string bound directly from a literal gets `ADOPT` and owns no
   heap (7.9). So the verifier passes a `Copy` of a `string` into a `_0` that is no view
   local, and `borrow` refuses the return of a borrowed string (CE2411)
-- every `BeginBorrow` has exactly one matching `EndBorrow` on every path
-- a borrow region: no `Move`, no `Drop`, no write and no `Inout` argument of the place of
-  an owner while a region over it is open. A change of the owner after the `EndBorrow` is
-  legal
+- a region (`BeginBorrow`) names one local; the check of a view (8.6), not the verifier,
+  decides where a region ends and refuses a change of an owner in it
 - every argument `Convention` matches the callee's declared parameter, with one
   carve-out: the tail of a `var_arg` extern has no declared parameters, so the rule
   applies to the declared prefix only. For a `Builtin` callee of a container method, the

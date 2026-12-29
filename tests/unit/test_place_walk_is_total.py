@@ -58,12 +58,11 @@ _NOT_A_ROOT_WALK = {
     ("sushi_lang/semantics/slir/places.py", "root_of"),
     # Whether one SLIR place is a projection of another, for the same reason.
     ("sushi_lang/semantics/slir/verify_flow.py", "_within"),
-    # The check of a view on SLIR, for the same reason: the places under the `Deref` of an
-    # address local, a place with each index as any slot, and the address locals that a
-    # statement writes through.
+    # The check of a view on SLIR, for the same reason: the places under an address local,
+    # a place with each index as any slot, and whether one place is under another.
     ("sushi_lang/semantics/slir/borrowck/touches.py", "through"),
     ("sushi_lang/semantics/slir/borrowck/views.py", "_blind"),
-    ("sushi_lang/semantics/slir/borrowck/views.py", "_written_through"),
+    ("sushi_lang/semantics/slir/borrowck/views.py", "overlaps_within"),
 }
 
 

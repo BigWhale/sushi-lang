@@ -41,13 +41,13 @@ fn main() -> i32 {
 
   bb1:
     StorageLive(_4)
-    BeginBorrow(b0, [_2, ((_2 as A).0), ((_2 as B).0)], peek, for _4)
+    BeginBorrow(b0, [((_2 as A).0)], peek, for _4)
     _4 = copy ((_2 as A).0)
     goto -> bb3
 
   bb2:
     StorageLive(_4)
-    BeginBorrow(b0, [_2, ((_2 as A).0), ((_2 as B).0)], peek, for _4)
+    BeginBorrow(b0, [((_2 as B).0)], peek, for _4)
     _4 = copy ((_2 as B).0)
     goto -> bb3
 
@@ -69,13 +69,13 @@ fn main() -> i32 {
 
   bb5:
     StorageLive(_9)
-    BeginBorrow(b1, [_7, ((_7 as A).0), ((_7 as B).0)], poke, for _9)
+    BeginBorrow(b1, [((_7 as A).0)], poke, for _9)
     _9 = ref poke ((_7 as A).0)
     goto -> bb7
 
   bb6:
     StorageLive(_9)
-    BeginBorrow(b1, [_7, ((_7 as A).0), ((_7 as B).0)], poke, for _9)
+    BeginBorrow(b1, [((_7 as B).0)], poke, for _9)
     _9 = ref poke ((_7 as B).0)
     goto -> bb7
 

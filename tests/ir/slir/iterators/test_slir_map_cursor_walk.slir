@@ -76,7 +76,7 @@ fn main() -> i32 {
   bb6:
     StorageDead(_12)
     StorageLive(_13)
-    BeginBorrow(b1, [_2, _10], poke, for _13)
+    BeginBorrow(b1, [_2, (*((_10 as Some).0))], poke, for _13)
     _13 = ref poke (*((_10 as Some).0))
     Drop(_13)
     _13 = const "new"
