@@ -611,8 +611,9 @@ class Lowering:
         return ident
 
     def _lent_owners(self, value: Value) -> list[p.Place]:
-        """The owners of the container of a lent producer: its temporary walks their storage
-        after the statement goes on, so it has a region over them. The clone of a lent
+        """The owners of the container of a lent producer, and of the delimiter that a lent
+        `split` reads on each step: its temporary reads their storage after the statement
+        goes on, so it has a region over them. The clone of a lent
         iterator walks the same storage: its region is over the owners of the iterator. A
         call that answers a lent iterator names the owners that it walks (`lent_owners`). An
         adapter, and a move into a temporary, walk the owners of each iterator that they
@@ -634,7 +635,8 @@ class Lowering:
                 owner for part in value.parts
                 if isinstance(part, p.Move) and isinstance(part.place, p.Local)
                 for owner in self.owners_of_a_lent(part.place.id)))
-        return views.owners_of(self, value.parts[0].place)
+        return list(dict.fromkeys(owner for part in value.parts if isinstance(part, p.Copy)
+                                  for owner in views.owners_of(self, part.place)))
 
     def owners_of_a_lent(self, local: LocalId) -> list[p.Place]:
         """The owners that a lent iterator in `local` walks: the owners of the open regions
