@@ -455,16 +455,21 @@ _add(ErrorMessage("CE2447", Severity.ERROR,
     "does not help, because a clone is an owned value and no borrow of a source (CE2443). "
     "Use the iterator in place, or give the function the container that the iterator walks."))
 
-_add(ErrorMessage("CE2448", Severity.ERROR,
-    "'{name}' is a borrowed iterator, and the parameter '{param}' can keep a clone of it",
+_add(ErrorMessage("CE2449", Severity.ERROR,
+    "'{name}' owns itself and borrows, so it cannot bind the type parameter '{type_param}'",
     Category.BORROW,
-    "A clone of an iterator has its own position, but it borrows what the iterator borrows "
-    "(docs/design/iteration.md, ruling 10). A generic function with `T: Clone` can keep or "
-    "return a clone of its parameter `T a`, and its template is legal for each `T`, so the "
-    "call answers for a borrowed iterator: the clone could live longer than the storage that "
-    "it reads (#1650). The rule is for a parameter that is not `nom`, with the written type `T` "
-    "or `Result@(T, E)`, `peek` and `poke` included, also when the body only walks the clone. "
-    "An iterator that owns its storage is legal there, and its clone is an independent value. "
-    "Clone the container first; a function that only walks its clone can write "
-    "`Iterator@(...)` as the type of the parameter. A function value of such a function at "
-    "an iterator type is CE2093."))
+    "A lent iterator (`names.iter()`) owns its cursor, and it borrows the storage that it "
+    "walks. Its type does not say that it borrows: `Iterator@(peek string)` is also the type "
+    "of an iterator that owns all that it walks. A template is checked one time, with each "
+    "type parameter as a type that the check knows nothing about, so its body can keep, "
+    "clone, store and return a `T`. That is correct for an owner, and a memory fault for a "
+    "value that borrows. So such a value cannot bind a type parameter: a parameter written as "
+    "`T`, in each mode (plain, `peek`, `poke`, `nom`), or as `Result@(T, E)`, of a function, "
+    "a method, a static and the target of a method. The check is at the call, in the caller, "
+    "so a copy of a template never holds a value that borrows. An iterator that owns its "
+    "storage (`0..3`, an iterator over a temporary) and a `string` are legal there. Write "
+    "the parameter as `Iterator@(...)`: that parameter knows that its value borrows. Or "
+    "clone the container first, so that the iterator owns the copy that it walks. A "
+    "construction of a generic struct or enum refuses a lent iterator with CE2411, because "
+    "a field is a place that does not know that its value borrows. A function value of a "
+    "copy whose parameter is written as `T` at an iterator type is CE2093."))

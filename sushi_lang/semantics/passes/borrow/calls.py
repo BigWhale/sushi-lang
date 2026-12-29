@@ -16,15 +16,15 @@ from typing import Callable, Collection, Iterator, Mapping, NamedTuple, Optional
 from sushi_lang.internals import errors as er
 from sushi_lang.internals.diagnostics import AfterAnError
 from sushi_lang.internals.report import Span
-from sushi_lang.semantics.borrowed_return import call_sources
+from sushi_lang.semantics.borrowed_return import RECEIVER_POSITION, call_sources
 from sushi_lang.semantics.generics.type_display import display_type
-from sushi_lang.semantics.generics.iterators import lends_items
-from sushi_lang.semantics.lent_iterator_params import holds_lent_iterator
+from sushi_lang.semantics.lent_iterator_params import (
+    TypeParameterSite, bound_type_parameter, holds_lent_iterator)
 from sushi_lang.semantics.method_effects import (
     CONTRACT_FAMILIES, effect_of, receiver_convention)
 from sushi_lang.semantics.ownership import Provenance, TypeClass
 from sushi_lang.semantics.places import NAMED_PLACES, Step, walk_place
-from sushi_lang.semantics.typesys import ArrayType, BorrowMode, deref_type
+from sushi_lang.semantics.typesys import ArrayType, BorrowMode, Type, deref_type
 from sushi_lang.semantics.param_modes import Convention
 from sushi_lang.semantics.shir import exprs as e
 from sushi_lang.semantics.source_text import source_text
@@ -40,14 +40,13 @@ from .iterators import (
     hold_owners_for_the_call, is_lent_name, iterator_inputs, settle_borrowed_iterator,
     settle_iterator_call, take_lent_iterator)
 from .loans import (
-    borrowed_call, can_be_lent, is_lent, loans_of, owner_of, place_of, read_walk,
-    reads_lent_iterator)
+    borrowed_call, is_lent, loans_of, owner_of, owns_itself_and_borrows, place_of, read_walk)
 from .consume import (
     StatementTakes, consume, consume_once, decide, read_through_receiver, source_class,
     source_provenance)
 from .diagnostics import (
     CopyUse, ReadFault, change_during_the_call_fault, changed_place_fault, emit_change,
-    emit_lent_at_cloned_param, emit_opaque_store, ended_borrow_fault, report_of,
+    emit_borrowing_value_at_type_parameter, ended_borrow_fault, report_of,
     settle_ended_binding, spelled)
 from .reads import read_type, string_view_receiver, unknown, view_receiver
 from .writes import check_owner_not_borrowed, reject_readonly_write
@@ -158,8 +157,14 @@ def _check_call(checker: 'BorrowChecker', node: e.Call, callee: Callee,
     late = (frozenset({receiver.shir_id}) if receiver is not None and in_place
             else frozenset())
     unchanged = unchanged_borrowed_roots(checker, borrowed, late)
+    sites = _type_parameter_sites(checker, node, callee)
+    refused_args: set[ShirId] = set()
     if isinstance(callee, Method):
         arms.check(checker, callee.recv)
+        site = sites.get(RECEIVER_POSITION)
+        if site is not None:
+            reject_borrowing_value_at_type_parameter(checker, callee.recv, site.written,
+                                                     site=site)
     if receiver is not None:
         parts.add(ReadOperand(receiver, len(changes), in_place, late=in_place))
     written = _receiver_of(callee, Convention.INOUT)
@@ -174,14 +179,18 @@ def _check_call(checker: 'BorrowChecker', node: e.Call, callee: Callee,
     modes = [_written_borrow(arg, convention)
              for arg, convention in zip(node.args, conventions, strict=True)]
     own: set[int] = set()
-    opaque_pokes = checker.answers().opaque_pokes_of(node.shir_id)
-    cloned = {param.position: param
-              for param in checker.answers().cloned_params_of(node.shir_id)}
     for position, (arg, convention, mode) in enumerate(
             zip(node.args, conventions, modes, strict=True)):
         errors = checker.err.errors
         if mode is None:
             arms.check(checker, arg.value)
+        site = sites.get(position)
+        if (site is not None and checker.err.errors == errors
+                and reject_borrowing_value_at_type_parameter(checker, arg.value, site.written,
+                                                             site=site)):
+            refused_args.add(arg.value.shir_id)
+            continue
+        if mode is None:
             if convention is not None and convention.read_only:
                 parts.add(ReadOperand(arg.value, len(changes),
                                       not copied_at_its_position(checker, arg.value)))
@@ -191,15 +200,11 @@ def _check_call(checker: 'BorrowChecker', node: e.Call, callee: Callee,
             first = len(changes)
             check_borrow(checker, arg.value, mode, arg.marker_loc or arg.value.loc,
                          node.shir_id)
-            if position in opaque_pokes and checker.err.errors == errors:
-                _reject_lent_at_opaque_poke(checker, arg)
             own.update(id(change) for change in changes[first:])
-        if (position in cloned and checker.err.errors == errors
-                and reads_lent_iterator(checker, arg.value)):
-            emit_lent_at_cloned_param(checker, arg.value, cloned[position])
     end = len(changes)
     for arg, mode in zip(node.args, modes, strict=True):
-        if mode is BorrowMode.PEEK and not copied_at_its_position(checker, arg.value):
+        if (mode is BorrowMode.PEEK and arg.value.shir_id not in refused_args
+                and not copied_at_its_position(checker, arg.value)):
             parts.add(ReadOperand(arg.value, end))
     later_parts = _changed_by_a_later_part(checker, parts, end, own)
     conflicts: set[ShirId] = set()
@@ -216,7 +221,7 @@ def _check_call(checker: 'BorrowChecker', node: e.Call, callee: Callee,
     taken: StatementTakes = {}
     for arg, convention, mode in zip(node.args, conventions, modes, strict=True):
         if (mode is None and convention is not Convention.OWNED
-                and arg.value.shir_id not in later_parts
+                and arg.value.shir_id not in later_parts | refused_args
                 and apply_convention(checker, arg.value, convention)):
             conflicts.add(arg.value.shir_id)
     refused = {value.shir_id for value in lent_taken.values()
@@ -224,6 +229,7 @@ def _check_call(checker: 'BorrowChecker', node: e.Call, callee: Callee,
     conflicts |= refused
     for arg, convention, mode in zip(node.args, conventions, modes, strict=True):
         if (mode is None and convention is Convention.OWNED
+                and arg.value.shir_id not in refused_args
                 and not take_lent_iterator(checker, callee, arg.value, taken,
                                            lent_position=arg.value.shir_id in lent_taken)):
             consume_once(checker, arg.value, arg.marker is Convention.OWNED, taken)
@@ -268,12 +274,32 @@ def _check_call(checker: 'BorrowChecker', node: e.Call, callee: Callee,
     settle_taken_iterators(checker, node, _errors_offered(checker) != offered)
 
 
-def _reject_lent_at_opaque_poke(checker: 'BorrowChecker', arg: e.Arg) -> None:
-    """CE2426 for a lent iterator at a `poke T` parameter: the body can store any `T`, and a
-    copy of the template has no error of its own."""
-    if (isinstance(arg.value, e.LocalRef) and can_be_lent(checker, arg.value.local)
-            and lends_items(read_type(checker, arg.value))):
-        emit_opaque_store(checker, arg.value.local, arg.marker_loc or arg.value.loc)
+def reject_borrowing_value_at_type_parameter(checker: 'BorrowChecker', arg: e.ShirExpr,
+                                             written: Type, *,
+                                             site: Optional[TypeParameterSite] = None) -> bool:
+    """CE2449 at `arg` when `written`, the written type of its parameter, binds a type
+    parameter of the callee and `arg` owns itself and borrows (`owns_itself_and_borrows`).
+    Answers whether it refused. A template is checked one time with `T` as a type that the
+    check knows nothing about, so the rule is at the call, in the caller, and a copy of a
+    template never holds a value that borrows."""
+    type_param = bound_type_parameter(written)
+    if type_param is None or not owns_itself_and_borrows(checker, arg):
+        return False
+    emit_borrowing_value_at_type_parameter(checker, arg, type_param, site)
+    return True
+
+
+def _type_parameter_sites(checker: 'BorrowChecker', node: e.Call,
+                          callee: Callee) -> dict[int, TypeParameterSite]:
+    """The parameters of the callee whose written type binds a type parameter, by argument
+    index (`RECEIVER_POSITION` for the receiver). A function value has the types of its
+    function type as written."""
+    if isinstance(callee, Indirect):
+        called = deref_type(read_type(checker, callee.value))
+        return {position: TypeParameterSite(position, "", ty, None, None)
+                for position, ty in enumerate(getattr(called, "param_types", ()))
+                if bound_type_parameter(ty) is not None}
+    return {site.position: site for site in checker.answers().type_parameters_of(node.shir_id)}
 
 
 def _errors_offered(checker: 'BorrowChecker') -> int:

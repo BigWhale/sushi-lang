@@ -1,0 +1,41 @@
+# A value that owns itself and borrows cannot bind a type parameter of a method: one of its
+# own, one of a static, and one of its generic target.
+# EXPECT_ERROR_CODES_EXACT: CE2449, CE2449, CE2449, CE2449
+use <collections/iter>
+
+struct Tag:
+    i32 n
+
+struct Box@(T):
+    T v
+
+extend Tag look@(U)(U x) i32:
+    let i32 n = 0
+    match (x, self.n):
+        (_, k) -> n := k
+    return n
+
+extend Tag static make@(U)(nom U x) U:
+    return x
+
+extend@(T) Box@(T) pick(T x) i32:
+    let i32 n = 0
+    match (x, 2):
+        (_, k) -> n := k
+    return n
+
+extend@(T) Box@(T) static hold(nom T x) T:
+    return x
+
+fn owned() Iterator@(peek string):
+    return "a b".concat("").split_whitespace()
+
+fn main() i32:
+    let string[] names = from(["a", "b"])
+    let Tag tag = Tag(1)
+    println(tag.look(names.iter()))
+    Tag.make(nom names.iter())
+    let Box@(Iterator@(peek string)) box = Box(owned())
+    println(box.pick(names.iter()))
+    Box.hold(nom names.iter())
+    return 0

@@ -1,0 +1,40 @@
+# The three programs of #1656: a function value and a lambda in a generic body, with an
+# iterator that owns its storage as `T`. The body of a template never holds a lent iterator,
+# so the copy has no error.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_NO_LEAKS: true
+# EXPECT_STDOUT_EXACT: "x\n0\n1\n2\n0\n1\n2\n"
+use <collections/iter>
+
+fn owned() Iterator@(peek string):
+    return "alpha beta gamma".concat("").split_whitespace()
+
+fn touch@(T)(poke T a) ~:
+    match (a, "x"):
+        (_, s) -> println(s)
+
+fn go_poke@(T)(poke T a) ~:
+    let fn(poke T) -> ~ f = touch
+    f(poke a)
+
+fn id@(T)(nom T a) T:
+    return a
+
+fn go_nom@(T)(nom T a) T:
+    let fn(nom T) -> T f = id
+    return f(nom a)
+
+fn go_clone@(T: Clone)(T a) T:
+    let fn(peek T) -> T f = |peek T x| x.clone()
+    return f(peek a)
+
+fn main() i32:
+    let Iterator@(peek string) c = owned()
+    go_poke(poke c)
+    let Iterator@(i32) d = 0..3
+    foreach(i in go_nom(nom d)):
+        println(i)
+    let Iterator@(i32) e = 0..3
+    foreach(i in go_clone(e)):
+        println(i)
+    return 0

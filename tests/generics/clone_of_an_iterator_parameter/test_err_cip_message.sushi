@@ -1,7 +1,7 @@
 # The error is at the argument, and a note is at the parameter of the template.
-# EXPECT_ERROR_CODES_EXACT: CE2448
-# EXPECT_STDERR_CONTAINS: test_err_cip_message.sushi:14:22: error [CE2448]: 'words' is a borrowed iterator, and the parameter 'a' can keep a clone of it
-# EXPECT_STDERR_CONTAINS: 'T' has the constraint 'Clone', so the callee can keep a clone of 'a'
+# EXPECT_ERROR_CODES_EXACT: CE2449
+# EXPECT_STDERR_CONTAINS: test_err_cip_message.sushi:14:22: error [CE2449]: 'words' owns itself and borrows, so it cannot bind the type parameter 'T'
+# EXPECT_STDERR_CONTAINS: the parameter 'a' is written as 'T'
 # EXPECT_STDERR_CONTAINS: test_err_cip_message.sushi:8:21
 use <collections/iter>
 

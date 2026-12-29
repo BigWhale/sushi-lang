@@ -203,10 +203,11 @@ class BodyLowerer:
         return binder_local(self.bindings, owner, name)
 
     def declare(self, local: LocalId, name: str, declared: Optional[TypeRef],
-                name_span: Optional[Span], declared_loc: Optional[Span] = None) -> None:
+                name_span: Optional[Span], declared_loc: Optional[Span] = None,
+                template_type: Optional[TypeRef] = None) -> None:
         """List the local of a binder. With no name span, the AST builder made it: hidden."""
         self.locals.append(ShirLocal(local, None if name_span is None else name, declared,
-                                     name_span, declared_loc))
+                                     name_span, declared_loc, template_type))
 
     def arguments(self, args: list[Any]) -> list[e.Arg]:
         """Each argument in the written order, which is the order of evaluation."""

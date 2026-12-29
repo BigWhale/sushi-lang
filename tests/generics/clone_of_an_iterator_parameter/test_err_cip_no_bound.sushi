@@ -1,6 +1,6 @@
 # A parameter with no `Clone` bound can hold a borrowed iterator, so its function cannot give it
 # to a function that can keep a clone.
-# EXPECT_ERROR_CODES_EXACT: CE4006, CE4006
+# EXPECT_ERROR_CODES_EXACT: CE4006, CE4006, CE2449
 use <collections/iter>
 
 struct Box@(T):

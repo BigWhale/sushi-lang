@@ -29,7 +29,7 @@ from sushi_lang.semantics.borrowed_return import call_sources
 from sushi_lang.semantics.generics.iterators import (
     SPLIT, TWO_SOURCE_ADAPTERS, is_lazy_adapter, lends_items, produces_an_iterator,
     produces_from_a_text)
-from sushi_lang.semantics.lent_iterator_params import is_cloned_iterator, is_opaque_iterator
+from sushi_lang.semantics.lent_iterator_params import bound_type_parameter
 from sushi_lang.semantics.method_effects import ITERATOR_FAMILY, can_answer_the_payload
 from sushi_lang.semantics.places import Step, walk_place
 from sushi_lang.semantics.shir import exprs as e
@@ -139,22 +139,17 @@ def iterator_inputs(checker: 'BorrowChecker', value: object) -> tuple[e.ShirExpr
     return adapter_inputs(value, callee) if _is_lazy_adapter(checker, value) else ()
 
 
-def _is_cloned_param(checker: 'BorrowChecker', state: 'BorrowState') -> bool:
-    """Is `state` the parameter of a copy that a call gives no lent iterator, because the body
-    can keep a clone of it (`TypeckResults.cloned_params_of`)?"""
-    param = checker.locals.get(state.local)
-    return param is not None and is_cloned_iterator(state.var_type, param.declared)
-
-
-def _is_opaque_param(checker: 'BorrowChecker', owner: 'Owner') -> bool:
-    """Is `owner` a parameter that is not `nom`, with an iterator that its written type does
-    not name? No caller reads a store in an unmarked one. The receiver of an iterator
-    extension has no written type, and its target is an iterator as written."""
-    state = checker.borrow_state.get(owner)
+def binds_a_type_parameter(checker: 'BorrowChecker', owner: 'Owner') -> bool:
+    """Is `owner` a name whose written type binds a type parameter? A call gives such a
+    parameter no value that owns itself and borrows (CE2449), so in a copy of a template its
+    iterator is owned. The receiver of an iterator extension has no written type, and its
+    target is an iterator as written."""
     local = checker.locals.get(owner)
-    return (state is not None and row_of(state).declared_as_a_borrow and local is not None
-            and local.declared is not None
-            and is_opaque_iterator(state.var_type, local.declared))
+    if local is None:
+        return False
+    if local.template_type is not None:
+        return bound_type_parameter(local.template_type, substituted=True) is not None
+    return local.declared is not None and bound_type_parameter(local.declared) is not None
 
 
 def adds_owned_storage(checker: 'BorrowChecker', ty: object, value: e.ShirExpr) -> bool:

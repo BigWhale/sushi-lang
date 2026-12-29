@@ -1,7 +1,7 @@
 # A `poke T` of a method with a type parameter of its own, and of a static of a generic type,
 # refuses a borrowed iterator at the call. The iterator of `poke Iterator@(peek T)` is written,
 # so its template has the error of the store.
-# EXPECT_ERROR_CODES_EXACT: CE2426, CE2426, CE2426
+# EXPECT_ERROR_CODES_EXACT: CE2426, CE2449, CE2449
 use <collections/iter>
 
 struct Setter:

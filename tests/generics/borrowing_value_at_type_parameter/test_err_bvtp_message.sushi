@@ -1,0 +1,17 @@
+# The error is at the argument, and a note is at the parameter of the callee.
+# EXPECT_ERROR_CODES_EXACT: CE2449
+# EXPECT_STDERR_CONTAINS: test_err_bvtp_message.sushi:16:18: error [CE2449]: 'names.iter()' owns itself and borrows, so it cannot bind the type parameter 'T'
+# EXPECT_STDERR_CONTAINS: the parameter 'x' is written as 'T'
+# EXPECT_STDERR_CONTAINS: test_err_bvtp_message.sushi:8:15
+use <collections/iter>
+
+fn look@(T)(T x) i32:
+    let i32 n = 0
+    match (x, 1):
+        (_, k) -> n := k
+    return n
+
+fn main() i32:
+    let string[] names = from(["a", "b"])
+    println(look(names.iter()))
+    return 0

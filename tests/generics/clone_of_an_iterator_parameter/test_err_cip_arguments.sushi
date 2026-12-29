@@ -1,7 +1,7 @@
 # Each kind of argument that can be a borrowed iterator at a parameter with `T: Clone`: a `let`
 # over a place, a producer, a view, a clone, an adapter, the answer of a `peek` call, a
 # `Result` that holds one, a parameter, and `self` of an iterator extension.
-# EXPECT_ERROR_CODES_EXACT: CE2448, CE2448, CE2448, CE2448, CE2448, CE2448, CE2448, CE2448, CE2448, CE2448, CE2448, CE2448, CE2448, CE2448, CE2448, CE2448, CE2448, CE2448, CE2448
+# EXPECT_ERROR_CODES_EXACT: CE2449, CE2449, CE2449, CE2449, CE2449, CE2449, CE2449, CE2449, CE2449, CE2449, CE2449, CE2449, CE2449, CE2449, CE2449, CE2449, CE2449, CE2449, CE2449
 use <collections/iter>
 
 fn dup@(T: Clone)(T a) T:

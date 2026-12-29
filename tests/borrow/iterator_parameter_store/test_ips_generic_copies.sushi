@@ -47,8 +47,7 @@ fn main() i32:
     println(c.next().realise("-"))
     through_a_binder(poke c, nom owned())
     println(c.next().realise("-"))
-    let string text = "one two three".concat("")
-    let Iterator@(peek string) lent = text.split_whitespace()
-    unmarked(lent, nom owned())
-    println(lent.next().realise("-"))
+    let Iterator@(peek string) other = "one two three".concat("").split_whitespace()
+    unmarked(other, nom owned())
+    println(other.next().realise("-"))
     return 0

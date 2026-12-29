@@ -1,6 +1,6 @@
 # One call has one error, also when a `poke T` can store an iterator and can keep a clone of the
-# one that it gets. An iterator that lends no part of an item breaks the second rule only.
-# EXPECT_ERROR_CODES_EXACT: CE2426, CE2448
+# one that it gets.
+# EXPECT_ERROR_CODES_EXACT: CE2449, CE2449
 use <collections/iter>
 
 fn swap@(T: Clone)(poke T a, nom T b) T:

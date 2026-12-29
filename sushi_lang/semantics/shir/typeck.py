@@ -21,9 +21,8 @@ of a call of a callable with a `peek` return holds the position of each argument
 source set of the declaration, and -1 for the receiver (`RECEIVER_POSITION`). The lent row
 of a call holds the argument index of each parameter that takes a lent iterator
 (`semantics/lent_iterator_params.py`); a call with no such parameter has no row. The
-opaque poke row holds the index of each `poke` parameter whose written type does not name
-the iterator that it holds, and the cloned row holds each parameter that is not `nom` with
-an iterator that the body can clone and keep. The lend row holds each node whose `List@(T)`
+type parameter row holds each parameter, and the receiver, whose written type binds a type
+parameter. The lend row holds each node whose `List@(T)`
 value is lent as a `T[]` (`semantics/list_lend.py`).
 """
 from __future__ import annotations
@@ -41,7 +40,7 @@ from sushi_lang.semantics.typesys import DynamicArrayType, FunctionType, Type
 if TYPE_CHECKING:
     from sushi_lang.semantics.shir import exprs as e
     from sushi_lang.semantics.const_eval import ConstantValue
-    from sushi_lang.semantics.lent_iterator_params import ClonedParam
+    from sushi_lang.semantics.lent_iterator_params import TypeParameterSite
 
 
 @dataclass(frozen=True, slots=True)
@@ -124,8 +123,7 @@ class TypeckResults(SideTable):
     _globals: dict[ShirId, str] = row_table()
     _source_rows: dict[ShirId, tuple[int, ...]] = row_table()
     _lent_rows: dict[ShirId, frozenset[int]] = row_table()
-    _opaque_poke_rows: dict[ShirId, frozenset[int]] = row_table()
-    _cloned_rows: dict[ShirId, tuple[ClonedParam, ...]] = row_table()
+    _type_parameter_rows: dict[ShirId, tuple[TypeParameterSite, ...]] = row_table()
     _iterator_nexts: dict[ShirId, ResolvedCall] = row_table()
     _index_positions: dict[ShirId, None] = row_table()
     _list_lends: dict[ShirId, None] = row_table()
@@ -216,15 +214,10 @@ class TypeckResults(SideTable):
         (`nom Iterator@(T)` as written). Empty for any other call."""
         return self._lent_rows.get(call, frozenset())
 
-    def opaque_pokes_of(self, call: ShirId) -> frozenset[int]:
-        """The argument index of each `poke` parameter of the callee that holds an iterator
-        which its written type does not name (`poke T`). Empty for any other call."""
-        return self._opaque_poke_rows.get(call, frozenset())
-
-    def cloned_params_of(self, call: ShirId) -> tuple[ClonedParam, ...]:
-        """Each parameter of the callee that is not `nom` and that holds an iterator which the
-        body can clone and keep (`T: Clone`). Empty for any other call."""
-        return self._cloned_rows.get(call, ())
+    def type_parameters_of(self, call: ShirId) -> tuple[TypeParameterSite, ...]:
+        """Each parameter of the callee, and its receiver, whose written type binds a type
+        parameter. Empty for any other call."""
+        return self._type_parameter_rows.get(call, ())
 
     def iterator_next_of(self, call: ShirId) -> Optional[ResolvedCall]:
         """The `next()` that the state of an `Iterator.new` calls."""
@@ -296,10 +289,7 @@ class TypeckResults(SideTable):
         if positions:
             write_once(self._lent_rows, call, positions, "typecheck", "lent positions")
 
-    def record_opaque_pokes(self, call: ShirId, positions: frozenset[int]) -> None:
-        if positions:
-            write_once(self._opaque_poke_rows, call, positions, "typecheck", "opaque pokes")
-
-    def record_cloned_params(self, call: ShirId, params: tuple[ClonedParam, ...]) -> None:
-        if params:
-            write_once(self._cloned_rows, call, params, "typecheck", "cloned parameters")
+    def record_type_parameters(self, call: ShirId,
+                               sites: tuple[TypeParameterSite, ...]) -> None:
+        if sites:
+            write_once(self._type_parameter_rows, call, sites, "typecheck", "type parameters")

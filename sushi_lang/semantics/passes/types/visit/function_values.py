@@ -18,13 +18,12 @@ from typing import TYPE_CHECKING, Optional
 
 from sushi_lang.internals import errors as er
 from sushi_lang.internals.report import Span
-from sushi_lang.semantics.generics.iterators import lends_items
-from sushi_lang.semantics.lent_iterator_params import (
-    cloned_params, holds_lent_iterator, opaque_poke_positions, written_type_of)
+from sushi_lang.semantics.generics.iterators import answers_an_iterator
+from sushi_lang.semantics.lent_iterator_params import bound_type_parameter, written_type_of
 from sushi_lang.semantics.never_return import never_returns
 from sushi_lang.semantics.generics.builtin_methods import reject_builtin_miscount
 from sushi_lang.semantics.generics.type_display import display_type
-from sushi_lang.semantics.param_modes import CalleeKind, effective_modes, param_mode
+from sushi_lang.semantics.param_modes import CalleeKind, effective_modes
 from sushi_lang.semantics.passes.collect.functions import FuncSig, GenericFuncDef
 from sushi_lang.semantics.passes.types import visit
 from sushi_lang.semantics.passes.types.arguments import Parameters, check_arguments
@@ -156,38 +155,22 @@ def _value(validator: TypeValidator, node: e.GlobalRef, sig: FuncSig, decl: Decl
 
 def _reject_unwritten_lent_param(validator: TypeValidator, node: e.GlobalRef,
                                  sig: FuncSig) -> bool:
-    """CE2093 when a parameter of the value's type takes a lent iterator and the written
-    parameter does not: a copy of `keep@(T)(nom T x)` can keep what the call lends it, a copy
-    of `set@(T)(poke T x, ...)` can store an iterator that owns its storage there, and a copy
-    of `dup@(T: Clone)(T x)` can keep a clone of it."""
+    """CE2093 when a parameter of the value's type holds an iterator and its written type binds
+    a type parameter: a call of the value can give it a value that owns itself and borrows,
+    and no call can refuse one there (CE2449). A copy of a template takes the value with no
+    error: the template took it at a type parameter, and a type parameter binds no such
+    value."""
+    if validator.in_template_copy:
+        return False
     for param in sig.params:
-        consumes = param_mode(param).consumes
         written = written_type_of(param)
-        if holds_lent_iterator(param.ty, consumes) and not holds_lent_iterator(written,
-                                                                               consumes):
+        if answers_an_iterator(deref_type(param.ty)) and bound_type_parameter(written) is not None:
             er.emit(validator.reporter, er.ERR.CE2093, node.loc,
                     name=validator.decl_name(node.decl),
-                    reason=f"the parameter '{param.name}' is not written as "
-                           f"`nom Iterator@(...)`, so it can keep the lent iterator that a "
-                           f"call of the value gives it")
+                    reason=f"the parameter '{param.name}' is written as "
+                           f"'{display_type(written)}', so a call of the value can give it "
+                           f"an iterator that borrows")
             return True
-    for index in sorted(opaque_poke_positions(
-            sig.params, [written_type_of(param) for param in sig.params])):
-        param = sig.params[index]
-        if lends_items(param.ty):
-            er.emit(validator.reporter, er.ERR.CE2093, node.loc,
-                    name=validator.decl_name(node.decl),
-                    reason=f"the parameter '{param.name}' is not written as "
-                           f"`poke Iterator@(...)`, so it can store an iterator that owns "
-                           f"its storage where a call of the value gives a lent one")
-            return True
-    for cloned in cloned_params(sig.params, sig.params, None):
-        er.emit(validator.reporter, er.ERR.CE2093, node.loc,
-                name=validator.decl_name(node.decl),
-                reason=f"the parameter '{cloned.name}' is a '{cloned.type_param}' with the "
-                       f"constraint `Clone`, so it can keep a clone of the lent iterator that a "
-                       f"call of the value gives it")
-        return True
     return False
 
 

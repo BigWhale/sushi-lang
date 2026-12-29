@@ -35,9 +35,9 @@ from sushi_lang.semantics.shir.callee import Builtin
 from sushi_lang.semantics.typesys import IteratorType, deref_type
 
 from .iterators import (
-    _builtin_of, _is_clone, _is_cloned_param, _is_lazy_adapter, _over_text, _split_delimiter,
+    _builtin_of, _is_clone, _is_lazy_adapter, _over_text, _split_delimiter,
     adapter_inputs, answers_a_payload, holds_an_iterator, is_producer, item_borrows_iterator,
-    _is_opaque_param, payload_inputs)
+    binds_a_type_parameter, payload_inputs)
 from .kinds import IteratorBorrows, row_of
 from .reads import OWNER_STEPS, read_type, storage_state, view_receiver
 from .state import ANY_SLOT, HeldPlace, Place, TemporaryOwner, fresh_temporary, owners_of
@@ -458,7 +458,7 @@ def _viewed_owners(checker: 'BorrowChecker',
 def _owners_behind(checker: 'BorrowChecker',
                    local: 'Owner') -> Optional[tuple['Owner', ...]]:
     """What the iterator that `local` holds or views borrows, when it can be lent: the owners
-    of a lent iterator, a parameter that is not `nom` (but `_is_cloned_param`), the owners that
+    of a lent iterator, a parameter that is not `nom` (but `binds_a_type_parameter`), the owners that
     a binder into a lent temporary freezes, and the same through each view of a whole iterator
     or of the `Result` that holds it. An iterator in a container or in a field is owned, so a
     view of a part gives None."""
@@ -471,7 +471,7 @@ def _owners_behind(checker: 'BorrowChecker',
     if borrows is IteratorBorrows.NOTHING:
         return None
     if borrows is IteratorBorrows.ITSELF:
-        return None if _is_cloned_param(checker, state) else (local,)
+        return None if binds_a_type_parameter(checker, local) else (local,)
     found = ([(*state.borrows_from, *state.temporaries)]
              if borrows is IteratorBorrows.OWNERS_AND_VIEWS else [])
     for held in state.places:
@@ -494,12 +494,28 @@ def reads_lent_iterator(checker: 'BorrowChecker', value: e.ShirExpr) -> bool:
     return _read_owners(checker, value) is not None
 
 
+def owns_itself_and_borrows(checker: 'BorrowChecker', value: e.ShirExpr) -> bool:
+    """Does `value` own itself and borrow: a lent iterator, a parameter written as
+    `Iterator@(...)`, the `Result` that holds one, or another name for one of them (R1)? A
+    temporary has no state, so its expression decides: a producer over a place, a clone or
+    an adapter of a lent iterator, the answer of a `peek` call. It borrows when its loans
+    are not empty, or when it is a parameter that borrows the storage of the caller."""
+    if not reads_lent_iterator(checker, value):
+        return False
+    if loans_of(checker, value):
+        return True
+    root = walk_place(value, Step.TRY).node
+    state = (checker.borrow_state.get(root.local) if isinstance(root, e.LocalRef)
+             else None)
+    return state is not None and row_of(state).borrows_itself
+
+
 def can_be_lent(checker: 'BorrowChecker', local: 'Owner') -> bool:
     """Can another name read the iterator that `local` holds or views as a lent one? A call
-    gives an opaque parameter of a copy no lent iterator (`TypeckResults.opaque_pokes_of`)."""
+    gives a parameter whose written type binds a type parameter no lent iterator (CE2449)."""
     owners = _owners_behind(checker, local)
     return owners is not None and not (len(owners) == 1
-                                       and _is_opaque_param(checker, owners[0]))
+                                       and binds_a_type_parameter(checker, owners[0]))
 
 
 def adapts_a_view(checker: 'BorrowChecker', value: object) -> bool:

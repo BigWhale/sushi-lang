@@ -1,7 +1,7 @@
 # A generic function with `T: Clone` can keep a clone of its parameter, and a clone of an
 # iterator borrows what the iterator borrows. So the call refuses a borrowed iterator, in each
 # form of the body. The fault is at the call, never in the copy.
-# EXPECT_ERROR_CODES_EXACT: CE2448, CE2448, CE2448, CE2448, CE2448, CE2448, CE2448, CE2448, CE2448, CE2448, CE2448, CE2448
+# EXPECT_ERROR_CODES_EXACT: CE2449, CE2449, CE2449, CE2449, CE2449, CE2449, CE2449, CE2449, CE2449, CE2449, CE2449, CE2449
 use <collections/iter>
 
 struct Tag:

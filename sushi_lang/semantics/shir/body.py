@@ -45,12 +45,15 @@ class ShirParam:
 @dataclass(slots=True)
 class ShirLocal:
     """`name` is None for a hidden local. `declared` is the type as WRITTEN, if any, and
-    `declared_loc` is where it is written."""
+    `declared_loc` is where it is written. A lambda parameter of a copy of a template has
+    the substituted type in `declared`, and the type that the template writes in
+    `template_type`."""
     id: LocalId
     name: Optional[str]
     declared: Optional[TypeRef]
     loc: Optional[Span]
     declared_loc: Optional[Span] = None
+    template_type: Optional[TypeRef] = None
 
 
 @dataclass(frozen=True, slots=True)

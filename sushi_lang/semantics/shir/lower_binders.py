@@ -64,7 +64,7 @@ def lower_lambda(lw: BodyLowerer, node: a.Lambda) -> e.Lambda:
 def _param(lw: BodyLowerer, param: a.Param) -> e.LambdaParam:
     local = lw.binder(param, param.name)
     lw.declare(local, param.name, written_param_type(param.ty), param.name_span,
-               param.type_span)
+               param.type_span, written_param_type(param.written_ty))
     return e.LambdaParam(local, param_mode(param).convention)
 
 

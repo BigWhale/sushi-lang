@@ -1,6 +1,6 @@
 # A generic `poke T` can store any `T`, so a call refuses a borrowed iterator there, as it
 # does for a generic `nom T`. A copy of the template has no error of its own.
-# EXPECT_ERROR_CODES_EXACT: CE2426, CE2426, CE2426, CE2426, CE2426
+# EXPECT_ERROR_CODES_EXACT: CE2449, CE2449, CE2449, CE2449, CE2449
 use <collections/iter>
 
 struct Box@(T):

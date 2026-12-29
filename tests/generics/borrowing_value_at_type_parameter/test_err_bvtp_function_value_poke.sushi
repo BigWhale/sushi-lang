@@ -1,0 +1,18 @@
+# The first program of #1656 with a lent iterator: the call of `go` refuses it, so the body
+# of a template never holds a lent iterator.
+# EXPECT_ERROR_CODES_EXACT: CE2449
+use <collections/iter>
+
+fn touch@(T)(poke T a) ~:
+    match (a, "x"):
+        (_, s) -> println(s)
+
+fn go@(T)(poke T a) ~:
+    let fn(poke T) -> ~ f = touch
+    f(poke a)
+
+fn main() i32:
+    let string text = "alpha beta".concat("")
+    let Iterator@(peek string) c = text.split_whitespace()
+    go(poke c)
+    return 0

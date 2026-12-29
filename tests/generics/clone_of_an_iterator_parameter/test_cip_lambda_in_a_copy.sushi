@@ -1,6 +1,8 @@
-# A lambda is a function value, so its `peek T` parameter can hold a borrowed iterator in a copy
-# of a template with no fault. The copy reports the call in the lambda.
-# EXPECT_ERROR_CODES_EXACT: CE2448
+# A `peek T` parameter of a lambda in a copy of a template holds an iterator that owns its
+# storage: a call refuses a borrowed one at the type parameter of the template.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_NO_LEAKS: true
+# EXPECT_STDOUT_EXACT: "0\n1\n2\n"
 use <collections/iter>
 
 fn dup@(T: Clone)(T a) T:
