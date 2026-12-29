@@ -85,10 +85,10 @@ def check_views(function: SlirFunction, *,
                 live_here = live(block.id, index) if changes else frozenset()
                 during = _read_by_the_callee(node) if changes else frozenset()
                 for view, regions in begun.items():
-                    if view in seen or killed_by(node) == view \
-                            or view in _written_through(node, addresses):
+                    if view in seen or view in _written_through(node, addresses) or (
+                            killed_by(node) == view and view not in during):
                         continue
-                    if view in live_here:
+                    if view in live_here and killed_by(node) != view:
                         found = changes
                     elif view in during:
                         found = [change for change in changes if change.frees or change.is_move]
@@ -288,12 +288,17 @@ def _written_through(node: st.SlirStatement | tm.SlirTerminator,
                      addresses: dict[LocalId, tuple[p.Place, ...]]) -> set[LocalId]:
     """The root local of each place that `node` writes or changes, and each address local
     that it writes through (the chain of a reference of a reference): a write through an
-    address local is no change of the region of that local."""
+    address local is no change of the region of that local. A write of a whole local that
+    is no address local is no write through it (`killed_by`)."""
+    def through_it(place: p.Place) -> bool:
+        return not isinstance(place, p.Local) or place.id in addresses
+
     places: list[p.Place] = []
-    if isinstance(node, st.Assign):
+    if isinstance(node, st.Assign) and through_it(node.place):
         places.append(node.place)
     elif isinstance(node, st.Call):
-        places.append(node.dest)
+        if through_it(node.dest):
+            places.append(node.dest)
         places += [operand.place for operand, convention in node.args
                    if isinstance(operand, p.Copy) and convention is Convention.INOUT]
     elif isinstance(node, (st.Drop, st.DropIfSet)):

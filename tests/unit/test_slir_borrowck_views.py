@@ -178,3 +178,11 @@ def test_a_view_of_a_view_reads_the_loans_of_the_first_view():
         _begin(4, _local(2)), _set(4, r.Use(_copy(2))), _poke(_local(1)), read_four))
     faults = check_views(function, var_changes=_no_var)
     assert [fault.view for fault in faults] == [LocalId(4)]
+
+
+def test_a_call_that_rebinds_its_view_argument_and_changes_the_owner_is_a_fault():
+    rebind = st.Call(_local(2), st.Direct("unit$renew", "renew"),
+                     ((_copy(2), GUARANTEED), (p.Copy(_local(1)), Convention.INOUT)),
+                     CHANGE, st.ChangeOrigin.POKE_ARGUMENT)
+    faults = _check(_live(1), _text(1), *_viewed(_local(1), _local(1)), rebind)
+    assert [fault.view for fault in faults] == [LocalId(2)]
