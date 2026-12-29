@@ -84,10 +84,17 @@ def _container(low: Lowering, producer: Builtin) -> p.Place:
 
 
 def _cursor(low: Lowering, stmt: s.Loop, source: s.Items) -> None:
-    """`Len` into a local, then the shape of a counted loop."""
+    """`Len` into a local, then the shape of a counted loop. The local of the length is
+    in a region over the container (or the owners of a view): each round reads it, and a
+    change that moves the storage of the container makes it stale."""
     producer = _producer(low, source.iterable)
     base = _container(low, producer)
     count = arrays.length_of(low, base, low.type_of(producer.recv), stmt.loc)
+    if isinstance(count, p.Copy) and isinstance(count.place, p.Local):
+        root = p.root_of(base)
+        viewed = isinstance(root, p.Local) and low.locals[root.id.index].view
+        low.emit(low.placement.begin_region(
+            count.place.id, views.owners_of(low, base) if viewed else [base], stmt.loc))
     ctl.counted_walk(low, stmt, count, lambda at: _binds(source, p.Index(base, at)))
 
 

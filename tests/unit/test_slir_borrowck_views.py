@@ -17,7 +17,7 @@ from sushi_lang.semantics.slir import statements as st
 from sushi_lang.semantics.slir.borrowck.views import check_views
 from sushi_lang.semantics.slir.function import SlirBlock, SlirFunction, SlirLocal
 from sushi_lang.semantics.slir.ids import BlockId, BorrowId, LocalId
-from sushi_lang.semantics.typesys import BorrowMode, DynamicArrayType, StructType, Type
+from sushi_lang.semantics.typesys import BorrowMode, BuiltinType, DynamicArrayType, StructType, Type
 
 from tests.unit.test_slir_verifier import (
     BLANK, GUARANTEED, I32, SPAN, STRING, _block, _copy, _goto, _live, _local, _ret, _set,
@@ -27,6 +27,7 @@ CHANGE = Span(5, 5, 5, 20)
 READS = (Span(6, 5, 6, 9), Span(7, 5, 7, 9), Span(8, 5, 8, 9))
 PAIR = StructType(name="Pair", fields=(("left", STRING), ("right", STRING)))
 STRINGS = DynamicArrayType(STRING)
+I64 = BuiltinType.I64
 
 
 def _function(types: list[Type], views: set[int], *blocks: SlirBlock) -> SlirFunction:
@@ -159,3 +160,11 @@ def test_a_call_that_changes_the_owner_of_its_own_argument_is_a_fault():
 def test_a_call_that_changes_another_owner_of_its_argument_is_no_fault():
     assert _check(_live(1), _text(1), _live(4), _text(4), *_viewed(_local(1), _local(1)),
                   _three(2, 4), types=[BLANK, STRING, STRING, BLANK, STRING]) == []
+
+
+def test_the_length_of_a_walk_is_reached_by_a_change_of_the_container_only():
+    zero = p.Index(_local(1), p.Const(k.Int(0, I32)))
+    types: list[Type] = [BLANK, STRINGS, I64, BLANK]
+    walk = [_live(2), _begin(2, _local(1)), _set(2, r.Len(_local(1)))]
+    assert _check(*walk, _poke(zero), _read(READS[0]), types=types) == []
+    assert len(_check(*walk, _poke(_local(1)), _read(READS[0]), types=types)) == 1

@@ -18,7 +18,7 @@ from dataclasses import dataclass
 from typing import Callable, Iterable, Optional
 
 from sushi_lang.internals.report import Span
-from sushi_lang.semantics.method_effects import answers_address
+from sushi_lang.semantics.method_effects import EFFECT_FAMILIES, answers_address, effect_of
 from sushi_lang.semantics.param_modes import Convention
 from sushi_lang.semantics.shir.callee import BuiltinMethod
 from sushi_lang.semantics.slir import places as p
@@ -30,6 +30,7 @@ from sushi_lang.semantics.slir.borrowck.touches import Touch, through, touches
 from sushi_lang.semantics.slir.function import SlirBlock, SlirFunction
 from sushi_lang.semantics.slir.ids import BlockId, LocalId
 from sushi_lang.semantics.slir.verify_flow import overlaps, successors
+from sushi_lang.semantics.typesys import BuiltinType
 
 #: The code of a change of an owner while a view of it is live.
 CHANGED_WHILE_VIEWED = "CE2412"
@@ -93,7 +94,11 @@ def check_views(function: SlirFunction, *,
                         found = [change for change in changes if change.frees or change.is_move]
                     else:
                         continue
-                    hit = _first_hit(found, [begins[at] for at in sorted(regions)], addresses)
+                    if _reads_the_spine(function, view):
+                        found = [] if _keeps_the_storage(node) else [
+                            change for change in found if change.frees or change.is_move]
+                    hit = _first_hit(found, [begins[at] for at in sorted(regions)], addresses,
+                                     _reads_the_spine(function, view))
                     if hit is None:
                         continue
                     seen.add(view)
@@ -170,7 +175,7 @@ def _key(span: Span) -> tuple[int, int, int, int]:
 
 
 def _first_hit(changes: list[Touch], regions: list[st.BeginBorrow],
-               addresses: dict[LocalId, tuple[p.Place, ...]]
+               addresses: dict[LocalId, tuple[p.Place, ...]], spine: bool = False
                ) -> Optional[tuple[Touch, st.BeginBorrow]]:
     """The first change that reaches a loan of a region. A loan of an address local is
     also a loan of each place that the local names: a view of a reference reads them."""
@@ -178,18 +183,38 @@ def _first_hit(changes: list[Touch], regions: list[st.BeginBorrow],
         for region in regions:
             loans = [found for loan in region.loans
                      for found in (loan, *through(loan, addresses))]
-            if any(_reaches(change, loan) for loan in loans):
+            if any(_reaches(change, loan, spine) for loan in loans):
                 return change, region
     return None
 
 
-def _reaches(change: Touch, loan: p.Place) -> bool:
+def _reaches(change: Touch, loan: p.Place, spine: bool = False) -> bool:
     """Whether `change` reaches the storage that `loan` names. A write that frees nothing
     and moves nothing, of a part under the loan (a plain element or field), keeps the
-    storage of the view: the view reads the new value."""
+    storage of the view: the view reads the new value. A view of the `spine` of its loans
+    (the length that a walk reads) is reached by no change of a part under them."""
     if not same_storage(change.place, loan):
         return False
-    return change.frees or change.is_move or not _under(_blind(change.place), _blind(loan))
+    under = _under(_blind(change.place), _blind(loan))
+    if spine and under:
+        return False
+    return change.frees or change.is_move or not under
+
+
+def _reads_the_spine(function: SlirFunction, view: LocalId) -> bool:
+    """Whether the region of `view` is over the container of a walk only: the view is a
+    plain number (the length that each round reads), which holds no part."""
+    ty = function.locals[view.index].ty
+    return isinstance(ty, BuiltinType) and ty is not BuiltinType.STRING
+
+
+def _keeps_the_storage(node: st.SlirStatement | tm.SlirTerminator) -> bool:
+    """Whether `node` calls a built-in method that writes its receiver in place (`fill`,
+    `reverse`): the storage and the length stay (#956)."""
+    return (isinstance(node, st.Call) and isinstance(node.callee, st.Builtin)
+            and isinstance(node.callee.method, BuiltinMethod)
+            and node.callee.method.family in EFFECT_FAMILIES
+            and not effect_of(node.callee.method.name).moves_storage)
 
 
 def _under(place: p.Place, loan: p.Place) -> bool:
