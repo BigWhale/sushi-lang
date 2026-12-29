@@ -12,6 +12,7 @@ its types only.
 """
 from __future__ import annotations
 
+from dataclasses import replace
 from functools import partial
 from typing import TYPE_CHECKING, Optional
 
@@ -93,6 +94,10 @@ def call(low: Lowering, node: e.Call) -> Value:
             and not answers_an_iterator(low.type_of(node))):
         return views.view_of_answer(low, node, value, sources,
                                     isinstance(resolved.callee, Method))
+    if sources is not None and answers_an_iterator(low.type_of(node)):
+        owners = views.view_of_answer(low, node, value, sources,
+                                      isinstance(resolved.callee, Method)).owners
+        return replace(value, lent_owners=owners)
     return value
 
 

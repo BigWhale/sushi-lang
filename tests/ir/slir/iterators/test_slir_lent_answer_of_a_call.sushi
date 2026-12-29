@@ -1,0 +1,19 @@
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "alpha\nbeta\n"
+# EXPECT_NO_LEAKS
+# EXPECT_DUMP_SLIR: test_slir_lent_answer_of_a_call.slir
+# The answer of a call with a `peek` return of a lent iterator owns its value and walks the
+# storage of its sources: the temporary that holds it has a region over their owners.
+use <collections/iter>
+
+fn view(peek string s) peek Iterator@(peek string) | StdError:
+    return Result.Ok(s.split_whitespace())
+
+fn main() i32:
+    let string text = "alpha beta".concat("")
+    match view(peek text):
+        Result.Ok(j) ->
+            foreach(w in j.clone()):
+                println(w)
+        Result.Err(_) -> println("no words")
+    return 0

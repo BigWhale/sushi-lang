@@ -1,0 +1,88 @@
+unit test_slir_clone_of_a_lent_iterator
+
+fn total(_1: Iterator@(i32) @owned, _2: i32 @guaranteed) -> i32 {
+    let _0: i32
+    let _3: i32                            // n
+    let _4: Maybe@(i32)
+    let _5: i32
+    let _6: i32                            // x
+
+  bb0:
+    StorageLive(_3)
+    _3 = copy _2
+    StorageLive(_4)
+    goto -> bb1
+
+  bb1:
+    _4 = call indirect(copy _1)()
+    StorageLive(_5)
+    _5 = discriminant(_4)
+    switchInt(copy _5) -> [1: bb3, otherwise: bb2]
+
+  bb2:
+    StorageDead(_5)
+    StorageLive(_6)
+    _6 = copy ((_4 as Some).0)
+    _3 = user copy _3 + copy _6
+    StorageDead(_6)
+    goto -> bb1
+
+  bb3:
+    StorageDead(_5)
+    goto -> bb4
+
+  bb4:
+    StorageDead(_4)
+    _0 = copy _3
+    StorageDead(_3)
+    Drop(_1)
+    return
+}
+
+fn main() -> i32 {
+    let _0: i32
+    let _1: i32[]                          // a
+    let _2: Iterator@(i32)
+    let _3: i32
+    let _4: Iterator@(i32) view            // j
+    let _5: i32                            // k
+    let _6: Iterator@(i32)
+    let _7: i32
+    let _8: ~
+
+  bb0:
+    StorageLive(_1)
+    _1 = [const 100_i32, const 200_i32]
+    StorageLive(_2)
+    BeginBorrow(b0, [_1], peek, for _2)
+    _2 = iterator elements lent, heap: false(copy _1)
+    StorageLive(_3)
+    _3 = const 0_i32
+    StorageLive(_4)
+    BeginBorrow(b1, [_2], peek, for _4)
+    _4 = copy _2
+    StorageLive(_5)
+    _5 = copy _3
+    StorageLive(_6)
+    BeginBorrow(b2, [_2], peek, for _6)
+    _6 = clone(copy _4)
+    StorageLive(_7)
+    _7 = call @total(move _6 @owned, copy _5 @guaranteed)
+    StorageLive(_8)
+    _8 = call builtin println@(i32)(copy _7 @guaranteed)
+    StorageDead(_8)
+    StorageDead(_7)
+    StorageDead(_6)
+    StorageDead(_5)
+    StorageDead(_4)
+    goto -> bb1
+
+  bb1:
+    StorageDead(_3)
+    Drop(_2)
+    StorageDead(_2)
+    _0 = const 0_i32
+    Drop(_1)
+    StorageDead(_1)
+    return
+}

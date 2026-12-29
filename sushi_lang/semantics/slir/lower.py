@@ -106,8 +106,8 @@ from sushi_lang.semantics.slir.verify import SlirVerifier
 from sushi_lang.semantics.generics.types import TypeParameter
 from sushi_lang.semantics.passes.var_changes import VarChangeSummary
 from sushi_lang.semantics.typesys import (
-    BorrowMode, BuiltinType, ReferenceType, StructType, Type, UnknownType, deref_type,
-    owns_resource)
+    BorrowMode, BuiltinType, IteratorType, ReferenceType, StructType, Type, UnknownType,
+    deref_type, owns_resource)
 from sushi_lang.semantics.unit_symbols import declaring_unit
 
 if TYPE_CHECKING:
@@ -582,12 +582,27 @@ class Lowering:
 
     def _lent_owners(self, value: Value) -> list[p.Place]:
         """The owners of the container of a lent producer: its temporary walks their storage
-        after the statement goes on, so it has a region over them."""
+        after the statement goes on, so it has a region over them. The clone of a lent
+        iterator walks the same storage: its region is over the owners of the iterator. A
+        call that answers a lent iterator names the owners that it walks (`lent_owners`)."""
+        if (isinstance(value, r.Clone) and isinstance(value.operand, p.Copy)
+                and isinstance(value.operand.place, p.Local)
+                and isinstance(self.locals[value.operand.place.id.index].ty, IteratorType)):
+            return self._owners_of_a_lent(value.operand.place.id)
+        if isinstance(value, CallValue):
+            return list(value.lent_owners)
         if not (isinstance(value, r.Aggregate) and isinstance(value.kind, r.AggIterator)
                 and getattr(value.kind.source, "lent", False) and value.parts
                 and isinstance(value.parts[0], p.Copy)):
             return []
         return views.owners_of(self, value.parts[0].place)
+
+    def _owners_of_a_lent(self, local: LocalId) -> list[p.Place]:
+        """The owners that a lent iterator in `local` walks: the owners of the open regions
+        of the local (a view of it, or an owning lent iterator in a region of its own). A
+        clone has a cursor of its own, so a move of `local` does not reach it (#1646)."""
+        return list(dict.fromkeys(owner for region in self.placement.open_regions()
+                                  if region.view == local for owner in region.owners))
 
     # -- values and operands -------------------------------------------------------------
 
