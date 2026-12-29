@@ -41,7 +41,7 @@ if TYPE_CHECKING:
     from sushi_lang.semantics.shir.typeck import TypeckResults
 
     from . import BorrowChecker
-    from .state import BorrowState, Owner
+    from .state import BorrowState, HeldPlace, Owner
 
 
 class View(NamedTuple):
@@ -83,10 +83,23 @@ def note_binder(checker: 'BorrowChecker', state: 'BorrowState', body: ShirBlock)
 
 def _keep(checker: 'BorrowChecker', state: 'BorrowState', block: ShirBlock, index: int) -> None:
     from .iterators import went_on
-    owners = tuple(owner for owner in state.borrows_from
-                   if owner not in state.copies and not went_on(checker, owner))
+    from .loans import loan_closure
+
+    def counts(view: 'BorrowState', owner: 'Owner') -> bool:
+        return owner not in view.copies and not went_on(checker, owner)
+
+    def behind(owner: 'Owner') -> Optional[tuple[tuple[HeldPlace, ...], bool]]:
+        view = checker.borrow_state.get(owner)
+        if view is None or not view.places:
+            return None
+        return (tuple(held for held in view.places if counts(view, held.owner)),
+                row_of(view).owns_value_and_borrows)
+
+    owners = tuple(owner for owner in state.borrows_from if counts(state, owner))
     loans = tuple(Loan(held.owner, held.place.steps, held.place.exact)
-                  for held in state.places if held.owner in owners)
+                  for held in loan_closure(
+                      (held for held in state.places if held.owner in owners), behind)
+                  if counts(state, held.owner))
     checker.views.setdefault(state.local, View(owners, state.extra_owners, block, index, loans))
 
 

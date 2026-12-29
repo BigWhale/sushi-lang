@@ -4,14 +4,20 @@ A view reads storage that another name owns. A loan is one owner and the place u
 (`HeldPlace`). `loans_of` is one table, `LOAN_ARMS`, with one arm for each SHIR expression
 class (gate `tests/unit/test_borrow_loans_of_is_total.py`):
 
-- a name: the name at the whole place, and the loans of the name, for each kind (R1: a view
-  of a whole value is another name for it). A lent iterator gives what it borrows;
+- a name: the name at the whole place, and the owners of the name that its kind lends
+  (`KindRow.lends_its_owners`). A lent iterator gives what it borrows;
 - a field, an element, a slice, a `??`, a `nom` take: the loans of the root of the place, with
   the steps of the place;
 - a call with a `peek` return: the loans of its sources; a call whose answer is a view of its
   receiver: the loans of the receiver; a lent iterator: the loans of its inputs;
 - a literal and a constant: no loan, the program keeps the storage;
 - any other value: a temporary (`TemporaryOwner`), freed at the end of its statement.
+
+R1 (a view of a whole value is another name for it) is not in the name arm. It is in two
+places: the owner sets of the pass (the kind column `KindRow.judged_by_its_owners`, and
+`name_behind`), and the `Loan` rows that SLIR reads (`loan_closure`, written by
+`regions._keep`): the rows of a view are the closure over the views, with the places
+composed.
 
 Each place where a view starts gives the answer to `state.record_loans`. No other code builds
 an owner set. The private functions below are the arms and their walks.
@@ -112,6 +118,35 @@ def _as_loans(owners: Iterable['Owner'], places: Iterable[HeldPlace]) -> Loans:
     for owner in dict.fromkeys(owners):
         known = tuple(held for held in places if held.owner == owner)
         found.extend(known or (HeldPlace(owner, Place()),))
+    return tuple(found)
+
+
+Behind = Callable[['Owner'], Optional[tuple[Loans, bool]]]
+
+
+def loan_closure(loans: Iterable[HeldPlace], behind: Behind) -> Loans:
+    """`loans`, and through each owner that is a view itself, the loans of that view, with
+    the places composed (R1): the `Loan` rows of a view. `behind(owner)` gives the places
+    that the view `owner` reads, and whether it is a lent iterator, which reads any part of
+    what it walks; None when `owner` is no view."""
+    found: dict[HeldPlace, None] = {}
+
+    def add(held: HeldPlace, chain: frozenset['Owner']) -> None:
+        if held in found:
+            return
+        found[held] = None
+        view = behind(held.owner)
+        if view is None:
+            return
+        places, walks = view
+        for under in places:
+            if under.owner == held.owner or under.owner in chain:
+                continue
+            place = Place(under.place.steps) if walks else under.place.then(held.place)
+            add(HeldPlace(under.owner, place), chain | {under.owner})
+
+    for held in loans:
+        add(held, frozenset({held.owner}))
     return tuple(found)
 
 
