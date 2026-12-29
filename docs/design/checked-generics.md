@@ -214,9 +214,10 @@ promise "`T` holds no resource". That promise is the predefined perk `Clone`.
   [CE4018](../error-catalog.md#ce4018). [CE2431](../error-catalog.md#ce2431) is not used: its message says "it owns a resource", and an
   opaque `T` only MAY own one.
 - An iterator satisfies `Clone`, but the clone of a borrowed iterator borrows what the iterator
-  borrows. The template takes a clone of `T` as an independent value, so a call cannot give a
-  borrowed iterator to a parameter of the type `T: Clone` that is not `nom`: this is [CE2448](../error-catalog.md#ce2448)
-  at the call ([iteration.md](iteration.md), ruling 10). An owned iterator is legal.
+  borrows. The template takes a clone of `T` as an independent value. A borrowed iterator binds
+  no type parameter, so a call cannot give one to a parameter of the type `T`, with a bound or
+  with none: this is [CE2449](../error-catalog.md#ce2449) at the call (section 9,
+  [iteration.md](iteration.md), ruling 10). An owned iterator is legal.
 
 ```sushi
 fn twice@(T: Clone)(T x) List@(T):
@@ -598,20 +599,25 @@ Some facts exist only for a concrete type. They stay per instance (R7):
 | E3 | section 7 |
 | a lambda parameter that owns for this type argument ([CE2094](../error-catalog.md#ce2094)) | `\|T y\|` owns when `T` is a `List@(i32)`; `\|List@(T) y\|` owns for every `T` and is refused at the template |
 | a call that gives an iterator, or a `Result` of one, to a `peek T` return ([CE2447](../error-catalog.md#ce2447)) | a view answers each other type, but an iterator owns its state. The signature is sufficient, so the call is refused and no copy is cut; a call in the body of a copy is refused in that copy |
-| a call that gives a borrowed iterator to a parameter with `T: Clone` ([CE2448](../error-catalog.md#ce2448)) | a lambda is a function value, so its `peek T` parameter can hold a borrowed iterator in a copy. A `T` parameter of the template with the bound holds an owned one, so its call is legal |
 
 Every other rule runs once, on the template. A copy of a clean, checked template reports
 only the remainder:
 
 - an ERROR of the copy is E3 ([CE2084](../error-catalog.md#ce2084)), the lambda-parameter rule ([CE2094](../error-catalog.md#ce2094),
   through `owns_resource(..., opaque_owns=False)` at the template), a call that gives an
-  iterator to a `peek T` return ([CE2447](../error-catalog.md#ce2447)), or a call that gives a
-  borrowed iterator to a parameter with `T: Clone` ([CE2448](../error-catalog.md#ce2448)). Any other error of such
+  iterator to a `peek T` return ([CE2447](../error-catalog.md#ce2447)). Any other error of such
   a copy is the internal error [CE0149](../error-catalog.md#ce0149): the template check missed a fault, and the
   message keeps the code and the text that the copy reported;
 - a WARNING of the copy is dropped only when it repeats a warning of the template at the
   same code and span. Another warning stays: for example [CW2001](../error-catalog.md#cw2001), a discarded
   `Result`, where `T` is a `Result` in this copy.
+
+A value that owns itself and borrows (a lent iterator) is no part of the remainder: it never
+binds a type parameter. The call refuses it in the caller
+([CE2449](../error-catalog.md#ce2449), section 9), so the body of a copy holds a `T` that owns
+or is plain, and never one that borrows. A name of the copy whose written type binds a type
+parameter is judged as such a `T`, a lambda parameter included (it keeps the written type of
+the template). So no copy reports a fault of a value that borrows.
 
 The copies cut after the per-unit loop (generic-target extension copies, array copies and
 late function instances) go through one loop, `_check_copies`
@@ -631,7 +637,12 @@ late function instances) go through one loop, `_check_copies`
   fault.
 - **A type argument that does not satisfy a constraint** is [CE4006](../error-catalog.md#ce4006) (or [CE2090](../error-catalog.md#ce2090) for a
   pack) at the call. An iterator for the `T` of a `peek T` return is [CE2447](../error-catalog.md#ce2447)
-  at the call, and a borrowed iterator for a `T: Clone` parameter is [CE2448](../error-catalog.md#ce2448). The body of the template reports nothing for it.
+  at the call. The body of the template reports nothing for it.
+- **A value that owns itself and borrows** cannot bind a type parameter: an argument, a
+  receiver or an argument of a call of a function value at a parameter whose written type is
+  a type parameter, in each mode, is [CE2449](../error-catalog.md#ce2449) at the argument, in
+  the caller. One rule, one check and one code for each position. The template is then
+  correct for each `T` that it can get, and its copy reports nothing for it.
 - **A clean template** gives its copies only the per-instance remainder (section 8.2).
   Any other error of such a copy is [CE0149](../error-catalog.md#ce0149), an internal error, and no fault of the
   template is reported a second time from a copy.
@@ -711,7 +722,7 @@ layout for it.
 | [CE0148](../error-catalog.md#ce0148) | `internal.py` | an opaque parameter reached a program table (internal, the end-of-analysis backstop) |
 | [CE0149](../error-catalog.md#ce0149) | `internal.py` | a copy of a clean, checked template reports an error outside the per-instance remainder (internal) |
 | [CE2447](../error-catalog.md#ce2447) | `borrow.py` | an iterator, or a `Result` of one, as the `T` of a `peek T` return, at the call (8.2) |
-| [CE2448](../error-catalog.md#ce2448) | `borrow.py` | a borrowed iterator at a parameter with `T: Clone` that is not `nom`, at the call (3.3) |
+| [CE2449](../error-catalog.md#ce2449) | `borrow.py` | a value that owns itself and borrows at a parameter whose written type is a type parameter, at the call (9) |
 
 ### 11.2 Reused codes
 

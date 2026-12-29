@@ -467,8 +467,9 @@ answer. `peek Iterator@(T) | E` gives the iterator in the `Ok` payload.
 **A lent iterator parameter.** A parameter holds a lent iterator when its mode is `nom` and
 its WRITTEN type is `Iterator@(...)`, bare or behind a unit alias (`it.Iterator@(...)`).
 This is one predicate (`holds_lent_iterator`, `semantics/lent_iterator_params.py`). A
-generic `nom T` stays owned-only, also when `T` is an iterator: it can keep the value, so a
-lent iterator at that position is [CE2411](../error-catalog.md#ce2411) at the call.
+generic `nom T` stays owned-only, also when `T` is an iterator: a lent iterator binds no type
+parameter, so it is [CE2449](../error-catalog.md#ce2449) at the call ("A type parameter",
+below).
 
 ```sushi
 use <collections/iter>
@@ -522,10 +523,11 @@ fn main() i32:
 - **A `peek` return** can give back the parameter, or a lazy adapter over it. The parameter
   is a member of the source set of the `peek` return (`borrow-model.md` §10h). The answer
   borrows the owners of the caller's argument; an owned argument gives no owner.
-- **A function value.** A function value of type `fn(nom Iterator@(...)) -> ...` takes a
-  lent iterator at that position. A function whose written parameter at that position does
-  not hold a lent iterator (a generic `nom T` at `T = Iterator@(...)`) cannot become such a
-  value: [CE2093](../error-catalog.md#ce2093).
+- **A function value.** A call of a function value can give a lent iterator to each
+  parameter of an iterator type. A function whose written parameter at that position is a
+  type parameter (a generic `nom T`, `poke T` or `T` at `T = Iterator@(...)`) cannot become
+  such a value: [CE2093](../error-catalog.md#ce2093). A copy of a template takes such a value
+  with no error, because the template took it at a type parameter.
 
 **A store in an iterator parameter** (#1643). The caller reads the iterator that it gave as
 the value that its `let` was bound to, and it cannot see a store in the callee. So a store of an
@@ -540,12 +542,27 @@ string literal, and an iterator that lends no part of an item (`it := 5..7`), be
 views nothing. The escape is a function that returns the new iterator. The checks are
 `can_be_lent` and `adds_owned_storage`, `semantics/passes/borrow/iterators.py`.
 
-A generic `poke T` parameter can store any `T`, and the template is legal for other types. So the
-call answers for it: a lent iterator at a `poke T` parameter is CE2426, also when the body stores
-nothing, and an owned iterator is legal. A function value of such a function at an iterator type
-that lends its items is **[CE2093](../error-catalog.md#ce2093)**, because the function type does
-not show that the parameter is a `T`. A `poke Iterator@(...)` parameter as written takes a lent
-iterator.
+**A type parameter** (ruling of 2026-12-29, #1656). A value that owns itself and
+borrows cannot bind a type parameter. A lent iterator is such a value: it owns its cursor, and
+it borrows the storage that it walks. Its type does not say that it borrows, and a template is
+checked one time with `T` as a type that the check knows nothing about, so its body can keep,
+clone, store and return a `T`. So the call refuses a lent iterator, a parameter written as
+`Iterator@(...)`, a `Result` that holds one, and another name for one of them, at each
+parameter whose written type is a type parameter, in each mode (`T`, `peek T`, `poke T`,
+`nom T`) and as the `Ok` type of a written `Result@(T, E)`:
+**[CE2449](../error-catalog.md#ce2449)**, at the argument, with a note at the parameter. The
+rule is the same for a function, a method with a type parameter of its own, a static, a
+method of a generic target, a pack, and a call of a function value. An iterator that owns its
+storage (`0..3`, an iterator over a temporary) is legal there, and so is each value that
+borrows nothing. The escape is a parameter written as `Iterator@(...)`, which knows that its
+value borrows. In a copy of a template, a name whose written type binds a type parameter thus
+holds an owned iterator: its clone has no owner, and a store in it has no error
+(`binds_a_type_parameter`, `semantics/passes/borrow/iterators.py`). The check is
+`reject_borrowing_value_at_type_parameter`, `semantics/passes/borrow/calls.py`, over the type
+parameter row of the call (`TypeckResults.type_parameters_of`). A construction of a generic
+struct or enum is no such position: a field does not know that its value borrows, so a lent
+iterator there is [CE2411](../error-catalog.md#ce2411). A `peek T` return of an iterator is
+[CE2447](../error-catalog.md#ce2447), also when the iterator owns its storage.
 
 **`.clone()` copies the cursor, not the container.** The clone of a lent iterator borrows
 the same owners, and its cursor is a heap copy that its `drop_fn` frees. The clone of an
@@ -570,18 +587,10 @@ a lent iterator that no name holds (`match (xs.iter(), 1):`) freezes the owners 
 its last use, as a `let` does (**[CE2412](../error-catalog.md#ce2412)**).
 
 **A generic parameter with the bound `Clone`** (#1650). `fn dup@(T: Clone)(T a) T` can return
-`a.clone()`, and the template is legal for other types. So the call answers for it: a lent
-iterator at a parameter that is not `nom`, with the written type `T` or `Result@(T, E)`, is
-**[CE2448](../error-catalog.md#ce2448)**, also with `peek` or `poke`, and also when the body only
-walks the clone (the `init` of the two `fold` forms of `<collections/iter>` is such a parameter).
-The iterator that a call gives there is thus an owned one, and in the copy the clone has no
-owner: it can leave, and it can live after a change of the parameter. This rule has no exception
-for an iterator that lends no part of an item: a clone of an `Iterator@(i32)` over an `i32[]`
-reads that array. A parameter with no bound `Clone` can hold a lent iterator, and its body cannot
-clone it or give it to a parameter with the bound. A function value of such a function at an
-iterator type is **[CE2093](../error-catalog.md#ce2093)**. The parameters of a call are its cloned
-row (`cloned_params`, `semantics/lent_iterator_params.py`). When a `poke T` parameter breaks this
-rule and the rule of a store, CE2426 is the one error.
+`a.clone()`. A clone of an iterator borrows what the iterator borrows, so this is one case of
+the rule of a type parameter: a lent iterator there is CE2449, also when the body only walks the
+clone, and also for an iterator that lends no part of an item, because a clone of an
+`Iterator@(i32)` over an `i32[]` reads that array.
 
 A `let` of a `Result` that holds a lent iterator owns the state of the iterator, as a `let` of
 the iterator does, and it borrows the storage of the owners. The two facts give two rules:
@@ -742,8 +751,9 @@ side while the result lives is [CE2412](../error-catalog.md#ce2412). The result 
 temporaries of its inputs too: a `let` of `words(make()).skip(1)` is
 [CE2444](../error-catalog.md#ce2444) (#1645, `borrow-model.md` §10h). The `init` of `fold` is
 no such position: `fold` can give it back as its answer, which is an owned value. So a lent
-iterator there is [CE2411](../error-catalog.md#ce2411), as at a `nom T` parameter (#1653), and
-an iterator that owns its storage is legal. A user function takes
+iterator there is [CE2411](../error-catalog.md#ce2411) (#1653), and an iterator that owns its
+storage is legal. At a `nom T` parameter of a program it is
+[CE2449](../error-catalog.md#ce2449) (ruling 10). A user function takes
 a lent iterator at a `nom Iterator@(...)` parameter (ruling 10, "A lent iterator
 parameter"), and it can adapt it there with these adapters. A `foreach` over a lent value
 that a `let` does not hold (an adapter chain, `it.clone()`) freezes its owners for the
@@ -1011,6 +1021,12 @@ lent chain moves its state to the heap, and the owners are held for the call
 into a container and a capture. A `poke self` receiver is a `poke` place, so the body can
 call `self.next()` (ruling 12) and the caller walks on from where the method stopped. A
 plain or a `peek` receiver borrows the iterator, and it cannot move the cursor.
+
+**A parameter of type `T`.** `T` of `extend@(T) Iterator@(T)` is the value type of the item,
+and it is a type parameter of the method. So a parameter of the method that is written as `T`
+binds a type parameter, and a lent iterator there is [CE2449](../error-catalog.md#ce2449)
+(ruling 10). The receiver is written as `Iterator@(T)`, so it knows that its value borrows,
+and it takes a lent iterator.
 
 **No static.** `Iterator.name()` reaches only the built-in statics of the iterator
 (`Iterator.new`), so a static on an iterator target could never be called:

@@ -688,8 +688,7 @@ the value of a pattern (7.8). That covers more than types:
 | the symbol of the global of the `var` that a `StorageRef` names (`global_symbol`) | the `StorageRef`'s `shir_id` |
 | the source positions of a call of a function or a method with a `peek` return: the arguments whose owners the answer borrows (`sources_of`) | the call's `shir_id` |
 | the lent positions of a call: the argument index of each parameter that takes a lent iterator, `nom Iterator@(T)` as written (`lent_positions_of`) | the call's `shir_id` |
-| the opaque `poke` positions of a call: the argument index of each `poke` parameter that holds an iterator which its written type does not name, `poke T` (`opaque_pokes_of`) | the call's `shir_id` |
-| the cloned parameters of a call: each parameter that is not `nom` and that holds an iterator which the body can clone and keep, `T: Clone`, with its place in the template (`cloned_params_of`) | the call's `shir_id` |
+| the type parameters of a call: each parameter, and the receiver, whose written type binds a type parameter, with its place in the template (`type_parameters_of`) | the call's `shir_id` |
 | whether a `List@(T)` value is lent as a `T[]` at a plain or a `peek` parameter or receiver (`is_list_lend`); SLIR lowering makes the whole-list view of it | the lent node's `shir_id` |
 
 A pattern value is not a row: a `Literal` or an `IntRange` has no row of its own (7.8).
@@ -750,13 +749,10 @@ copy of a template reads the parameters of the template, never the substituted o
 call of a function value reads the declared modes and the parameter types of its function
 type. A call with no such parameter has no row, and `lent_positions_of` answers the empty
 set. The writer is `passes/types/lent_iterators.py`.
-The opaque poke row of a call has the opposite question: a `poke` parameter that holds an
-iterator, or a `Result` of one, which its WRITTEN type does not name (`opaque_poke_positions`, the
-same two modules). `borrow` refuses a lent iterator there
-([CE2426](../error-catalog.md#ce2426)). The cloned row (`cloned_params`, the same two modules) has
-each parameter that is not `nom`, whose written type is a type parameter with the bound `Clone`
-or a `Result` of one, and that holds an iterator. `borrow` refuses a lent iterator there too
-([CE2448](../error-catalog.md#ce2448)).
+The type parameter row of a call has each parameter, and the receiver, whose WRITTEN type is a
+type parameter, in each mode, or a written `Result@(T, E)` (`type_parameter_sites`, the same two
+modules). `borrow` refuses a value that owns itself and borrows there
+([CE2449](../error-catalog.md#ce2449)): no such value binds a type parameter.
 
 The completeness check is `check_answers` in `semantics/shir/typeck_check.py`. It walks the
 body through the one walk of the SHIR tree (`semantics/shir/walk.py`). A missing answer is

@@ -2535,7 +2535,7 @@ A `let` initializer, the value of a destructuring `let` and a `return` take a wh
 
 **Help:** `use the iterator in place, or give the function the container that the iterator walks`
 
-A `peek T` return gives a view of a value that the caller keeps. An iterator has a position that changes, so an answer that is an iterator owns its state, and a body cannot return a borrowed one ([CE2411](#ce2411) in a concrete function; see [the borrow model](design/borrow-model.md), S10h). The type argument is judged from the signature at each call, with a note at the return type of the template. `T` is no iterator and no `Result` of one, in `peek T`, `peek T | E` and `peek (Result@(T, E))`. A struct, a tuple, a `Maybe` or an array that holds an iterator is legal: the answer is a view. A clone in the body does not help, because a clone is an owned value and no borrow of a source ([CE2443](#ce2443)).
+A `peek T` return gives a view of a value that the caller keeps. An iterator has a position that changes, so an answer that is an iterator owns its state, and a body cannot return a borrowed one ([CE2411](#ce2411) in a concrete function; see [the borrow model](design/borrow-model.md), S10h). The type argument is judged from the signature at each call, with a note at the return type of the template. `T` is no iterator and no `Result` of one, in `peek T`, `peek T | E` and `peek (Result@(T, E))`. A struct, a tuple, a `Maybe` or an array that holds an iterator is legal: the answer is a view. A clone in the body does not help, because a clone is an owned value and no borrow of a source ([CE2443](#ce2443)). The rule is not that of [CE2449](#ce2449): it refuses an iterator that owns its storage too.
 
 ### CE2449 {#ce2449}
 

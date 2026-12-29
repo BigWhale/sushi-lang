@@ -453,6 +453,7 @@ _add(ErrorMessage("CE2447", Severity.ERROR,
     "in `peek T`, `peek T | E` and `peek (Result@(T, E))`. A struct, a tuple, a `Maybe` or "
     "an array that holds an iterator is legal: the answer is a view. A clone in the body "
     "does not help, because a clone is an owned value and no borrow of a source (CE2443). "
+    "The rule is not that of CE2449: it refuses an iterator that owns its storage too. "
     "Use the iterator in place, or give the function the container that the iterator walks."))
 
 _add(ErrorMessage("CE2449", Severity.ERROR,
