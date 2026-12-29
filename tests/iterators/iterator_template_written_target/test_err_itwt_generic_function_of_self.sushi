@@ -1,0 +1,21 @@
+# A call of a generic function with an `Iterator@(U)` parameter that gives it `self` fails in
+# the copy for a receiver that lends its items, and only there: CE2136, a user error and no
+# internal error.
+# EXPECT_ERROR_CODES_EXACT: CE2136
+use <collections/iter>
+
+fn count@(U)(nom Iterator@(U) it) i32:
+    let i32 k = 0
+    foreach(_ in it):
+        k := k + 1
+    return k
+
+extend@(T) Iterator@(T) n(nom self) i32:
+    return count(nom self)
+
+fn main() i32:
+    let Iterator@(i32) r = 0..3
+    println(r.n())
+    let string text = "a b".concat("")
+    println(text.split_whitespace().n())
+    return 0

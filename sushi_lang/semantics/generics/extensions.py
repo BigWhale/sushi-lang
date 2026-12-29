@@ -118,13 +118,15 @@ def monomorphize_extension_method(
     substitution = _type_substitution(generic_method.type_params, type_args)
     substitution.update(_type_substitution(generic_method.method_type_param_names,
                                            method_type_args))
-    substitution.update(receiver_entry(generic_method, concrete_target_type))
+    lent = receiver_entry(generic_method, concrete_target_type)
+    substitution.update(lent)
     with cutting(substitutor, generic_method.filename, concrete_target_type):
         concrete = substitute_signature(generic_method.decl, substitution, substitutor)
     # The record holds the written types with the constraints of their type parameters.
     for param, collected in zip(concrete.params, generic_method.params, strict=True):
         param.written_ty = collected.ty
     concrete.target_type = concrete_target_type
+    concrete.lent_receiver = concrete_target_type if lent else None
     concrete.method_type_args = tuple(method_type_args)
     concrete.home_unit = generic_method.unit_name
     # Adoption may send the copy to another unit; its symbol keeps the unit of the

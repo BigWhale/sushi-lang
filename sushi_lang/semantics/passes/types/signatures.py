@@ -226,7 +226,8 @@ def _validate_method_body(self, target_type, method, synthesized: bool) -> None:
     self.in_synthesized_body = synthesized
     # Whether this body is one of many copies of one source: a perk-implementation
     # method cut per instantiation is (#800); an extension method never is.
-    self.reporter.enter_body(method)
+    lent = getattr(method, "lent_receiver", None)
+    self.reporter.enter_body(method, None if lent is None else display_type(lent))
     name, kind = method.name, "method"
     if getattr(method, "is_conversion", False):
         name = f"{display_type(target_type)} as {display_type(method.ret)}"

@@ -180,6 +180,21 @@ def missed_by_template_check(d: Diagnostic, template: object) -> Diagnostic:
                       sub=list(d.sub), show_source=d.show_source)
 
 
+# The type mismatches that a copy for a receiver that lends its items can report where its
+# template gives `self` to a written `Iterator@(T)` (#1657, CE2136).
+_RECEIVER_MISMATCHES = frozenset({"CE2002", "CE2006", "CE2092"})
+
+
+def lent_receiver_mismatch(d: Diagnostic, method: object, receiver: str) -> Diagnostic:
+    """CE2136 for a type mismatch of a copy for the lent receiver `receiver` (#1657): the
+    template check reads a `self` with owned items, so the fault is one of this copy."""
+    from sushi_lang.internals.errors import ERR, message_for
+    code = ERR.CE2136.code
+    text = message_for(code, receiver=receiver, method=method, message=d.message)
+    return Diagnostic("error", code, text, d.span, filename=d.filename,
+                      sub=list(d.sub), show_source=d.show_source)
+
+
 def in_source_order(items: List[Diagnostic]) -> List[Diagnostic]:
     """`items` ordered by where they are in the source, one file at a time.
 
@@ -327,6 +342,8 @@ class Reporter:
         self.template_warnings: set = set()
         self._template: object = None
         self._instance_refused = False
+        # The receiver of a copy whose items are views (#1657), as text, or None.
+        self._lent_receiver: Optional[str] = None
         self.items: List[Diagnostic] = []
         self._identities: set = set()
         # The note of each file whose code the user did not write, by its name: the unit
@@ -339,7 +356,7 @@ class Reporter:
         # report that fault" has one answer in every copy of an instance body.
         self.errors_offered: Counter[str] = Counter()
 
-    def enter_body(self, func) -> None:
+    def enter_body(self, func, lent_receiver: Optional[str] = None) -> None:
         """Tell the reporter whose body a pass is about to read.
 
         A body of the unit has the spans of the unit's file, so `origin` is cleared.
@@ -360,6 +377,9 @@ class Reporter:
         self.instance_only = not self.muted and template in self.checked_templates
         self._template = template
         self._instance_refused = False
+        self._lent_receiver = lent_receiver
+        self._lent_method = (f"{getattr(func, 'template_header', None)} {getattr(func, 'name', '')}"
+                             if lent_receiver is not None else None)
 
     def leave_body(self) -> None:
         """Clear what `enter_body` set, for a walk that reads no function body."""
@@ -369,6 +389,7 @@ class Reporter:
         self.instance_only = False
         self._template = None
         self._instance_refused = False
+        self._lent_receiver = None
 
     def _record(self, d: Diagnostic) -> Diagnostic:
         # The one funnel every diagnostic passes: `error`, `warn` and the two builder
@@ -390,6 +411,8 @@ class Reporter:
             d.sub.append(SubDiagnostic("note", provenance))
         if d.kind == "warning" and not self._author_compiles():
             return d
+        if self.instance_only and self._lent_receiver is not None and d.code in _RECEIVER_MISMATCHES:
+            d = lent_receiver_mismatch(d, self._lent_method, self._lent_receiver)
         if d.kind == "error":
             self.errors_offered[d.code] += 1
         if self.muted or (self._instance_refused and d.kind == "error"

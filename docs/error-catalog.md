@@ -2063,6 +2063,24 @@ A `List@(T)` lends its elements as a `T[]` at a receiver that no method of the `
 
 A statement that is only a name or a place reads a value that nothing uses: a local, a parameter, a constant, a `var`, a function name with no call (`f`), a field (`p.n`), an element (`b[0]`), a tuple element (`t.0`) and a slice (`b[0..1]`), with or without parentheses, and a `peek` or a `poke` of one. The inline body of a `match` arm is a statement too, so `1 -> b` is this error. The line is a mistake each time: a call without its `(...)`, or a value that the writer forgot to use. The owner keeps the value, so a statement that also dropped it freed it two times; before this code the program compiled and stopped at run time (#1652). A statement that makes a new value stays legal, and frees it: a call, a `??`, an operator and a literal (`_ -> 0`). A name or a field that does not exist has its own error only. A part of a new value (`make().n`) is this error too, although the call has an effect: write the call alone to keep it. Use the value, or remove the name or the place.
 
+### CE2136 {#ce2136}
+
+**Error** · type
+
+**Message:** `the copy of '{method}' for the receiver '{receiver}' fails, because the receiver lends its items: {message}`
+
+In a method of `extend@(T) Iterator@(T)`, `T` is the value type of the item in each item mode. So a written `Iterator@(T)` has owned items: it can hold `self.clone_each()` in each copy. The template is checked one time, with a `self` whose items are owned. A receiver that lends its items (`Iterator@(peek string)`) is another type, so a place where the body gives `self` to a written `Iterator@(T)` fails only in the copy for that receiver: an argument of a generic function with an `Iterator@(U)` parameter, of a function value, or of a method parameter. The text gives the fault of the copy.
+
+```sushi
+fn count@(U)(nom Iterator@(U) it) i32:
+    ...
+
+extend@(T) Iterator@(T) n(nom self) i32:
+    return count(nom self)    # CE2136 in the copy for Iterator@(peek string)
+```
+
+A binding of `self` has the type of `self` in each copy, so `let peek Iterator@(T) c = self` is legal (#1657). Until #1657 this fault was the internal error [CE0149](#ce0149). Call the method on an iterator with owned items (`.clone_each()`).
+
 ## CE24xx: Borrow and reference errors {#ce24xx}
 
 The borrow checker gives these errors. They are about ownership, moves and borrows.

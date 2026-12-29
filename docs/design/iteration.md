@@ -998,7 +998,14 @@ items. An item that owns nothing has one type in each mode, so
 `Iterator@(peek T)` takes `Iterator@(i64)` too, and it does not take the owned strings of
 `clone_each()` ([CE2008](../error-catalog.md#ce2008) at the call). The
 copy of the template for a receiver has the receiver's own type as its `self`, the item
-mode included, so over `Iterator@(peek string)` a walk of `self` borrows each item. A call
+mode included, so over `Iterator@(peek string)` a walk of `self` borrows each item. A
+written `Iterator@(T)` in the body or the signature has owned items, because `T` is the value
+type: `let Iterator@(T) c = self.clone_each()` and a parameter `nom Iterator@(T) other` hold
+owned items in each copy. A binding of `self` is the one exception: `let peek Iterator@(T) c =
+self` has the type of `self`, its item mode included (#1657). A place that gives `self` to
+another written `Iterator@(T)` (a generic function with an `Iterator@(U)` parameter, a
+function value) fails only in the copy for a receiver that lends its items:
+[CE2136](../error-catalog.md#ce2136). A call
 cuts the copy, as a call cuts the copy of an `extend@(T) T[]` template: the templates are filed
 under the base key `$iterator`. Any other item names one iterator type, its mode included:
 `extend Iterator@(i64)` applies to `Iterator@(i64)`, and `extend Iterator@(peek string)` to
