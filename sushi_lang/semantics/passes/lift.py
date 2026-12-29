@@ -56,8 +56,8 @@ class LiftPass:
         self.next_stage(decl, body, tables=tables, filename=filename)
 
     def _prefix(self, decl: object, body: ShirBody, tables: SymbolTables) -> str:
-        """The symbol of the body. A template check and an initializer never lower, so their
-        name is enough."""
+        """The symbol of the body. A template check lowers to a check-only function and an
+        initializer never lowers, so no module holds either, and their name is enough."""
         if isinstance(body.origin, (TemplateCheck, Initializer)):
             return self.shir.decls.name_of(body.fn_id)
         return symbol_of(decl, declaring_unit(decl, self.unit), body, tables.perk_impls)

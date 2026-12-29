@@ -2,7 +2,8 @@
 
 `SlirProgram` keeps the `SlirFunction` of each SHIR body that the SLIR lowering lowered,
 keyed by the `DeclId` of the body. The dump reads it in the order of the SHIR units and bodies. The SLIR
-stage (`lower.py`) is the one writer.
+stage (`lower.py`) is the one writer. A check-only function (the SLIR of a template body) is
+kept apart: only the check reads it, and the emitter and the dump never get it.
 """
 from __future__ import annotations
 
@@ -50,7 +51,9 @@ class SlirFunction:
     `locals[0]` is the return slot, and `params` names each parameter local with its
     convention. `environment` is the local of the environment of a function that lowering cut
     from a lambda. `lifted` holds each function that lowering cut from the lambdas of the
-    body, a lambda in a lambda too, in the order of its symbol."""
+    body, a lambda in a lambda too, in the order of its symbol. `check_only` is true for
+    the SLIR of a template body and of its lambdas: no code is made from it, and a type
+    parameter in it is an owning type with an unknown drop."""
     symbol: str
     name: str
     unit: str
@@ -60,6 +63,7 @@ class SlirFunction:
     entry: BlockId
     environment: Optional[LocalId] = None
     lifted: tuple[SlirFunction, ...] = ()
+    check_only: bool = False
 
 
 def address_locals(function: SlirFunction) -> frozenset[LocalId]:
@@ -74,16 +78,24 @@ def address_locals(function: SlirFunction) -> frozenset[LocalId]:
 class SlirProgram:
     """The `SlirFunction` of each SHIR body that `borrow` finished."""
     _outcomes: dict[DeclId, SlirFunction] = field(default_factory=dict)
+    _checks: dict[DeclId, SlirFunction] = field(default_factory=dict)
 
     def record(self, body: DeclId, outcome: SlirFunction) -> None:
-        if body in self._outcomes:
+        kept = self._checks if outcome.check_only else self._outcomes
+        if body in kept:
             er.raise_internal_error("CE0000", detail="SLIR lowering lowered one body two times")
-        self._outcomes[body] = outcome
+        kept[body] = outcome
 
     def functions(self) -> tuple[SlirFunction, ...]:
-        """Every function that SLIR lowering lowered, in the order it lowered them."""
+        """Every function that SLIR lowering lowered for the emitter, in the order it
+        lowered them. No check-only function is in it."""
         return tuple(self._outcomes.values())
 
+    def check_functions(self) -> tuple[SlirFunction, ...]:
+        """Every check-only function, in the order that SLIR lowering lowered them."""
+        return tuple(self._checks.values())
+
     def outcome_of(self, body: DeclId) -> Optional[SlirFunction]:
-        """The function of the body `body`, or None when the body did not reach SLIR."""
+        """The function of the body `body` for the emitter, or None when the body did not
+        reach SLIR or is check-only."""
         return self._outcomes.get(body)

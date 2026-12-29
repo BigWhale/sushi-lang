@@ -172,7 +172,14 @@ def _owned_copy(check: Check, operand: p.Copy, span: Span) -> None:
 
 
 def _conventions_of(check: Check, stmt: st.Call, callee: st.Direct) -> None:
+    """The conventions of a `Direct` callee are the conventions of its declaration. In a
+    check-only function a callee on a type parameter (`@T.flush`), a method of a generic
+    target and a generic function have no declaration in the tables, because no copy of
+    them is made for the template: the typecheck pass judged the call against the template
+    signature, and the rule does not apply."""
     declared = check.declared(callee)
+    if declared is None and check.function.check_only:
+        return
     if declared is None:
         check.fail(CONVENTIONS, f"the callee @{callee.name} has no declaration", stmt.span)
     wanted, given = declared.conventions, tuple(c for _, c in stmt.args)

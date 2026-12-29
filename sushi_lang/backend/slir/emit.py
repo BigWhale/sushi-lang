@@ -308,6 +308,8 @@ def _terminator(state: FunctionState, terminator: tm.SlirTerminator) -> None:
         builder.unreachable()
     elif isinstance(terminator, tm.Trap):
         _trap(state, terminator)
+    elif isinstance(terminator, tm.Choice):
+        state.fault("a choice of a check-only function reached the emitter")
     else:
         state.unhandled(terminator)
 

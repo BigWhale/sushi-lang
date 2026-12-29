@@ -8,7 +8,8 @@ the statement, that names the function and the rule.
 The structure comes first, statement by statement: a span on each statement and terminator,
 one terminator for each block, blocks that exist, a type for each local and for each
 projection of a place, a `Move` out of no `Global`, no write, `poke` reference, `Move`,
-`Inout` argument or drop of a part of a `Static`, a `Drop` of an owning type, a `bool`
+`Inout` argument or drop of a part of a `Static`, a `Drop` of an owning type (of a type
+parameter only in a check-only function), a `Choice` only in a check-only function, a `bool`
 flag for a `DropIfSet`, no `and` or `or` in a `Binary`, a `Cast` between two numeric types
 or of one type, an `Int` constant in the range of its type, a `SwitchInt` on an integer or a
 `bool` whose cases its type holds, each one time, a tag of its enum for each case of a switch
@@ -53,6 +54,7 @@ from sushi_lang.internals.errors.runtime import printf_conversions
 from sushi_lang.internals.report import Span
 from sushi_lang.semantics.receiver import contains_receiver
 from sushi_lang.semantics.generics.list import TypeTables, instance_type_arguments
+from sushi_lang.semantics.generics.opaque import holds_opaque
 from sushi_lang.semantics.generics.type_display import display_type
 from sushi_lang.semantics.chars import is_char_cast
 from sushi_lang.semantics.integer_patterns import pattern_domain
@@ -80,7 +82,7 @@ from sushi_lang.semantics.slir.verify_values import (
     capture_places, closure_value, copies_with_no_transfer, iterator_value, stack_iterators)
 from sushi_lang.semantics.slir.verify_rules import CONVENTIONS as CONVENTIONS
 from sushi_lang.semantics.slir.verify_rules import (
-    ARRAY_VALUE, BOOL_FLAG, CONSTANT_RANGE, ELEMENT_MOVE, ENUM_VALUE, GLOBAL_MOVE,
+    ARRAY_VALUE, BOOL_FLAG, CHECK_ONLY, CONSTANT_RANGE, ELEMENT_MOVE, ENUM_VALUE, GLOBAL_MOVE,
     INTEGER_SWITCH, KNOWN_BLOCKS, NUMERIC_CAST, ONE_TERMINATOR, OWNING_DROP, PEEK_RETURN,
     READ_ONLY, SHORT_CIRCUIT, SPANS, STRUCT_VALUE, TAG_SWITCH, TRAP, TYPED_LOCALS,
     TYPED_PLACES, VIEW,
@@ -271,6 +273,9 @@ class Check:
             self.tag_switch(term, block)
         if isinstance(term, tm.Trap):
             self.trap(term)
+        if isinstance(term, tm.Choice) and not self.function.check_only:
+            self.fail(CHECK_ONLY, f"{where} ends in a choice, and the function is not "
+                                  f"check-only", term.span)
 
     def trap(self, term: tm.Trap) -> None:
         """One operand for each printf conversion of the registry text, of the type that
@@ -521,9 +526,21 @@ class Check:
         self.local_place(stmt.place, stmt.span)
         return stmt.place.id
 
+    def unknown_drop(self, stmt: st.Drop | st.DropIfSet) -> None:
+        """A value of a type parameter has an unknown drop: only a check-only function
+        drops it."""
+        if self.function.check_only:
+            return
+        for ty in self.held_types(self.place(stmt.place, stmt.span).ty):
+            if holds_opaque(ty):
+                self.fail(OWNING_DROP, f"{show(stmt.place)} has the type {display_type(ty)}, "
+                                       f"whose drop is unknown outside a check-only function",
+                          stmt.span)
+
     def drop(self, stmt: st.Drop | st.DropIfSet) -> None:
         if drops_a_global(stmt):
             return
+        self.unknown_drop(stmt)
         if isinstance(stmt, st.Drop) and not isinstance(stmt.place, p.Local):
             if self.place(stmt.place, stmt.span).through_reference:
                 self.fail(OWNING_DROP, f"{show(stmt.place)} is read through a reference, "

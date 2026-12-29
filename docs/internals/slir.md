@@ -27,8 +27,9 @@ LLVM IR
 - The stage is `SlirStage` (`semantics/slir/lower.py`). It runs for each unit, after the
   `borrow` pass. The `borrow` pass hands it each body that it finished with no error, with
   the side tables of the body (`BodyTables`: the typecheck, ownership and lift results).
-  The stage does not lower a template check, the initializer of a constant or a `var`, or
-  any body of a program that has an error.
+  The stage does not lower the initializer of a constant or a `var`, or any body of a
+  program that has an error. A template check lowers to a check-only function (see
+  [A template body](#a-template-body)).
 - The stage verifies each function (and each lifted function) before it keeps it. Then it
   records the function in the `SlirProgram`, keyed by the `DeclId` of the SHIR body.
 - The backend reads the `SlirProgram` through `SlirBodies` (`backend/slir/bodies.py`). A
@@ -63,10 +64,10 @@ All classes are frozen, slotted dataclasses (gate:
 
 | Class | Fields | Meaning |
 |---|---|---|
-| `SlirFunction` | `symbol`, `name`, `unit`, `params`, `locals`, `blocks`, `entry`, `environment`, `lifted` | One function. `symbol` is the monomorphic name in the module. `name` is the source name that the printer writes. `unit` is the declaring unit. `params` is a tuple of `(LocalId, Convention)`. `environment` is the local of the environment of a lambda function. `lifted` holds the functions that lowering cut from the lambdas of the body. |
+| `SlirFunction` | `symbol`, `name`, `unit`, `params`, `locals`, `blocks`, `entry`, `environment`, `lifted`, `check_only` | One function. `check_only` is true for the SLIR of a template body and of its lambdas: no code is made from it. `symbol` is the monomorphic name in the module. `name` is the source name that the printer writes. `unit` is the declaring unit. `params` is a tuple of `(LocalId, Convention)`. `environment` is the local of the environment of a lambda function. `lifted` holds the functions that lowering cut from the lambdas of the body. |
 | `SlirLocal` | `id`, `ty`, `name`, `loc`, `view` | One local. `name` is the source name, or None for a temporary. `view` marks a borrowed view: it never drops and never moves. |
 | `SlirBlock` | `id`, `statements`, `terminator` | A basic block: statements, then exactly one terminator. |
-| `SlirProgram` | (private table) | The `SlirFunction` of each body. `record(body, fn)` and `outcome_of(body)`. |
+| `SlirProgram` | (private tables) | The `SlirFunction` of each body. `record(body, fn)`, `outcome_of(body)` and `functions()` give the functions of the emitter; `check_functions()` gives the check-only functions. |
 | `LocalId` | `index` | `_N` in the dump. |
 | `BlockId` | `index` | `bbN` in the dump. |
 | `BorrowId` | `index` | `bN` in the dump: one borrow region. |
@@ -229,16 +230,38 @@ not unwind, so a call needs no unwind edge and `Call` is a statement.
 
 ### Terminators
 
-`semantics/slir/terminators.py`. `SlirTerminator` is the union of these five classes. A
+`semantics/slir/terminators.py`. `SlirTerminator` is the union of these six classes. A
 call is not a terminator.
 
 | Class | Fields | Meaning |
 |---|---|---|
 | `Goto` | `target`, `span` | Jump to a block. |
 | `SwitchInt` | `operand`, `targets`, `otherwise`, `span` | Jump by an integer or a `bool`. `targets` is a tuple of `(int, BlockId)`. `otherwise` is None when no other value can reach the switch. |
+| `Choice` | `targets`, `span` | Jump to one of `targets`, with no condition. The analysis follows each target. Only a check-only function holds it; the emitter refuses it with an internal error. |
 | `Return` | `span` | Return the value in `_0`. |
 | `Trap` | `code`, `args`, `span` | A run-time trap: a registered `RExxxx` code and the values that its text prints. |
 | `Unreachable` | `span` | No path reaches this point. |
+
+## A template body
+
+The borrow pass gives the body of a template check (a generic body before the copies) to
+the SLIR stage too. The stage lowers it to a check-only function (`check_only`), verifies
+it, and keeps it apart in the `SlirProgram`. The emitter and the dump never get it.
+
+- The symbol of a check-only function is its name: no module holds it.
+- A type parameter in it is an owning type with an unknown drop: a `Drop` of it is
+  legal, and a `Copy` of it into an `Owned` argument is not.
+- A value pack parameter (`...Ts args`) has the type `peek Ts`, a reference to the pack as
+  written, which owns nothing: the caller keeps the values, so the function never drops
+  the pack.
+- An `expand` runs zero or more times: a header block ends in a `Choice` of the body and
+  the exit, and the body goes back to the header. The binder is a view local of the pack
+  parameter, written with a copy through the pack reference, in a region over the pack
+  (`BeginBorrow` of the pack), to the end of the body.
+  A `break` or a `continue` in it goes to the enclosing loop.
+- A `Direct` callee on a type parameter, a method of a generic target, or a generic
+  function has no declaration in the tables, so the rule of the declared conventions does
+  not apply to it in a check-only function.
 
 ## Drop placement
 
@@ -297,7 +320,8 @@ dataflow. The names of the rules are the constants of `verify_rules.py`.
 | no move out of a global | `verify.py` | A `Move` of a `Global`. |
 | no change of a constant | `verify.py` | A write, a `Move`, a `Drop`, an `Inout` argument or a `poke` `Ref` whose root is a `Static`. |
 | no move of an element | `verify.py` | A `Move` of a place that holds an `Index`. |
-| drop of an owning type | `verify.py`, `verify_arrays.py`, `verify_globals.py` | A `Drop` of a type that owns nothing. |
+| drop of an owning type | `verify.py`, `verify_arrays.py`, `verify_globals.py` | A `Drop` of a type that owns nothing. A `Drop` of a type that holds a type parameter, in a function that is not check-only. |
+| a check-only form only in a check-only function | `verify.py` | A `Choice` in a function that is not check-only. |
 | bool drop flag | `verify.py` | A `DropIfSet` whose flag is not a `bool` local. A place with two flags. |
 | a drop of a global before its store | `verify_globals.py` | A `Drop` of a `Global` that no `Assign` into the same place follows. A `DropIfSet` of a `Global`. |
 | no short circuit in a binary | `verify.py` | A `Binary` with `and` or `or`. |
@@ -312,7 +336,7 @@ dataflow. The names of the rules are the constants of `verify_rules.py`.
 | a view | `verify.py`, `verify_arrays.py` | A view local that is no `T[]`.<br>A view local that a statement other than a `Slice` writes.<br>A move or a drop of a view local.<br>A copy of a view into a local that owns.<br>A drop of a part of a view. |
 | a peek return | `verify.py` | A `Copy` of an owning value into `_0` when `_0` is no view local. |
 | registered trap | `verify.py` | A `Trap` with an unknown code, or with operands that do not fit the conversions of its text. |
-| declared conventions | `verify_calls.py`, `verify_values.py` | A `Direct` call of a callee that has no declaration.<br>A `Direct` call with a wrong argument count.<br>An argument convention that is not the convention of the declared parameter.<br>The same rules for a static and for a built-in method.<br>An `Indirect` call of an operand that is no function type.<br>An `Indirect` call whose count or conventions are not those of its function type. |
+| declared conventions | `verify_calls.py`, `verify_values.py` | A `Direct` call of a callee that has no declaration, in a function that is not check-only.<br>A `Direct` call with a wrong argument count.<br>An argument convention that is not the convention of the declared parameter.<br>The same rules for a static and for a built-in method.<br>An `Indirect` call of an operand that is no function type.<br>An `Indirect` call whose count or conventions are not those of its function type. |
 | a receiver operand | `verify_calls.py` | A built-in method call with no receiver operand. |
 | no copy of an owning value into an owned argument | `verify_calls.py` | A `Copy` of an owning value into an `OWNED` argument. A `string` and a function value are the carve-outs. |
 | capture places | `verify_values.py` | A closure value of a wrong shape, a write of the environment, a move out of a capture. |
@@ -386,7 +410,7 @@ for declarations. Gate: `tests/unit/test_backend_imports_no_ast.py`. See
 
 `--dump-slir PATH` writes the SLIR of each body to `PATH`. `-` prints it on the terminal.
 The compile goes on as usual. The text is the same on every run. The units and the
-functions are in the order of the SHIR dump. A template check, the initializer of a
+functions are in the order of the SHIR dump. A check-only function, the initializer of a
 constant or a `var`, and a body with an error do not print. See the
 [compiler reference](../compiler-reference.md#dump-slir). The printer is
 `semantics/slir/printer.py`, and its module docstring is the full grammar.

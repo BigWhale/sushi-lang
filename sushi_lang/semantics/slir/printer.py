@@ -34,7 +34,8 @@ The rules of the text are L1 to L17 of the migration plan, and the golden
   `BeginBorrow(bN, <place>, peek|poke, for _V)` for a region that names its view local,
   `EndBorrow(bN)`, `StorageLive(_N)`, `StorageDead(_N)`.
 - A terminator: `goto -> bbN`, `switchInt(<operand>) -> [<value>: bbN, ..., otherwise: bbN]`
-  with `otherwise: unreachable` when no other value can reach it, `return`,
+  with `otherwise: unreachable` when no other value can reach it, `choice -> [bbN, ...]`,
+  `return`,
   `trap <code>(<operands>)` (no parentheses with no operand), and `unreachable`.
 - No span prints.
 """
@@ -252,6 +253,7 @@ PRINTERS: dict[type, Render] = {
     # terminators (ir.md 8.8)
     tm.Goto: lambda n: f"goto -> {_block(n.target)}",
     tm.SwitchInt: _switch,
+    tm.Choice: lambda n: f"choice -> [{', '.join(_block(t) for t in n.targets)}]",
     tm.Return: lambda _n: "return",
     tm.Trap: _trap,
     tm.Unreachable: lambda _n: "unreachable",

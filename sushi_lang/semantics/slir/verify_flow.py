@@ -71,6 +71,8 @@ def successors(term: tm.SlirTerminator) -> list[BlockId]:
     if isinstance(term, tm.SwitchInt):
         targets = [target for _, target in term.targets]
         return targets if term.otherwise is None else [*targets, term.otherwise]
+    if isinstance(term, tm.Choice):
+        return list(term.targets)
     return []
 
 

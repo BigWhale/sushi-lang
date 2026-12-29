@@ -228,7 +228,8 @@ The collect pass refuses an `expand` in a position that has no pack
 The body of the template check of 4.3 keeps its `Expand`: `typecheck` checks the body once,
 for every pack element. An `Expand` anywhere else is an internal error
 ([CE0015](../error-catalog.md#ce0015)). So SHIR has an `Expand` node, legal only in a
-template check body, and a template check body never lowers to SLIR.
+template check body. A template check body lowers to SLIR as a check-only function (8.2),
+and there an `Expand` is a body that runs zero or more times: a `Choice` (8.8).
 
 Each `Expand` binds its own opaque element type (`PackElements`), which has the constraints
 of the pack. The value pack is no value: a parameter with `pack` has no type row, and a read
@@ -1874,8 +1875,8 @@ later statements are reported, and the body does not go on to the next stage.
 | `borrow` | SHIR | `ShirBody`, `TypeckResults`, `LiftResults`, the destroy-effect summary | `OwnershipResults` |
 | *SLIR lowering* | SHIR | `ShirBody`, `TypeckResults`, `OwnershipResults`, the declaration (for the symbol and the return type); the verifier reads the function table (8.13) | `SlirFunction` (8.2) |
 
-A template check body runs the same three SHIR passes, at opaque type arguments, and stops
-there: it never lowers to SLIR (4.3).
+A template check body runs the same three SHIR passes, at opaque type arguments, and then
+lowers to a check-only SLIR function (8.2): no code is made from it (4.3).
 
 The arm of a generic call makes a late request directly, and the analyzer cuts the copy at
 once (7.3). The callee row records the instance. The copy fixpoint (9.2) reads no row, and no
@@ -2224,8 +2225,8 @@ to give a second one. A correct program that reaches an unhandled construct gets
 **`lift` on SHIR.** `LiftPass` (`passes/lift.py`) walks the body once (`walk.py`) and stops at
 nothing. For each `Lambda`, a lambda in a lambda too, in the order of the walk, it writes the
 symbol, the symbol of the body with the suffix `.__lambda_<n>`, and the captures of the node
-in slot order. A template check and an initializer never lower, so their name is
-the prefix. A conversion lowers, so its symbol is the prefix, as for each other body. A body with no
+in slot order. A template check lowers to a check-only function, and an initializer never
+lowers, so their name is the prefix. A conversion lowers, so its symbol is the prefix, as for each other body. A body with no
 `Lambda` has an empty `LiftResults`, and the dump prints no answer
 of `lift`. `check_lift` runs, and the body goes to `borrow`, also a body with an error of
 `typecheck`.
@@ -2808,8 +2809,12 @@ drop of the old part of a field write or an element write included; gate:
 `verify_rules.py`) and the printer of `--dump-slir`
 (`printer.py`). Every class is a slotted dataclass, and every statement and terminator has
 a required `span` (gate: `tests/unit/test_ir_nodes_are_slotted.py`). The borrow pass
-gives each body that it finished, and that is not a template check (9.1), to the SLIR stage
-of its unit (`SlirStage`). The stage makes one `SlirFunction` from the body and its three
+gives each body that it finished to the SLIR stage of its unit (`SlirStage`). A template
+check body lowers to a check-only function (`check_only`): its symbol is its name, a type
+parameter in it is an owning type with an unknown drop, a value pack parameter has the type
+`peek Ts`, which owns nothing, and an `Expand` is a header that ends in a
+`Choice` of the body and the exit, with the binder a view local in a region over the pack.
+`SlirProgram` keeps it apart (`check_functions`), and the emitter and the dump never get it. The stage makes one `SlirFunction` from the body and its three
 side tables, and `SlirProgram` keeps the outcome of each body, keyed by the `DeclId` of the
 body. The symbol, the unit and the return type of the function are facts of its declaration
 (6.4). The unit is the declaring unit. A function that has none (a lifted lambda) goes into the module of the unit that holds its
@@ -2836,7 +2841,7 @@ the fixpoint. Three more rules apply:
 - a lambda in an instance body is cut one time for each instance, and the symbol of its
   function has the symbol of the instance as its prefix;
 - a copy that a pass refused, and a copy of a template that a pass refused, never lower;
-- an `Expand` never reaches SLIR: `monomorphize/unroll.py` unrolls it in an instance (4.5).
+- an `Expand` of an instance never reaches SLIR: `monomorphize/unroll.py` unrolls it (4.5).
 
 The dump lists the copies of a unit by name (`LoweredUnit.copies`), and the emitter defines the
 written functions of a unit in source order, then the instances by name. The functions of the
@@ -3845,11 +3850,12 @@ its state (`answers_an_iterator`).
 
 ### 8.8 Terminators
 
-Five, because a call is not one of them (8.1):
+Six, because a call is not one of them (8.1):
 
 ```
 Goto(BlockId)
 SwitchInt(Operand, targets: [(int, BlockId)], otherwise: BlockId | None)
+Choice(targets: [BlockId])         # a check-only function only (8.2). No condition
 Return
 Trap(code: str, args: [Operand])   # run-time traps. Exits. Never unwinds
 Unreachable
@@ -3857,6 +3863,11 @@ Unreachable
 
 `otherwise` is `None` when no other value can reach the switch, as for the tag of a
 `Result`. The printer writes it as `otherwise: unreachable`.
+
+`Choice` jumps to one of its targets with no condition, and the analysis follows each. The
+`expand` of a template body lowers to a header that ends in a `Choice` of the body and the
+exit, because the body runs zero or more times. The verifier refuses a `Choice` in a
+function that is not check-only, and the emitter refuses it with an internal error.
 
 `Trap` carries operands because the registry text is a printf format string and some traps
 print values: [RE2020](../error-catalog.md#re2020) prints the index and the size. Each printf

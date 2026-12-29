@@ -1,6 +1,7 @@
 """SHIR to SLIR: the control-flow arms of the lowering (docs/design/ir.md 8.9, 8.10).
 
-The arms of `if`, `while`, a counted loop over a range, `break`, `continue` and `assert`,
+The arms of `if`, `while`, a counted loop over a range, the `expand` of a template body,
+`break`, `continue` and `assert`,
 the failing path of an `assert` and of an `expect`, the lowering of a condition, the
 statements of an arm with its binders, the join of the paths of a statement with the drop
 state of each path, and the short-circuit `and` and `or`. The arm of `match` is in
@@ -548,7 +549,7 @@ def enter_header(low: Lowering, stmt: s.Loop) -> Block:
     return header
 
 
-def header_state(low: Lowering, stmt: s.Loop) -> tuple[tuple[LocalId, ...], FlowState]:
+def header_state(low: Lowering, stmt: s.Loop | s.Expand) -> tuple[tuple[LocalId, ...], FlowState]:
     """The locals in scope at the header, and their state there: a local whose state a
     back edge changes is unknown at the header."""
     among = low.placement.in_scope()
@@ -598,6 +599,46 @@ def _normal_end(low: Lowering, frame: LoopFrame, switch: Block, exit_: Block, le
     if done is not None:
         done.statements += ends
     return (done, low.placement.state())
+
+
+def expand(low: Lowering, stmt: s.Expand) -> None:
+    """`expand(a in args):` of a template body (ir.md 4.5), which runs zero or more times: a
+    header that ends in a `Choice` of the body and the exit, and the body, which goes back to
+    the header. The binder is a view local of the pack parameter, in a region over the pack
+    to the end of the body, because the caller keeps the values. It is no loop of its own: a `break` or a `continue`
+    in it goes to the enclosing loop."""
+    span = stmt.loc
+    pack = low.packs.get(stmt.pack)
+    if pack is None:
+        er.raise_internal_error("CE0000", span=span,
+                                detail=f"the pack '{stmt.pack}' of an expand is no parameter")
+    header = low.new_block()
+    low.jump(tm.Goto(header.id, span))
+    low.block = header
+    among, at_header = header_state(low, stmt)
+    body, exit_ = low.new_block(), low.new_block()
+    low.jump(tm.Choice((body.id, exit_.id), span))
+    after = low.placement.state()
+    low.block = body
+    low.placement.open_scope()
+    binder = low.bind(stmt.binder, span, view=True)[0]
+    low.placement.declare(binder, False)
+    owner = p.Local(low.local_of(pack, span))
+    low.emit([st.StorageLive(binder, span),
+              *low.placement.begin_region(binder, [owner], frozenset({stmt.shir_id}), span),
+              st.Assign(p.Local(binder), r.Use(p.Copy(p.Deref(owner))), span)])
+    low.statements_of(stmt.body)
+    continues: list[FlowState] = []
+    if low.alive:
+        low.emit(low.placement.flush())
+        low.emit(low.placement.close_scope(span))
+        continues.append(low.placement.state())
+        low.jump(tm.Goto(header.id, span))
+    else:
+        low.placement.leave_scope()
+    learn(low, at_header.changed_by(continues, among), span, stmt.shir_id)
+    low.placement.restore(after)
+    meet(low, exit_, [(None, after)], among, span)
 
 
 def break_(low: Lowering, stmt: s.Break) -> None:

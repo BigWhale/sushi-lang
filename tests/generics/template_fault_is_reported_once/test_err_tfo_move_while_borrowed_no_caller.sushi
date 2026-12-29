@@ -1,0 +1,13 @@
+# A template moves a value while one argument of the same call borrows it. No call reaches
+# the template, and the check of the template reports the fault one time.
+# EXPECT_ERROR_CODES_EXACT: CE2401
+fn both@(T: Eq)(peek T a, nom T b) bool:
+    return a == b
+
+fn twice@(T: Eq)(nom T x) ~:
+    both(peek x, nom x)
+    return ~
+
+fn main() i32:
+    println("Mostly Harmless")
+    return 0

@@ -2,7 +2,8 @@
 
 `SlirStage` is the stage of one unit, after `borrow`. The borrow pass gives it each body
 that it finished with no error, with the tables that typecheck read the body in; a template
-check never comes (ir.md 4.3). The stage lowers no initializer body of a constant or a
+check lowers to a check-only function, with its name as its symbol, and its lambdas are
+check-only too (ir.md 4.3, 8.2). The stage lowers no initializer body of a constant or a
 `var`: the global takes the value of the constant evaluator (ir.md 8.2). `lower_function`
 makes the `SlirFunction` of the body from the body and its side tables. A construct that the
 lowering does not handle is an internal error. The verifier (`verify.py`, ir.md 8.13)
@@ -46,7 +47,7 @@ the module of the unit that holds its body.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Callable, Optional, TypeAlias, cast
 
 from sushi_lang.internals import errors as er
@@ -100,7 +101,9 @@ from sushi_lang.semantics.slir.lower_values import (
     CallValue, Learned, ShortCircuit, Value, ViewValue, holds, moves_of, root_of_move,
     until_stable)
 from sushi_lang.semantics.slir.verify import SlirVerifier
-from sushi_lang.semantics.typesys import BuiltinType, Type, deref_type, owns_resource
+from sushi_lang.semantics.generics.types import TypeParameter
+from sushi_lang.semantics.typesys import (
+    BorrowMode, BuiltinType, ReferenceType, Type, UnknownType, deref_type, owns_resource)
 from sushi_lang.semantics.unit_symbols import declaring_unit
 
 if TYPE_CHECKING:
@@ -172,10 +175,9 @@ def lower_function(decl: object, answers: BodyTables, *, decls: DeclNames, name:
     mode of the build.
     """
     body = answers.body
-    if isinstance(body.origin, TemplateCheck):
-        er.raise_internal_error("CE0000", detail=f"the template check '{name}' reached SLIR")
+    check_only = isinstance(body.origin, TemplateCheck)
     home = declaring_unit(decl, unit)
-    symbol = symbol_of(decl, home, body, tables.perk_impls)
+    symbol = name if check_only else symbol_of(decl, home, body, tables.perk_impls)
     ret = return_type_of(decl, tables, body)
     borrows = getattr(decl, "borrowed_return", None) is not None
     shir_locals = {local.id: local for local in body.locals}
@@ -191,9 +193,11 @@ def lower_function(decl: object, answers: BodyTables, *, decls: DeclNames, name:
 
     lowering, params = until_stable(lower_once)
     blocks = tuple(block.closed() for block in lowering.blocks)
+    lifted = sorted(lowering.lifted, key=lambda each: each.symbol)
     return SlirFunction(symbol, name, unit if home is None else home, params,
                         tuple(lowering.locals), blocks, blocks[0].id,
-                        lifted=tuple(sorted(lowering.lifted, key=lambda each: each.symbol)))
+                        lifted=tuple(replace(each, check_only=check_only) for each in lifted),
+                        check_only=check_only)
 
 
 @dataclass(slots=True)
@@ -227,6 +231,7 @@ class Lowering:
     unit: str = ""
     walked: Optional[ShirBlock] = None
     overflow: OverflowMode = OverflowMode.DEFAULT
+    packs: dict[str, ShirLocalId] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         self.block = self.blocks[0]
@@ -248,8 +253,12 @@ class Lowering:
         return owns_resource(ty, self.drops)
 
     def bind(self, local: ShirLocalId, span: Span, view: bool = False) -> tuple[LocalId, Type]:
-        """The SLIR local of a parameter or of a `let`, with its type."""
+        """The SLIR local of a parameter or of a `let`, with its type. A value pack of a
+        template is no value and has no type in typecheck: its local is a `peek` reference
+        to the pack, which owns nothing, because the caller keeps the values."""
         ty = self.typeck.local_type(local)
+        if ty is None and local in self.packs.values():
+            ty = self.pack_type(local)
         if ty is None:
             er.raise_internal_error("CE0000", span=span, detail="a local with no type reached SLIR")
         shir_local = self.shir_locals.get(local)
@@ -258,6 +267,15 @@ class Lowering:
         self.ids[local] = ident
         self.shir_of[ident] = local
         return ident, ty
+
+    def pack_type(self, local: ShirLocalId) -> Type:
+        """`peek Ts` for the value pack `...Ts args`: the pack as written. Each `expand`
+        binds its own opaque element type, so the pack is no opaque parameter."""
+        body = self.answers.body
+        written = next(param.ty for param in body.params if param.local == local)
+        if not isinstance(body.origin, TemplateCheck) or not isinstance(written, UnknownType):
+            er.raise_internal_error("CE0000", detail="a value pack outside a template reached SLIR")
+        return ReferenceType(TypeParameter(written.name), BorrowMode.PEEK)
 
     def give_flag(self, ident: LocalId) -> None:
         """The drop flag of `ident` as the next local, if a walk found that it needs one."""
@@ -303,10 +321,14 @@ class Lowering:
         return ty
 
     def parameters(self) -> tuple[tuple[LocalId, Convention], ...]:
-        """`_1` to `_n`, each with its convention (L2, L4); an `Owned` one owns (L15)."""
+        """`_1` to `_n`, each with its convention (L2, L4); an `Owned` one owns (L15). Only
+        a template body has a value pack parameter."""
+        template = isinstance(self.answers.body.origin, TemplateCheck)
         for param in self.answers.body.params:
-            if param.pack:
+            if param.pack and not template:
                 dispatch.unhandled(STAGE, param)
+            if param.pack:
+                self.packs[self.shir_locals[param.local].name or ""] = param.local
         return self.bound_parameters([(param.local, param.convention, param.loc)
                                       for param in self.answers.body.params])
 
@@ -609,6 +631,7 @@ _STATEMENTS: dict[type, Callable[..., None]] = {
     s.Break: ctl.break_,
     s.Continue: ctl.continue_,
     s.Assert: ctl.assert_,
+    s.Expand: ctl.expand,
 }
 
 _VALUES: dict[type, Callable[..., Value]] = {

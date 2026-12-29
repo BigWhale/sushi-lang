@@ -157,8 +157,8 @@ class BorrowChecker:
 
         `tables` are the tables that the typecheck pass read the body in. A walk with no
         error checks the table of the body, and gives the body, with the tables that
-        typecheck read it in, to the next stage, the SLIR lowering. A template check never
-        goes to SLIR (docs/design/ir.md 4.3). A body whose walk in typecheck reported an
+        typecheck read it in, to the next stage, the SLIR lowering. A template check goes too,
+        and lowers to a check-only function (docs/design/ir.md 4.3, 8.2). A body whose walk in typecheck reported an
         error (`typecheck_failed`) gives only its diagnostics: it writes no row, and it
         never goes to SLIR (docs/design/ir.md 7.9).
         """
@@ -191,8 +191,7 @@ class BorrowChecker:
         write_heap_decisions(self, ownership)
         check_ownership(body, self.shir.typeck_of(body), self.shir.lift_table_of(body),
                         ownership, self.shir.decls)
-        if not isinstance(body.origin, TemplateCheck):
-            self.next_stage(decl, body, tables=tables, filename=filename)
+        self.next_stage(decl, body, tables=tables, filename=filename)
 
     def has_an_error(self) -> bool:
         """Whether the body, this unit or the program has an error so far. An error of

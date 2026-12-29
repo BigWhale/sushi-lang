@@ -789,7 +789,7 @@ Write the SHIR (the Sushi High-level IR, `docs/design/ir.md`) of each body to a 
 - The binary follows the rule of [the print flags](#the-print-flags-and-the-binary)
 - With `--lib-info` the flag has no effect ([CW0003](error-catalog.md#cw0003))
 
-**The new pipeline on every compile:** the compiler lowers each body to SHIR on every compile, also with no `--dump-shir`, the typecheck pass walks the SHIR body of each declaration, the lift pass walks each body that the typecheck pass finished with no error, the borrow pass walks each body that the lift pass finished, and the SLIR lowering lowers each body that the borrow pass finished and that is not a template check or the initializer of a constant or a `var` (see [Dump SLIR](#dump-slir)). The backend emits each function from its SLIR. A construct that a stage does not handle is an internal error ([CE0000](error-catalog.md#ce0000)), and no output is written. The dumps are written when the analysis ends.
+**The new pipeline on every compile:** the compiler lowers each body to SHIR on every compile, also with no `--dump-shir`, the typecheck pass walks the SHIR body of each declaration, the lift pass walks each body that the typecheck pass finished with no error, the borrow pass walks each body that the lift pass finished, and the SLIR lowering lowers each body that the borrow pass finished and that is not the initializer of a constant or a `var` (see [Dump SLIR](#dump-slir)). A template check lowers to a check-only function, from which no code is made. The backend emits each function from its SLIR. A construct that a stage does not handle is an internal error ([CE0000](error-catalog.md#ce0000)), and no output is written. The dumps are written when the analysis ends.
 
 A hole of lowering does not stop the compile. Set the variable `SUSHI_SHIR_STRICT=1` to stop the compile at the first hole with the internal error CE0000:
 
@@ -817,7 +817,7 @@ Write the SLIR (the Sushi Low-level IR, `docs/design/ir.md` section 8) of each b
 
 **Rules:**
 - The text is the same on every run and under every `PYTHONHASHSEED`, so a test can compare it with a golden file (`EXPECT_DUMP_SLIR`, `tests/TEST_METADATA_GUIDE.md`)
-- The units and the functions are those of the SHIR dump, in the same order. A template check, the initializer of a constant or a `var`, and a body that has an error, do not reach the SLIR lowering and do not print. The global of a constant or a `var` takes the value of the constant evaluator
+- The units and the functions are those of the SHIR dump, in the same order. A template check lowers to a check-only function, which does not print. The initializer of a constant or a `var`, and a body that has an error, do not reach the SLIR lowering and do not print. The global of a constant or a `var` takes the value of the constant evaluator
 - The dump is written when the semantic analysis ends, before the backend runs or the compile stops. A dump that cannot be written is the warning [CW0005](error-catalog.md#cw0005)
 - The binary follows the rule of [the print flags](#the-print-flags-and-the-binary)
 - With `--lib-info` the flag has no effect ([CW0003](error-catalog.md#cw0003))

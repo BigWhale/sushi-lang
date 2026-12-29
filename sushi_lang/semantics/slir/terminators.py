@@ -1,4 +1,4 @@
-"""The five SLIR terminators (docs/design/ir.md 8.8).
+"""The six SLIR terminators (docs/design/ir.md 8.8).
 
 A call is not a terminator (ruling R3). Every terminator carries a span (G9).
 """
@@ -28,6 +28,15 @@ class SwitchInt:
 
 
 @dataclass(frozen=True, slots=True)
+class Choice:
+    """A jump to one of `targets`, with no condition: the analysis follows each target.
+    Only a check-only function holds it (the head of an `expand` that runs zero or more
+    times); the emitter never gets one."""
+    targets: tuple[BlockId, ...]
+    span: Span
+
+
+@dataclass(frozen=True, slots=True)
 class Return:
     span: Span
 
@@ -45,4 +54,4 @@ class Unreachable:
     span: Span
 
 
-SlirTerminator: TypeAlias = Goto | SwitchInt | Return | Trap | Unreachable
+SlirTerminator: TypeAlias = Goto | SwitchInt | Choice | Return | Trap | Unreachable

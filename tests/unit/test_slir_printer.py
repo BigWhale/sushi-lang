@@ -285,6 +285,7 @@ SHAPES: list[tuple[object, str]] = [
     (tm.SwitchInt(_copy(4), ((0, _b(1)), (1, _b(2))), None, SPAN),
      "switchInt(copy _4) -> [0: bb1, 1: bb2, otherwise: unreachable]"),
     (tm.SwitchInt(_copy(2), (), _b(3), SPAN), "switchInt(copy _2) -> [otherwise: bb3]"),
+    (tm.Choice((_b(1), _b(2)), SPAN), "choice -> [bb1, bb2]"),
     (tm.Return(SPAN), "return"),
     (tm.Trap("RE2020", (_copy(1), _copy(2)), SPAN), "trap RE2020(copy _1, copy _2)"),
     (tm.Trap("RE2026", (), SPAN), "trap RE2026"),
