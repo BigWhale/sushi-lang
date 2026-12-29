@@ -51,13 +51,25 @@ def live_after(function: SlirFunction, locals_: frozenset[LocalId],
             live_in[ident] = found
             work.extend(preds.get(ident, ()))
 
-    def answer(ident: BlockId, index: int) -> frozenset[LocalId]:
+    after: dict[BlockId, list[frozenset[LocalId]]] = {}
+
+    def of_block(ident: BlockId) -> list[frozenset[LocalId]]:
+        """The live set after each node of the block, and before the first one at the end
+        (index -1): one backward walk for each block."""
         block = blocks[ident]
         nodes = [*block.statements, block.terminator]
         live = set(at_exit(ident))
-        for node in reversed(nodes[index + 1:]):
+        found = [frozenset(live)]
+        for node in reversed(nodes):
             _step(node, live, locals_, addresses)
-        return frozenset(live)
+            found.append(frozenset(live))
+        found.reverse()
+        return [*found[1:], found[0]]
+
+    def answer(ident: BlockId, index: int) -> frozenset[LocalId]:
+        if ident not in after:
+            after[ident] = of_block(ident)
+        return after[ident][index]
 
     return answer
 

@@ -71,3 +71,11 @@ def test_a_choice_follows_each_target():
     live = live_after(function, frozenset({V}))
     assert V in live(BlockId(0), 0)
     assert V in live(BlockId(0), 1)
+
+
+def test_each_index_of_a_block_reads_one_walk_of_the_block():
+    function = _function([BLANK, STRING, STRING, STRING],
+                         _block(0, _ret(), _text(2), _read(), _text(1), _read(), _text(2)))
+    live = live_after(function, frozenset({V}))
+    assert [V in live(BlockId(0), index) for index in range(-1, 6)] == [
+        False, True, True, True, False, False, False]
