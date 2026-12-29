@@ -30,7 +30,7 @@ fn main() -> i32 {
     let _26: i32
     let _27: i32                           // n
     let _28: Holder view
-    let _29: i32
+    let _29: i32 view
     let _30: i32 view
     let _31: Holder view
     let _32: string
@@ -137,12 +137,13 @@ fn main() -> i32 {
     BeginBorrow(b5, [_14], peek, for _28)
     _28 = call builtin own.get(copy _14 @guaranteed)
     StorageLive(_29)
+    BeginBorrow(b6, [_14], peek, for _29)
     _29 = copy (_28.0)
     StorageLive(_30)
-    BeginBorrow(b6, [_27], peek, for _30)
+    BeginBorrow(b7, [_27], peek, for _30)
     _30 = copy _27
     StorageLive(_31)
-    BeginBorrow(b7, [_14], peek, for _31)
+    BeginBorrow(b8, [_14], peek, for _31)
     _31 = call builtin own.get(copy _14 @guaranteed)
     StorageLive(_32)
     _32 = call builtin interp@(i32, string, i32, string, string)(copy _29 @guaranteed, const " " @guaranteed, copy _30 @guaranteed, const " " @guaranteed, copy (_31.1) @guaranteed)
@@ -168,7 +169,7 @@ fn main() -> i32 {
     StorageLive(_35)
     _35 = const 7_i32
     StorageLive(_36)
-    BeginBorrow(b8, [_35], peek, for _36)
+    BeginBorrow(b9, [_35], peek, for _36)
     _36 = ref peek _35
     StorageLive(_37)
     _37 = call builtin println@(i32)(copy _36 @guaranteed)
