@@ -13,7 +13,7 @@ codes stay separate because each one has its own escape.
 
 from __future__ import annotations
 import enum
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Callable, Optional
 
 from sushi_lang.internals import errors as er
@@ -32,8 +32,8 @@ class BindingKind(enum.Enum):
     LENT_BINDER = enum.auto()       # a bare binder into a lent iterator that the match holds
     LOOP_ITEM = enum.auto()         # a bare item in storage that the iterator of a walk owns
     LET_VIEW = enum.auto()          # a `let` of a view, a binder of a borrowed destructure
-    LENT_ITERATOR = enum.auto()     # a `let` or a `nom` binder that takes a lent iterator,
-                                    # or a `nom Iterator@(T)` parameter
+    LENT_ITERATOR = enum.auto()     # a `let` or a `nom` binder that takes a lent iterator
+    LENT_PARAM = enum.auto()        # a `nom Iterator@(T)` parameter
     LET_REFERENCE = enum.auto()     # a `let peek` or a `let poke`
     BORROW_PARAM = enum.auto()      # a parameter that is not `nom`, the binder of an `expand`
     REFERENCE_BINDER = enum.auto()  # a `peek` or `poke` binder of a pattern
@@ -218,6 +218,8 @@ class KindRow:
     # Is the name read through the environment of a lambda, at its first use in the body?
     read_through_environment: bool
     iterator_borrows: IteratorBorrows
+    # Is the name a lent iterator that borrows itself? The caller answers for its storage.
+    borrows_itself: bool
 
 
 _NOTES = (BOUND, DECLARED_REFERENCE)
@@ -232,7 +234,7 @@ def _binder(iterator_borrows: IteratorBorrows = IteratorBorrows.VIEWS, *,
         may_leave_function=may_leave_function, views_owner_storage=False,
         reads_a_borrow=True, declared_as_a_borrow=False, judged_by_its_owners=False,
         consume_notes=_NOTES, through_receiver=False, read_through_environment=False,
-        iterator_borrows=iterator_borrows)
+        iterator_borrows=iterator_borrows, borrows_itself=False)
 
 
 def _declared_borrow(write_through: Callable[[BorrowState], Optional[ReadOnlyReceiver]],
@@ -247,7 +249,15 @@ def _declared_borrow(write_through: Callable[[BorrowState], Optional[ReadOnlyRec
         reads_a_borrow=True, declared_as_a_borrow=True, judged_by_its_owners=False,
         consume_notes=consume_notes, through_receiver=through_receiver,
         read_through_environment=read_through_environment,
-        iterator_borrows=iterator_borrows)
+        iterator_borrows=iterator_borrows, borrows_itself=False)
+
+
+_LENT_ITERATOR = KindRow(
+    lends_its_owners=False, write_through=_writable, rebind_through=_view(LET_BORROW),
+    owns_value_and_borrows=True, may_leave_function=True, views_owner_storage=True,
+    reads_a_borrow=True, declared_as_a_borrow=False, judged_by_its_owners=False,
+    consume_notes=_NOTES, through_receiver=False, read_through_environment=False,
+    iterator_borrows=IteratorBorrows.OWNERS, borrows_itself=False)
 
 
 KINDS: dict[BindingKind, KindRow] = {
@@ -256,7 +266,7 @@ KINDS: dict[BindingKind, KindRow] = {
         owns_value_and_borrows=False, may_leave_function=True, views_owner_storage=False,
         reads_a_borrow=False, declared_as_a_borrow=False, judged_by_its_owners=False,
         consume_notes=_NOTES, through_receiver=False, read_through_environment=False,
-        iterator_borrows=IteratorBorrows.VIEWS),
+        iterator_borrows=IteratorBorrows.VIEWS, borrows_itself=False),
     BindingKind.MATCH_BINDER: _binder(),
     BindingKind.LENT_BINDER: _binder(IteratorBorrows.OWNERS_AND_VIEWS),
     BindingKind.LOOP_ITEM: _binder(may_leave_function=False),
@@ -266,19 +276,15 @@ KINDS: dict[BindingKind, KindRow] = {
         may_leave_function=True, views_owner_storage=True, reads_a_borrow=True,
         declared_as_a_borrow=False, judged_by_its_owners=True, consume_notes=_NOTES,
         through_receiver=False, read_through_environment=False,
-        iterator_borrows=IteratorBorrows.VIEWS),
-    BindingKind.LENT_ITERATOR: KindRow(
-        lends_its_owners=False, write_through=_writable, rebind_through=_view(LET_BORROW),
-        owns_value_and_borrows=True, may_leave_function=True, views_owner_storage=True,
-        reads_a_borrow=True, declared_as_a_borrow=False, judged_by_its_owners=False,
-        consume_notes=_NOTES, through_receiver=False, read_through_environment=False,
-        iterator_borrows=IteratorBorrows.OWNERS),
+        iterator_borrows=IteratorBorrows.VIEWS, borrows_itself=False),
+    BindingKind.LENT_ITERATOR: _LENT_ITERATOR,
+    BindingKind.LENT_PARAM: replace(_LENT_ITERATOR, borrows_itself=True),
     BindingKind.LET_REFERENCE: KindRow(
         lends_its_owners=False, write_through=_peek, rebind_through=_peek,
         owns_value_and_borrows=False, may_leave_function=True, views_owner_storage=False,
         reads_a_borrow=False, declared_as_a_borrow=False, judged_by_its_owners=True,
         consume_notes=_NOTES, through_receiver=False, read_through_environment=False,
-        iterator_borrows=IteratorBorrows.VIEWS),
+        iterator_borrows=IteratorBorrows.VIEWS, borrows_itself=False),
     BindingKind.BORROW_PARAM: _declared_borrow(_param, IteratorBorrows.ITSELF),
     BindingKind.REFERENCE_BINDER: _declared_borrow(_param, IteratorBorrows.VIEWS),
     BindingKind.METHOD_RECEIVER: _declared_borrow(

@@ -604,14 +604,13 @@ def declare_lent_iterator_param(state: 'BorrowState') -> None:
     """A `nom Iterator@(T)` parameter can hold a lent iterator: it is a lent iterator that
     borrows itself, so each escape of it, of its clone and of an adapter over it is CE2411.
     It is not frozen by its own borrow, and it still owns its value."""
-    state.kind = BindingKind.LENT_ITERATOR
+    state.kind = BindingKind.LENT_PARAM
     state.borrows_from = (state.local,)
 
 
 def is_lent_iterator_param(checker: 'BorrowChecker', owner: 'Owner') -> bool:
     state = checker.borrow_state.get(owner)
-    return (state is not None and row_of(state).owns_value_and_borrows
-            and state.borrows_from == (owner,))
+    return state is not None and row_of(state).borrows_itself
 
 
 def went_on(checker: 'BorrowChecker', owner: 'Owner') -> bool:
