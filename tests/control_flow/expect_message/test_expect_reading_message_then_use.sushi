@@ -1,0 +1,14 @@
+# The message of an `expect` that only reads `s` leaves `s` usable after the call.
+# EXPECT_STDOUT_EXACT: "7\nno\n"
+# EXPECT_NO_LEAKS: true
+
+fn msg(peek string[] s) string:
+    return s[0].concat("")
+
+fn main() i32:
+    let string[] s = from(["no".concat("")])
+    let Maybe@(i32) m = Maybe.Some(7)
+    let i32 x = m.expect(msg(peek s))
+    println(x)
+    println(s[0])
+    return 0

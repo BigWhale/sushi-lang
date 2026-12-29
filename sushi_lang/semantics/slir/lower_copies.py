@@ -86,7 +86,9 @@ def clone(low: Lowering, callee: Builtin) -> Value:
 def expect(low: Lowering, node: e.Call, callee: Builtin) -> Value:
     """`expect(msg)` as an `assert` (ir.md 8.9): a switch on the tag of the receiver. The
     failing block evaluates the message and ends in the trap RE2029, which reads the position
-    of the call and the message, and drops nothing. The next block reads the payload."""
+    of the call and the message, and drops nothing. A move in the message is a move on the
+    path that goes on too (`moves_reach`), as for an `assert`. The next block reads the
+    payload."""
     ty = low.type_of(callee.recv)
     receiver = _wrapper(low, callee.recv)
     wrapper = receiver.operand.place
@@ -97,7 +99,8 @@ def expect(low: Lowering, node: e.Call, callee: Builtin) -> Value:
     low.jump(tm.SwitchInt(found, ((tag, next_.id),), fail.id, node.loc))
     (message,) = node.args
     ctl.trap_path(low, fail, next_, node.loc, lambda at: tm.Trap(
-        "RE2029", (p.Const(k.text(at)), low.operand(message.value)), node.loc))
+        "RE2029", (p.Const(k.text(at)), low.operand(message.value)), node.loc,
+        moves_reach=next_.id))
     return _read(low, receiver, p.Field(p.Downcast(wrapper, success), 0), payload[0])
 
 

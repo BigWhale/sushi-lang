@@ -1,0 +1,14 @@
+# The message of an `expect` takes `s` with `nom`. The take is a move on the statement,
+# whether the message runs or not, so a later use of `s` is CE2405.
+# EXPECT_ERROR_CODES_EXACT: CE2405
+
+fn msg(nom string[] s) string:
+    return s[0].concat("")
+
+fn main() i32:
+    let string[] s = from(["no".concat("")])
+    let Maybe@(i32) m = Maybe.Some(7)
+    let i32 x = m.expect(msg(nom s))
+    println(x)
+    println(s[0])
+    return 0
