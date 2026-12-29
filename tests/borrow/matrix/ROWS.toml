@@ -5837,14 +5837,15 @@ now = "green"
 [[cell]]
 id = "L3xB2"
 lists = ["L3", "B2"]
-error = ""
-success = "parts/red_mx_l3_b2.sushi"
+error = "parts/test_err_mx_l3_b2.sushi"
+success = "parts/test_mx_l3_b2.sushi"
 main = "red"
-expect = ""
+expect = "CE2412"
 main_result = "the success program is refused with CE2412: cannot mutate 'r' while 'x' borrows from it"
 reason = ""
-ruling = "P1-R5"
-note = "error: the change does not touch the part that the view reads"
+ruling = "S10c"
+note = "the expected result of step 0 (legal) is wrong under S10c (borrow-model.md): a take of one field spends the whole receiver, and the other fields drop at the take, so the view of a sibling field ends; main refused the program correctly"
+now = "green"
 
 [[cell]]
 id = "L3xB3"
@@ -5873,26 +5874,28 @@ note = "error: the change does not touch the part that the view reads"
 [[cell]]
 id = "L4xB2"
 lists = ["L4", "B2"]
-error = ""
-success = "parts/red_mx_l4_b2.sushi"
+error = "parts/test_err_mx_l4_b2.sushi"
+success = "parts/test_mx_l4_b2.sushi"
 main = "red"
-expect = ""
+expect = "CE2412"
 main_result = "the success program is refused with CE2412: cannot mutate 'r' while 'x' borrows from it"
 reason = ""
-ruling = "P1-R5"
-note = "error: the change does not touch the part that the view reads"
+ruling = "S10c"
+note = "the expected result of step 0 (legal) is wrong under S10c (borrow-model.md): a take of one field spends the whole receiver, and the other fields drop at the take, so the view of a sibling field ends; main refused the program correctly"
+now = "green"
 
 [[cell]]
 id = "L4xB3"
 lists = ["L4", "B3"]
-error = ""
-success = "parts/red_mx_l4_b3.sushi"
+error = "parts/test_err_mx_l4_b3.sushi"
+success = "parts/test_mx_l4_b3.sushi"
 main = "red"
-expect = ""
+expect = "CE2407"
 main_result = "the success program is refused with CE2412: cannot mutate 'r' while 'q' borrows from it"
 reason = ""
 ruling = "P1-R5"
-note = "error: the change does not touch the part that the view reads"
+note = "the expected result of step 0 (legal) is wrong under R5: the part of the reference q is the whole owner, and the walk reads q in each round, so the poke receiver of r.b is a second reference beside the live peek q (CE2407, the exclusivity rule); main refused the program correctly"
+now = "green"
 
 [[cell]]
 id = "L3xS2"
