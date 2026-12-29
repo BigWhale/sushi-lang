@@ -174,7 +174,10 @@ class _Moves:
         while work:
             block = blocks[work.pop()]
             out = self.through(block, states[block.id])
-            for target in successors(block.terminator):
+            term = block.terminator
+            reach = ((term.moves_reach,) if isinstance(term, tm.Trap) and term.moves_reach is not None
+                     else ())
+            for target in (*successors(term), *reach):
                 old = states.get(target)
                 new = out if old is None else {
                     index: old.get(index, frozenset({_HELD})) | out.get(index, frozenset({_HELD}))

@@ -1,0 +1,10 @@
+# The message of an assert reads an owning string and does not take it, so the string is
+# still usable after the assert.
+# EXPECT_STDOUT_EXACT: "Mostly 2\n"
+# EXPECT_NO_LEAKS
+
+fn main() i32:
+    let string s = "Mostly {1 + 1}"
+    assert(true, "{s} holds")
+    println(s)
+    return 0

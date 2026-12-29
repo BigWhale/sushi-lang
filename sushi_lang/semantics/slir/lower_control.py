@@ -275,7 +275,8 @@ def assert_(low: Lowering, stmt: s.Assert) -> None:
     low.jump(tm.SwitchInt(cond, ((0, fail.id),), next_.id, stmt.loc))
     targets(local, (fail, next_), stmt.cond.loc)
     trap_path(low, fail, next_, stmt.loc,
-               lambda at: tm.Trap("RE2026", _assert_operands(low, stmt, at), stmt.loc))
+               lambda at: tm.Trap("RE2026", _assert_operands(low, stmt, at), stmt.loc,
+                                  moves_reach=next_.id))
 
 
 def _assert_operands(low: Lowering, stmt: s.Assert, at: str) -> tuple[p.Operand, p.Operand]:
