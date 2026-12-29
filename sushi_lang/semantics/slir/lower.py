@@ -106,8 +106,8 @@ from sushi_lang.semantics.slir.verify import SlirVerifier
 from sushi_lang.semantics.generics.types import TypeParameter
 from sushi_lang.semantics.passes.var_changes import VarChangeSummary
 from sushi_lang.semantics.typesys import (
-    BorrowMode, BuiltinType, IteratorType, ReferenceType, StructType, Type, UnknownType,
-    deref_type, owns_resource)
+    ArrayType, BorrowMode, BuiltinType, DynamicArrayType, IteratorType, PointerType,
+    ReferenceType, StructType, Type, UnknownType, deref_type, owns_resource)
 from sushi_lang.semantics.unit_symbols import declaring_unit
 
 if TYPE_CHECKING:
@@ -185,7 +185,9 @@ def _var_rows(function: SlirFunction, summary: Optional[VarChangeSummary]) -> Va
                 or summary.is_empty or not homes):
             return ()
         ty = _type_of_place(function, node.place)
-        changes = summary.of(summary.drops_of(deref_type(ty))) if ty is not None else ()
+        if ty is None:
+            return tuple((home, True) for home in homes.values())
+        changes = summary.of(summary.drops_of(deref_type(ty)))
         return tuple(dict.fromkeys(
             (views.place_of_steps(homes[change.symbol], homes[change.symbol].ty,
                                   change.place.fields), change.moves_storage)
@@ -211,15 +213,32 @@ def _viewed_vars(function: SlirFunction) -> dict[str, p.Global]:
 
 
 def _type_of_place(function: SlirFunction, place: p.Place) -> Optional[Type]:
-    """The type of a local, a `var`, or a field of a struct of one; else None."""
+    """The type of each kind of place: a local, a `var`, a field or a captured value, an
+    element of an array, the payload of a variant, and the value behind a pointer, a
+    reference or an address local (whose type is the type of its place). None when SLIR
+    does not hold the type (an element of a `List@(T)`): the caller then assumes the
+    worst."""
     if isinstance(place, p.Local):
         return function.locals[place.id.index].ty
-    if isinstance(place, p.Global):
+    if isinstance(place, (p.Global, p.Static)):
         return place.ty
-    if isinstance(place, p.Field) and not isinstance(place, p.Capture):
-        base = _type_of_place(function, place.base)
-        if isinstance(base, StructType) and place.index < len(base.fields):
-            return base.fields[place.index][1]
+    if isinstance(place, p.Field) and isinstance(place.base, p.Downcast):
+        enum = _type_of_place(function, place.base.base)
+        variant = next((each for each in getattr(enum, "variants", ())
+                        if each.name == place.base.variant), None)
+        types = variant.associated_types if variant is not None else ()
+        return types[place.index] if 0 <= place.index < len(types) else None
+    base = _type_of_place(function, place.base) if isinstance(
+        place, (p.Field, p.Index, p.Deref)) else None
+    if isinstance(place, p.Field):
+        fields = base.fields if isinstance(base, StructType) else ()
+        return fields[place.index][1] if 0 <= place.index < len(fields) else None
+    if isinstance(place, p.Index):
+        return base.base_type if isinstance(base, (ArrayType, DynamicArrayType)) else None
+    if isinstance(place, p.Deref):
+        if isinstance(base, ReferenceType):
+            return base.referenced_type
+        return base.pointee_type if isinstance(base, PointerType) else base
     return None
 
 
