@@ -197,7 +197,7 @@ def _view_name(lines: list[str], function: SlirFunction, fault: Fault) -> str:
     place in braces for a hole of an interpolation, `{p.age}`. A temporary of the answer of a
     call has the text of the call, and one of a view that a `let` names has that name."""
     if _is_named(function, fault):
-        return function.locals[fault.view.index].name  # type: ignore[union-attr]
+        return function.locals[fault.view.index].name or ""  # type: ignore[union-attr]
     if _answers(lines, fault):
         return _text(lines, fault.loan_span)
     place = _text(lines, fault.loan_span)

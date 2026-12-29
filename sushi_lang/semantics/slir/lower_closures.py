@@ -155,7 +155,7 @@ def _cut(low: Lowering, node: e.Lambda, symbol: str, env: StructType,
 
 def _name_of_capture(low: Lowering, local: ShirLocalId) -> str:
     shir_local = low.shir_locals.get(local)
-    return "a captured value" if shir_local is None else shir_local.name
+    return "a captured value" if shir_local is None else shir_local.name or "a captured value"
 
 
 def expression_return(low: Lowering, stmt: s.Return) -> None:
