@@ -4122,9 +4122,10 @@ lists = ["S12", "C2"]
 error = "starts_x_changes/test_err_mx_s12_c2.sushi"
 success = ""
 main = "green"
-expect = "CE2422 CE2412"
+expect = "CE2422"
 main_result = ""
-reason = ""
+now = "CE2422"
+reason = "the body has a pass error (CE2422), so it does not lower to SLIR, and the check of a view does not give the CE2412 of the same body"
 ruling = ""
 note = "success: the change itself is refused: a variadic parameter is a borrow (CE2422 for a write, CE2411 for a move)"
 

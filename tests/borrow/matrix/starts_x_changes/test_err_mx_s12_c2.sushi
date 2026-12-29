@@ -1,6 +1,6 @@
 # Matrix cell S12xC2. Start: a typed variadic parameter, filled by a bloom. Change: a write of a part of the owner.
 # The view is used after the change, so the program is refused.
-# EXPECT_ERROR_CODES_EXACT: CE2422 CE2412
+# EXPECT_ERROR_CODES_EXACT: CE2422
 
 struct P:
     string n
