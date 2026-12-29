@@ -94,9 +94,12 @@ def _emit(reporter: Reporter, function: SlirFunction, faults: list[Fault],
             item.loan_span if isinstance(item, Fault) else item.use))
     head = items[0]
     event = "move" if first.change.is_move else "change"
-    in_place = (isinstance(head, MoveFault) and head.how != "element") or (
-        first.change.is_move and not (_is_named(function, head) or _answers(lines, head))
-        and (_writes(function, head) or _text(lines, head.loan_span) == owner))
+    if isinstance(head, MoveFault):
+        in_place = head.how != "element"
+    else:
+        in_place = first.change.is_move and not (
+            _is_named(function, head) or _answers(lines, head)) and (
+            _writes(function, head) or _text(lines, head.loan_span) == owner)
     if in_place:
         moved = owner if isinstance(head, Fault) and _writes(function, head) else (
             _text(lines, head.loan_span) if isinstance(head, Fault) else owner)
