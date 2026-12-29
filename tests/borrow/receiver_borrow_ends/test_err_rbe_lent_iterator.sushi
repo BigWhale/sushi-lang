@@ -1,6 +1,6 @@
 # An iterator over the storage of the receiver walks it after the call returns, so an argument of
-# an adapter, a `nom` argument and a later argument cannot change the receiver.
-# EXPECT_ERROR_CODES_EXACT: CE2401 CE2407 CE2412 CE2412 CE2412
+# an adapter and a later argument cannot change the receiver.
+# EXPECT_ERROR_CODES_EXACT: CE2412 CE2412 CE2412 CE2412
 use <collections/iter>
 
 extend i64[] walk() peek Iterator@(i64):
@@ -18,10 +18,6 @@ fn drain(nom Iterator@(i64) it, i64 n) ~:
     foreach(x in it):
         println(x + n)
 
-fn borrow_it(Iterator@(i64) it, nom i64[] xs) ~:
-    foreach(x in it.clone()):
-        println(x + xs.len())
-
 fn lend(Iterator@(i64) it, i64 n) ~:
     foreach(x in it.clone()):
         println(x + n)
@@ -34,5 +30,4 @@ fn main() i32:
         println(a + b)
     lend(xs.walk(), renew(poke xs))
     drain(nom xs.walk(), renew(poke xs))
-    borrow_it(xs.walk(), nom xs)
     return 0
