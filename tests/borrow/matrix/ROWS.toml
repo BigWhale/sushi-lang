@@ -5008,14 +5008,15 @@ note = "error: the change is a statement with no value; it cannot be a later par
 [[cell]]
 id = "S15xC4"
 lists = ["S15", "C4"]
-error = "starts_x_changes/red_err_mx_s15_c4.sushi"
+error = "starts_x_changes/test_err_mx_s15_c4.sushi"
 success = "starts_x_changes/test_mx_s15_c4.sushi"
 main = "red"
-expect = "CE2407"
+expect = "CE2412"
 main_result = "the error program compiles and runs (it prints 'ann true\\n')"
 reason = ""
-ruling = ""
-note = ""
+ruling = "liveness on SLIR"
+note = "the error program of step 0, f(peek names, names.pop().is_some()), is legal: the peek reference of the whole local is taken at the call, after the call of pop() returned (a read in a later call beside a poke receiver whose call returned is legal); the error program now views a part, f(names[0], ...), as S7xC4, and the code is CE2412 as in S7xC4"
+now = "green"
 
 [[cell]]
 id = "S15xC5"
