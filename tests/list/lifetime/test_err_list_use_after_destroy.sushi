@@ -1,4 +1,4 @@
-# EXPECT_ERROR_CODE: CE2406
+# EXPECT_ERROR_CODES_EXACT: CE2406
 # Test that compiler prevents use of List after .destroy()
 fn main() i32:
     let List@(i32) data = List.new()
@@ -9,6 +9,6 @@ fn main() i32:
     data.destroy()
 
     # This should trigger CE2406: use of destroyed variable
-    let i32 len = data.len()
+    println(data.len())
 
     return 0
