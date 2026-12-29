@@ -186,3 +186,11 @@ def test_a_call_that_rebinds_its_view_argument_and_changes_the_owner_is_a_fault(
                      CHANGE, st.ChangeOrigin.POKE_ARGUMENT)
     faults = _check(_live(1), _text(1), *_viewed(_local(1), _local(1)), rebind)
     assert [fault.view for fault in faults] == [LocalId(2)]
+
+
+def test_a_write_through_a_reference_after_a_change_of_its_owner_is_a_fault():
+    faults = _check(_live(1), _text(1), _live(4), _begin(4, _local(1)),
+                    _set(4, r.Ref(_local(1), BorrowMode.POKE)), _poke(_local(1)),
+                    st.Drop(_local(4), READS[0]), _text(4),
+                    types=[BLANK, STRING, STRING, BLANK, STRING])
+    assert [fault.view for fault in faults] == [LocalId(4)]

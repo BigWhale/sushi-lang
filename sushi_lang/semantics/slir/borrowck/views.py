@@ -63,7 +63,8 @@ def check_views(function: SlirFunction, *,
     views = frozenset(begin.view for begin in begins.values())
     defs = _address_defs(function)
     every_address = _places_of(defs.values())
-    live = live_after(function, views)
+    address_locals = frozenset(local for local, _ in defs.values())
+    live = live_after(function, views, address_locals)
     blocks = {block.id: block for block in function.blocks}
     at_top = _worlds_at_top(function, defs)
     faults: list[Fault] = []

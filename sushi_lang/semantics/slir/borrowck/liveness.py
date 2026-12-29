@@ -10,6 +10,8 @@ from __future__ import annotations
 
 from typing import Callable, Iterator
 
+from sushi_lang.semantics.method_effects import answers_address
+from sushi_lang.semantics.shir.callee import BuiltinMethod
 from sushi_lang.semantics.slir import places as p
 from sushi_lang.semantics.slir import rvalues as r
 from sushi_lang.semantics.slir import statements as st
@@ -19,10 +21,13 @@ from sushi_lang.semantics.slir.ids import BlockId, LocalId
 from sushi_lang.semantics.slir.verify_flow import successors
 
 
-def live_after(function: SlirFunction,
-               locals_: frozenset[LocalId]) -> Callable[[BlockId, int], frozenset[LocalId]]:
+def live_after(function: SlirFunction, locals_: frozenset[LocalId],
+               addresses: frozenset[LocalId] = frozenset()
+               ) -> Callable[[BlockId, int], frozenset[LocalId]]:
     """The locals of `locals_` that a path reads after the statement `index` of a block. The
-    index of the terminator is the count of the statements; -1 is the top of the block."""
+    index of the terminator is the count of the statements; -1 is the top of the block. A
+    write or a drop of a whole local of `addresses` (an address local) goes through its
+    address: it reads the local, and ends nothing."""
     blocks = {block.id: block for block in function.blocks}
     preds: dict[BlockId, list[BlockId]] = {ident: [] for ident in blocks}
     for block in function.blocks:
@@ -40,7 +45,7 @@ def live_after(function: SlirFunction,
         block = blocks[ident]
         live = set(at_exit(ident))
         for node in reversed([*block.statements, block.terminator]):
-            _step(node, live, locals_)
+            _step(node, live, locals_, addresses)
         found = frozenset(live)
         if found != live_in[ident]:
             live_in[ident] = found
@@ -51,19 +56,40 @@ def live_after(function: SlirFunction,
         nodes = [*block.statements, block.terminator]
         live = set(at_exit(ident))
         for node in reversed(nodes[index + 1:]):
-            _step(node, live, locals_)
+            _step(node, live, locals_, addresses)
         return frozenset(live)
 
     return answer
 
 
 def _step(node: st.SlirStatement | tm.SlirTerminator, live: set[LocalId],
-          locals_: frozenset[LocalId]) -> None:
+          locals_: frozenset[LocalId], addresses: frozenset[LocalId] = frozenset()) -> None:
     """The locals live before `node`, from those live after it."""
+    through = written_through_address(node, addresses)
     killed = killed_by(node)
-    if killed is not None:
+    if killed is not None and killed != through:
         live.discard(killed)
     live.update(local for local in uses(node) if local in locals_)
+    if through is not None and through in locals_:
+        live.add(through)
+
+
+def written_through_address(node: st.SlirStatement | tm.SlirTerminator,
+                            addresses: frozenset[LocalId]) -> LocalId | None:
+    """The address local of `addresses` that `node` writes or drops as a whole, through its
+    address. The statement that gives the local its address (a `Ref`, a call that answers
+    an address) writes the local itself."""
+    if isinstance(node, (st.Drop, st.DropIfSet)):
+        place = node.place
+    elif isinstance(node, st.Assign) and not isinstance(node.rvalue, r.Ref):
+        place = node.place
+    elif isinstance(node, st.Call) and not (
+            isinstance(node.callee, st.Builtin) and isinstance(node.callee.method, BuiltinMethod)
+            and answers_address(node.callee.method)):
+        place = node.dest
+    else:
+        return None
+    return place.id if isinstance(place, p.Local) and place.id in addresses else None
 
 
 def killed_by(node: st.SlirStatement | tm.SlirTerminator) -> LocalId | None:
