@@ -3374,7 +3374,10 @@ later read of `view` can come.
 **The loans.** A loan is a FIELD PLACE: the owner, and each step of the loan row that names
 a field of a struct or a slot of an enum variant (`lower_views.loan_places`). A step that
 names no such part (an element, a slot of a container) ends the place, so the place is all
-of its part. The rows are the closure over the views (ruling R1: a view of a whole value is
+of its part. A key of a map is the one exception: the step `[key]` of a row and the key of a
+walk of `.keys()` give `Index(map, KEY_SLOT)`, and the slot that an `address_of` row answers
+is `Index(map, ANY_SLOT)`. The two indexes are disjoint, so a write through a `poke` binder
+of a value slot reaches no key (no code reads these two indexes). The rows are the closure over the views (ruling R1: a view of a whole value is
 another name for it), so a view of a part of a whole view also has a loan on the name
 behind the whole view. A view with no row (a temporary of a statement: the answer of a
 get-out, the payload of a `??` over a borrowed wrapper, the local that a `Slice` writes) has
@@ -3395,7 +3398,10 @@ line 3 of the borrow rule:
   local is no read).
 - `views.py` gives a `Fault` for each change that touches a loan of a view that is live
   after it, with each later read of the view that the change reaches. The loans are those
-  of the `BeginBorrow`s that reach the change on a path. One overlap rule
+  of the `BeginBorrow`s that reach the change on a path, and the places of an address local
+  are those of the `Ref` that reaches it on THE SAME path: the check keeps the facts of each
+  path apart (to 16 paths into a block; past that, their union). So in
+  `(poke w, v, 1) | (v, poke w, 2)` a write through `w` reaches no loan of `v`. One overlap rule
   (`verify_flow.overlaps`, with each index read as any slot, because two indexes can name one
   slot) compares the places, so a change of a sibling field reaches no view (ruling R5). A
   write of a plain part under a loan frees and moves nothing, so the view stays. A

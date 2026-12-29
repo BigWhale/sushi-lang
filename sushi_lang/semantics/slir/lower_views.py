@@ -315,8 +315,8 @@ def loan_places(low: Lowering, local: ShirLocalId, span: Span, *,
                 whole: bool = True) -> list[p.Place]:
     """The SLIR place of each loan of the view `local` (`OwnershipResults.loans_of_view`):
     the owner, with each step of the loan that names a field of a struct or a slot of an
-    enum variant. A step that names no such part (an element, a slot of a container) ends
-    the place: the place is then all of its part. With `whole`, a view with no loan row
+    enum variant, and a key of a map (`KEY_SLOT`). A step that names no such part (an
+    element, a slot of a container) ends the place: the place is then all of its part. With `whole`, a view with no loan row
     has the owners of its region row; else none. A loan of a temporary has no place."""
     loans = low.answers.ownership.loans_of_view(local)
     if loans is None:
@@ -336,6 +336,8 @@ def _loan_place(low: Lowering, owner: ShirLocalId | str, steps: tuple[str, ...],
                           else low.typeck.local_type(owner) if isinstance(owner, ShirLocalId)
                           else None)
     for step in steps:
+        if step == "[key]":
+            return p.Index(place, p.KEY_SLOT)
         if ty is None or isinstance(ty, (ReferenceType, PointerType)):
             break
         if isinstance(ty, StructType):

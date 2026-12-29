@@ -15,7 +15,7 @@ old read. A write through an address local is no change of the region of that lo
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Callable, Optional
+from typing import Callable, Iterable, Optional
 
 from sushi_lang.internals.report import Span
 from sushi_lang.semantics.method_effects import answers_address
@@ -35,7 +35,6 @@ CHANGED_WHILE_VIEWED = "CE2412"
 
 #: The place of a `BeginBorrow`: its block, and its index in the block.
 _At = tuple[int, int]
-_Begun = dict[LocalId, frozenset[_At]]
 
 
 @dataclass(frozen=True, slots=True)
@@ -58,53 +57,93 @@ def check_views(function: SlirFunction, *,
     if not begins:
         return []
     views = frozenset(begin.view for begin in begins.values())
-    addresses = address_places(function)
+    defs = _address_defs(function)
+    every_address = _places_of(defs.values())
     live = live_after(function, views)
     blocks = {block.id: block for block in function.blocks}
-    at_top = _begun_at_top(function)
+    at_top = _worlds_at_top(function, defs)
     faults: list[Fault] = []
     seen: set[LocalId] = set()
     for block in function.blocks:
-        begun = dict(at_top.get(block.id, {}))
         if block.id not in at_top:
             continue
+        worlds = at_top[block.id]
         nodes = [*block.statements, block.terminator]
         for index, node in enumerate(nodes):
-            if begun:
+            for world in sorted(worlds, key=_order):
+                begun = _facts(world, _VIEW)
+                if not begun:
+                    continue
+                addresses = {**every_address, **{
+                    local: tuple(dict.fromkeys(defs[at][1] for at in ats))
+                    for local, ats in _facts(world, _ADDRESS).items()}}
                 changes = list(touches(node, addresses=addresses, var_changes=var_changes))
                 live_here = live(block.id, index) if changes else frozenset()
                 for view, regions in begun.items():
-                    if view not in live_here or killed_by(node) == view \
+                    if view not in live_here or view in seen or killed_by(node) == view \
                             or view in _written_through(node, addresses):
                         continue
                     hit = _first_hit(changes, [begins[at] for at in sorted(regions)])
-                    if hit is None or view in seen:
+                    if hit is None:
                         continue
                     seen.add(view)
                     faults.append(Fault(CHANGED_WHILE_VIEWED, hit[0], view, hit[1].span,
                                         _reads_after(blocks, block.id, index, view)))
-            _apply(node, begun, (block.id.index, index))
+            worlds = frozenset(_apply(world, node, (block.id.index, index), defs)
+                               for world in worlds)
     return faults
 
 
-def address_places(function: SlirFunction) -> dict[LocalId, tuple[p.Place, ...]]:
-    """The places of the `Ref`s of each address local, and the container of the slot of each
-    local that an `address_of` row answers (ir.md 8.6)."""
+#: The two kinds of a fact of a path: the region of a view, and the address of an address
+#: local, each with the statement that began it.
+_VIEW, _ADDRESS = 0, 1
+_World = frozenset[tuple[int, LocalId, _At]]
+
+#: A meet of more paths than this keeps one world with the facts of each path (their union).
+_MOST_WORLDS = 16
+
+
+def _order(world: _World) -> list[tuple[int, int, _At]]:
+    return sorted((kind, local.index, at) for kind, local, at in world)
+
+
+def _facts(world: _World, kind: int) -> dict[LocalId, list[_At]]:
+    found: dict[LocalId, list[_At]] = {}
+    for each, local, at in world:
+        if each == kind:
+            found.setdefault(local, []).append(at)
+    return found
+
+
+def _places_of(defs: Iterable[tuple[LocalId, p.Place]]) -> dict[LocalId, tuple[p.Place, ...]]:
     found: dict[LocalId, tuple[p.Place, ...]] = {}
+    for local, place in defs:
+        found[local] = tuple(dict.fromkeys((*found.get(local, ()), place)))
+    return found
+
+
+def address_places(function: SlirFunction) -> dict[LocalId, tuple[p.Place, ...]]:
+    """The places of the `Ref`s of each address local, and a slot of the container of each
+    local that an `address_of` row answers (ir.md 8.6), on any path."""
+    return _places_of(_address_defs(function).values())
+
+
+def _address_defs(function: SlirFunction) -> dict[_At, tuple[LocalId, p.Place]]:
+    """Each statement that gives an address local its address, with the local and the place:
+    the place of a `Ref`, or any slot of the container of an `address_of` row."""
+    found: dict[_At, tuple[LocalId, p.Place]] = {}
     for block in function.blocks:
-        for stmt in block.statements:
-            place: Optional[p.Place] = None
+        for at, stmt in enumerate(block.statements):
             if (isinstance(stmt, st.Assign) and isinstance(stmt.rvalue, r.Ref)
                     and isinstance(stmt.place, p.Local)):
-                local, place = stmt.place.id, stmt.rvalue.place
+                found[(block.id.index, at)] = (stmt.place.id, stmt.rvalue.place)
             elif (isinstance(stmt, st.Call) and isinstance(stmt.dest, p.Local)
                     and isinstance(stmt.callee, st.Builtin)
                     and isinstance(stmt.callee.method, BuiltinMethod)
                     and answers_address(stmt.callee.method) and stmt.args
                     and isinstance(stmt.args[0][0], p.Copy)):
-                local, place = stmt.dest.id, stmt.args[0][0].place
-            if place is not None:
-                found[local] = tuple(dict.fromkeys((*found.get(local, ()), place)))
+                found[(block.id.index, at)] = (
+                    stmt.dest.id, p.Index(stmt.args[0][0].place, p.ANY_SLOT))
     return found
 
 
@@ -151,9 +190,6 @@ def same_storage(one: p.Place, other: p.Place) -> bool:
     return overlaps(_blind(one), _blind(other))
 
 
-_ANY_SLOT = p.Const(None)  # type: ignore[arg-type]
-
-
 def _blind(place: p.Place) -> p.Place:
     if isinstance(place, p.Global):
         return p.Global(place.symbol, None)  # type: ignore[arg-type]
@@ -162,7 +198,8 @@ def _blind(place: p.Place) -> p.Place:
     if isinstance(place, p.Field):
         return p.Field(_blind(place.base), place.index)
     if isinstance(place, p.Index):
-        return p.Index(_blind(place.base), _ANY_SLOT)
+        return p.Index(_blind(place.base),
+                       p.KEY_SLOT if place.index == p.KEY_SLOT else p.ANY_SLOT)
     if isinstance(place, p.Downcast):
         return p.Downcast(_blind(place.base), place.variant)
     if isinstance(place, p.Deref):
@@ -193,29 +230,45 @@ def _written_through(node: st.SlirStatement | tm.SlirTerminator,
     return found
 
 
-def _apply(node: st.SlirStatement | tm.SlirTerminator, begun: _Begun, at: _At) -> None:
+def _apply(world: _World, node: st.SlirStatement | tm.SlirTerminator, at: _At,
+           defs: dict[_At, tuple[LocalId, p.Place]]) -> _World:
+    """The facts of a path after `node`."""
     if isinstance(node, st.BeginBorrow):
-        begun[node.view] = frozenset({at})
-    elif isinstance(node, (st.StorageLive, st.StorageDead)):
-        begun.pop(node.local, None)
+        return _set_fact(world, _VIEW, node.view, at)
+    if at in defs:
+        return _set_fact(world, _ADDRESS, defs[at][0], at)
+    if isinstance(node, (st.StorageLive, st.StorageDead)):
+        return frozenset(fact for fact in world if fact[1] != node.local)
+    return world
 
 
-def _begun_at_top(function: SlirFunction) -> dict[BlockId, _Begun]:
-    """The regions that each path into a block began and did not end, for each view (the
-    meet is the union)."""
+def _set_fact(world: _World, kind: int, local: LocalId, at: _At) -> _World:
+    return frozenset({*(fact for fact in world if fact[:2] != (kind, local)),
+                      (kind, local, at)})
+
+
+def _worlds_at_top(function: SlirFunction, defs: dict[_At, tuple[LocalId, p.Place]]
+                   ) -> dict[BlockId, frozenset[_World]]:
+    """The facts of each path into a block. The region of a view and the address of an
+    address local stay together on one path: a `poke` binder and a view of the other root of
+    `(poke w, v) | (v, poke w)` are disjoint on each path. Past `_MOST_WORLDS` paths, a
+    block keeps one world with the facts of each path."""
     blocks = {block.id: block for block in function.blocks}
-    at_top: dict[BlockId, _Begun] = {function.entry: {}}
+    at_top: dict[BlockId, frozenset[_World]] = {function.entry: frozenset({frozenset()})}
+    merged: set[BlockId] = set()
     work = [function.entry]
     while work:
         block = blocks[work.pop()]
-        begun = dict(at_top[block.id])
+        worlds = at_top[block.id]
         for index, node in enumerate(block.statements):
-            _apply(node, begun, (block.id.index, index))
+            worlds = frozenset(_apply(world, node, (block.id.index, index), defs)
+                               for world in worlds)
         for target in successors(block.terminator):
-            known = at_top.get(target)
-            met = dict(begun) if known is None else {
-                view: known.get(view, frozenset()) | begun.get(view, frozenset())
-                for view in known.keys() | begun.keys()}
+            known = at_top.get(target, frozenset())
+            met = known | worlds
+            if target in merged or len(met) > _MOST_WORLDS:
+                merged.add(target)
+                met = frozenset({frozenset().union(*met)})
             if met != known:
                 at_top[target] = met
                 work.append(target)

@@ -10,7 +10,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TypeAlias
 
-from sushi_lang.semantics.slir.constants import Constant
+from sushi_lang.semantics.slir.constants import Constant, Str
 from sushi_lang.semantics.slir.ids import LocalId
 from sushi_lang.semantics.typesys import Type
 
@@ -88,6 +88,13 @@ class Const:
 
 
 Operand: TypeAlias = Copy | Move | Const
+
+
+#: The index of a place that the check of a view reads (`borrowck/`) and that no code reads:
+#: any element of a container, and any key of a map. The two are disjoint: a write of a value
+#: slot of a map reaches no key (ir.md 8.6).
+ANY_SLOT = Const(Str(b"[]"))
+KEY_SLOT = Const(Str(b"[key]"))
 
 
 def root_of(place: Place, *, keep_fields: bool = False) -> Place:

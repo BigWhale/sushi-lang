@@ -20,7 +20,8 @@ from sushi_lang.semantics.slir.ids import BlockId, BorrowId, LocalId
 from sushi_lang.semantics.typesys import BorrowMode, DynamicArrayType, StructType, Type
 
 from tests.unit.test_slir_verifier import (
-    BLANK, GUARANTEED, I32, SPAN, STRING, _block, _copy, _live, _local, _ret, _set, _text)
+    BLANK, GUARANTEED, I32, SPAN, STRING, _block, _copy, _goto, _live, _local, _ret, _set,
+    _switch, _text)
 
 CHANGE = Span(5, 5, 5, 20)
 READS = (Span(6, 5, 6, 9), Span(7, 5, 7, 9), Span(8, 5, 8, 9))
@@ -95,3 +96,41 @@ def test_a_change_that_reaches_three_reads_is_one_fault_with_three_reads():
                     *(_read(span) for span in READS))
     assert len(faults) == 1
     assert faults[0].reads == READS
+
+
+def _poke_through(address: int) -> st.Call:
+    return st.Call(_local(3), st.Direct("unit$poke", "poke"),
+                   ((p.Copy(_local(address)), Convention.INOUT),), CHANGE,
+                   st.ChangeOrigin.METHOD)
+
+
+def _alternative(index: int, written: int, viewed: int) -> SlirBlock:
+    return _block(index, _goto(3), _live(4), _set(4, r.Ref(_local(written), BorrowMode.POKE)),
+                  _live(2), _begin(2, _local(viewed)), _set(2, r.Use(p.Copy(_local(viewed)))))
+
+
+def test_a_write_through_a_reference_and_a_view_of_one_path_are_disjoint():
+    function = _function(
+        [I32, STRINGS, STRINGS, BLANK, STRINGS, STRINGS], {2},
+        _block(0, _switch(0, 1, 2), _live(1), _live(5)),
+        _alternative(1, 1, 5), _alternative(2, 5, 1),
+        _block(3, _ret(), _poke_through(4), _read(READS[0])))
+    assert check_views(function, var_changes=_no_var) == []
+
+
+def test_a_write_through_a_reference_on_another_path_of_the_view_is_a_fault():
+    function = _function(
+        [I32, STRINGS, STRINGS, BLANK, STRINGS, STRINGS], {2},
+        _block(0, _switch(0, 1, 2), _live(1), _live(5)),
+        _alternative(1, 1, 1), _alternative(2, 5, 1),
+        _block(3, _ret(), _poke_through(4), _read(READS[0])))
+    assert len(check_views(function, var_changes=_no_var)) == 1
+
+
+def test_a_write_through_a_value_slot_of_a_map_reaches_no_key():
+    slot = p.Index(_local(1), p.ANY_SLOT)
+    key = p.Index(_local(1), p.KEY_SLOT)
+    assert _check(*_viewed(key, key), _poke(slot), _read(READS[0]),
+                  types=[BLANK, STRINGS, STRING, BLANK]) == []
+    assert len(_check(*_viewed(key, key), _poke(_local(1)), _read(READS[0]),
+                      types=[BLANK, STRINGS, STRING, BLANK])) == 1

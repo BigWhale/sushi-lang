@@ -34,7 +34,7 @@ from sushi_lang.semantics.shir import exprs as e
 from sushi_lang.semantics.shir import stmts as s
 from sushi_lang.semantics.shir.callee import Builtin, Method
 from sushi_lang.semantics.shir.loop_kind import (
-    HASHMAP_VIEWS, Cursor, HashMapCursor, IteratorValue, Protocol)
+    HASHMAP_VIEWS, Cursor, HashMapCursor, IteratorValue, Keys, Protocol)
 from sushi_lang.semantics.slir import lower_aggregate as agg
 from sushi_lang.semantics.slir import lower_arrays as arrays
 from sushi_lang.semantics.slir import lower_calls as calls
@@ -103,13 +103,16 @@ def _binds(source: s.Items, element: p.Place) -> tuple[ctl.Binds, ...]:
 
 def _map_cursor(low: Lowering, stmt: s.Loop, source: s.Items, kind: HashMapCursor) -> None:
     """The hidden cursor, then a header that steps it and switches on the tag of the answer,
-    the body, which binds the payload, and the exit. The blocks are made in the order
+    the body, which binds the payload, and the exit. A key of a walk of `.keys()` is in a
+    region over the keys of the map (`KEY_SLOT`): a write of a value slot reaches no key. The blocks are made in the order
     header, body, the block of the tag on the `None` edge, exit."""
     span = stmt.loc
     producer = _producer(low, source.iterable)
     owner = _container(low, producer)
     answer, some = _step_answer(low, source, span)
     stepped = _step_local(low, answer, True, owner, span)
+    if isinstance(kind.view, Keys):
+        low.walk_owners[stepped] = p.Index(low.walk_owners[stepped], p.KEY_SLOT)
     cursor = low.temporary(r.Use(ctl.i64(0)), BuiltinType.I64, span)
     method = replace(producer.method, name=f"{CURSOR_NEXT}{kind.view.name}")
     step = _header_step(low, stmt, stepped, st.Builtin(method, ()), (

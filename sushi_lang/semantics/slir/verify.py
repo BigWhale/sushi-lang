@@ -569,7 +569,11 @@ class Check:
                                  f"_{flag.index}", stmt.span)
 
     def borrow_region(self, stmt: st.BeginBorrow) -> None:
+        """A loan of any slot or any key of a container (`places.ANY_SLOT`, `KEY_SLOT`) is
+        typed as its container: no code reads it."""
         for loan in stmt.loans:
+            if isinstance(loan, p.Index) and loan.index in (p.ANY_SLOT, p.KEY_SLOT):
+                loan = loan.base
             self.place(loan, stmt.span)
         if not self.has_local(stmt.view):
             self.fail(TYPED_PLACES, f"_{stmt.view.index} is no local of the function",
