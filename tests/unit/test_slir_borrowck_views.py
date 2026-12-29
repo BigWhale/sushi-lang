@@ -142,3 +142,20 @@ def test_a_view_of_a_reference_reads_the_place_of_the_reference():
                     types=[BLANK, STRING, STRING, BLANK, STRING])
     assert len(faults) == 1
     assert faults[0].reads == (READS[0],)
+
+
+def _three(view: int, owner: int) -> st.Call:
+    return st.Call(_local(3), st.Direct("unit$three", "three"),
+                   ((_copy(view), GUARANTEED), (p.Copy(_local(owner)), Convention.INOUT)),
+                   CHANGE, st.ChangeOrigin.POKE_ARGUMENT)
+
+
+def test_a_call_that_changes_the_owner_of_its_own_argument_is_a_fault():
+    faults = _check(_live(1), _text(1), *_viewed(_local(1), _local(1)), _three(2, 1))
+    assert len(faults) == 1
+    assert faults[0].reads == (CHANGE,)
+
+
+def test_a_call_that_changes_another_owner_of_its_argument_is_no_fault():
+    assert _check(_live(1), _text(1), _live(4), _text(4), *_viewed(_local(1), _local(1)),
+                  _three(2, 4), types=[BLANK, STRING, STRING, BLANK, STRING]) == []

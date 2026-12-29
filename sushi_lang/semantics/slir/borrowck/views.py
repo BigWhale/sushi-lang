@@ -19,6 +19,7 @@ from typing import Callable, Iterable, Optional
 
 from sushi_lang.internals.report import Span
 from sushi_lang.semantics.method_effects import answers_address
+from sushi_lang.semantics.param_modes import Convention
 from sushi_lang.semantics.shir.callee import BuiltinMethod
 from sushi_lang.semantics.slir import places as p
 from sushi_lang.semantics.slir import rvalues as r
@@ -80,17 +81,26 @@ def check_views(function: SlirFunction, *,
                     for local, ats in _facts(world, _ADDRESS).items()}}
                 changes = list(touches(node, addresses=addresses, var_changes=var_changes))
                 live_here = live(block.id, index) if changes else frozenset()
+                during = _read_by_the_callee(node) if changes else frozenset()
                 for view, regions in begun.items():
-                    if view not in live_here or view in seen or killed_by(node) == view \
+                    if view in seen or killed_by(node) == view \
                             or view in _written_through(node, addresses):
                         continue
-                    hit = _first_hit(changes, [begins[at] for at in sorted(regions)],
-                                     addresses)
+                    if view in live_here:
+                        found = changes
+                    elif view in during:
+                        found = [change for change in changes if change.frees or change.is_move]
+                    else:
+                        continue
+                    hit = _first_hit(found, [begins[at] for at in sorted(regions)], addresses)
                     if hit is None:
                         continue
                     seen.add(view)
-                    faults.append(Fault(CHANGED_WHILE_VIEWED, hit[0], view, hit[1].span,
-                                        _reads_after(blocks, block.id, index, view)))
+                    reads = _reads_after(blocks, block.id, index, view)
+                    if view in during:
+                        reads = tuple(sorted([node.span, *(read for read in reads
+                                                           if read != node.span)], key=_key))
+                    faults.append(Fault(CHANGED_WHILE_VIEWED, hit[0], view, hit[1].span, reads))
             worlds = frozenset(_apply(world, node, (block.id.index, index), defs)
                                for world in worlds)
     return faults
@@ -141,6 +151,17 @@ def _address_defs(function: SlirFunction) -> dict[_At, tuple[LocalId, p.Place]]:
                 found[(block.id.index, at)] = (
                     stmt.dest.id, p.Index(stmt.args[0][0].place, p.ANY_SLOT))
     return found
+
+
+def _read_by_the_callee(node: st.SlirStatement | tm.SlirTerminator) -> frozenset[LocalId]:
+    """The locals that the callee of a call reads while it runs: each argument. A change
+    that the call makes (an `Inout` argument, a move into the call, a `var` of its row)
+    happens while the callee reads them."""
+    if not isinstance(node, st.Call):
+        return frozenset()
+    return frozenset(local for operand, _ in node.args
+                     if isinstance(operand, (p.Copy, p.Move))
+                     for local in p.locals_read(operand.place))
 
 
 def _key(span: Span) -> tuple[int, int, int, int]:
@@ -218,7 +239,8 @@ def _written_through(node: st.SlirStatement | tm.SlirTerminator,
         places.append(node.place)
     elif isinstance(node, st.Call):
         places.append(node.dest)
-        places += [operand.place for operand, _ in node.args if isinstance(operand, p.Copy)]
+        places += [operand.place for operand, convention in node.args
+                   if isinstance(operand, p.Copy) and convention is Convention.INOUT]
     elif isinstance(node, (st.Drop, st.DropIfSet)):
         places.append(node.place)
     found: set[LocalId] = set()
