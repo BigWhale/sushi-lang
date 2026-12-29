@@ -47,11 +47,10 @@ fn main() -> i32 {
   bb2:
     StorageDead(_7)
     StorageLive(_8)
-    BeginBorrow(b0, _2, peek, for _8)
+    BeginBorrow(b0, [_2], peek, for _8)
     _8 = copy ((_5 as Some).0)
     StorageLive(_9)
     _9 = call builtin println@(string)(copy _8 @guaranteed)
-    EndBorrow(b0)
     StorageDead(_9)
     StorageDead(_8)
     goto -> bb1
@@ -77,13 +76,10 @@ fn main() -> i32 {
   bb6:
     StorageDead(_12)
     StorageLive(_13)
-    BeginBorrow(b1, _2, poke)
-    BeginBorrow(b2, _10, poke)
+    BeginBorrow(b1, [_2, _10], poke, for _13)
     _13 = ref poke (*((_10 as Some).0))
     Drop(_13)
     _13 = const "new"
-    EndBorrow(b1)
-    EndBorrow(b2)
     StorageDead(_13)
     goto -> bb5
 
@@ -108,11 +104,10 @@ fn main() -> i32 {
   bb10:
     StorageDead(_16)
     StorageLive(_17)
-    BeginBorrow(b3, _2, peek, for _17)
+    BeginBorrow(b2, [_2], peek, for _17)
     _17 = copy ((_14 as Some).0)
     StorageLive(_18)
     _18 = call builtin println@(string)(copy _17 @guaranteed)
-    EndBorrow(b3)
     StorageDead(_18)
     StorageDead(_17)
     goto -> bb9

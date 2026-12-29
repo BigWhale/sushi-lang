@@ -11,6 +11,9 @@ it. One rule holds for the three trees, and the three lists of classes are the o
 difference: the dataclasses of `semantics/ast.py`, and every class of each module of the
 SHIR package and of the SLIR package.
 
+An enum of a package is a closed set of values, not a node: no instance of it is made, so
+the gate does not read it.
+
 A default value that is a mutable object is ONE object for all instances, so a change
 through one instance changes all of them. The gate refuses that for the three trees.
 
@@ -51,7 +54,7 @@ def _package_classes(package: types.ModuleType) -> list[type]:
             obj
             for module in _package_modules(package)
             for _, obj in inspect.getmembers(module, inspect.isclass)
-            if obj.__module__ == module.__name__
+            if obj.__module__ == module.__name__ and not issubclass(obj, enum.Enum)
         },
         key=lambda cls: f"{cls.__module__}.{cls.__qualname__}",
     )

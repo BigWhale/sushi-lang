@@ -9,7 +9,8 @@ A `Builtin` callee names an emitter family: a row of `METHOD_TYPE_REGISTRY` (the
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+import enum
+from dataclasses import dataclass, field
 from typing import Optional, TypeAlias
 
 from sushi_lang.internals.report import Span
@@ -51,11 +52,28 @@ class Indirect:
 SlirCallee: TypeAlias = Direct | Builtin | Indirect
 
 
+class ChangeOrigin(enum.Enum):
+    """The source form of a statement that can change an owner, for the text of a
+    diagnostic only (docs/design/ir.md 8.6). The lowering writes it; no rule reads it, and
+    only the report of the check of a view (`borrowck/report.py`) does. It takes no part in
+    the identity of a statement."""
+    REBIND = "rebind"
+    PLACE_WRITE = "place write"
+    METHOD = "method"
+    POKE_ARGUMENT = "poke argument"
+    MOVE = "move"
+    DESTROY = "destroy"
+    SCOPE_END = "scope end"
+    STATEMENT_END = "statement end"
+    VAR_BY_CALL = "var by call"
+
+
 @dataclass(frozen=True, slots=True)
 class Assign:
     place: Place
     rvalue: Rvalue
     span: Span
+    origin: Optional[ChangeOrigin] = field(default=None, compare=False)
 
 
 @dataclass(frozen=True, slots=True)
@@ -64,6 +82,7 @@ class Call:
     callee: SlirCallee
     args: tuple[tuple[Operand, Convention], ...]
     span: Span
+    origin: Optional[ChangeOrigin] = field(default=None, compare=False)
 
 
 @dataclass(frozen=True, slots=True)
@@ -71,6 +90,7 @@ class Drop:
     """An unconditional drop (RAII)."""
     place: Place
     span: Span
+    origin: Optional[ChangeOrigin] = field(default=None, compare=False)
 
 
 @dataclass(frozen=True, slots=True)
@@ -79,22 +99,19 @@ class DropIfSet:
     place: Place
     flag: LocalId
     span: Span
+    origin: Optional[ChangeOrigin] = field(default=None, compare=False)
 
 
 @dataclass(frozen=True, slots=True)
 class BeginBorrow:
-    """The begin of the region `id` over `place`. `view` is the view local that the region
-    lends to, and `None` for a region with no view local (ir.md 8.6)."""
+    """The begin of the region `id` of the local `view`, over `loans`: each place that the
+    value of `view` reads (ir.md 8.6). `view` is a view local, an address local or a local
+    that holds a lent iterator. No statement ends the region: it is open while a later read
+    of `view` can come (`borrowck/liveness.py`)."""
     id: BorrowId
-    place: Place
+    loans: tuple[Place, ...]
     mode: BorrowMode
-    view: Optional[LocalId]
-    span: Span
-
-
-@dataclass(frozen=True, slots=True)
-class EndBorrow:
-    id: BorrowId
+    view: LocalId
     span: Span
 
 
@@ -111,7 +128,7 @@ class StorageDead:
 
 
 SlirStatement: TypeAlias = (
-    Assign | Call | Drop | DropIfSet | BeginBorrow | EndBorrow | StorageLive | StorageDead
+    Assign | Call | Drop | DropIfSet | BeginBorrow | StorageLive | StorageDead
 )
 
 

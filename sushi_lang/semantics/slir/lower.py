@@ -51,7 +51,7 @@ from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Callable, Optional, TypeAlias, cast
 
 from sushi_lang.internals import errors as er
-from sushi_lang.internals.report import Span
+from sushi_lang.internals.report import Reporter, Span
 from sushi_lang.semantics.drop_set import drop_type_names
 from sushi_lang.semantics.ownership import Ownership
 from sushi_lang.semantics.param_modes import Convention
@@ -100,6 +100,8 @@ from sushi_lang.semantics.slir.lower_signature import return_type_of, symbol_of
 from sushi_lang.semantics.slir.lower_values import (
     CallValue, Learned, ShortCircuit, Value, ViewValue, holds, moves_of, root_of_move,
     until_stable)
+from sushi_lang.semantics.slir.borrowck.report import report
+from sushi_lang.semantics.slir.borrowck.views import check_views
 from sushi_lang.semantics.slir.verify import SlirVerifier
 from sushi_lang.semantics.generics.types import TypeParameter
 from sushi_lang.semantics.typesys import (
@@ -124,16 +126,19 @@ class SlirStage:
     unit: str
     overflow: OverflowMode
     failed: Callable[[], bool]
+    reporter: Optional[Reporter] = None
     verifier: SlirVerifier = field(default_factory=SlirVerifier)
 
     def lower_body(self, decl: object, body: ShirBody, *, tables: SymbolTables,
-                   filename: Optional[str]) -> None:
-        """Lower the SHIR body of `decl` and record the outcome. An initializer body has no
-        outcome, and neither has a body of a program that has an error (docs/design/ir.md
-        7.9).
+                   filename: Optional[str], refused: bool = False) -> None:
+        """Lower the SHIR body of `decl`, check its views, and record the outcome. An
+        initializer body has no outcome, and neither has a body of a program with an error
+        that the check of a view does not give (`failed`, docs/design/ir.md 7.9).
 
-        The verifier checks a function that the lowering finished (ir.md 8.13), and
-        the program keeps it for the emitter.
+        The check of a view (`borrowck/`) runs on the function and on each function cut
+        from its lambdas, and reports each fault. A function with a fault, or of a body that
+        the borrow pass `refused` with an error of the check, is not recorded. The verifier
+        checks any other function (ir.md 8.13), and the program keeps it for the emitter.
         """
         if isinstance(body.origin, Initializer) or self.failed():
             return
@@ -143,9 +148,22 @@ class SlirStage:
                                   name=name, unit=self.unit, tables=tables, drops=drops,
                                   label=object_label(filename or "<input>"),
                                   overflow=self.overflow)
+        faulty = False
+        for each in (function, *function.lifted):
+            faults = check_views(each, var_changes=_no_var_rows)
+            if faults and self.reporter is not None:
+                report(self.reporter, each, faults)
+            faulty = faulty or bool(faults)
+        if faulty or refused:
+            return
         for each in (function, *function.lifted):
             self.verifier.verify(each, tables=tables, drops=drops, filename=filename)
         self.slir.record(body.fn_id, function)
+
+
+def _no_var_rows(_call: st.Call) -> tuple[str, ...]:
+    """The unit `var`s that a call changes: no call carries a row yet."""
+    return ()
 
 
 @dataclass(slots=True)
@@ -232,6 +250,8 @@ class Lowering:
     walked: Optional[ShirBlock] = None
     overflow: OverflowMode = OverflowMode.DEFAULT
     packs: dict[str, ShirLocalId] = field(default_factory=dict)
+    # The source form of the store that lowering writes now (`lower_rebind.store_over`).
+    store_origin: Optional[st.ChangeOrigin] = None
 
     def __post_init__(self) -> None:
         self.block = self.blocks[0]
@@ -348,7 +368,7 @@ class Lowering:
 
     def emit(self, statements: list[st.SlirStatement]) -> None:
         for statement in statements:
-            self.block.statements += [*self.placement.end_before_change(statement), statement]
+            self.block.statements.append(statement)
 
     @property
     def alive(self) -> bool:
@@ -396,7 +416,6 @@ class Lowering:
         self.placement.open_statement(stmt.shir_id)
         arm(self, stmt)
         if self.alive:
-            self.emit(views.after(self, stmt))
             self.emit(self.placement.flush())
             self.emit(self.placement.close_scope(stmt.loc))
             if self.declared is not None:
@@ -472,19 +491,21 @@ class Lowering:
         for part in left:
             if part not in moves:
                 self.emit(self.placement.drop_part(part, span))
+        origin = self.store_origin
         if isinstance(value, CallValue):
-            self.emit([st.Call(place, value.callee, value.args, span)])
+            if any(convention is Convention.INOUT for _, convention in value.args):
+                origin = (st.ChangeOrigin.METHOD if isinstance(value.callee, st.Builtin)
+                          else st.ChangeOrigin.POKE_ARGUMENT)
+            self.emit([st.Call(place, value.callee, value.args, span, origin)])
         else:
-            self.emit([st.Assign(place, value, span)])
+            self.emit([st.Assign(place, value, span, origin)])
         for root in dict.fromkeys(root_of_move(moved) for moved in moves):
             self.placement.move(root, span)
 
     def temporary(self, value: Value, ty: Type, span: Span, held: bool = False) -> LocalId:
         """A new temporary of the statement that holds `value`, or with `held` a hidden
-        owner local of the block. A view goes into a view local, in a region over its owners
-        that ends with the storage of the temporary, or before a change of an owner
-        (`DropPlacement.end_before_change`); the region of the view of a call that changes a
-        source starts after the call."""
+        owner local of the block. A view goes into a view local, in a region over its owners;
+        the region of the view of a call that changes a source starts after the call."""
         view = isinstance(value, ViewValue)
         ident = self.new_local(ty, None, None, view)
         (self.placement.declare if held else self.placement.temporary)(
@@ -492,10 +513,10 @@ class Lowering:
         self.emit([st.StorageLive(ident, span)])
         if isinstance(value, ViewValue) and views.changes_a_source(value.value):
             self.write(p.Local(ident), value, span)
-            self.emit(self.placement.begin_region(ident, value.owners, frozenset(), span))
+            self.emit(self.placement.begin_region(ident, value.owners, span))
             return ident
         if isinstance(value, ViewValue):
-            self.emit(self.placement.begin_region(ident, value.owners, frozenset(), span))
+            self.emit(self.placement.begin_region(ident, value.owners, span))
         self.write(p.Local(ident), value, span)
         return ident
 

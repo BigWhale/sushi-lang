@@ -7,7 +7,7 @@ address in that slot (8.2). A value parameter is stored into its slot at the ent
 loads it. The signature comes from `call_signature`: a value that moves by address crosses
 as a pointer, the callee copies a parameter into its slot, and `return` copies `_0` into
 the slot of the caller. Each SLIR block is one LLVM block, in the order of the function. A statement
-class or a terminator class that the emitter does not handle is an internal error. `StorageLive`, `StorageDead`, `BeginBorrow` and `EndBorrow` emit
+class or a terminator class that the emitter does not handle is an internal error. `StorageLive`, `StorageDead` and `BeginBorrow` emit
 nothing. A drop goes through the
 one destroy seam of the backend.
 """
@@ -164,8 +164,7 @@ def _statement(state: FunctionState, statement: st.SlirStatement) -> None:
         _drop(state, statement.place)
     elif isinstance(statement, st.DropIfSet):
         _drop_if_set(state, statement)
-    elif not isinstance(statement, (st.StorageLive, st.StorageDead, st.BeginBorrow,
-                                    st.EndBorrow)):
+    elif not isinstance(statement, (st.StorageLive, st.StorageDead, st.BeginBorrow)):
         state.unhandled(statement)
 
 

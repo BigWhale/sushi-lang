@@ -34,8 +34,9 @@ WHITELIST: tuple[tuple[str, str, str], ...] = (
      "Python reads the cause of an exception when it chains it"),
     # -- a string annotation reads it ------------------------------------------------
     ("sushi_lang/semantics/slir/function.py", "check_functions",
-     "the check of the borrow rule on SLIR reads the check-only functions; until it "
-     "comes, tests/unit/test_slir_template_check_body.py reads it"),
+     "the check of a view runs on each check-only function in SlirStage.lower_body, "
+     "before the program records it; tests/unit/test_slir_template_check_body.py reads "
+     "the table"),
     ("sushi_lang/semantics/passes/collect/utils.py", "TypeNameTable",
      "the Protocol is named only in string annotations"),
     # -- a value of a closed set, compared by value ----------------------------------

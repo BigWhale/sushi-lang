@@ -327,8 +327,7 @@ def _one_switch(low: Lowering, stmt: s.Match, arms: list[list[_Path]], scrutinee
     for case, paths, (binds, block), dropped in zip(stmt.arms, arms, entries, drops,
                                                     strict=True):
         low.placement.restore(at_switch)
-        arrivals += arm(low, block, case.body, _binds(paths, binds), case.pattern.loc,
-                        branch=stmt, drops=dropped)
+        arrivals += arm(low, block, case.body, _binds(paths, binds), case.pattern.loc, drops=dropped)
     return arrivals
 
 
@@ -344,7 +343,7 @@ def _chain(low: Lowering, stmt: s.Match, arms: list[list[_Path]],
         if catch is not None:
             low.placement.restore(at_switch)
             return arrivals + arm(low, entry, case.body, [(None, catch.binds)],
-                                  case.pattern.loc, branch=stmt, drops=drops[index])
+                                  case.pattern.loc, drops=drops[index])
         counts = [[2 if isinstance(test.pattern, pt.IntRange) else 1 for test in path.tests]
                   for path in paths]
         steps = [entry, *(low.new_block() for _ in range(sum(map(sum, counts)) - 1))]
@@ -363,8 +362,7 @@ def _chain(low: Lowering, stmt: s.Match, arms: list[list[_Path]],
             missed.terminator = tm.Trap(
                 "RE2023", (p.Const(k.text(_spell(low, case.pattern))),), stmt.loc)
         low.placement.restore(at_switch)
-        arrivals += arm(low, body, case.body, _binds(paths, binds), case.pattern.loc,
-                        branch=stmt, drops=drops[index])
+        arrivals += arm(low, body, case.body, _binds(paths, binds), case.pattern.loc, drops=drops[index])
         entry = missed
     return arrivals
 

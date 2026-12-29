@@ -64,13 +64,12 @@ fn main() -> i32 {
 
   bb1:
     StorageLive(_8)
-    BeginBorrow(b0, _6, poke)
+    BeginBorrow(b0, [_6, ((_6 as Some).0)], poke, for _8)
     _8 = ref poke ((_6 as Some).0)
     StorageLive(_9)
     _9 = call builtin string.concat(const "Arthur" @guaranteed, const " Dent" @guaranteed)
     Drop(_8)
     _8 = move _9
-    EndBorrow(b0)
     StorageDead(_9)
     StorageDead(_8)
     goto -> bb3
@@ -87,11 +86,10 @@ fn main() -> i32 {
 
   bb4:
     StorageLive(_12)
-    BeginBorrow(b1, _6, peek, for _12)
+    BeginBorrow(b1, [_6, ((_6 as Some).0)], peek, for _12)
     _12 = copy ((_6 as Some).0)
     StorageLive(_13)
     _13 = call builtin println@(string)(copy _12 @guaranteed)
-    EndBorrow(b1)
     StorageDead(_13)
     StorageDead(_12)
     goto -> bb6

@@ -1,28 +1,20 @@
-"""The region rules and the view-local rules of the SLIR verifier (docs/design/ir.md 8.6, 8.13).
+"""The view-local rules and the address-local rules of the SLIR verifier (docs/design/ir.md
+8.6, 8.13).
 
 A view local (8.2) is written by a `Copy` or a `Slice` of a place, or by a call whose answer
-is a view, by one statement on each path (`_one_write_on_each_path`), and again by a view of a part of
-its owners (`_rewrites_a_part`). The `_0` of a
-function with a `peek` return is a view local too. A view local is never
-the place of a `Drop` or a `DropIfSet` and never `Move`d, at its root or at a projection of
-it, and no `Owned` argument takes an owning part of it: a `Copy` of a plain part takes
-nothing. At each read of a view local, the regions
-that name it are open; a region has one view, and it is a view local. One `Ref` writes an
-address local on each path (8.2), and it is never dropped as a whole and never moved. The `Ref` comes
-before each use of the address local on every path (a dataflow: a block knows the address
-locals that each path into it wrote), and at each use a region over the root of the place of
-each of its `Ref`s is open. Two paths that meet can bring one region over two owners.
+is a view, by one statement on each path (`_one_write_on_each_path`), and again by a view of
+a part of its owners (`_rewrites_a_part`). The `_0` of a function with a `peek` return is a
+view local too. A view local is never the place of a `Drop` or a `DropIfSet` and never
+`Move`d, at its root or at a projection of it, and no `Owned` argument takes an owning part
+of it: a `Copy` of a plain part takes nothing. A region (`BeginBorrow`) names one local. One
+`Ref` writes an address local on each path (8.2), and it is never dropped as a whole and
+never moved. The `Ref` comes before each use of the address local on every path (a
+dataflow: a block knows the address locals that each path into it wrote). An address local
+is the place of a `Drop` as a whole only at a rebind through it: the next statement of its
+block writes the local (8.10, rules 6 and 8).
 
-A borrow region is a `BeginBorrow` of an owner and the `EndBorrow` of its id. A dataflow over
-the CFG gives each block the set of open regions at its top: every path into a block brings
-the same set, a region begins one time and ends one time on a path, and no region is open
-at a `return`. A `Trap` ends the program, so it closes nothing. While a region over an owner
-is open, no statement writes that owner, moves it, drops it or gives it to an `Inout`
-argument, at a place that overlaps it. The owner of a region is a field place (the root and
-its fields, to the first element step), so a change of a sibling field is legal. A change of
-the owner after the `EndBorrow` is legal. An address local is the place of a `Drop` as a
-whole only at a rebind through it: the next statement of its block writes the local (8.10,
-rules 6 and 8).
+No statement ends a region. Where a region ends, and a change of an owner in it, are the
+check of a view (`borrowck/`), which runs before the verifier and reports to the user.
 """
 from __future__ import annotations
 
@@ -36,12 +28,12 @@ from sushi_lang.semantics.slir import places as p
 from sushi_lang.semantics.slir import rvalues as r
 from sushi_lang.semantics.slir import statements as st
 from sushi_lang.semantics.slir import terminators as tm
-from sushi_lang.semantics.slir.function import SlirBlock, SlirFunction, address_locals
+from sushi_lang.semantics.slir.function import SlirFunction, address_locals
 from sushi_lang.semantics.slir.ids import BlockId, BorrowId, LocalId
 from sushi_lang.semantics.slir.printer import show
-from sushi_lang.semantics.slir.verify_flow import overlaps, successors
+from sushi_lang.semantics.slir.verify_flow import successors
 from sushi_lang.semantics.slir.verify_rules import (
-    ADDRESS_LOCAL, REGION, REGION_OWNER, VIEW_LOCAL)
+    ADDRESS_LOCAL, VIEW_LOCAL)
 
 if TYPE_CHECKING:
     from typing import TypeAlias
@@ -49,110 +41,39 @@ if TYPE_CHECKING:
     from sushi_lang.semantics.slir.verify import Check
 
     Fail: TypeAlias = Callable[[str, str, Optional[Span]], NoReturn]
-    _Open: TypeAlias = dict[BorrowId, frozenset[p.Place]]
 
 
 def check_regions(check: Check, function: SlirFunction) -> None:
-    """CE0158 at the first view-local rule or region rule that `function` breaks."""
+    """CE0158 at the first view-local rule or address-local rule that `function` breaks."""
     fail = check.fail
     views = {local.id for local in function.locals if local.view}
     if views:
         _view_locals(check, function, views)
     regions = _regions_of_views(function, views, fail)
     addresses = address_locals(function)
-    refs: dict[LocalId, frozenset[p.Place]] = {}
     if addresses:
-        refs = _address_locals(function, addresses, fail)
+        _address_locals(function, addresses, fail)
         _written_before_use(function, addresses, fail)
     if views or addresses:
         _one_write_on_each_path(function, frozenset(views), addresses, fail,
                                 _view_owners(function, regions))
-    blocks = {block.id: block for block in function.blocks}
-    at_top: dict[BlockId, _Open] = {function.entry: {}}
-    work = [function.entry]
-    while work:
-        block = blocks[work.pop()]
-        open_ = _through(block, dict(at_top[block.id]), fail, refs, regions, report=False)
-        if isinstance(block.terminator, tm.Return) and open_:
-            fail(REGION, f"the regions {_names(open_)} are open at the return",
-                 block.terminator.span)
-        for target in successors(block.terminator):
-            known = at_top.get(target)
-            if known is None:
-                at_top[target] = open_
-                work.append(target)
-            elif known.keys() != open_.keys():
-                fail(REGION, f"bb{target.index} is reached with the regions {_names(known)} "
-                             f"open on one path and {_names(open_)} on another",
-                     block.terminator.span)
-            else:
-                met = {ident: known[ident] | open_[ident] for ident in known}
-                if met != known:
-                    at_top[target] = met
-                    work.append(target)
-    for block in function.blocks:
-        if block.id in at_top:
-            _through(block, dict(at_top[block.id]), fail, refs, regions, report=True)
-
-
-def _through(block: SlirBlock, open_: _Open, fail: Fail,
-             refs: dict[LocalId, frozenset[p.Place]],
-             regions: dict[LocalId, frozenset[BorrowId]], *, report: bool) -> _Open:
-    """The open regions after `block`. With `report`, after the dataflow has its answer at
-    the top of each block, the checks of the uses and of the owners in the regions too."""
-    for stmt in block.statements:
-        if report:
-            _address_in_region(stmt, open_, refs, fail)
-            _view_in_region(stmt, open_, regions, fail)
-        if isinstance(stmt, st.BeginBorrow):
-            if stmt.id in open_:
-                fail(REGION, f"the region b{stmt.id.index} begins again while it is open",
-                     stmt.span)
-            open_[stmt.id] = frozenset({p.root_of(stmt.place, keep_fields=True)})
-        elif isinstance(stmt, st.EndBorrow):
-            if open_.pop(stmt.id, None) is None:
-                fail(REGION, f"the region b{stmt.id.index} ends, and it is not open", stmt.span)
-        elif report:
-            _owners_kept(stmt, open_, fail)
-    if report:
-        _address_in_region(block.terminator, open_, refs, fail)
-        _view_in_region(block.terminator, open_, regions, fail)
-    return open_
 
 
 def _regions_of_views(function: SlirFunction, views: set[LocalId],
                       fail: Fail) -> dict[LocalId, frozenset[BorrowId]]:
     """The regions of each view local: the `BeginBorrow`s that name it (ir.md 8.6). A region
-    has one view, and it is a view local. A view that no region names reads a value that no
-    local owns, and the rule does not apply to it."""
-    named: dict[BorrowId, Optional[LocalId]] = {}
+    has one local. A view that no region names reads a value that no local owns."""
+    named: dict[BorrowId, LocalId] = {}
     regions: dict[LocalId, set[BorrowId]] = {}
     for block in function.blocks:
         for stmt in block.statements:
             if not isinstance(stmt, st.BeginBorrow):
                 continue
-            if stmt.view is not None and stmt.view not in views:
-                fail(VIEW_LOCAL, f"b{stmt.id.index} names _{stmt.view.index}, which is no "
-                                 f"view local", stmt.span)
             if named.setdefault(stmt.id, stmt.view) != stmt.view:
                 fail(VIEW_LOCAL, f"b{stmt.id.index} names two views", stmt.span)
-            if stmt.view is not None:
+            if stmt.view in views:
                 regions.setdefault(stmt.view, set()).add(stmt.id)
     return {view: frozenset(ids) for view, ids in regions.items()}
-
-
-def _view_in_region(node: st.SlirStatement | tm.SlirTerminator, open_: _Open,
-                    regions: dict[LocalId, frozenset[BorrowId]], fail: Fail) -> None:
-    """At each read of a view local, each region over its owners is open. A `poke self` call
-    with a `peek` return writes its answer before the region starts."""
-    answer = node.dest if isinstance(node, st.Call) else None
-    read = ({ident for operand in st.operands_of(node) for ident in _read_ids(operand)}
-            if isinstance(node, st.Call) else set())
-    for local in _uses(node):
-        closed = regions.get(local, frozenset()) - open_.keys()
-        if closed and (answer != p.Local(local) or local in read):
-            fail(VIEW_LOCAL, f"_{local.index} is read while its regions {_names(closed)} "
-                             f"are closed", _span(node))
 
 
 # Every kind of place, from the one union: a new kind is read here with no edit.
@@ -164,25 +85,6 @@ def _read_ids(operand: p.Operand | p.Place) -> tuple[LocalId, ...]:
     if isinstance(place, _PLACE_KINDS):
         return p.locals_read(place)
     return ()
-
-
-def _address_in_region(node: st.SlirStatement | tm.SlirTerminator, open_: _Open,
-                       refs: dict[LocalId, frozenset[p.Place]], fail: Fail) -> None:
-    """At each use of an address local, a region over the root of the place of each of its
-    `Ref`s is open."""
-    if not refs:
-        return
-    held = _held(open_)
-    for local in _uses(node):
-        for root in sorted(refs.get(local, frozenset()) - held, key=show):
-            fail(ADDRESS_LOCAL, f"_{local.index} is used while no region over "
-                                f"{show(root)} is open", _span(node))
-
-
-def _held(open_: _Open) -> set[p.Place]:
-    """The owners of the open regions, each as its field place. Two paths that meet can
-    bring one region over two owners (the parts of a tuple literal, ir.md 8.9)."""
-    return {owner for owners in open_.values() for owner in owners}
 
 
 def _written_before_use(function: SlirFunction, addresses: frozenset[LocalId],
@@ -256,9 +158,13 @@ def _one_write_on_each_path(function: SlirFunction, views: frozenset[LocalId],
 def _view_owners(function: SlirFunction,
                  regions: dict[LocalId, frozenset[BorrowId]]) -> dict[LocalId, frozenset[p.Place]]:
     """The owners of the regions of each view local."""
-    begun = {stmt.id: p.root_of(stmt.place) for block in function.blocks
-             for stmt in block.statements if isinstance(stmt, st.BeginBorrow)}
-    return {view: frozenset(begun[ident] for ident in ids) for view, ids in regions.items()}
+    begun: dict[BorrowId, set[p.Place]] = {}
+    for block in function.blocks:
+        for stmt in block.statements:
+            if isinstance(stmt, st.BeginBorrow):
+                begun.setdefault(stmt.id, set()).update(p.root_of(loan) for loan in stmt.loans)
+    return {view: frozenset(owner for ident in ids for owner in begun.get(ident, ()))
+            for view, ids in regions.items()}
 
 
 def _writes_of(function: SlirFunction) -> dict[LocalId, list[st.SlirStatement]]:
@@ -356,31 +262,6 @@ def _span(node: st.SlirStatement | tm.SlirTerminator) -> Optional[Span]:
     return getattr(node, "span", None)
 
 
-def _owners_kept(stmt: st.SlirStatement, open_: _Open, fail: Fail) -> None:
-    """No write, move, drop or `Inout` argument of an owner of an open region: of a place
-    that overlaps the field place of the owner (`verify_flow.overlaps`)."""
-    owners = _held(open_)
-    if not owners:
-        return
-    for place, what in changes(stmt):
-        if any(overlaps(place, owner) for owner in owners):
-            fail(REGION_OWNER, f"{what} {show(place)} while a region over it is open",
-                 stmt.span)
-
-
-def changes(stmt: st.SlirStatement) -> Iterator[tuple[p.Place, str]]:
-    """Each place that `stmt` changes, and how: the one rule of a change of an owner, which
-    drop placement reads too (`DropPlacement.end_before_change`)."""
-    yield from _drops_and_moves(stmt)
-    target = _written_place(stmt)
-    if target is not None:
-        yield target, "writes"
-    if isinstance(stmt, st.Call):
-        yield from ((operand.place, "gives to an inout argument")
-                    for operand, convention in stmt.args
-                    if isinstance(operand, p.Copy) and convention is Convention.INOUT)
-
-
 def _copied(value: r.Rvalue, slot: bool) -> bool:
     """A view local is written by a `Copy` or a `Slice`; the `_0` of a `peek` return also by
     an aggregate (ir.md 8.13)."""
@@ -464,7 +345,3 @@ def _spends(check: Check, stmt: st.SlirStatement) -> Iterator[tuple[p.Place, str
                     for operand, convention in stmt.args
                     if isinstance(operand, p.Copy) and convention is Convention.OWNED
                     and check.owns(operand.place, stmt.span))
-
-
-def _names(open_: _Open | frozenset[BorrowId]) -> str:
-    return "{" + ", ".join(f"b{ident.index}" for ident in sorted(open_)) + "}"

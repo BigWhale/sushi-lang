@@ -51,7 +51,7 @@ fn main() -> i32 {
     StorageDead(_6)
     StorageDead(_5)
     StorageLive(_8)
-    BeginBorrow(b0, _1, peek, for _8)
+    BeginBorrow(b0, [_1], peek, for _8)
     _8 = call builtin hashmap.get(copy _1 @guaranteed, const "a" @guaranteed)
     StorageLive(_9)
     _10 = discriminant(_8)
@@ -68,7 +68,6 @@ fn main() -> i32 {
   bb3:
     StorageLive(_11)
     _11 = move _9
-    EndBorrow(b0)
     StorageDead(_9)
     StorageLive(_12)
     _12 = call builtin hashmap.contains_key(copy _1 @guaranteed, const "b" @guaranteed)

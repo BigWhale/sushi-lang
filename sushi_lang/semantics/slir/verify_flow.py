@@ -183,9 +183,8 @@ class Flow:
             self.storage(configs, stmt.local, span,
                          "starts" if isinstance(stmt, st.StorageLive) else "ends")
         elif isinstance(stmt, st.BeginBorrow):
-            self.read(configs, stmt.place, span)
-        elif isinstance(stmt, st.EndBorrow):
-            pass
+            for loan in stmt.loans:
+                self.read(configs, loan, span)
         else:
             er.raise_internal_error("CE0000", span=span,
                                     detail=f"the dataflow of the SLIR verifier has no row for "
@@ -419,8 +418,10 @@ def _named(stmt: st.SlirStatement) -> list[int]:
         dest = stmt.place if isinstance(stmt, st.Assign) else stmt.dest
         if not isinstance(dest, p.Local):
             named.extend(_read_locals(dest))
-    elif isinstance(stmt, (st.Drop, st.BeginBorrow)):
+    elif isinstance(stmt, st.Drop):
         named.extend(_read_locals(stmt.place))
+    elif isinstance(stmt, st.BeginBorrow):
+        named.extend(index for loan in stmt.loans for index in _read_locals(loan))
     elif isinstance(stmt, st.DropIfSet):
         named.extend((*_read_locals(stmt.place), stmt.flag.index))
     return named

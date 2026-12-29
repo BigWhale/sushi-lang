@@ -25,6 +25,7 @@ from sushi_lang.semantics.slir import lower_views as views
 from sushi_lang.semantics.slir import places as p
 from sushi_lang.semantics.slir import rvalues as r
 from sushi_lang.semantics.slir import statements as st
+from sushi_lang.semantics.slir.drops import with_origin
 from sushi_lang.semantics.slir.ids import LocalId
 from sushi_lang.semantics.slir.lower_values import CallValue, ShortCircuit
 from sushi_lang.semantics.typesys import BuiltinType
@@ -73,15 +74,20 @@ def store_over(low: Lowering, place: p.Place, store: Callable[[], None], span: S
     """Rule 6: drop the old value of `place`, then `store` the new one. A local drops a
     value that it holds and is live again (its flag), a field or an element drops its old
     part, which always holds a value."""
-    if isinstance(place, p.Local):
-        low.emit(low.placement.drop_old_value(place.id, span))
+    origin = st.ChangeOrigin.REBIND if isinstance(place, p.Local) else st.ChangeOrigin.PLACE_WRITE
+    low.store_origin = origin
+    try:
+        if isinstance(place, p.Local):
+            low.emit(with_origin(low.placement.drop_old_value(place.id, span), origin))
+            store()
+            low.emit(low.placement.flag_stored(place.id, span))
+            return
+        if not isinstance(place, (p.Field, p.Index)):
+            er.raise_internal_error("CE0000", span=span, detail="a part write of no part")
+        low.emit(with_origin(low.placement.drop_part(place, span), origin))
         store()
-        low.emit(low.placement.flag_stored(place.id, span))
-        return
-    if not isinstance(place, (p.Field, p.Index)):
-        er.raise_internal_error("CE0000", span=span, detail="a part write of no part")
-    low.emit(low.placement.drop_part(place, span))
-    store()
+    finally:
+        low.store_origin = None
 
 
 def concat_in_place(low: Lowering, stmt: s.Assign, target: e.LocalRef,

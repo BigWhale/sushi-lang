@@ -27,7 +27,7 @@ fn main() -> i32 {
     _1 = [const 1_i32]
     StorageLive(_2)
     _2 = iterator elements lent, heap: false(copy _1)
-    BeginBorrow(b0, _1, peek)
+    BeginBorrow(b0, [_1], peek, for _2)
     StorageLive(_3)
     goto -> bb1
 
@@ -52,7 +52,6 @@ fn main() -> i32 {
     goto -> bb4
 
   bb4:
-    EndBorrow(b0)
     StorageDead(_3)
     StorageLive(_7)
     _7 = Spell(const 1_i32)

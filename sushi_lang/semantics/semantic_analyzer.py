@@ -31,6 +31,7 @@ from sushi_lang.semantics.passes.borrow import BorrowChecker
 from sushi_lang.semantics.passes.lift import LiftPass
 from sushi_lang.semantics.passes.types import (
     TypeValidator, validate_perk_implementation_method)
+from sushi_lang.semantics.slir.borrowck import errors_beyond_the_check
 from sushi_lang.semantics.slir.function import SlirProgram
 from sushi_lang.semantics.slir.lower import SlirStage
 from sushi_lang.semantics.overflow_mode import OverflowMode
@@ -1025,7 +1026,10 @@ class SemanticAnalyzer:
                               function_tables=(self.tables.funcs, self.tables.generic_funcs),
                               unit_namespaces=self.tables.namespaces)
         slir = SlirStage(self.shir, self.slir, unit=unit.name, overflow=self.overflow,
-                         failed=lambda: self.reporter.has_errors or reporter.has_errors)
+                         failed=lambda: errors_beyond_the_check(
+                             d.code for d in (*self.reporter.items, *reporter.items)
+                             if d.kind == "error"),
+                         reporter=reporter)
         borrow = BorrowChecker(reporter, tables=self.tables, shir=self.shir,
                                next_stage=slir.lower_body,
                                destroy_effects=self.destroy_effects,

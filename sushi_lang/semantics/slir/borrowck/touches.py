@@ -1,0 +1,91 @@
+"""What a SLIR statement touches: each place that it writes, moves or frees (docs/design/ir.md
+8.6). It is the one rule of a change of an owner on SLIR.
+
+Four kinds are direct: a write of a place, a move out of a place, a drop, and an argument
+that the callee can write (`Inout`). Two need a fact: a write through an address local
+touches the place of each of its `Ref`s, and a call touches each unit `var` that its body
+can change (`passes/var_changes.py`).
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Callable, Iterator, Mapping, Optional
+
+from sushi_lang.internals.report import Span
+from sushi_lang.semantics.param_modes import Convention
+from sushi_lang.semantics.slir import places as p
+from sushi_lang.semantics.slir import statements as st
+from sushi_lang.semantics.slir import terminators as tm
+from sushi_lang.semantics.slir.ids import LocalId
+from sushi_lang.semantics.typesys import UnknownType
+
+
+@dataclass(frozen=True, slots=True)
+class Touch:
+    """A change of `place` at `span`. `frees` says that the change can free storage under
+    the place (a drop, an `Inout` argument, a call that changes a `var`), and `is_move` that
+    it moves the value out. `origin` is the source form, for the text of a diagnostic."""
+    place: p.Place
+    frees: bool
+    is_move: bool
+    span: Span
+    origin: Optional[st.ChangeOrigin]
+
+
+def touches(node: st.SlirStatement | tm.SlirTerminator, *,
+            addresses: Mapping[LocalId, tuple[p.Place, ...]],
+            var_changes: Callable[[st.Call], tuple[str, ...]]) -> Iterator[Touch]:
+    """Each place that `node` changes. A place under the `Deref` of an address local is also
+    the same part of each place that its `Ref`s name."""
+    if isinstance(node, (st.Drop, st.DropIfSet)):
+        yield from _each(node.place, True, False, node.span, node.origin, addresses)
+    if not isinstance(node, (st.Assign, st.Call)):
+        return
+    origin = node.origin
+    for part in st.operands_of(node):
+        if isinstance(part, p.Move):
+            yield from _each(part.place, False, True, node.span, origin, addresses)
+    written = node.place if isinstance(node, st.Assign) else node.dest
+    yield from _each(written, False, False, node.span, origin, addresses)
+    if isinstance(node, st.Call):
+        for operand, convention in node.args:
+            if isinstance(operand, p.Copy) and convention is Convention.INOUT:
+                yield from _each(operand.place, True, False, node.span, origin, addresses)
+        for symbol in var_changes(node):
+            yield Touch(p.Global(symbol, UnknownType("var")), True, False, node.span,
+                        st.ChangeOrigin.VAR_BY_CALL)
+
+
+def _each(place: p.Place, frees: bool, is_move: bool, span: Span,
+          origin: Optional[st.ChangeOrigin],
+          addresses: Mapping[LocalId, tuple[p.Place, ...]]) -> Iterator[Touch]:
+    yield Touch(place, frees, is_move, span, origin)
+    for target in through(place, addresses):
+        yield Touch(target, frees, is_move, span, origin)
+
+
+def through(place: p.Place, addresses: Mapping[LocalId, tuple[p.Place, ...]]) -> list[p.Place]:
+    """The places that `place` names through the `Deref` of an address local: the place of
+    each `Ref` of the local, with the steps of `place` after the `Deref`."""
+    steps: list[p.Field | p.Index | p.Downcast] = []
+    while isinstance(place, (p.Field, p.Index, p.Downcast)):
+        steps.append(place)
+        place = place.base
+    if not (isinstance(place, p.Deref) and isinstance(place.base, p.Local)):
+        return []
+    found = []
+    for target in addresses.get(place.base.id, ()):
+        for step in reversed(steps):
+            target = _rebase(step, target)
+        found.append(target)
+    return found
+
+
+def _rebase(step: p.Field | p.Index | p.Downcast, base: p.Place) -> p.Place:
+    if isinstance(step, p.Capture):
+        return p.Capture(base, step.index)
+    if isinstance(step, p.Field):
+        return p.Field(base, step.index)
+    if isinstance(step, p.Index):
+        return p.Index(base, step.index)
+    return p.Downcast(base, step.variant)

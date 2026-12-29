@@ -47,10 +47,9 @@ fn main() -> i32 {
     _2 = Holder(const 1_i32, move _1)
     StorageDead(_1)
     StorageLive(_3)
-    BeginBorrow(b0, _2, poke)
+    BeginBorrow(b0, [_2, (_2.0)], poke, for _3)
     _3 = ref poke (_2.0)
     _3 = const 5_i32
-    EndBorrow(b0)
     StorageLive(_4)
     _4 = [const 1_i32, const 2_i32]
     StorageLive(_5)
@@ -64,14 +63,13 @@ fn main() -> i32 {
 
   bb2:
     StorageLive(_8)
-    BeginBorrow(b1, _4, peek)
+    BeginBorrow(b1, [_4], peek, for _8)
     _8 = ref peek (_4[const 1_i64])
     StorageDead(_5)
     StorageLive(_9)
     _9 = call builtin interp@(i32, string, i32)(copy (_2.0) @guaranteed, const " " @guaranteed, copy _8 @guaranteed)
     StorageLive(_10)
     _10 = call builtin println@(string)(copy _9 @guaranteed)
-    EndBorrow(b1)
     StorageDead(_10)
     Drop(_9)
     StorageDead(_9)
@@ -87,10 +85,9 @@ fn main() -> i32 {
     StorageDead(_13)
     StorageDead(_12)
     StorageLive(_15)
-    BeginBorrow(b2, _14, poke)
+    BeginBorrow(b2, [_14], poke, for _15)
     _15 = ref poke (*(_14.0))
     (_15.0) = const 9_i32
-    EndBorrow(b2)
     StorageLive(_16)
     _16 = [const 4_i32]
     StorageLive(_17)
@@ -101,10 +98,10 @@ fn main() -> i32 {
 
   bb3:
     StorageLive(_19)
-    BeginBorrow(b3, _17, poke)
+    BeginBorrow(b3, [_17, ((_17 as Named).0)], poke, for _19)
     _19 = ref poke ((_17 as Named).0)
     StorageLive(_20)
-    BeginBorrow(b4, _17, peek)
+    BeginBorrow(b4, [_17, ((_17 as Named).1)], peek, for _20)
     _20 = ref peek ((_17 as Named).1)
     StorageLive(_21)
     _21 = copy _19
@@ -115,8 +112,6 @@ fn main() -> i32 {
     StorageLive(_24)
     _24 = user copy _21 + copy _23
     _19 = user copy _24 + const 1_i32
-    EndBorrow(b4)
-    EndBorrow(b3)
     StorageDead(_24)
     StorageDead(_23)
     StorageDead(_22)
@@ -139,21 +134,19 @@ fn main() -> i32 {
     StorageLive(_27)
     _27 = copy ((_17 as Named).0)
     StorageLive(_28)
-    BeginBorrow(b5, _14, peek, for _28)
+    BeginBorrow(b5, [_14], peek, for _28)
     _28 = call builtin own.get(copy _14 @guaranteed)
     StorageLive(_29)
     _29 = copy (_28.0)
     StorageLive(_30)
     _30 = copy _27
     StorageLive(_31)
-    BeginBorrow(b6, _14, peek, for _31)
+    BeginBorrow(b6, [_14], peek, for _31)
     _31 = call builtin own.get(copy _14 @guaranteed)
     StorageLive(_32)
     _32 = call builtin interp@(i32, string, i32, string, string)(copy _29 @guaranteed, const " " @guaranteed, copy _30 @guaranteed, const " " @guaranteed, copy (_31.1) @guaranteed)
     StorageLive(_33)
     _33 = call builtin println@(string)(copy _32 @guaranteed)
-    EndBorrow(b6)
-    EndBorrow(b5)
     StorageDead(_33)
     Drop(_32)
     StorageDead(_32)
@@ -174,11 +167,10 @@ fn main() -> i32 {
     StorageLive(_35)
     _35 = const 7_i32
     StorageLive(_36)
-    BeginBorrow(b7, _35, peek)
+    BeginBorrow(b7, [_35], peek, for _36)
     _36 = ref peek _35
     StorageLive(_37)
     _37 = call builtin println@(i32)(copy _36 @guaranteed)
-    EndBorrow(b7)
     StorageDead(_37)
     _0 = const 0_i32
     StorageDead(_36)

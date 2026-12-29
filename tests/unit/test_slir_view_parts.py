@@ -18,11 +18,11 @@ from sushi_lang.semantics.typesys import (
 )
 
 from tests.unit.test_slir_verifier import (
-    BAD, BLANK, I32, OWNED, STRING, _block, _copy, _dead, _drop, _live, _local, _passes,
+    BAD, BLANK, I32, OWNED, STRING, _copy, _dead, _drop, _live, _local, _passes,
     _refused, _ret, _set,
 )
 from tests.unit.test_slir_verify_regions import (
-    VIEW, _begin, _blank, _call, _end, _function,
+    VIEW, _begin, _blank, _block, _call, _end, _function,
 )
 
 EAT = {"unit$eat": DeclaredParams((OWNED,))}

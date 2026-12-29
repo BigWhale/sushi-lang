@@ -56,7 +56,7 @@ fn main() -> i32 {
   bb2:
     StorageDead(_9)
     StorageLive(_10)
-    BeginBorrow(b0, _7, peek, for _10)
+    BeginBorrow(b0, [_7, _1], peek, for _10)
     _10 = copy ((_8 as Some).0)
     StorageLive(_11)
     _11 = move (((_8 as Some).0).1)
@@ -64,7 +64,6 @@ fn main() -> i32 {
     _12 = call builtin interp@(string, string, string)(copy (_10.1) @guaranteed, const ":" @guaranteed, copy (_10.0) @guaranteed)
     StorageLive(_13)
     _13 = call builtin println@(string)(copy _12 @guaranteed)
-    EndBorrow(b0)
     StorageDead(_13)
     Drop(_12)
     StorageDead(_12)
@@ -105,7 +104,7 @@ fn main() -> i32 {
   bb6:
     StorageDead(_18)
     StorageLive(_19)
-    BeginBorrow(b1, _16, peek, for _19)
+    BeginBorrow(b1, [_16, _1], peek, for _19)
     _19 = copy ((_17 as Some).0)
     StorageLive(_20)
     _20 = user copy (_19.0) == const 1_i64
@@ -144,7 +143,6 @@ fn main() -> i32 {
     _21 = call builtin interp@(i64, string, string)(copy (_19.0) @guaranteed, const ":" @guaranteed, copy (_19.1) @guaranteed)
     StorageLive(_22)
     _22 = call builtin println@(string)(copy _21 @guaranteed)
-    EndBorrow(b1)
     StorageDead(_22)
     Drop(_21)
     StorageDead(_21)
@@ -152,7 +150,6 @@ fn main() -> i32 {
 
   bb10:
     StorageDead(_20)
-    EndBorrow(b1)
     goto -> bb11
 
   bb11:

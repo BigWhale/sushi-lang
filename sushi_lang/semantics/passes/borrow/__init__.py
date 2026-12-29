@@ -19,10 +19,12 @@ A construct that the pass does not check is an internal error; after an error, t
 the body ends there (`AfterAnError`). The body of a constant or `var`
 initializer is walked as any other body: the constant evaluator makes its value, so a
 constant that it names is read, not moved (`consume.source_provenance`). A body that the
-walk finished with no error writes its conditionally moved locals and the region of each
+walk finished with no error, or with only errors that the check of a view on SLIR gives too
+(`slir/borrowck/`, CE2412), writes its conditionally moved locals and the region of each
 view (`regions.py`), has its table
 checked (`check_ownership`, CE0157), and goes to the stage after the pass, the SLIR
-lowering (`slir/lower.py`).
+lowering (`slir/lower.py`). A body with any other error does not go there: it gives only
+the error of the pass, and no error of the order of a view from SLIR.
 """
 
 from __future__ import annotations
@@ -39,6 +41,7 @@ from sushi_lang.semantics.param_modes import Convention
 from sushi_lang.semantics.passes.collect.functions import GenericFuncDef
 from sushi_lang.semantics.shir.body import TemplateCheck
 from sushi_lang.semantics.shir.ownership_check import check_ownership
+from sushi_lang.semantics.slir.borrowck import errors_beyond_the_check
 from sushi_lang.semantics.typesys import BuiltinType, DynamicArrayType, ReferenceType, Type
 
 # The table of arms first: the arm modules import it, and it imports them.
@@ -164,7 +167,7 @@ class BorrowChecker:
         """
         self._enter(decl, body, tables)
         self.typecheck_failed = typecheck_failed
-        offered = sum(self.reporter.errors_offered.values())
+        offered = self.reporter.errors_offered.copy()
         has_receiver = bool(body.params) and self.name_of(body.params[0].local) == "self"
         # The template check of a generic free function gives its parameters no span: the note
         # of CE2411 names the type parameter there.
@@ -182,7 +185,8 @@ class BorrowChecker:
             return
         finally:
             self._leave()
-        if sum(self.reporter.errors_offered.values()) != offered or typecheck_failed:
+        new = self.reporter.errors_offered - offered
+        if typecheck_failed or errors_beyond_the_check(new):
             return
         ownership = self.shir.ownership_table_of(body)
         for local in sorted(self.moved_locals & self.kept_at_an_exit):
@@ -191,6 +195,9 @@ class BorrowChecker:
         write_heap_decisions(self, ownership)
         check_ownership(body, self.shir.typeck_of(body), self.shir.lift_table_of(body),
                         ownership, self.shir.decls)
+        if new:
+            self.next_stage(decl, body, tables=tables, filename=filename, refused=True)
+            return
         self.next_stage(decl, body, tables=tables, filename=filename)
 
     def has_an_error(self) -> bool:

@@ -77,7 +77,8 @@ from sushi_lang.semantics.slir.verify_arrays import (
 from sushi_lang.semantics.slir.verify_flow import Flow, successors
 from sushi_lang.semantics.slir.verify_globals import drops_a_global, global_drops
 from sushi_lang.semantics.slir.verify_quarantine import check_ptr_quarantine, is_public_function
-from sushi_lang.semantics.slir.verify_regions import changes, check_regions
+from sushi_lang.semantics.slir.borrowck.touches import touches
+from sushi_lang.semantics.slir.verify_regions import check_regions
 from sushi_lang.semantics.slir.verify_values import (
     capture_places, closure_value, copies_with_no_transfer, iterator_value, stack_iterators)
 from sushi_lang.semantics.slir.verify_rules import CONVENTIONS as CONVENTIONS
@@ -472,7 +473,9 @@ class Check:
     def read_only(self, stmt: st.SlirStatement) -> None:
         """A `Static` is the one home of a constant: no statement writes, moves, drops or
         gives a part of it to an `Inout` argument, and no `poke` reference points into it."""
-        changed = list(changes(stmt))
+        changed = [(touch.place, "moves" if touch.is_move else "frees" if touch.frees
+                    else "writes")
+                   for touch in touches(stmt, addresses={}, var_changes=lambda _call: ())]
         if isinstance(stmt, st.Assign) and isinstance(stmt.rvalue, r.Ref) \
                 and stmt.rvalue.mode is BorrowMode.POKE:
             changed.append((stmt.rvalue.place, "lends with poke"))
@@ -565,9 +568,12 @@ class Check:
             self.fail(BOOL_FLAG, f"{show(stmt.place)} has two flags, _{kept.index} and "
                                  f"_{flag.index}", stmt.span)
 
-    def borrow_region(self, stmt: st.BeginBorrow | st.EndBorrow) -> None:
-        if isinstance(stmt, st.BeginBorrow):
-            self.place(stmt.place, stmt.span)
+    def borrow_region(self, stmt: st.BeginBorrow) -> None:
+        for loan in stmt.loans:
+            self.place(loan, stmt.span)
+        if not self.has_local(stmt.view):
+            self.fail(TYPED_PLACES, f"_{stmt.view.index} is no local of the function",
+                      stmt.span)
 
     def storage(self, stmt: st.StorageLive | st.StorageDead) -> None:
         if not self.has_local(stmt.local):
@@ -645,7 +651,6 @@ _STATEMENTS: dict[type, Callable[..., None]] = {
     st.Drop: Check.drop,
     st.DropIfSet: Check.drop_if_set,
     st.BeginBorrow: Check.borrow_region,
-    st.EndBorrow: Check.borrow_region,
     st.StorageLive: Check.storage,
     st.StorageDead: Check.storage,
 }

@@ -24,18 +24,16 @@ and at each rebind, and `false` after each move; the write of `false` waits in `
 until lowering flushes it at the end of the statement or before a jump (L13).
 Gate: `tests/unit/test_slir_drop_placement_is_one.py` (no other module builds a `Drop`).
 
-The path state holds the open borrow regions too (ir.md 8.6): each view local whose region
-is open, with the `BorrowId` of each owner and the statements of its last uses. An exit
-ends the region of each view local of the scopes that it leaves, before the drops: so a
-`return`, a `break`, a `continue` and the error path of a `??` end each region that they
-cross, and the end of the storage of a temporary view ends its region. A change of an owner
-of a temporary view that does not read it ends the region before the change
-(`end_before_change`). The paths that meet at a join have the same open regions.
+The path state holds the borrow regions too (ir.md 8.6): each view local, address local or
+lent iterator of the open scopes whose region began, with the `BorrowId` and the loans of
+its region. No statement ends a region: the check of a view reads where a region ends from
+the reads of its local (`borrowck/liveness.py`). An exit of a scope forgets the regions of its
+locals.
 """
 from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
-from typing import Callable, Optional, Sequence
+from typing import Optional, Sequence
 
 from sushi_lang.internals import errors as er
 from sushi_lang.internals.report import Span
@@ -47,7 +45,6 @@ from sushi_lang.semantics.slir import statements as st
 from sushi_lang.semantics.shir.ids import ShirId
 from sushi_lang.semantics.slir.ids import BorrowId, LocalId
 from sushi_lang.semantics.slir.verify_flow import overlaps
-from sushi_lang.semantics.slir.verify_regions import changes
 from sushi_lang.semantics.typesys import BorrowMode
 
 _LIVE, _MOVED, _UNKNOWN = "live", "moved", "unknown"
@@ -64,17 +61,12 @@ class _Scope:
 
 @dataclass(frozen=True, slots=True)
 class OpenRegion:
-    """The open borrow region of a view local: one `BorrowId` for each owner, and the
-    statements of its last uses (none for a temporary, whose storage ends its region), and
-    the field place of each owner. `leaving` are the ends, in the rounds of a loop, of a temporary
-    view that the loop statement holds (`shir/value_ends.py`), or None for any other view. A
-    temporary view is `spent` when a new value is made and holds no part of it
-    (`value_ends.held_parts`)."""
+    """The borrow region of a local of an open scope: its `BorrowId`, and its loans (the
+    field place of each owner). A temporary view is `spent` when a new value is made and
+    holds no part of it (`value_ends.held_parts`)."""
     view: LocalId
-    ids: tuple[BorrowId, ...]
-    until: frozenset[ShirId]
+    id: BorrowId
     owners: tuple[p.Place, ...] = ()
-    leaving: Optional[frozenset[ShirId]] = None
     spent: bool = False
 
 
@@ -182,13 +174,19 @@ class DropPlacement:
             self._owning.add(local)
 
     def move(self, local: LocalId, span: Span) -> None:
-        """A move out of `local`. A second move, a move of a local that may be moved, or a
-        move of a parameter that the function does not own is an internal error: `borrow`
-        refuses each of them."""
-        if local in self._never_moved or local in self._moved or local in self._unknown:
+        """A move out of `local`. A move of a parameter that the function does not own is an
+        internal error: `borrow` refuses it, and such a body does not lower. A second move,
+        or a move of a local that may be moved, changes no state: a program that the borrow
+        pass refused with an error of the check of a view (CE2412) can make one (a move in a
+        later round of a loop), and its function then goes to no verifier. In any other
+        function the verifier refuses it (`USE_AFTER_MOVE`)."""
+        if local in self._never_moved:
             er.raise_internal_error(
                 "CE0000", span=span,
-                detail=f"SLIR lowering moves _{local.index}, which holds no value to move")
+                detail=f"SLIR lowering moves the parameter _{local.index}, which the function "
+                       f"does not own")
+        if local in self._moved or local in self._unknown:
+            return
         self._moved.add(local)
         if local in self._flags:
             self._pending[local] = span
@@ -306,9 +304,7 @@ class DropPlacement:
         and that has no flag; it keeps the state of the first path, and lowering must not
         use the output of a walk that met one."""
         self.restore(states[0])
-        if any(state.regions != states[0].regions for state in states):
-            er.raise_internal_error("CE0000", detail="two paths meet with other open borrow "
-                                                     "regions")
+        self._open = list(dict.fromkeys(region for state in states for region in state.regions))
         lacking = []
         for local in among:
             if len({state.of(local) for state in states}) == 1:
@@ -331,43 +327,28 @@ class DropPlacement:
 
     # -- borrow regions (ir.md 8.6) ------------------------------------------------------
 
-    def begin_region(self, view: LocalId, owners: Sequence[p.Place], until: frozenset[ShirId],
-                     span: Span, mode: BorrowMode = BorrowMode.PEEK, *, owning: bool = False
-                     ) -> list[st.SlirStatement]:
-        """The region of `view`: one `BeginBorrow` for each owner, with the mode `mode`. Each
-        names `view`, but an address local is no view local, and an `owning` local (a lent
-        iterator) owns its value, so the region of either names none."""
-        ids = tuple(BorrowId(self._borrows + at) for at in range(len(owners)))
-        self._borrows += len(owners)
-        self._open.append(OpenRegion(view, ids, until, tuple(owners)))
-        lends = None if owning or view in self._addresses else view
-        return [st.BeginBorrow(ident, owner, mode, lends, span)
-                for ident, owner in zip(ids, owners, strict=True)]
+    def begin_region(self, view: LocalId, owners: Sequence[p.Place], span: Span,
+                     mode: BorrowMode = BorrowMode.PEEK) -> list[st.SlirStatement]:
+        """The region of `view` over the loans `owners`: one `BeginBorrow`, with the mode
+        `mode`. A region with no loan reads storage that the program keeps: it has none."""
+        if not owners:
+            return []
+        ident = BorrowId(self._borrows)
+        self._borrows += 1
+        self._open = [region for region in self._open if region.view != view]
+        self._open.append(OpenRegion(view, ident, tuple(owners)))
+        return [st.BeginBorrow(ident, tuple(owners), mode, view, span)]
 
     def open_regions(self) -> tuple[OpenRegion, ...]:
         return tuple(self._open)
 
-    def walk_temporaries(self, ends: frozenset[ShirId]) -> None:
-        """The newest scope is a loop statement: each temporary view of it is read at each
-        step of the walk, and `ends` are its ends in the rounds."""
-        held = self._scopes[-1].locals
-        self._open = [replace(region, leaving=ends) if region.view in held and not region.until
-                      else region for region in self._open]
-
     def spend_views(self, first: int) -> None:
         """The value that lowering made holds no view of its parts: each temporary view made
         for it, a local from the index `first` on, is spent."""
+        held = {local for scope in self._scopes if scope.statement for local in scope.locals}
         self._open = [replace(region, spent=True)
-                      if region.view.index >= first and not region.until else region
+                      if region.view.index >= first and region.view in held else region
                       for region in self._open]
-
-    def leave_loop(self, depth: int, loop: ShirId, span: Span) -> list[st.SlirStatement]:
-        """The end, on one path out of the statement `loop`, the newest scope of the first
-        `depth` ones, of each region that no path after it reads: a region whose last use is
-        the loop, and of each temporary view of the statement."""
-        held = self._scopes[depth - 1].locals
-        return self.end_regions(lambda region: loop in region.until
-                                or (not region.until and region.view in held), span)
 
     def meet_binders(self, states: Sequence[FlowState], flagged: frozenset[LocalId]) -> bool:
         """The paths `states` of an arm with alternatives meet at its body (ir.md 8.9): each
@@ -376,10 +357,10 @@ class DropPlacement:
         are the owners of every path (the parts of a tuple literal are two owners). False
         when two paths give two states."""
         first = states[0]
-        shape = [(region.view, region.ids, region.until) for region in first.regions]
+        shape = [(region.view, region.id) for region in first.regions]
         if any(state.moved - flagged != first.moved - flagged
                or state.unknown != first.unknown
-               or [(region.view, region.ids, region.until) for region in state.regions] != shape
+               or [(region.view, region.id) for region in state.regions] != shape
                for state in states):
             return False
         self._open = [replace(region, owners=tuple(dict.fromkeys(
@@ -395,34 +376,6 @@ class DropPlacement:
         """The next region gets the id `mark` again: each path of an arm with alternatives
         begins the regions of its binders with the same ids (ir.md 8.9)."""
         self._borrows = mark
-
-    def end_regions(self, ends: Callable[[OpenRegion], bool],
-                    span: Span) -> list[st.SlirStatement]:
-        """An `EndBorrow` for each owner of each open region that `ends` names, the newest
-        region first."""
-        ended = [region for region in self._open if ends(region)]
-        self._open = [region for region in self._open if not ends(region)]
-        return [st.EndBorrow(ident, span) for region in reversed(ended) for ident in region.ids]
-
-    def end_before_change(self, stmt: st.SlirStatement) -> list[st.SlirStatement]:
-        """The end of each region whose last use is the SHIR statement that lowering is in,
-        and of each region of a temporary view, before `stmt` when `stmt` changes an owner of
-        it and does not read its view: the last use is evaluated, and a later part of the
-        statement makes the change (ir.md 8.6). A temporary view ends at the end of the call
-        or the join that consumes it, and `borrow` refuses a change of an owner before that
-        end (CE2412, CE2407), so a change in the statement comes after it."""
-        if not self._open:
-            return []
-        at = next((scope.at for scope in reversed(self._scopes) if scope.at is not None), None)
-        changed = [place for place, _ in changes(stmt)]
-        if not changed:
-            return []
-        read = _read_locals(stmt)
-        return self.end_regions(lambda region: (not region.until or at in region.until)
-                                and region.view not in read
-                                and any(overlaps(place, owner) for place in changed
-                                        for owner in region.owners),
-                                stmt.span)
 
     # -- exits ---------------------------------------------------------------------------
 
@@ -457,14 +410,17 @@ class DropPlacement:
         return statements
 
     def _exit(self, scopes: list[_Scope], span: Span) -> list[st.SlirStatement]:
-        """The exit of the scopes `scopes`: the end of the region of each view local of
-        them, then each local, the newest declaration first, gets its drop by its state, then
-        the `StorageDead` of its flag, then its own (rules 1 to 4)."""
+        """The exit of the scopes `scopes`: each local, the newest declaration first, gets
+        its drop by its state, then the `StorageDead` of its flag, then its own (rules 1 to
+        4). The regions of the locals are forgotten."""
         leaving = {local for scope in scopes for local in scope.locals}
-        statements = self.end_regions(lambda region: region.view in leaving, span)
+        self._open = [region for region in self._open if region.view not in leaving]
+        statements: list[st.SlirStatement] = []
         for scope in reversed(scopes):
+            origin = (st.ChangeOrigin.STATEMENT_END if scope.statement
+                      else st.ChangeOrigin.SCOPE_END)
             for local in reversed(scope.locals):
-                statements.extend(self._drop(local, span))
+                statements.extend(with_origin(self._drop(local, span), origin))
                 flag = self._flags.get(local)
                 if flag is not None:
                     statements.append(st.StorageDead(flag, span))
@@ -472,11 +428,11 @@ class DropPlacement:
         return statements
 
 
-def _read_locals(stmt: st.SlirStatement) -> set[LocalId]:
-    """The root local of each operand that `stmt` reads."""
-    roots = {p.root_of(part.place if isinstance(part, (p.Copy, p.Move)) else part)
-             for part in st.operands_of(stmt) if not isinstance(part, p.Const)}
-    return {root.id for root in roots if isinstance(root, p.Local)}
+def with_origin(statements: list[st.SlirStatement],
+                origin: st.ChangeOrigin) -> list[st.SlirStatement]:
+    """`statements`, each drop with the source form `origin` (for the text of a diagnostic)."""
+    return [replace(stmt, origin=origin) if isinstance(stmt, (st.Drop, st.DropIfSet)) else stmt
+            for stmt in statements]
 
 
 def _set(flag: LocalId, value: bool, span: Span) -> st.Assign:
