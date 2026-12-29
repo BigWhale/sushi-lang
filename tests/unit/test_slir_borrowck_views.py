@@ -223,3 +223,12 @@ def test_a_region_with_no_spine_mark_is_reached_by_a_change_of_a_part():
     types: list[Type] = [BLANK, STRINGS, I64, BLANK]
     walk = [_live(2), _begin(2, _local(1)), _set(2, r.Len(_local(1)))]
     assert len(_check(*walk, _poke(zero), _read(READS[0]), types=types)) == 1
+
+
+def test_a_call_that_changes_a_var_which_it_takes_by_peek_is_a_fault():
+    var = p.Global("unit$G", STRING)
+    read = st.Call(_local(3), st.Direct("unit$read", "read"),
+                   ((p.Copy(var), Convention.IN_GUARANTEED),), CHANGE, None, ((var, True),))
+    function = _function([BLANK, STRING, STRING, BLANK], set(), _block(0, _ret(), read))
+    faults = check_views(function, var_changes=lambda call: call.vars_changed)
+    assert [(fault.view, fault.change.place) for fault in faults] == [(None, var)]

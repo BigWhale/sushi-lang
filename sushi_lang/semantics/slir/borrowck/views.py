@@ -42,7 +42,7 @@ _At = tuple[int, int]
 class Fault:
     """The change `change` touches a loan of `view`, which the `BeginBorrow` at `loan_span`
     began, and each span of `reads` reads the view after the change. A fault with no view
-    is a call that changes a `var` that it takes `Inout` (`_changed_while_taken`)."""
+    is a call that changes a `var` that it takes by address (`_changed_while_taken`)."""
     code: str
     change: Touch
     view: Optional[LocalId]
@@ -119,16 +119,16 @@ def _changed_while_taken(function: SlirFunction, addresses: dict[LocalId, tuple[
                          var_changes: Callable[[st.SlirStatement],
                                                tuple[tuple[p.Place, bool], ...]]
                          ) -> list[Fault]:
-    """A call that takes a `var` `Inout` while its body changes the `var` by its name: the
-    callee writes the `var` through its argument while the body changes it. One fault for
-    each call, with no view: the argument is the view."""
+    """A call that takes a `var` by address (`peek` or `poke`) while its body changes the
+    `var` by its name: the callee reads or writes the `var` through its argument while the
+    body changes it. One fault for each call, with no view: the argument is the view."""
     found: list[Fault] = []
     for block in function.blocks:
         for stmt in block.statements:
             if not isinstance(stmt, st.Call):
                 continue
             taken = [place for operand, convention in stmt.args
-                     if isinstance(operand, p.Copy) and convention is Convention.INOUT
+                     if isinstance(operand, p.Copy) and convention.by_address
                      for place in (operand.place, *through(operand.place, addresses))]
             hit = next(((changed, frees) for changed, frees in var_changes(stmt)
                         if any(same_storage(changed, place) for place in taken)), None)
