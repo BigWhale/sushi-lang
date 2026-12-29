@@ -624,9 +624,8 @@ class Lowering:
             return self.owners_of_a_lent(value.operand.place.id)
         if isinstance(value, CallValue):
             return list(value.lent_owners)
-        if (isinstance(value, r.Use) and isinstance(value.operand, p.Move)
-                and isinstance(value.operand.place, p.Local)):
-            return self.owners_of_a_lent(value.operand.place.id)
+        if isinstance(value, r.Use) and isinstance(value.operand, p.Move):
+            return self.taken_owners(value.operand.place)
         if not (isinstance(value, r.Aggregate) and isinstance(value.kind, r.AggIterator)):
             return []
         if not (getattr(value.kind.source, "lent", False) and value.parts
@@ -637,6 +636,13 @@ class Lowering:
                 for owner in self.owners_of_a_lent(part.place.id)))
         return list(dict.fromkeys(owner for part in value.parts if isinstance(part, p.Copy)
                                   for owner in views.owners_of(self, part.place)))
+
+    def taken_owners(self, place: p.Place) -> list[p.Place]:
+        """The owners that a value moved out of `place` keeps: the owners of the open regions
+        of its root local. A payload that a `??` or a `nom` binder takes out of a lent
+        wrapper reads the same storage as the wrapper."""
+        root = p.root_of(place)
+        return self.owners_of_a_lent(root.id) if isinstance(root, p.Local) else []
 
     def owners_of_a_lent(self, local: LocalId) -> list[p.Place]:
         """The owners that a lent iterator in `local` walks: the owners of the open regions

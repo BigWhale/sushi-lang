@@ -12,7 +12,7 @@ only, so no import cycle exists at run time.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Callable, Optional, Sequence, TypeAlias
+from typing import TYPE_CHECKING, Callable, Optional, Sequence, TypeAlias, cast
 
 from sushi_lang.internals import errors as er
 from sushi_lang.internals.report import Span
@@ -175,8 +175,10 @@ def _bind_taken(low: Lowering, local: ShirLocalId, value: r.Use, span: Span,
     ident = idents.get(local)
     if ident is None:
         ident = idents[local] = low.declare_binder(local, span)
-    return [st.StorageLive(ident, span), st.Assign(p.Local(ident), value, span),
-            *low.placement.flag_declared(ident, span)]
+    owners = low.taken_owners(cast(p.Move, value.operand).place)
+    return [st.StorageLive(ident, span),
+            *(low.placement.begin_region(ident, owners, span) if owners else ()),
+            st.Assign(p.Local(ident), value, span), *low.placement.flag_declared(ident, span)]
 
 
 def meet(low: Lowering, join: Block, arrivals: list[Arrival], among: tuple[LocalId, ...],
