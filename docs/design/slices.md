@@ -130,7 +130,7 @@ a `List@(T)` reaches it as an argument and as a receiver.
   `inclusive` flag. The grammar gives an open slice only in the `index` rule
   (`"[" shift RANGE "]"`), and its `RangeExpr` and its `Slice` have no end (`end = None`).
   Each stage has one arm for the missing end; there is no second path. Every walk that
-  reads a place (`walk_place`, `borrow_owner`) sees a `Slice` as a read through the owner
+  reads a place (`walk_place`, `loans.owner_of`) sees a `Slice` as a read through the owner
   of its array.
 - **The type.** The typecheck arm `check_slice` (`passes/types/visit/arrays.py`) checks each bound as an index position, of any integer type (CE2121), refuses bounds
   that the compiler can read and that go down (CE2125), and answers `T[]` in the type row
@@ -143,7 +143,7 @@ a `List@(T)` reaches it as an argument and as a receiver.
   `REJECT`: a consuming use is CE2411, and a `let` of it is a `let`-borrow of the owner of
   its array. `bind` refuses a `let` of a slice of a temporary with CE2437
   (`reject_part_of_temporary`, `passes/borrow/consume.py`): the end of the owner walk
-  (`owner_walk`, `passes/borrow/reads.py`) is a temporary. A string literal is static
+  (`read_walk`, `passes/borrow/loans.py`) is a temporary. A string literal is static
   storage, as a local, a constant and a `var` are, so a `let` of a slice of it is legal.
   The answer of a function that returns `peek` is a view of its arguments, so a `let` of
   a slice or a part of it is legal (`first(peek s)[0..6]`, `s.trim_matches(" ").trim()`).

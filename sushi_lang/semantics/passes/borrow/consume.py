@@ -21,9 +21,8 @@ from sushi_lang.semantics.shir import stmts as s
 from sushi_lang.semantics.shir.body import Initializer
 from sushi_lang.semantics.typesys import BuiltinType, FunctionType, ReferenceType
 
-from .borrowed_returns import (
-    binds_the_answer, borrowed_call, call_owners, reject_view_of_temporary)
-from .iterators import copied_owners, lent_owners
+from .borrowed_returns import binds_the_answer, reject_view_of_temporary
+from .loans import borrowed_call, clone_copies, is_lent, loans_of, read_walk
 from .diagnostics import (
     CopyUse,
     emit_consume_of_borrow,
@@ -33,10 +32,10 @@ from .diagnostics import (
     refuses_clone,
 )
 from .reads import (
-    borrow_owner, names_an_owner, owner_walk, place_under_owner, read_through_call, read_type,
-    string_byte_view_receiver, string_view_receiver, unknown, view_receiver)
+    read_through_call, read_type, string_byte_view_receiver, string_view_receiver, unknown,
+    view_receiver)
 from .kinds import BindingKind, row_of
-from .state import BorrowState, HeldPlace, Place, TemporaryOwner, record_owners
+from .state import BorrowState, record_loans
 from .takes import field_take, take
 from .writes import check_owner_not_borrowed
 
@@ -113,7 +112,7 @@ def source_provenance(checker: 'BorrowChecker', node: e.ShirExpr) -> Provenance:
         return name_provenance(checker, node.local)
     if isinstance(node, (e.ConstRef, e.StorageRef)):
         return Provenance.OWNED
-    if _is_borrowed_answer(checker, node) or lent_owners(checker, node) is not None:
+    if _is_borrowed_answer(checker, node) or is_lent(checker, node):
         return Provenance.BORROWED
     if isinstance(node, (e.Field, e.Index, e.Slice)) or view_receiver(checker, node) is not None:
         return Provenance.BORROWED
@@ -434,20 +433,20 @@ def bind(checker: 'BorrowChecker', node: s.Assign, dest: BorrowState) -> None:
         value = value.place
     if reject_part_of_temporary(checker, value) or reject_view_of_temporary(checker, value):
         return
-    lent = lent_owners(checker, value)
-    if lent is not None and isinstance(value, e.LocalRef):
+    lent = is_lent(checker, value)
+    if lent and isinstance(value, e.LocalRef):
         # A `let` of a `let` that holds a lent iterator moves it (ruling R-BA).
         source = checker.borrow_state[value.local]
         held = source.lent_value
         consume_named(checker, value, Provenance.OWNED, value.loc)
-        record_lent_binding(checker, dest, lent, value, node.loc)
+        record_lent_binding(checker, dest, value, node.loc)
         if held is not None:    # a `nom` parameter has none, so its name stays
             dest.lent_value = held
         return
-    if lent is not None:
+    if lent:
         # A lent iterator borrows its owners and owns its value, so the binding drops it.
         decide(checker, value, Provenance.FRESH, source_class(checker, value))
-        record_lent_binding(checker, dest, lent, value, node.loc)
+        record_lent_binding(checker, dest, value, node.loc)
         return
     provenance = source_provenance(checker, value)
     src_state = (checker.borrow_state.get(value.local)
@@ -467,8 +466,8 @@ def bind(checker: 'BorrowChecker', node: s.Assign, dest: BorrowState) -> None:
     elif binds_the_answer(checker, value) is not None:
         # A plain answer is a copy, and it still freezes the owners of its sources: the
         # source set of a template is the same at every type argument (#1229).
-        record_owners(checker.borrow_state, dest, value_owners(checker, value), node.loc,
-                      checker._scope_binding_borrows[-1], held_places(checker, value))
+        record_loans(checker.borrow_state, dest, loans_of(checker, value), node.loc,
+                     checker._scope_binding_borrows[-1])
 
 
 def record_borrowed_binding(checker: 'BorrowChecker', node: s.Assign,
@@ -476,113 +475,31 @@ def record_borrowed_binding(checker: 'BorrowChecker', node: s.Assign,
     """Record that a `let` borrows storage its value's owner keeps (#242)."""
     dest.kind = BindingKind.LET_VIEW
     dest.bound_at_span = node.loc
-    lent = lent_owners(checker, node.value)
-    if lent is not None:
-        record_lent_binding(checker, dest, lent, node.value, node.loc)
+    if is_lent(checker, node.value):
+        record_lent_binding(checker, dest, node.value, node.loc)
         return
-    record_owners(checker.borrow_state, dest, value_owners(checker, node.value), node.loc,
-                  checker._scope_binding_borrows[-1], held_places(checker, node.value))
+    record_loans(checker.borrow_state, dest, loans_of(checker, node.value), node.loc,
+                 checker._scope_binding_borrows[-1])
 
 
-def record_lent_binding(checker: 'BorrowChecker', dest: BorrowState, owners: tuple,
-                        value: e.ShirExpr, at: Optional[Span],
-                        frame: Optional[list] = None) -> None:
+def record_lent_binding(checker: 'BorrowChecker', dest: BorrowState, value: e.ShirExpr,
+                        at: Optional[Span], frame: Optional[list] = None) -> None:
     """A binding that takes the lent iterator of `value` (a `let`, a `nom` binder of a match)
     is a `let`-borrow of its owners that owns its value. `frame` holds the owners that the end
     of the binding releases: with None, those of the block."""
     dest.kind = BindingKind.LENT_ITERATOR
     dest.bound_at_span = at
     dest.lent_value = value
-    record_owners(checker.borrow_state, dest, owners, at,
-                  checker._scope_binding_borrows[-1] if frame is None else frame,
-                  held_places(checker, value))
-    dest.copies = copied_owners(checker, value, owners)
-
-
-def value_owners(checker: 'BorrowChecker', value: e.ShirExpr) -> tuple:
-    """The owners that a view of `value` freezes: the owners of the sources of a borrowed
-    call (`borrowed_returns.call_owners`), else the owner of the place and its owners, and the
-    owners of a lent iterator that no name holds."""
-    call = borrowed_call(checker, value)
-    if call is not None:
-        return call_owners(checker, call)[0]
-    owner = borrow_owner(checker, value)
-    return (lent_owners(checker, value) or () if owner is None
-            else view_owners(checker, owner))
-
-
-def owners_of_root(checker: 'BorrowChecker', root: e.ShirExpr) -> tuple:
-    """The owners of what a binder reads out of `root`, a root of a `match`: a root that is a
-    temporary owns it. A view of a literal, and an iterator over one, has no owner."""
-    owners = value_owners(checker, root)
-    if (owners or names_an_owner(checker, root) or borrowed_call(checker, root) is not None
-            or lent_owners(checker, root) is not None
-            or isinstance(owner_walk(checker, root).node, e.Lit)):
-        return owners
-    return (TemporaryOwner(root.shir_id, root),)
-
-
-def temporaries_of_root(checker: 'BorrowChecker', root: e.ShirExpr) -> tuple:
-    """The temporaries of `owners_of_root`: what a name that reads out of `root` holds for as
-    long as it lives, also when the name freezes no other owner of `root`."""
-    return tuple(owner for owner in owners_of_root(checker, root)
-                 if isinstance(owner, TemporaryOwner))
-
-
-def held_places(checker: 'BorrowChecker', value: object) -> tuple[HeldPlace, ...]:
-    """The places that a view of `value` reads out of. The answer of a call (a borrowed
-    return, a lent iterator) can read any part of what its receiver and its arguments name.
-    A part with no owner gives no place, so an owner of the view that has none here is read
-    as a whole (`record_owners`)."""
-    owner = borrow_owner(checker, value)
-    if owner is not None:
-        return places_through(checker, owner, place_under_owner(checker, value))
-    call = owner_walk(checker, value).node
-    if not isinstance(call, e.Call):
-        return ()
-    sources = [arg.value for arg in call.args]
-    if isinstance(call.target, e.Dotted):
-        sources.append(call.target.recv)
-    return tuple(HeldPlace(held.owner, Place(held.place.steps))
-                 for source in sources for held in held_places(checker, source))
-
-
-def places_through(checker: 'BorrowChecker', owner, place: Place) -> tuple[HeldPlace, ...]:
-    """`place` under `owner`, and under the owners of a `let`-borrow `owner`. An iterator
-    that `owner` holds reads any part of what it walks."""
-    state = checker.borrow_state.get(owner)
-    row = None if state is None else row_of(state)
-    behind = state.places if row is not None and row.views_owner_storage else ()
-    return (HeldPlace(owner, place),
-            *(HeldPlace(held.owner, Place(held.place.steps) if row.owns_value_and_borrows
-                        else held.place.then(place)) for held in behind))
-
-
-def view_owners(checker: 'BorrowChecker', owner) -> tuple:
-    """The owners a binding that reads out of `owner` freezes: `owner`, and its owners.
-
-    A `let` of a let-borrow (a read, a field, a slice) views the storage of the FIRST
-    owner, so a change of that owner must reach the second binding too. Each binding
-    holds the whole set, so a chain of any length reaches the first owner.
-    """
-    return (owner, *owners_of_owner(checker, owner))
-
-
-def owners_of_owner(checker: 'BorrowChecker', owner) -> tuple:
-    """The owners of `owner` that a binding out of it freezes too: those of a `let`-borrow
-    root (`view_owners`), else none. A change behind a binder or a reference reaches the
-    views out of it through the binder or the reference (`writes._end_the_views_of`)."""
-    state = checker.borrow_state.get(owner)
-    if state is None:
-        return ()
-    return (*(state.borrows_from if row_of(state).lends_its_owners else ()),
-            *state.temporaries)
+    loans = loans_of(checker, value)
+    record_loans(checker.borrow_state, dest, loans, at,
+                 checker._scope_binding_borrows[-1] if frame is None else frame)
+    dest.copies = clone_copies(checker, value, loans)
 
 
 def reject_part_of_temporary(checker: 'BorrowChecker', value: e.ShirExpr) -> bool:
     """CE2437 for a `let` of a view of a temporary (S8): a slice, or a part that a string
     method answers (`make().split_once(":")`, `make().as_bytes()`), at the end of the one
-    owner walk (`owner_walk`).
+    owner walk (`loans.read_walk`).
 
     The temporary is freed at the end of the statement, and the binding lives on. Storage
     that a local, a constant or a `var` keeps is no temporary, and a string literal is
@@ -591,7 +508,7 @@ def reject_part_of_temporary(checker: 'BorrowChecker', value: e.ShirExpr) -> boo
     a part are values read out, not views.
     """
     owns = checker.types.type_class(read_type(checker, value)) is TypeClass.MOVE
-    walked = owner_walk(checker, value)
+    walked = read_walk(checker, value)
     views = [step for step in walked.path if string_view_receiver(checker, step) is not None]
     if not isinstance(value, e.Slice) and not (owns and views):
         return False

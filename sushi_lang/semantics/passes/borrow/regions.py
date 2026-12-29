@@ -1,6 +1,6 @@
 """The borrow region of a view (docs/design/ir.md 7.9, 8.6): the one writer of the region row.
 
-A `let` that borrows (a `REJECT` row at its value) makes a view. `record_owners` gives the
+A `let` that borrows (a `REJECT` row at its value) makes a view. `record_loans` gives the
 owner set of the view at the `let`. When the walk of the body ends with no error,
 `write_regions` writes one row for each view: the owner set, and the statements of the LAST
 uses of the view. A last use is a statement that uses the view, after which no path uses it
@@ -28,7 +28,7 @@ from sushi_lang.semantics.shir import exprs as e
 from sushi_lang.semantics.shir import stmts as s
 from sushi_lang.semantics.shir.nodes import ShirBlock
 from sushi_lang.semantics.shir.paths import terminates
-from sushi_lang.semantics.shir.ownership import Region
+from sushi_lang.semantics.shir.ownership import Loan, Region
 from sushi_lang.semantics.shir.value_ends import (
     block_ends, held_parts, read_in_rounds, read_once, round_ends)
 from sushi_lang.semantics.shir.walk import walk
@@ -46,12 +46,13 @@ if TYPE_CHECKING:
 
 class View(NamedTuple):
     """A view of the body, kept until `write_regions`: its owners, the extra owners of a
-    reference (`Region.extra_owners`), and the statement `index` of `block` that declares
-    it (-1: a binder of the arm `block`)."""
+    reference (`Region.extra_owners`), the statement `index` of `block` that declares it (-1:
+    a binder of the arm `block`), and its loans under those owners."""
     owners: tuple[Owner, ...]
     extra_owners: tuple[Owner, ...]
     block: ShirBlock
     index: int
+    loans: tuple[Loan, ...] = ()
 
 
 def note_view(checker: 'BorrowChecker', node: s.Assign, state: 'BorrowState') -> None:
@@ -84,7 +85,9 @@ def _keep(checker: 'BorrowChecker', state: 'BorrowState', block: ShirBlock, inde
     from .iterators import went_on
     owners = tuple(owner for owner in state.borrows_from
                    if owner not in state.copies and not went_on(checker, owner))
-    checker.views.setdefault(state.local, View(owners, state.extra_owners, block, index))
+    loans = tuple(Loan(held.owner, held.place.steps, held.place.exact)
+                  for held in state.places if held.owner in owners)
+    checker.views.setdefault(state.local, View(owners, state.extra_owners, block, index, loans))
 
 
 def write_regions(views: dict[LocalId, View], table: OwnershipResults,
@@ -97,6 +100,7 @@ def write_regions(views: dict[LocalId, View], table: OwnershipResults,
                                 calls, later=False) - until
         table.record_region(view, Region(kept.owners, tuple(sorted(until | leaving)), leaving,
                                          kept.extra_owners))
+        table.record_loans(view, kept.loans)
 
 
 def last_uses(block: ShirBlock, index: int, view: LocalId) -> tuple[ShirId, ...]:

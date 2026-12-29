@@ -654,7 +654,7 @@ that the binding reads, and it ends each view of that part, at any depth:
 - A walk that ends reports its change one time. Its item, and the views out of the item, add no
   second error.
 
-One function writes the set and freezes each owner: `record_owners`, in
+One function writes the set and freezes each owner: `record_loans`, in
 `semantics/passes/borrow/state.py`. The block exit releases each freeze.
 
 Today every binding reads out of one owner, so the set has one member and no program

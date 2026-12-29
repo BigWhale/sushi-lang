@@ -55,14 +55,12 @@ from .bindings import (
 from .pattern_takes import (
     declare_taken_binders, hold_lent_payload, owns_scrutinee, reject_partial_take,
     reject_take_from_a_borrow, taken_binders)
-from .borrowed_returns import (
-    borrowed_call, call_owners, check_borrowed_return, reject_view_of_temporary)
+from .borrowed_returns import check_borrowed_return, reject_view_of_temporary
 from .borrows import clear_borrows
 from .calls import read_in_order
 from .consume import (
-    bind, binds_a_bare_literal_string, consume, consume_named, decide, held_places,
-    owners_of_root, reject_part_of_temporary, settle_function_value, settle_rebound_function_value,
-    source_provenance, value_owners)
+    bind, binds_a_bare_literal_string, consume, consume_named, decide, reject_part_of_temporary,
+    settle_function_value, settle_rebound_function_value, source_provenance)
 from .diagnostics import emit_consume_of_borrow, emit_owned_store, spelled
 from .expressions import reject_a_use_after_the_change
 from .flow import (
@@ -74,12 +72,16 @@ from .flow import (
     restore_flow,
     snapshot_flow,
 )
-from .iterators import adds_owned_storage, can_be_lent, is_lent_name, lent_owners
-from .reads import borrow_owner, changes_what_it_reads, owner_walk, read_type, view_receiver
+from .iterators import adds_owned_storage, is_lent_name
+from .loans import (
+    borrowed_call, can_be_lent, fresh_temporary_of, is_lent, loans_of, owner_of, read_walk,
+    seen_through)
+from .reads import changes_what_it_reads, read_type, view_receiver
 from .references import check_let_reference, declare_reference_binders
-from .regions import note_part_view, note_view
+from .regions import note_binder, note_part_view, note_view
 from .kinds import BindingKind, row_of
-from .state import BorrowState, ChangeCause, HeldPlace, Place, is_poke_reference, record_owners
+from .state import (
+    BorrowState, ChangeCause, HeldPlace, Place, is_poke_reference, owners_of, record_loans)
 from .takes import reject_marked_local
 from .var_calls import change_by_a_drop, change_by_the_end_of_blocks
 from .walks import check_direct_walk, check_value_walk
@@ -181,7 +183,7 @@ def _check_rebind(checker: 'BorrowChecker', node: s.Assign, local: LocalId) -> N
     check_owner_not_borrowed(checker, local, node.loc, "assign", place=node.target)
     if smaller:
         decide(checker, node.value, Provenance.BORROWED, TypeClass.MOVE)
-        checker.borrow_state[local].places += held_places(checker, node.value)
+        checker.borrow_state[local].places += loans_of(checker, node.value)
     else:
         consume(checker, node.value)
         _reject_owned_store(checker, node.target, node.loc, node.value, offered)
@@ -262,7 +264,7 @@ def takes_a_smaller_view(checker: 'BorrowChecker', local: LocalId,
         return False
     if call is not None and not _answers_a_part(checker, value, call):
         return False
-    owners = set(value_owners(checker, value))
+    owners = set(owners_of(loans_of(checker, value)))
     return bool(owners) and owners - {local} <= {*state.borrows_from, *state.temporaries}
 
 
@@ -272,8 +274,8 @@ def _answers_a_part(checker: 'BorrowChecker', value: e.ShirExpr, call: e.Call) -
     it takes no iterator with `nom`: SLIR sees no read of the local in a taken iterator."""
     return (not views_a_taken_iterator(call, checker.answers())
             and all(isinstance(step, e.Slice) or view_receiver(checker, step) is not None
-                    for step in owner_walk(checker, value).path)
-            and call_owners(checker, call)[1] is None)
+                    for step in read_walk(checker, value).path)
+            and fresh_temporary_of(checker, loans_of(checker, call)) is None)
 
 
 def _reject_readonly_rebind(checker: 'BorrowChecker', target: e.LocalRef,
@@ -327,7 +329,7 @@ def _check_place_write(checker: 'BorrowChecker', node: s.Assign,
     arms.check(checker, node.value)
     _read_written_place(checker, target)
     # Replacing what the owner holds invalidates every binding reading out of it (#242).
-    check_owner_not_borrowed(checker, borrow_owner(checker, target), node.loc, "assign",
+    check_owner_not_borrowed(checker, owner_of(checker, target), node.loc, "assign",
                              place=target)
     consume(checker, node.value)
     change_by_a_drop(checker, read_type(checker, target), node.loc, "assign")
@@ -342,7 +344,7 @@ def _reject_readonly_place_write(checker: 'BorrowChecker', target: e.Field | e.I
         what = "assign to a field"
     else:
         what = "assign to an array element"
-    reject_readonly_write(checker, borrow_owner(checker, target), span, what, receiver=target.base)
+    reject_readonly_write(checker, owner_of(checker, target), span, what, receiver=target.base)
 
 
 def _read_written_place(checker: 'BorrowChecker', target: e.Field | e.Index) -> None:
@@ -354,7 +356,7 @@ def _read_written_place(checker: 'BorrowChecker', target: e.Field | e.Index) -> 
 def _reject_a_write_after_the_change(checker: 'BorrowChecker', target: e.ShirExpr) -> None:
     """CE2412 for a store through a `poke` reference when a part of the assignment changed
     the owner of the reference: the store comes after the value and after each index."""
-    owner = borrow_owner(checker, target)
+    owner = owner_of(checker, target)
     if is_poke_reference(checker.borrow_state.get(owner)):
         reject_a_use_after_the_change(checker, owner, target.loc)
 
@@ -384,7 +386,7 @@ def check_destructure(checker: 'BorrowChecker', node: s.Destructure) -> None:
                  or reject_view_of_temporary(checker, node.value))):
         for _path, target in targets:
             if not isinstance(target, s.Place):
-                _declare_binder(checker, target, node, None)
+                _declare_binder(checker, target)
         clear_borrows(checker)
         return
     if borrowed:
@@ -399,13 +401,20 @@ def check_destructure(checker: 'BorrowChecker', node: s.Destructure) -> None:
             if isinstance(target.target, e.LocalRef):
                 _reject_owned_store(checker, target.target, target.target.loc,
                                     _written_part(node.value, path), offered)
-    owners = view_owners_of_value(checker, node.value) if borrowed else None
-    places = held_places(checker, node.value) if borrowed else ()
     for path, target in targets:
-        if not isinstance(target, s.Place):
+        if isinstance(target, s.Place):
+            continue
+        state = _declare_binder(checker, target)
+        if borrowed:
             part = Place(tuple(map(str, path)), exact=True)
-            _declare_binder(checker, target, node, owners,
-                            [HeldPlace(held.owner, held.place.then(part)) for held in places])
+            state.kind = BindingKind.LET_VIEW
+            state.bound_at_span = node.loc
+            record_loans(checker.borrow_state, state,
+                         tuple(HeldPlace(held.owner, held.place.then(part))
+                               for held in loans_of(checker, node.value)),
+                         node.loc, checker._scope_binding_borrows[-1])
+            if checker.types.type_class(state.var_type) is TypeClass.MOVE:
+                note_part_view(checker, state)
     if not borrowed and _holds_a_discard(node.targets):
         change_by_a_drop(checker, read_type(checker, node.value), node.loc,
                          "drop the part that `_` stands for")
@@ -440,11 +449,6 @@ def _targets(targets: Sequence[s.DestructureTarget], prefix: tuple[int, ...] = (
     return found
 
 
-def view_owners_of_value(checker: 'BorrowChecker', value: e.ShirExpr) -> tuple:
-    """The owners that each binder of a borrowed value freezes."""
-    return value_owners(checker, value)
-
-
 def _reject_take_of_a_part(checker: 'BorrowChecker', node: s.Destructure,
                            path: tuple[int, ...], place: e.ShirExpr) -> None:
     """CE2411 at a place of a rebind form that takes an owning element of a borrowed value:
@@ -462,28 +466,20 @@ def declare_binders(checker: 'BorrowChecker', node: s.Destructure) -> None:
     destructure is unknown in a body with an error of typecheck (docs/design/ir.md 7.9)."""
     for _path, target in _targets(node.targets):
         if not isinstance(target, s.Place) and checker.local_type(target) is not None:
-            _declare_binder(checker, target, node, None)
+            _declare_binder(checker, target)
 
 
-def _declare_binder(checker: 'BorrowChecker', local: LocalId, node: s.Destructure,
-                    owners: Optional[tuple], places: Sequence[HeldPlace] = ()) -> None:
-    """A binder of a destructure: a local of its own, or with `owners` a borrowed view of
-    its element, which freezes those owners; a view of an owning element has a borrow
-    region from the destructure on."""
+def _declare_binder(checker: 'BorrowChecker', local: LocalId) -> BorrowState:
+    """A binder of a destructure, as a local of its own. The destructure of a borrowed value
+    makes it a view of its element, which freezes what the element reads; a view of an owning
+    element has a borrow region from the destructure on."""
     shir_local = checker.locals.get(local)
     ty = checker.local_type(local)
     state = BorrowState(name=checker.name_of(local), local=local, var_type=ty,
                         declared_at_span=shir_local.loc if shir_local else None)
     checker.declare(state)
     checker.block_locals[-1].append(local)
-    if owners is None:
-        return
-    state.kind = BindingKind.LET_VIEW
-    state.bound_at_span = node.loc
-    record_owners(checker.borrow_state, state, owners, node.loc,
-                  checker._scope_binding_borrows[-1], places)
-    if checker.types.type_class(ty) is TypeClass.MOVE:
-        note_part_view(checker, state)
+    return state
 
 
 def _rebind_place(checker: 'BorrowChecker', place: e.ShirExpr) -> None:
@@ -493,7 +489,7 @@ def _rebind_place(checker: 'BorrowChecker', place: e.ShirExpr) -> None:
     if isinstance(place, (e.Field, e.Index)):
         _reject_readonly_place_write(checker, place, place.loc)
         _read_written_place(checker, place)
-        check_owner_not_borrowed(checker, borrow_owner(checker, place), place.loc, "assign",
+        check_owner_not_borrowed(checker, owner_of(checker, place), place.loc, "assign",
                                  place=place)
         return
     if isinstance(place, e.StorageRef):
@@ -597,15 +593,15 @@ def check_match(checker: 'BorrowChecker', node: s.Match) -> None:
     references = [reference_binders(arm.pattern) for arm in node.arms]
     roots = in_place_parts(node)
     _read_the_roots(checker, node, leaves(roots) or [node.scrutinee])
-    owners: dict[LocalId, tuple] = {}
-    places: dict[LocalId, tuple[HeldPlace, ...]] = {}
+    binder_loans: dict[LocalId, tuple[HeldPlace, ...]] = {}
     for arm in node.arms:
         for local, root, part in _binder_roots(node, arm.pattern, roots):
-            owners[local] = tuple(dict.fromkeys(
-                (*owners.get(local, ()), *_view_owners_of(checker, node, root))))
-            places[local] = (*places.get(local, ()), *(
+            if node.consumes and _lent_in_match(checker, node, root) is None:
+                continue
+            binder_loans[local] = (*binder_loans.get(local, ()), *(
                 HeldPlace(held.owner, held.place.then(part))
-                for held in held_places(checker, root)))
+                for held in (loans_of(checker, root) if node.consumes
+                             else seen_through(checker, root, loans_of(checker, root)))))
     clear_borrows(checker)
 
     def enter(index: int) -> tuple[Sequence[LocalId], Sequence[tuple[Owner, Owner]]]:
@@ -616,7 +612,10 @@ def check_match(checker: 'BorrowChecker', node: s.Match) -> None:
                 for local in taken_binders(item):
                     reject_take_from_a_borrow(checker, local, root)
         frame: list[tuple[Owner, Owner]] = []
-        declare_bare_binders(checker, binders[index] or (), owners, arm.body, frame, places)
+        for state in declare_bare_binders(checker, binders[index] or (), arm.body):
+            record_loans(checker.borrow_state, state, binder_loans.get(state.local, ()),
+                         state.bound_at_span, frame)
+            note_binder(checker, state, arm.body)
         _note_lent_roots(checker, node, arm.pattern, roots)
         roots_of, parts = _roots_by_binder(node, arm.pattern, roots)
         declare_reference_binders(checker, node, references[index], roots_of, arm.body, frame,
@@ -627,9 +626,9 @@ def check_match(checker: 'BorrowChecker', node: s.Match) -> None:
         for root, item in _positions(node, arm.pattern, roots):
             for local in taken_binders(item):
                 frame_storage.note_binder(checker, local, root)
-            lent = _lent_in_match(checker, node, root)
-            if lent is not None and owns_scrutinee(checker, node, root):
-                hold_lent_payload(checker, taken_binders(item), root, lent, frame)
+            if (_lent_in_match(checker, node, root) is not None
+                    and owns_scrutinee(checker, node, root)):
+                hold_lent_payload(checker, taken_binders(item), root, frame)
         return taken, frame
     join_exclusive_paths(checker, [arm.body for arm in node.arms], enter=enter)
     if node.consumes:
@@ -712,8 +711,9 @@ def _lent_in_match(checker: 'BorrowChecker', node: s.Match,
                    root: e.ShirExpr) -> Optional[tuple[Owner, ...]]:
     """The owners of the lent iterator in `root`, or None with no such iterator. A `match nom`
     takes it from a `let` only, and refuses any other one (CE2411)."""
-    return (None if node.consumes and not is_lent_name(checker, root)
-            else lent_owners(checker, root))
+    if node.consumes and not is_lent_name(checker, root) or not is_lent(checker, root):
+        return None
+    return owners_of(loans_of(checker, root))
 
 
 def _roots_by_binder(node: s.Match, pattern: p.ShirPattern, roots: tuple[Part, ...]
@@ -728,14 +728,6 @@ def _roots_by_binder(node: s.Match, pattern: p.ShirPattern, roots: tuple[Part, .
             found[local] = (*found.get(local, ()), root)
         parts[local, id(root)] = (*parts.get((local, id(root)), ()), part)
     return found, parts
-
-
-def _view_owners_of(checker: 'BorrowChecker', node: s.Match, root: e.ShirExpr) -> tuple:
-    """The owners that a binder freezes: when the match takes its root, only those of a lent
-    iterator in it."""
-    if node.consumes:
-        return _lent_in_match(checker, node, root) or ()
-    return owners_of_root(checker, root)
 
 
 def check_loop(checker: 'BorrowChecker', node: s.Loop) -> None:
@@ -873,7 +865,7 @@ def _leave_to_the_items(checker: 'BorrowChecker', walk: Optional[BorrowState],
                         and first_back.invalidation_of(walk.local) is not None):
         return
     view = (None if walk.views_storage_of is None
-            else borrow_owner(checker, walk.views_storage_of))
+            else owner_of(checker, walk.views_storage_of))
     reaches = (view is not None and first_back is not None
                and first_back.invalidation_of(view) is not None)
     for local in items:

@@ -24,12 +24,11 @@ from sushi_lang.semantics.shir import exprs as e
 from sushi_lang.semantics.shir.callee import Method
 from sushi_lang.semantics.typesys import BorrowMode
 from . import arms
-from .borrowed_returns import borrowed_call
 from .diagnostics import emit_use_after_move, temporary_spelled
 from .iterators import is_lent_name, iterator_inputs
+from .loans import borrowed_call, owner_of, place_of
 from .reads import (
-    borrow_owner, field_path, owner_state, read_type, storage_state, string_byte_view_receiver,
-    view_receiver)
+    owner_state, read_type, storage_state, string_byte_view_receiver, view_receiver)
 from .kinds import row_of
 from .state import BorrowState, HeldBorrow, places_overlap
 from .writes import check_owner_not_borrowed, reject_readonly_write
@@ -47,7 +46,7 @@ def check_borrow(checker: 'BorrowChecker', place: e.ShirExpr, mode: BorrowMode,
     """Borrow `place` for the statement: `peek x`, `poke x`, `peek x.f`, `poke x.f.g`.
 
     A borrow of a field is counted on the ROOT of the place, at its field place
-    (`field_path`): a borrow of a sibling field is no conflict (#1461). A constant is read-only storage that the program keeps, so it
+    (`Place.fields`): a borrow of a sibling field is no conflict (#1461). A constant is read-only storage that the program keeps, so it
     has an address and no borrow state: a `peek` of it or of its field or element reads it,
     and a `poke` is CE2400 at the name of the constant, bare or behind an alias. A stdlib
     constant has no record and no storage, so both modes are CE2400
@@ -71,7 +70,7 @@ def check_borrow(checker: 'BorrowChecker', place: e.ShirExpr, mode: BorrowMode,
         return
     if isinstance(root, e.StorageRef):
         state = storage_state(checker, root)
-        if acquire_borrow(checker, state, span, is_poke=is_poke, path=field_path(checker, place),
+        if acquire_borrow(checker, state, span, is_poke=is_poke, path=place_of(checker, place).fields,
                           call=call) and is_poke:
             check_owner_not_borrowed(checker, state.local, span, "take `poke`", place=place,
                                      call=call)
@@ -100,7 +99,7 @@ def check_borrow(checker: 'BorrowChecker', place: e.ShirExpr, mode: BorrowMode,
         if reject_readonly_write(checker, root.local, span, "take a `poke` borrow"):
             return
 
-    if acquire_borrow(checker, state, span, is_poke=is_poke, path=field_path(checker, place),
+    if acquire_borrow(checker, state, span, is_poke=is_poke, path=place_of(checker, place).fields,
                       call=call) and is_poke:
         # A `poke` may mutate or free, so it conflicts with a live `let`-borrow like a
         # mutating method (#242). CE2412 not CE2407: the user wrote no `peek`. A `poke` that
@@ -117,14 +116,14 @@ def _borrow_slice(checker: 'BorrowChecker', place: e.ShirExpr, span: Optional[Sp
     owner in one call is CE2407. A `poke` is refused (S4, CE2426).
     """
     arms.check(checker, place)
-    owner = borrow_owner(checker, place)
+    owner = owner_of(checker, place)
     if is_poke:
         reject_readonly_write(checker, owner, span, "take a `poke` borrow", receiver=place)
         return
     for viewed in _viewed_places(checker, place):
         state = owner_state(checker, viewed)
         if state is not None and not acquire_borrow(
-                checker, state, span, is_poke=False, path=field_path(checker, viewed),
+                checker, state, span, is_poke=False, path=place_of(checker, viewed).fields,
                 call=call, read=viewed):
             return
 
@@ -195,7 +194,7 @@ def _change_is_reported(checker: 'BorrowChecker', state: BorrowState, poke: Held
             == (state.local, poke.call, poke.path)
             for place in _places_read(checker, each.operand.value)}
     places = [place for place in _places_read(checker, read)
-              if borrow_owner(checker, place) == state.local]
+              if owner_of(checker, place) == state.local]
     return bool(places) and all(place.shir_id in told for place in places)
 
 
@@ -214,7 +213,7 @@ def register_implicit_borrow(checker: 'BorrowChecker', arg: e.ShirExpr, *,
     """Count an unmarked argument of an owning local as the shared borrow it now is.
 
     A field read, an element read and a slice whose value owns a resource are a shared
-    borrow of their ROOT owner by the same rule, at their field place (`field_path`): the
+    borrow of their ROOT owner by the same rule, at their field place (`Place.fields`): the
     callee reads storage that a `poke` of the owner or of that place can move. A view that a
     method with a `peek` return answers, and a lent iterator, are a shared borrow of each
     place that they read (`_viewed_places`). A plain field and a plain element are a copy. A
@@ -248,7 +247,7 @@ def _share(checker: 'BorrowChecker', arg: e.ShirExpr, place: e.ShirExpr,
     if owns is not TypeClass.MOVE:
         return False
     return not acquire_borrow(checker, state, arg.loc, is_poke=False,
-                              path=field_path(checker, place), call=receiver_of,
+                              path=place_of(checker, place).fields, call=receiver_of,
                               by_receiver=receiver_of is not None, read=place)
 
 
@@ -261,7 +260,7 @@ def borrow_receiver_place(checker: 'BorrowChecker', receiver: e.ShirExpr, call: 
     the conflict is reported."""
     places = (receiver,) if is_poke else _viewed_places(checker, receiver)
     return any(not acquire_borrow(checker, state, receiver.loc, is_poke=is_poke,
-                                  path=field_path(checker, place), call=call,
+                                  path=place_of(checker, place).fields, call=call,
                                   by_receiver=not is_poke)
                for place in places
                if (state := owner_state(checker, place)) is not None and not state.is_moved)

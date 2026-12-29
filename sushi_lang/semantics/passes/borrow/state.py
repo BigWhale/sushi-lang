@@ -25,6 +25,7 @@ a string subtype. Re-derived on every rebind, never inherited.
 """
 
 from __future__ import annotations
+import itertools
 from typing import TYPE_CHECKING, Callable, Iterable, NamedTuple, Optional
 from dataclasses import dataclass, field
 
@@ -58,7 +59,7 @@ if TYPE_CHECKING:
 
 def places_overlap(one: tuple[str, ...], other: tuple[str, ...]) -> bool:
     """Do two field places under one owner overlap? A field path that is not a prefix of
-    the other is a sibling. The one place rule of the pass (`reads.field_path`); SLIR has
+    the other is a sibling. The one place rule of the pass (`Place.fields`); SLIR has
     the same rule (`slir.verify_flow.overlaps`)."""
     shorter = min(len(one), len(other))
     return one[:shorter] == other[:shorter]
@@ -74,6 +75,12 @@ class Place(NamedTuple):
     then any part of what the steps name."""
     steps: tuple[str, ...] = ()
     exact: bool = False
+
+    @property
+    def fields(self) -> tuple[str, ...]:
+        """The names of the fields from the owner out, to the first element step: the place
+        of a change (`OwnerChange.reaches`)."""
+        return tuple(itertools.takewhile(lambda step: step != ANY_SLOT, self.steps))
 
     def then(self, part: Place) -> Place:
         """The place `part` under this place."""
@@ -121,7 +128,7 @@ class HeldBorrow(NamedTuple):
 class OwnerChange(NamedTuple):
     """One change of an owner while a call or a join reads its operands: the owner, the
     span of the change, what the change was (`calls.check_interp`), whether it moved
-    the owner, and the field path under the owner that it writes (`reads.field_path`;
+    the owner, and the field path under the owner that it writes (`Place.fields`;
     empty for the whole owner). `call` is the call that borrows the owner to change it, as in
     `HeldBorrow`."""
     owner: Owner
@@ -193,7 +200,7 @@ class BorrowState:
     # The temporaries that this binding reads out of, itself or through an owner.
     temporaries: tuple[TemporaryOwner, ...] = ()
     lent_value: Optional[ShirExpr] = None        # the value a lent iterator `let` was bound to
-    # The parameters that a lent iterator reads only through a clone (`iterators.copied_owners`).
+    # The parameters that a lent iterator reads only through a clone (`loans.clone_copies`).
     copies: frozenset[Owner] = frozenset()
     # Storage in the frame of the function (`frame_storage.py`): the storage that a reference
     # points at, and the storage that the value of the name holds an address of.
@@ -246,29 +253,31 @@ def fresh_temporary(borrow_state: dict[Owner, BorrowState],
                 None)
 
 
-def record_owners(borrow_state: dict[Owner, BorrowState], binding: BorrowState,
-                  owners: Iterable[Owner], span: Optional[Span],
-                  frame: list[tuple[Owner, Owner]],
-                  places: Iterable[HeldPlace] = ()) -> None:
-    """Freeze each owner that `binding` reads out of, until `frame` is released.
+def owners_of(loans: Iterable[HeldPlace]) -> tuple[Owner, ...]:
+    """The owners of `loans`, each one time, in their order."""
+    return tuple(dict.fromkeys(held.owner for held in loans))
 
-    The one writer of `borrows_from`, of `temporaries` and of the owner's `binding_borrows`.
-    A temporary and the temporaries of an owner go to `temporaries`: SLIR makes no region from
-    them. Any other owner with no state is not recorded. `places` are the known places under the owners; an owner
-    with none there is read as a whole.
+
+def record_loans(borrow_state: dict[Owner, BorrowState], binding: BorrowState,
+                 loans: tuple[HeldPlace, ...], span: Optional[Span],
+                 frame: list[tuple[Owner, Owner]]) -> None:
+    """Freeze each owner that `binding` reads out of (`loans.loans_of`), until `frame` is
+    released.
+
+    The one writer of `borrows_from`, of `places`, of `temporaries` and of the owner's
+    `binding_borrows`. A temporary and the temporaries of an owner go to `temporaries`: SLIR
+    makes no region from them. Any other owner with no state is not recorded.
     """
     if binding.local is None:
         return
-    places = tuple(places)
-    for owner in owners:
+    for owner in owners_of(loans):
         owner_state = borrow_state.get(owner)
         found = ((owner,) if isinstance(owner, TemporaryOwner)
                  else () if owner_state is None else owner_state.temporaries)
         binding.temporaries = tuple(dict.fromkeys((*binding.temporaries, *found)))
         if owner_state is None:
             continue
-        known = tuple(held for held in places if held.owner == owner)
-        binding.places += known or (HeldPlace(owner, Place()),)
+        binding.places += tuple(held for held in loans if held.owner == owner)
         if owner in binding.borrows_from:
             continue
         binding.borrows_from = (*binding.borrows_from, owner)

@@ -33,7 +33,8 @@ from .consume import (
 from .diagnostics import (CopyUse, emit_use_after_move,
                           spelled)
 from .flow import FlowFacts, record_exit, restore_flow, snapshot_flow
-from .iterators import is_lent_name, lent_owners
+from .iterators import is_lent_name
+from .loans import is_lent
 
 if TYPE_CHECKING:
     from sushi_lang.semantics.shir.ids import LocalId
@@ -218,7 +219,7 @@ def check_try(checker: 'BorrowChecker', node: e.Try) -> None:
     if is_lent_name(checker, node.inner):
         # The `let` owns the iterator in its `Result`, so the `??` spends it.
         consume_named(checker, node.inner, Provenance.OWNED, node.loc)
-    elif lent_owners(checker, node.inner) is not None:
+    elif is_lent(checker, node.inner):
         # The answer of a `peek` return that holds an iterator owns its value: the `??` takes it.
         decide(checker, node.inner, Provenance.FRESH, TypeClass.MOVE)
     else:

@@ -2043,13 +2043,13 @@ The rows of `OwnershipResults`:
 - LENT or OWNED (a bool, true for LENT) and the heap decision of a lent iterator (a bool)
   are rows by the `shir_id` of the producer call or the lazy-adapter call.
 - The owners whose storage the clone of a lent iterator reads are a row by the `shir_id` of the
-  clone (`read_owners`, `passes/borrow/iterators.py`). They are the owners that a walk of the
+  clone (`loans_of` without `clone_copies`, `passes/borrow/loans.py`). They are the owners that a walk of the
   clone freezes. A clone that reads a temporary has no row.
 - The walk in place is a bool by the `shir_id` of the `Loop`.
 - The borrow REGION of a view is a row by the `LocalId` of the local that holds the view.
   The row holds the owner set of the view, and the `shir_id` of the last use of the view
   on each path. `borrow` is its one writer. It keeps the owner set of a let-borrow
-  already (`record_owners`). A let-borrow freezes each owner to the LAST use of the view,
+  already (`record_loans`). A let-borrow freezes each owner to the LAST use of the view,
   so the region ends at the last use, and not at the exit of the scope of the view. When a
   later part of the statement of the last use changes an owner (the `Drop` of the old part
   of a write, which comes after its new value by rule 6 of 8.10; a `poke` argument after
@@ -2397,7 +2397,7 @@ walk of the `scope` pass.
 
 **A field in `borrow`.** The pass tracks whole locals, not the places in them, so each rule
 of a field place is a rule of the ROOT of the place, which `walk_place` finds through the
-field steps (`reads.borrow_owner`). A `Field` reads its base: a read of a field of a moved
+field steps (`loans.owner_of`). A `Field` reads its base: a read of a field of a moved
 local is CE2405 at the local. A field is storage that the owner of its base keeps, so a
 consuming use of it is a read through that owner (`Provenance.BORROWED`): a plain field
 gets `ADOPT`, also off a constant and off a call, and an owning field gets `REJECT`, which
@@ -2405,7 +2405,7 @@ is CE2411 at the field and a let-borrow of the root at a `let`. So a field of a
 constant is never taken: `K.name` of a `string` field is CE2411 in a `return` and a
 borrowed view in a `let`, and the program does not drop the constant. An unmarked argument
 that reads an owning field is a shared borrow of the root for the call, at its field place
-(`reads.field_path`). A `poke self` or `peek self` receiver that is a field borrows its field
+(`Place.fields`). A `poke self` or `peek self` receiver that is a field borrows its field
 place too (#1456; this retires the whole-root rule of a `poke self` receiver). Two of these
 borrows conflict only when their places overlap (`state.places_overlap`: a field path that
 is no prefix of the other is a sibling; an index step makes the whole base the place). So
@@ -2510,14 +2510,14 @@ gate of the root (`reject_readonly_write`, with the receiver `o` for `o.get()` a
 reference of one owner is [CE2403](../error-catalog.md#ce2403) or
 [CE2407](../error-catalog.md#ce2407), with a note at the other binding; and a `poke`
 changes each let-borrow of the owner (CE2412 at a later use of it). Then the owner is frozen
-(`record_owners`), and the local has a region row to its last use. A binder of a match that
+(`record_loans`), and the local has a region row to its last use. A binder of a match that
 only borrows a root that is no place is CE2404: a root that a name keeps through a `??`, a
 get-out or an `or_err` is borrowed. A `get`, a `first` or a `last` of a container on a place is
 a place here when it is the whole scrutinee (`places.slot_receiver`): the binder points into the
 slot, the receiver is the place that the write gate reads, and a `poke` moves no storage of the
 container. A `poke` item of a walk changes an element of the container, so it reaches only a
 binding whose place overlaps the element (`check_place_not_borrowed`, over the places that
-`record_owners` keeps in `BorrowState.places`). A write through a `poke` reference does the same
+`record_loans` keeps in `BorrowState.places`). A write through a `poke` reference does the same
 for each owner of the reference (`_change_behind`, `passes/borrow/writes.py`), with the steps of
 the write after the place of the reference. A `let peek` or a `let poke` whose value is no
 place is
@@ -3118,7 +3118,7 @@ Such a receiver gets its `REJECT` row with no error. The operand of each `??` th
 entered is in `try_operands`, and a read-through call outside that set is CE2522. A `??`
 over a read-through `or_err`, and a `??` over a `??` that reads through, have the
 provenance `BORROWED` (`reads_through`), so the `let` of the payload is a view, and the
-walk to its owner crosses the `or_err` (`borrow_owner`). The completeness check takes the
+walk to its owner crosses the `or_err` (`loans.owner_of`). The completeness check takes the
 `Owned` receiver of a built-in method as a consuming use, and the receiver of a
 read-through `or_err` under a `??` as a borrowed view. In SLIR, an owned `or_err` or
 `map_err` is a `Builtin` call with an `@owned` receiver, and the emitter row of the

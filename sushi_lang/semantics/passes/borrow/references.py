@@ -33,16 +33,15 @@ from sushi_lang.semantics.typesys import BorrowMode, BuiltinType, ReferenceType
 
 from . import arms, frame_storage
 from .borrows import borrow_of_constant
-from .consume import owners_of_owner, places_through, temporaries_of_root, view_owners
 from .diagnostics import spelled
 from .pattern_takes import owns_scrutinee
-from .reads import (
-    borrow_owner, field_path, place_under_owner, read_type, reads_a_refused_write,
-    view_receiver)
+from .loans import loans_of, owner_of, place_of, seen_through
+from .reads import read_type, reads_a_refused_write, view_receiver
 from .regions import note_binder, note_part_view
 from .kinds import BindingKind, row_of
 from .state import (
-    ANY_SLOT, BorrowState, HeldPlace, Place, places_overlap, record_owners)
+    ANY_SLOT, BorrowState, HeldPlace, Place, TemporaryOwner, owners_of, places_overlap,
+    record_loans)
 from .writes import check_owner_not_borrowed, check_place_not_borrowed, reject_readonly_write
 
 if TYPE_CHECKING:
@@ -82,7 +81,7 @@ def freeze_reference(checker: 'BorrowChecker', state: BorrowState, place: e.Shir
             frame: Optional[list[tuple[Owner, Owner]]] = None,
                      bound_at: Optional[Span] = None, is_item: bool = False,
                      parts: Sequence[Place] = (Place(exact=True),)) -> bool:
-    """Freeze the owner of `place` and its own owners (`view_owners`) for the reference
+    """Freeze the owner of `place` and what a view of it reads (`loans_of`) for the reference
     `state`, after the gates of the second reference and, for a `poke`, of the read-only
     root. `writes`: a `poke` changes the owner for each view of it, but not for the
     `siblings`; a `poke` into a `let`-borrow always passes the write gate. `rebind`: the
@@ -93,7 +92,7 @@ def freeze_reference(checker: 'BorrowChecker', state: BorrowState, place: e.Shir
     gate refuses the reference, which then freezes nothing."""
     if reads_a_refused_write(checker, place):
         return False
-    owner = borrow_owner(checker, place)
+    owner = owner_of(checker, place)
     owner_state = checker.borrow_state.get(owner) if owner is not None else None
     if owner is None or owner_state is None:
         return True
@@ -123,14 +122,16 @@ def freeze_reference(checker: 'BorrowChecker', state: BorrowState, place: e.Shir
                                  place=_owner_place(checker, place),
                                  moves_storage=slot_receiver(checker.answers(), place) is None,
                                  spared=siblings)
-    record_owners(checker.borrow_state, state, view_owners(checker, owner), bound_at or span,
-                  checker._scope_binding_borrows[-1] if frame is None else frame,
-                  [held for part in parts
-                   for held in places_through(checker, owner, target.then(part))])
+    reached = _owner_place(checker, place)
+    step = Place((ANY_SLOT,), exact=True) if is_item or reached is not place else Place(exact=True)
+    loans = tuple(HeldPlace(held.owner, held.place.then(step).then(part)) for part in parts
+                  for held in seen_through(checker, reached, loans_of(checker, reached)))
+    record_loans(checker.borrow_state, state, loans, bound_at or span,
+                 checker._scope_binding_borrows[-1] if frame is None else frame)
     state.spares |= siblings
     state.extra_owners = tuple(dict.fromkeys(
-        (*state.extra_owners, *(extra for extra in owners_of_owner(checker, owner)
-                                if extra in state.borrows_from))))
+        (*state.extra_owners, *(extra for extra in owners_of(loans)
+                                if extra != owner and extra in state.borrows_from))))
     return True
 
 
@@ -138,7 +139,7 @@ def _target_place(checker: 'BorrowChecker', place: e.ShirExpr, is_item: bool) ->
     """The place that a reference into `place` points at: an element of the container of a
     walk, the payload of an `Own`, the slot of a container, or the place itself."""
     reached = _owner_place(checker, place)
-    target = place_under_owner(checker, reached)
+    target = place_of(checker, reached)
     if is_item or reached is not place:
         return target.then(Place((ANY_SLOT,), exact=True))
     return target
@@ -187,7 +188,7 @@ def declare_reference_binders(checker: 'BorrowChecker', node: s.Match,
                     root is node.scrutinee and slot_receiver(checker.answers(), root)):
                 checker.err.emit(er.ERR.CE2404, at, expr=spelled(checker, root))
             elif borrowed or isinstance(root, e.LocalRef):
-                owner = borrow_owner(checker, root)
+                owner = owner_of(checker, root)
                 if owner not in refused and not freeze_reference(
                         checker, state, root, at, writes=not node.consumes,
                         siblings=_siblings(checker, local, root, roots),
@@ -195,8 +196,9 @@ def declare_reference_binders(checker: 'BorrowChecker', node: s.Match,
                         parts=_parts_in_the_slot(checker, root, parts[local, id(root)])):
                     refused.add(owner)
             else:
-                record_owners(checker.borrow_state, state, temporaries_of_root(checker, root),
-                              at, frame)
+                record_loans(checker.borrow_state, state,
+                             tuple(held for held in loans_of(checker, root)
+                                   if isinstance(held.owner, TemporaryOwner)), at, frame)
         note_binder(checker, state, body)
 
 
@@ -222,11 +224,11 @@ def _siblings(checker: 'BorrowChecker', local: LocalId, root: e.ShirExpr,
     """The binders of the pattern that point into no storage of `local` at `root`: the slots
     of one root are disjoint, and two roots of a tuple literal can name one storage
     (`match (m, m):`)."""
-    owner, path = borrow_owner(checker, root), field_path(checker, root)
+    owner, path = owner_of(checker, root), place_of(checker, root).fields
 
     def apart(other: e.ShirExpr) -> bool:
-        return (other is root or borrow_owner(checker, other) != owner
-                or not places_overlap(field_path(checker, other), path))
+        return (other is root or owner_of(checker, other) != owner
+                or not places_overlap(place_of(checker, other).fields, path))
 
     return frozenset((local, *(binder for binder, held in roots.items()
                                if all(apart(other) for other in held))))

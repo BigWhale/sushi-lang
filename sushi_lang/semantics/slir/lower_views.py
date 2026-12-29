@@ -169,7 +169,7 @@ def temporary_root(low: Lowering, value: e.ShirExpr) -> Optional[ShirId]:
 
 
 def _root_of_view(low: Lowering, value: e.ShirExpr) -> object:
-    """The end of the owner walk of the borrow pass (`passes/borrow/reads.owner_walk`) over
+    """The end of the owner walk of the borrow pass (`passes/borrow/loans.read_walk`) over
     `value`: a name, a call with a `peek` return, or a temporary."""
     def crosses(call: e.ShirExpr) -> bool:
         resolved = low.typeck.callee_of(call.shir_id)

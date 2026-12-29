@@ -19,12 +19,15 @@ The rows and their keys:
 - whether the state of a lent iterator goes to the heap, because the iterator leaves
   through a `peek` return, by the same key;
 - the owners whose storage the clone of a lent iterator, or of a `Result` of one, reads
-  (`iterators.read_owners`), by the same key; no row for a clone that reads a temporary;
+  (`loans.loans_of`, but the owners that it only copies), by the same key; no row for a clone
+  that reads a temporary;
 - whether a loop walks its iterator in place, by the `shir_id` of the `Loop`;
 - whether the item of `it.next()` views the iterator, because the iterator owns storage
   (docs/design/iteration.md ruling 12), by the `shir_id` of the call;
 - the borrow region of a view, by the `LocalId` of the local that holds the view: its owner
-  set, and the `shir_id` of the statement of its last use on each path (ir.md 8.6).
+  set, and the `shir_id` of the statement of its last use on each path (ir.md 8.6);
+- the loans of a view, by the same key: each owner that the view reads, with the place under
+  it (`loans.loans_of`).
 """
 from __future__ import annotations
 
@@ -48,11 +51,21 @@ class Region:
     on each path, and its leaving ends that are not last uses (ir.md 7.9): the block of an arm
     that leaves the scope of the view with no use of it, each end in such an arm, and each
     end in a loop (`value_ends.py`). `extra_owners` are the owners of a reference that are
-    not the owner of its place: the owners of a `let`-borrow root (`view_owners`)."""
+    not the owner of its place: the owners of a `let`-borrow root (`loans.loans_of`)."""
     owners: tuple[Owner, ...]
     until: tuple[ShirId, ...]
     leaving: frozenset[ShirId] = frozenset()
     extra_owners: tuple[Owner, ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
+class Loan:
+    """One loan of a view: the owner, and the place under it. The steps are fields, elements
+    (`[]`) and slots of a pattern, from the owner out. A place that is not `exact` is any part
+    of what the steps name."""
+    owner: Owner
+    steps: tuple[str, ...]
+    exact: bool
 
 
 @dataclass(slots=True)
@@ -68,6 +81,7 @@ class OwnershipResults(SideTable):
     _item_views_iterator: dict[ShirId, bool] = row_table()
     _taken_owners: dict[ShirId, tuple[Owner, ...]] = row_table()
     _regions: dict[LocalId, Region] = row_table()
+    _loans: dict[LocalId, tuple[Loan, ...]] = row_table()
 
     # -- the read API ----------------------------------------------------------------
 
@@ -117,6 +131,10 @@ class OwnershipResults(SideTable):
         """The borrow region of the view that `view` holds, or None."""
         return self._regions.get(view)
 
+    def loans_of_view(self, view: LocalId) -> Optional[tuple[Loan, ...]]:
+        """The loans of the view that `view` holds, or None."""
+        return self._loans.get(view)
+
     def regions(self) -> tuple[tuple[LocalId, Region], ...]:
         """The borrow regions of the body, in the order of the view locals."""
         return tuple(sorted(self._regions.items(), key=lambda item: item[0]))
@@ -153,3 +171,6 @@ class OwnershipResults(SideTable):
 
     def record_region(self, view: LocalId, region: Region) -> None:
         write_once(self._regions, view, region, "borrow", "borrow region")
+
+    def record_loans(self, view: LocalId, loans: tuple[Loan, ...]) -> None:
+        write_once(self._loans, view, loans, "borrow", "loans of a view")

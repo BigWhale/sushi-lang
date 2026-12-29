@@ -96,7 +96,7 @@ def root_of(place: Place, *, keep_fields: bool = False) -> Place:
     the field place: the root and its fields, to the first step that is no field (an
     element, a downcast or a deref reads as any part of its base). A region keeps its owner
     as a field place (ir.md 8.6), as `borrow` keeps the field path of a change
-    (`reads.field_path`)."""
+    (`Place.fields` of the borrow pass)."""
     kept = place
     while isinstance(place, (Field, Index, Downcast, Deref)) and not isinstance(place, Capture):
         if not isinstance(place, Field):

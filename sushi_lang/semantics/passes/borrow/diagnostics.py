@@ -17,9 +17,9 @@ from sushi_lang.semantics.source_text import source_text
 from sushi_lang.semantics.typesys import ReferenceType, Type
 
 from .bindings import release_binding_borrow
-from .reads import borrow_owner, read_type
+from .reads import read_type
 from .kinds import row_of
-from .state import BorrowState, ChangeReport, OwnerChange
+from .state import BorrowState, ChangeReport, OwnerChange, owners_of
 
 if TYPE_CHECKING:
     from sushi_lang.internals.errors.registry import ErrorMessage
@@ -412,7 +412,8 @@ def emit_consume_of_read(checker: 'BorrowChecker', expr: e.ShirExpr,
     text = read_spelled(checker, expr)
     diag = checker.err.emit_with(er.ERR.CE2411, expr.loc, name=text)
     from .iterators import lent_source
-    owner = borrow_owner(checker, lent_source(checker, expr))
+    from .loans import owner_of
+    owner = owner_of(checker, lent_source(checker, expr))
     state = checker.borrow_state.get(owner) if owner is not None else None
     if state is not None and state.declared_at_span is not None:
         diag.note_at(f"'{state.name}' owns this value and still frees it",
@@ -425,10 +426,10 @@ def emit_consume_of_read(checker: 'BorrowChecker', expr: e.ShirExpr,
     # `test_own_get_*` files hold the branch honest until it is fixed.
     value_type = read_type(checker, expr)
     _note_opaque_mover(checker, diag, value_type)
-    from .iterators import lent_iterator_help, lent_owners
-    owners = lent_owners(checker, expr)
-    if owners is not None:
-        diag.help(lent_iterator_help(checker, owners)).emit()
+    from .iterators import lent_iterator_help
+    from .loans import is_lent, loans_of
+    if is_lent(checker, expr):
+        diag.help(lent_iterator_help(checker, owners_of(loans_of(checker, expr)))).emit()
         return
     diag.help(escape_help(checker, text, owner_type, value_type,
                           use_of_copy=use_of_copy,

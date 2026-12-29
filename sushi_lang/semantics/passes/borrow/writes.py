@@ -13,8 +13,9 @@ from sushi_lang.semantics.typesys import deref_type
 from .diagnostics import parameter_escape, spelled, write_escape
 from .iterators import went_on
 from .kinds import row_of
-from .reads import (chain_call_boundary, field_path, place_under_owner, read_type,
-                    readonly_view_on_path, string_byte_view_receiver, view_receiver)
+from .loans import place_of
+from .reads import (chain_call_boundary, read_type, readonly_view_on_path,
+                    string_byte_view_receiver, view_receiver)
 from .state import (
     ANY_SLOT, BorrowState, ChangeCause, HeldPlace, OwnerChange, is_poke_reference, places_overlap)
 
@@ -136,7 +137,7 @@ def check_owner_not_borrowed(checker: 'BorrowChecker', owner: Optional[LocalId],
     if owner is None:
         return
     change = _log(checker, OwnerChange(
-        owner, span, what, is_move, () if place is None else field_path(checker, place),
+        owner, span, what, is_move, () if place is None else place_of(checker, place).fields,
         call=call))
 
     def reaches(binding: BorrowState) -> bool:
@@ -144,13 +145,13 @@ def check_owner_not_borrowed(checker: 'BorrowChecker', owner: Optional[LocalId],
             return changes_storage_of(place, moves_storage, binding.views_storage_of)
         return not (binding.held_place is not None and place is not None
                     and binding.held_place[0] == owner
-                    and not places_overlap(field_path(checker, place), binding.held_place[1]))
+                    and not places_overlap(place_of(checker, place).fields, binding.held_place[1]))
 
     ended = _invalidate_bindings(checker, owner, change, reaches, spared, set())
     for binding in ended:
         binding.named_change = binding.named_change or change
     if place is None or _can_free(checker, place):
-        written = HeldPlace(owner, place_under_owner(checker, place))
+        written = HeldPlace(owner, place_of(checker, place))
         _end_the_views_of(checker, ended, written, change, moves_storage, spared)
         _change_behind(checker, written, change, moves_storage, spared)
 

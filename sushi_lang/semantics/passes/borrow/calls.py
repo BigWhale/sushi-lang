@@ -32,22 +32,24 @@ from sushi_lang.semantics.shir.callee import (
     Builtin, BuiltinStatic, Callee, Extern, Free, Indirect, Intrinsic, Method, Static)
 
 from . import arms, var_calls
-from .borrowed_returns import borrowed_call, settle_taken_iterators
+from .borrowed_returns import settle_taken_iterators
 from .borrows import (
     BY_ADDRESS, borrow_of_constant, borrow_receiver_place, check_borrow, end_receiver_borrow,
     register_implicit_borrow)
 from .iterators import (
-    can_be_lent, hold_owners_for_the_call, is_lent_name, iterator_inputs, lent_owners,
-    reads_lent_iterator, settle_borrowed_iterator, settle_iterator_call, take_lent_iterator)
+    hold_owners_for_the_call, is_lent_name, iterator_inputs, settle_borrowed_iterator,
+    settle_iterator_call, take_lent_iterator)
+from .loans import (
+    borrowed_call, can_be_lent, is_lent, loans_of, owner_of, place_of, read_walk,
+    reads_lent_iterator)
 from .consume import (
-    StatementTakes, consume, consume_once, decide, held_places, read_through_receiver,
-    source_class, source_provenance, value_owners)
+    StatementTakes, consume, consume_once, decide, read_through_receiver, source_class,
+    source_provenance)
 from .diagnostics import (
     CopyUse, ReadFault, change_during_the_call_fault, changed_place_fault, emit_change,
     emit_lent_at_cloned_param, emit_opaque_store, ended_borrow_fault, report_of,
     settle_ended_binding, spelled)
-from .reads import (borrow_owner, field_path, owner_walk, read_type,
-                    string_view_receiver, unknown, view_receiver)
+from .reads import read_type, string_view_receiver, unknown, view_receiver
 from .writes import check_owner_not_borrowed, reject_readonly_write
 from .kinds import row_of
 from .state import (
@@ -299,7 +301,7 @@ def _taken_lent_iterators(checker: 'BorrowChecker', node: e.Call, callee: Callee
             and _lent_receiver(checker, callee)):
         taken.append(callee.recv)
     return {value.shir_id: value for value in taken
-            if lent_owners(checker, value) is not None}
+            if is_lent(checker, value)}
 
 
 def _written_operands(node: e.Call, callee: Callee,
@@ -367,7 +369,7 @@ def _write_receiver(checker: 'BorrowChecker', node: e.Call, callee: Method,
     if borrow_of_constant(checker, receiver, BorrowMode.POKE):
         return False
     what = f"call `.{_method_name(checker, callee)}()`"
-    owner = borrow_owner(checker, receiver)
+    owner = owner_of(checker, receiver)
     if reject_readonly_write(checker, owner, node.loc, what, receiver=receiver):
         return False
     if borrow_receiver_place(checker, receiver, node.shir_id, is_poke=True):
@@ -381,7 +383,7 @@ def _change_receiver_owner(checker: 'BorrowChecker', node: e.Call, callee: Metho
     invalidated, after the arguments are read. A borrowed argument that reads one is read
     while the change runs (`reject_borrow_read_by_the_change`)."""
     what = f"call `.{_method_name(checker, callee)}()`"
-    check_owner_not_borrowed(checker, borrow_owner(checker, callee.recv), node.loc, what,
+    check_owner_not_borrowed(checker, owner_of(checker, callee.recv), node.loc, what,
                              place=callee.recv, call=node.shir_id)
 
 
@@ -476,7 +478,7 @@ def _write_builtin_receiver(checker: 'BorrowChecker', node: e.Call,
     receiver = callee.recv
     name = callee.method.name
     what = f"call `.{name}()`"
-    owner = borrow_owner(checker, receiver)
+    owner = owner_of(checker, receiver)
     if reject_readonly_write(checker, owner, node.loc, what, receiver=receiver):
         checker.refused_writes.add(node.shir_id)
     else:
@@ -839,7 +841,7 @@ def _first_change(checker: 'BorrowChecker', operand: ReadOperand,
 
     A change reaches an operand only when their field paths under the owner overlap
     (`OwnerChange.reaches`): a write of a sibling field is no change of the operand. The
-    answer of a call with a `peek` return reads the places of its operands (`held_places`)."""
+    answer of a call with a `peek` return reads the places of its operands (`loans_of`)."""
     value, written = operand.value, operand.written
     if operand.moves_only:
         later = [change for change in later if change.is_move]
@@ -849,8 +851,8 @@ def _first_change(checker: 'BorrowChecker', operand: ReadOperand,
     if a_place or operand.taken:
         if not (a_place and operand.in_place):
             return None
-        owner = borrow_owner(checker, value)
-        path = field_path(checker, value)
+        owner = owner_of(checker, value)
+        path = place_of(checker, value).fields
         keeps_address = (written and not operand.by_the_body
                          and isinstance(value, (e.LocalRef, e.StorageRef)))
         change = next((change for change in later if change.reaches(owner, path)
@@ -864,8 +866,8 @@ def _first_change(checker: 'BorrowChecker', operand: ReadOperand,
         return None
     read = [place for place in _places_read(checker, value, operand.late)
             if not _is_a_binding(_arg_root(checker, place)[1])]
-    owners = {owner for place in read for owner in value_owners(checker, place)}
-    places = [held for place in read for held in held_places(checker, place)]
+    places = [held for place in read for held in loans_of(checker, place)]
+    owners = {held.owner for held in places}
     for change in later:
         paths = [held.place.steps for held in places if held.owner == change.owner] or [()]
         if change.owner in owners and any(change.reaches(change.owner, path) for path in paths):
@@ -1016,7 +1018,7 @@ def _is_a_binding(state: Optional[BorrowState]) -> bool:
 def _arg_root(checker: 'BorrowChecker',
               value: e.ShirExpr) -> tuple[Optional[LocalId], Optional[BorrowState]]:
     """The local an argument reads out of, and its borrow state."""
-    local = borrow_owner(checker, value)
+    local = owner_of(checker, value)
     if local is None:
         return None, None
     return local, checker.borrow_state.get(local)
@@ -1056,7 +1058,7 @@ def _kept_receiver(checker: 'BorrowChecker', node: e.Call,
     (`read_through_receiver`). The call reads it after the arguments ran, and so does its
     answer."""
     receiver = _receiver_of(callee, Convention.OWNED) if isinstance(callee, Builtin) else None
-    if receiver is not None and (lent_owners(checker, receiver) is not None
+    if receiver is not None and (is_lent(checker, receiver)
                                  or read_through_receiver(checker, node) is not None):
         return receiver
     return None
@@ -1111,7 +1113,7 @@ def reject_refill_from_own_slot(checker: 'BorrowChecker', node: e.Call,
 
 def _slot_path(checker: 'BorrowChecker', value: e.ShirExpr) -> Optional[tuple]:
     """The storage that a value names, root first, with every slot read as ANY slot, on the
-    one owner walk (`owner_walk`).
+    one owner walk (`loans.read_walk`).
 
     Two index steps may name one slot, so an index and a container get-out both read as
     `ANY_SLOT`, and a place off a slot is judged as if it were off every slot. A slice, a
@@ -1121,7 +1123,7 @@ def _slot_path(checker: 'BorrowChecker', value: e.ShirExpr) -> Optional[tuple]:
         receiver = view_receiver(checker, step)
         return receiver is not None and string_view_receiver(checker, step) is None
 
-    walked = owner_walk(checker, value)
+    walked = read_walk(checker, value)
     if walked.local is None:
         return None
     return (walked.local, *(step.name if isinstance(step, e.Field) else ANY_SLOT

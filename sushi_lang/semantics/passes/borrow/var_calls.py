@@ -27,10 +27,10 @@ from sushi_lang.semantics.typesys import ReferenceType, deref_type
 
 from . import calls
 from .diagnostics import spelled
-from .iterators import lent_owners
+from .loans import is_lent, loans_of
 from .reads import read_type
 from .kinds import row_of
-from .state import HeldPlace, OwnerChange
+from .state import HeldPlace, OwnerChange, owners_of
 from .writes import check_place_not_borrowed
 
 if TYPE_CHECKING:
@@ -54,7 +54,8 @@ def lent_operands(checker: 'BorrowChecker', node: e.Call, callee: Callee
     values = [arg.value for arg in node.args]
     if isinstance(callee, (Builtin, Method)):
         values.append(callee.recv)
-    return [(value, owners) for value in values if (owners := lent_owners(checker, value))]
+    return [(value, owners) for value in values if is_lent(checker, value)
+            and (owners := owners_of(loans_of(checker, value)))]
 
 
 def change_by_the_call(checker: 'BorrowChecker', node: e.Call, callee: Callee,

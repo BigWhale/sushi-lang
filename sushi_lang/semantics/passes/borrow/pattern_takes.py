@@ -18,11 +18,10 @@ from sushi_lang.semantics.shir import patterns as p
 from sushi_lang.semantics.shir import stmts as s
 from sushi_lang.semantics.typesys import Type
 
-from .borrowed_returns import borrowed_call
 from .consume import record_lent_binding, source_provenance
 from .diagnostics import spelled
-from .iterators import holds_an_iterator, lent_owners
-from .reads import borrow_owner, names_an_owner
+from .iterators import holds_an_iterator
+from .loans import borrowed_call, is_lent, names_an_owner, owner_of
 from .state import BorrowState
 
 if TYPE_CHECKING:
@@ -54,7 +53,7 @@ def owns_scrutinee(checker: 'BorrowChecker', node: s.Match, root: e.ShirExpr) ->
     holds a lent iterator owns the state of the iterator (`match r.clone():`), but the answer
     of a call with a `peek` return is a borrow."""
     return (node.consumes or source_provenance(checker, root) is Provenance.FRESH
-            or lent_owners(checker, root) is not None and not names_an_owner(checker, root)
+            or is_lent(checker, root) and not names_an_owner(checker, root)
             and borrowed_call(checker, root) is None)
 
 
@@ -63,7 +62,7 @@ def reject_take_from_a_borrow(checker: 'BorrowChecker', local: LocalId,
     """CE2432: a `nom` binder under a match that only borrows its scrutinee."""
     at = _loc(checker, local)
     diag = checker.err.emit_with(er.ERR.CE2432, at, name=checker.name_of(local))
-    owner = borrow_owner(checker, scrutinee)
+    owner = owner_of(checker, scrutinee)
     state = checker.borrow_state.get(owner) if owner is not None else None
     if state is not None and state.declared_at_span is not None:
         diag.note_at(f"'{state.name}' owns this value and still frees it",
@@ -117,14 +116,13 @@ def declare_taken_binders(checker: 'BorrowChecker', binders: Iterable[LocalId]) 
 
 
 def hold_lent_payload(checker: 'BorrowChecker', binders: Iterable[LocalId],
-                      root: e.ShirExpr, owners: tuple[Owner, ...],
-                      frame: list[tuple[Owner, Owner]]) -> None:
+                      root: e.ShirExpr, frame: list[tuple[Owner, Owner]]) -> None:
     """A `nom` binder that takes the lent iterator of `root` owns the iterator and borrows its
-    `owners`, as a `let` of it does. `frame` holds the owners that the end of the arm
+    owners, as a `let` of it does. `frame` holds the owners that the end of the arm
     releases."""
     for local in binders:
         if holds_an_iterator(checker.local_type(local)):
-            record_lent_binding(checker, checker.borrow_state[local], owners, root,
+            record_lent_binding(checker, checker.borrow_state[local], root,
                                 _loc(checker, local), frame)
 
 
