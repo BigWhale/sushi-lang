@@ -32,10 +32,10 @@ def report(reporter: Reporter, function: SlirFunction, faults: Sequence[Fault]) 
 def _emit(reporter: Reporter, function: SlirFunction, faults: list[Fault]) -> None:
     first = faults[0]
     owner = _name_of_place(function, first.change.place)
-    name = _name_of(function, first.view)
+    name = _view_name(reporter, function, first)
     diag = er.emit_with(reporter, er.ERR.CE2412, first.change.span, owner=owner, name=name)
     for fault in faults:
-        view = _name_of(function, fault.view)
+        view = _view_name(reporter, function, fault)
         diag.note_at(f"'{view}' borrows from '{owner}' here", fault.loan_span)
         for read in fault.reads:
             diag.note_at(f"'{view}' is used here, after the change", read)
@@ -60,6 +60,30 @@ def _wording(function: SlirFunction, change: Touch) -> str:
     if origin in (st.ChangeOrigin.MOVE, st.ChangeOrigin.DESTROY) or change.is_move:
         return "move"
     return "assign"
+
+
+def _view_name(reporter: Reporter, function: SlirFunction, fault: Fault) -> str:
+    """The source name of the view. A temporary view (an operand that a later part of the
+    statement can change) has the name of its reader, as the borrow pass spells it: the
+    text of the call that reads it, `f(...)`."""
+    named = function.locals[fault.view.index].name
+    if named is not None:
+        return named
+    source = reporter.body_source()
+    lines = source.splitlines() if source is not None else []
+    for span in (*fault.reads, fault.loan_span):
+        if not 0 < span.line <= len(lines):
+            continue
+        line = lines[span.line - 1]
+        text = line[span.col - 1:span.end_col - 1 if span.end_line == span.line else None]
+        text = text.strip()
+        if text.startswith('"'):
+            return "the interpolation"
+        if "(" in text:
+            return f"{text[:text.index('(')].strip()}(...)"
+        if text:
+            return text
+    return f"_{fault.view.index}"
 
 
 def _name_of(function: SlirFunction, local) -> str:

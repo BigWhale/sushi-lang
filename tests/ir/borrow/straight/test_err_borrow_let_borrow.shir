@@ -20,6 +20,7 @@ ShirBody look
 ShirBody change
   params : [(_0 "text": string, Guaranteed)]
   locals : [_1 "view": string]
+  regions : [_1: {_0} until #8]
   block  :
     Assign(LocalRef(_1), reject LocalRef(_0), is_init: true)
     Assign(LocalRef(_0), adopt Interp(["", Lit(1), " towels"]), is_init: false)

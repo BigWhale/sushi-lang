@@ -16,12 +16,15 @@ fn main() -> i32 {
     let _12: string view                   // first
     let _13: string
     let _14: ~
-    let _15: i64
-    let _16: u64
-    let _17: bool
-    let _18: i64
-    let _19: string
-    let _20: ~
+    let _15: string view
+    let _16: string view
+    let _17: i64
+    let _18: u64
+    let _19: bool
+    let _20: string view
+    let _21: i64
+    let _22: string
+    let _23: ~
 
   bb0:
     StorageLive(_1)
@@ -70,25 +73,37 @@ fn main() -> i32 {
     StorageDead(_14)
     StorageDead(_13)
     StorageLive(_15)
-    _15 = len(_3)
-    _16 = copy _15 as u64
-    _17 = const 2_u64 < copy _16
-    switchInt(copy _17) -> [0: bb5, otherwise: bb6]
+    BeginBorrow(b1, [_7], peek, for _15)
+    _15 = copy _12
+    StorageLive(_16)
+    BeginBorrow(b2, [_7], peek, for _16)
+    _16 = copy (_7[const 1_i64])
+    StorageLive(_17)
+    _17 = len(_3)
+    _18 = copy _17 as u64
+    _19 = const 2_u64 < copy _18
+    switchInt(copy _19) -> [0: bb5, otherwise: bb6]
 
   bb5:
-    trap RE2020(const 2_i64, copy _15)
+    trap RE2020(const 2_i64, copy _17)
 
   bb6:
-    StorageLive(_18)
-    _18 = call builtin array.len(copy _3 @guaranteed)
-    StorageLive(_19)
-    _19 = call builtin interp@(string, string, string, string, string, string, i64)(copy _12 @guaranteed, const " " @guaranteed, copy (_7[const 1_i64]) @guaranteed, const " " @guaranteed, copy (_3[const 2_i64]) @guaranteed, const " " @guaranteed, copy _18 @guaranteed)
     StorageLive(_20)
-    _20 = call builtin println@(string)(copy _19 @guaranteed)
+    BeginBorrow(b3, [_3], peek, for _20)
+    _20 = copy (_3[const 2_i64])
+    StorageLive(_21)
+    _21 = call builtin array.len(copy _3 @guaranteed)
+    StorageLive(_22)
+    _22 = call builtin interp@(string, string, string, string, string, string, i64)(copy _15 @guaranteed, const " " @guaranteed, copy _16 @guaranteed, const " " @guaranteed, copy _20 @guaranteed, const " " @guaranteed, copy _21 @guaranteed)
+    StorageLive(_23)
+    _23 = call builtin println@(string)(copy _22 @guaranteed)
+    StorageDead(_23)
+    Drop(_22)
+    StorageDead(_22)
+    StorageDead(_21)
     StorageDead(_20)
-    Drop(_19)
-    StorageDead(_19)
-    StorageDead(_18)
+    StorageDead(_17)
+    StorageDead(_16)
     StorageDead(_15)
     _0 = const 0_i32
     StorageDead(_12)

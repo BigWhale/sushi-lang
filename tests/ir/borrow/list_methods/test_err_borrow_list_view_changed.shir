@@ -3,6 +3,7 @@ unit test_err_borrow_list_view_changed
 ShirBody main
   params : []
   locals : [_0 "xs": List@(string), _1 "s": string, _2 "put": Result@(~, StdError), _3 "head": Maybe@(string), _4 "tail": Maybe@(string)]
+  regions : [_3: {_0} until #27, _4: {_0} until #47]
   block  :
     Assign(LocalRef(_0), adopt Call(BuiltinStatic(List@(string), "new"), []), is_init: true)
     Assign(LocalRef(_1), adopt Interp(["a", Lit(1), ""]), is_init: true)

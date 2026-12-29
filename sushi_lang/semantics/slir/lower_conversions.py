@@ -9,6 +9,7 @@ its types only.
 """
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import TYPE_CHECKING
 
 from sushi_lang.semantics.conversions import conversion_symbol
@@ -32,7 +33,8 @@ def cast(low: Lowering, node: e.Cast) -> Value:
     choice = low.typeck.conversion_of(node.shir_id)
     operand = low.operand(node.operand)
     if isinstance(choice, Conversion):
-        return convert(low, choice, operand, low.type_of(node.operand), low.type_of(node))
+        value = convert(low, choice, operand, low.type_of(node.operand), low.type_of(node))
+        return replace(value, vars_changed=low.answers.ownership.var_changes_of(node.shir_id))
     return r.Cast(operand, low.type_of(node))
 
 

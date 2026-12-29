@@ -7,27 +7,28 @@ fn main() -> i32 {
     let _3: string view                    // got
     let _4: Own@(string)                   // copy
     let _5: string view
-    let _6: i64
-    let _7: string
-    let _8: ~
+    let _6: string view
+    let _7: i64
+    let _8: string
     let _9: ~
-    let _10: string
-    let _11: Own@(string)
-    let _12: string view
-    let _13: ~
-    let _14: string
-    let _15: Counter
-    let _16: Own@(Counter)
-    let _17: Holder                        // h
-    let _18: i32
-    let _19: Counter                       // c
-    let _20: string
-    let _21: ~
-    let _22: i32
-    let _23: Counter view                  // c
-    let _24: string
-    let _25: ~
+    let _10: ~
+    let _11: string
+    let _12: Own@(string)
+    let _13: string view
+    let _14: ~
+    let _15: string
+    let _16: Counter
+    let _17: Own@(Counter)
+    let _18: Holder                        // h
+    let _19: i32
+    let _20: Counter                       // c
+    let _21: string
+    let _22: ~
+    let _23: i32
+    let _24: Counter view                  // c
+    let _25: string
     let _26: ~
+    let _27: ~
 
   bb0:
     StorageLive(_1)
@@ -41,98 +42,102 @@ fn main() -> i32 {
     StorageLive(_4)
     _4 = clone(copy _2)
     StorageLive(_5)
-    BeginBorrow(b1, [_4], peek, for _5)
-    _5 = call builtin own.get(copy _4 @guaranteed)
+    BeginBorrow(b1, [_2], peek, for _5)
+    _5 = copy _3
     StorageLive(_6)
-    _6 = call builtin string.len(copy _5 @guaranteed)
+    BeginBorrow(b2, [_4], peek, for _6)
+    _6 = call builtin own.get(copy _4 @guaranteed)
     StorageLive(_7)
-    _7 = call builtin interp@(string, string, i64)(copy _3 @guaranteed, const " " @guaranteed, copy _6 @guaranteed)
+    _7 = call builtin string.len(copy _6 @guaranteed)
     StorageLive(_8)
-    _8 = call builtin println@(string)(copy _7 @guaranteed)
+    _8 = call builtin interp@(string, string, i64)(copy _5 @guaranteed, const " " @guaranteed, copy _7 @guaranteed)
+    StorageLive(_9)
+    _9 = call builtin println@(string)(copy _8 @guaranteed)
+    StorageDead(_9)
+    Drop(_8)
     StorageDead(_8)
-    Drop(_7)
     StorageDead(_7)
     StorageDead(_6)
     StorageDead(_5)
-    StorageLive(_9)
-    _9 = call builtin own.destroy(copy _2 @inout)
-    StorageDead(_9)
     StorageLive(_10)
-    _10 = clone(const "two")
-    StorageLive(_11)
-    _11 = call builtin Own.alloc@(string)(move _10 @owned)
-    Drop(_2)
-    _2 = move _11
-    StorageDead(_11)
+    _10 = call builtin own.destroy(copy _2 @inout)
     StorageDead(_10)
+    StorageLive(_11)
+    _11 = clone(const "two")
     StorageLive(_12)
-    BeginBorrow(b2, [_2], peek, for _12)
-    _12 = call builtin own.get(copy _2 @guaranteed)
-    StorageLive(_13)
-    _13 = call builtin println@(string)(copy _12 @guaranteed)
-    StorageDead(_13)
+    _12 = call builtin Own.alloc@(string)(move _11 @owned)
+    Drop(_2)
+    _2 = move _12
     StorageDead(_12)
+    StorageDead(_11)
+    StorageLive(_13)
+    BeginBorrow(b3, [_2], peek, for _13)
+    _13 = call builtin own.get(copy _2 @guaranteed)
     StorageLive(_14)
-    _14 = clone(const "small")
+    _14 = call builtin println@(string)(copy _13 @guaranteed)
+    StorageDead(_14)
+    StorageDead(_13)
     StorageLive(_15)
-    _15 = Counter(const 1_i32, move _14)
+    _15 = clone(const "small")
     StorageLive(_16)
-    _16 = call builtin Own.alloc@(Counter)(move _15 @owned)
+    _16 = Counter(const 1_i32, move _15)
     StorageLive(_17)
-    _17 = Holder::Full(move _16)
+    _17 = call builtin Own.alloc@(Counter)(move _16 @owned)
+    StorageLive(_18)
+    _18 = Holder::Full(move _17)
+    StorageDead(_17)
     StorageDead(_16)
     StorageDead(_15)
-    StorageDead(_14)
-    _18 = discriminant(_17)
-    switchInt(copy _18) -> [0: bb1, 1: bb2, otherwise: unreachable]
+    _19 = discriminant(_18)
+    switchInt(copy _19) -> [0: bb1, 1: bb2, otherwise: unreachable]
 
   bb1:
-    StorageLive(_19)
-    BeginBorrow(b3, [(*(((_17 as Full).0).0))], poke, for _19)
-    _19 = ref poke (*(((_17 as Full).0).0))
-    (_19.0) = user copy (_19.0) + const 41_i32
     StorageLive(_20)
-    _20 = clone(const "big")
-    Drop((_19.1))
-    (_19.1) = move _20
+    BeginBorrow(b4, [(*(((_18 as Full).0).0))], poke, for _20)
+    _20 = ref poke (*(((_18 as Full).0).0))
+    (_20.0) = user copy (_20.0) + const 41_i32
+    StorageLive(_21)
+    _21 = clone(const "big")
+    Drop((_20.1))
+    (_20.1) = move _21
+    StorageDead(_21)
     StorageDead(_20)
-    StorageDead(_19)
     goto -> bb3
 
   bb2:
-    StorageLive(_21)
-    _21 = call builtin println@(string)(const "nil" @guaranteed)
-    StorageDead(_21)
+    StorageLive(_22)
+    _22 = call builtin println@(string)(const "nil" @guaranteed)
+    StorageDead(_22)
     goto -> bb3
 
   bb3:
-    _22 = discriminant(_17)
-    switchInt(copy _22) -> [0: bb4, 1: bb5, otherwise: unreachable]
+    _23 = discriminant(_18)
+    switchInt(copy _23) -> [0: bb4, 1: bb5, otherwise: unreachable]
 
   bb4:
-    StorageLive(_23)
-    BeginBorrow(b4, [(*(((_17 as Full).0).0))], peek, for _23)
-    _23 = copy (*(((_17 as Full).0).0))
     StorageLive(_24)
-    _24 = call builtin interp@(string, string, i32)(copy (_23.1) @guaranteed, const " " @guaranteed, copy (_23.0) @guaranteed)
+    BeginBorrow(b5, [(*(((_18 as Full).0).0))], peek, for _24)
+    _24 = copy (*(((_18 as Full).0).0))
     StorageLive(_25)
-    _25 = call builtin println@(string)(copy _24 @guaranteed)
+    _25 = call builtin interp@(string, string, i32)(copy (_24.1) @guaranteed, const " " @guaranteed, copy (_24.0) @guaranteed)
+    StorageLive(_26)
+    _26 = call builtin println@(string)(copy _25 @guaranteed)
+    StorageDead(_26)
+    Drop(_25)
     StorageDead(_25)
-    Drop(_24)
     StorageDead(_24)
-    StorageDead(_23)
     goto -> bb6
 
   bb5:
-    StorageLive(_26)
-    _26 = call builtin println@(string)(const "nil" @guaranteed)
-    StorageDead(_26)
+    StorageLive(_27)
+    _27 = call builtin println@(string)(const "nil" @guaranteed)
+    StorageDead(_27)
     goto -> bb6
 
   bb6:
     _0 = const 0_i32
-    Drop(_17)
-    StorageDead(_17)
+    Drop(_18)
+    StorageDead(_18)
     Drop(_4)
     StorageDead(_4)
     StorageDead(_3)

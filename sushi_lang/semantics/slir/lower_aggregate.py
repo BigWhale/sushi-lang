@@ -32,11 +32,12 @@ from sushi_lang.semantics.shir.nodes import ShirNode
 from sushi_lang.semantics.slir import lower_arrays as arrays
 from sushi_lang.semantics.slir import lower_globals as globals_
 from sushi_lang.semantics.slir import lower_rebind as rebinds
+from sushi_lang.semantics.slir import lower_views as views
 from sushi_lang.semantics.slir import places as p
 from sushi_lang.semantics.slir import rvalues as r
 from sushi_lang.semantics.slir import statements as st
 from sushi_lang.semantics.slir.function import STAGE
-from sushi_lang.semantics.slir.lower_values import ShortCircuit, Value
+from sushi_lang.semantics.slir.lower_values import ShortCircuit, Value, ViewValue
 from sushi_lang.semantics.typesys import Type
 
 if TYPE_CHECKING:
@@ -80,13 +81,16 @@ def settled(low: Lowering, value: e.ShirExpr, operand: p.Operand,
             later: Sequence[e.ShirExpr]) -> p.Operand:
     """`operand`, or its copy in a temporary when it reads a place of a plain value (a `var`
     that it reads where it is included) and a later value of the statement can call a
-    function: the call can change the place through a `poke`, or move its root, before the reader of the operand runs. A place of an owning
-    value (the borrowed value of a repeat run) stays where it is: a temporary would drop a
-    copy that it does not own."""
+    function: the call can change the place through a `poke`, or move its root, before the
+    reader of the operand runs. A place of an owning value goes into a view local, in a
+    region over the owners of the place: a temporary would drop a copy that it does not own,
+    and the region lets the check of a view see a later change of the place (CE2412)."""
     if (isinstance(operand, p.Copy)
             and (isinstance(value, (e.LocalRef, e.Field, e.Index))
                  or isinstance(operand.place, p.Global))
-            and not low.owns(low.type_of(value)) and any(_calls(low, each) for each in later)):
+            and any(_calls(low, each) for each in later)):
+        if low.owns(low.type_of(value)):
+            return _viewed(low, value, operand)
         return _copied(low, value, operand)
     return operand
 
@@ -100,6 +104,12 @@ def read_out_of_view(low: Lowering, value: e.ShirExpr, operand: p.Operand) -> p.
             and not low.owns(low.type_of(value))):
         return _copied(low, value, operand)
     return operand
+
+
+def _viewed(low: Lowering, value: e.ShirExpr, operand: p.Copy) -> p.Operand:
+    owners = tuple(views.owners_of(low, operand.place))
+    return p.Copy(p.Local(low.temporary(ViewValue(r.Use(operand), owners),
+                                        low.type_of(value), value.loc)))
 
 
 def _copied(low: Lowering, value: e.ShirExpr, operand: p.Operand) -> p.Operand:

@@ -20,11 +20,12 @@ fn main() -> i32 {
     let _8: bool
     let _9: ~
     let _10: string                        // a
-    let _11: string
-    let _12: string view                   // x
-    let _13: string view                   // y
-    let _14: string
-    let _15: ~
+    let _11: string view
+    let _12: string
+    let _13: string view                   // x
+    let _14: string view                   // y
+    let _15: string
+    let _16: ~
 
   bb0:
     StorageLive(_1)
@@ -66,26 +67,30 @@ fn main() -> i32 {
     StorageLive(_10)
     _10 = call @word(const "a" @guaranteed)
     StorageLive(_11)
-    _11 = call @word(const "b" @guaranteed)
+    BeginBorrow(b1, [_10], peek, for _11)
+    _11 = copy _10
     StorageLive(_12)
-    BeginBorrow(b1, [_10], peek, for _12)
-    _12 = copy _10
+    _12 = call @word(const "b" @guaranteed)
     StorageLive(_13)
-    BeginBorrow(b2, [_11], peek, for _13)
+    BeginBorrow(b2, [_10], peek, for _13)
     _13 = copy _11
     StorageLive(_14)
-    _14 = call builtin interp@(string, string, string)(copy _12 @guaranteed, const " " @guaranteed, copy _13 @guaranteed)
+    BeginBorrow(b3, [_12], peek, for _14)
+    _14 = copy _12
     StorageLive(_15)
-    _15 = call builtin println@(string)(copy _14 @guaranteed)
+    _15 = call builtin interp@(string, string, string)(copy _13 @guaranteed, const " " @guaranteed, copy _14 @guaranteed)
+    StorageLive(_16)
+    _16 = call builtin println@(string)(copy _15 @guaranteed)
+    StorageDead(_16)
+    Drop(_15)
     StorageDead(_15)
-    Drop(_14)
     StorageDead(_14)
     StorageDead(_13)
-    StorageDead(_12)
     goto -> bb4
 
   bb4:
-    Drop(_11)
+    Drop(_12)
+    StorageDead(_12)
     StorageDead(_11)
     _0 = const 0_i32
     Drop(_10)

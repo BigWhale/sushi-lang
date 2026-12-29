@@ -24,10 +24,12 @@ fn main() -> i32 {
     let _20: string                        // old
     let _21: i64
     let _22: i64
-    let _23: bool
-    let _24: i64
-    let _25: string
-    let _26: ~
+    let _23: string view
+    let _24: bool
+    let _25: string view
+    let _26: i64
+    let _27: string
+    let _28: ~
 
   bb0:
     StorageLive(_1)
@@ -109,15 +111,23 @@ fn main() -> i32 {
     StorageLive(_22)
     _22 = user copy _21 + const 1_i64
     StorageLive(_23)
-    _23 = copy _12
+    BeginBorrow(b1, [_11], peek, for _23)
+    _23 = copy _11
     StorageLive(_24)
-    _24 = call builtin hashmap.len(copy _1 @guaranteed)
+    _24 = copy _12
     StorageLive(_25)
-    _25 = call builtin interp@(i64, string, string, string, bool, string, string, string, i64)(copy _22 @guaranteed, const " " @guaranteed, copy _11 @guaranteed, const " " @guaranteed, copy _23 @guaranteed, const " " @guaranteed, copy _20 @guaranteed, const " " @guaranteed, copy _24 @guaranteed)
+    BeginBorrow(b2, [_20], peek, for _25)
+    _25 = copy _20
     StorageLive(_26)
-    _26 = call builtin println@(string)(copy _25 @guaranteed)
+    _26 = call builtin hashmap.len(copy _1 @guaranteed)
+    StorageLive(_27)
+    _27 = call builtin interp@(i64, string, string, string, bool, string, string, string, i64)(copy _22 @guaranteed, const " " @guaranteed, copy _23 @guaranteed, const " " @guaranteed, copy _24 @guaranteed, const " " @guaranteed, copy _25 @guaranteed, const " " @guaranteed, copy _26 @guaranteed)
+    StorageLive(_28)
+    _28 = call builtin println@(string)(copy _27 @guaranteed)
+    StorageDead(_28)
+    Drop(_27)
+    StorageDead(_27)
     StorageDead(_26)
-    Drop(_25)
     StorageDead(_25)
     StorageDead(_24)
     StorageDead(_23)
