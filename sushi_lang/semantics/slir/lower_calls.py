@@ -127,13 +127,13 @@ def receiver(low: Lowering, callee: Callee,
         if viewed is not None:
             return ((viewed, receiver_convention(callee.method)),)
     if isinstance(callee, Builtin) and callee.method.family in CONTRACT_FAMILIES:
-        return ((_by_convention(low, callee.recv, Convention.GUARANTEED, node.args),
+        return ((_by_convention(low, callee.recv, Convention.GUARANTEED, node.args, node),
                  Convention.GUARANTEED),)
     if isinstance(callee, Builtin):
         return ((low.operand(callee.recv, in_place=True),
                  receiver_convention(callee.method)),)
     if isinstance(callee, Method):
-        return ((_by_convention(low, callee.recv, callee.receiver, node.args),
+        return ((_by_convention(low, callee.recv, callee.receiver, node.args, node),
                  callee.receiver),)
     return ()
 
@@ -224,7 +224,7 @@ def argument(low: Lowering, node: e.Call, index: int,
     viewed = arrays.lent(low, arg.value)
     if viewed is not None:
         return viewed, convention
-    operand = _by_convention(low, arg.value, convention, node.args[index + 1:])
+    operand = _by_convention(low, arg.value, convention, node.args[index + 1:], node)
     if convention is Convention.OWNED and _writes_a_place(low, node):
         operand = agg.read_out_of_view(low, arg.value, operand)
     if low.typeck.is_index_position(arg.value.shir_id):
@@ -244,12 +244,15 @@ def _writes_a_place(low: Lowering, node: e.Call) -> bool:
 
 
 def _by_convention(low: Lowering, value: e.ShirExpr, convention: Convention,
-                   later: list[e.Arg]) -> p.Operand:
+                   later: list[e.Arg], node: e.Call) -> p.Operand:
     """The operand of an argument: by address where it is, else by value, read before
-    each later argument that can call (`settled`)."""
+    each later argument that can call (`settled`), or in a view local when the call changes
+    its `var` (`read_by_a_changing_call`)."""
+    changed = frozenset(row.symbol for row in low.answers.ownership.var_changes_of(node.shir_id))
     if convention.by_address:
         return low.operand(value, in_place=True)
-    return agg.settled(low, value, low.operand(value), [arg.value for arg in later])
+    operand = agg.settled(low, value, low.operand(value), [arg.value for arg in later])
+    return agg.read_by_a_changing_call(low, value, operand, changed)
 
 
 def interp(low: Lowering, node: e.Interp) -> Value:

@@ -95,6 +95,18 @@ def settled(low: Lowering, value: e.ShirExpr, operand: p.Operand,
     return operand
 
 
+def read_by_a_changing_call(low: Lowering, value: e.ShirExpr, operand: p.Operand,
+                            symbols: frozenset[str]) -> p.Operand:
+    """`operand`, or a view local over it when it reads an owning part of a `var` that the
+    body of its call changes (`symbols`): the callee reads the argument while it changes
+    the `var`, and the region lets the check of a view see that (CE2412)."""
+    if (isinstance(operand, p.Copy) and symbols
+            and isinstance(root := p.root_of(operand.place), p.Global)
+            and root.symbol in symbols and low.owns(low.type_of(value))):
+        return _viewed(low, value, operand)
+    return operand
+
+
 def read_out_of_view(low: Lowering, value: e.ShirExpr, operand: p.Operand) -> p.Operand:
     """`operand`, or its copy in a temporary when it reads a plain part of a view: the call
     that takes it can change the owner of the view, and the region of the view ends before

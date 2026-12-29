@@ -20,11 +20,14 @@ from sushi_lang.semantics.slir.function import SlirFunction
 
 
 def report(reporter: Reporter, function: SlirFunction, faults: Sequence[Fault]) -> None:
-    """One CE2412 for each change of `faults`, in their order."""
-    groups: dict[tuple[int, int, int, int], list[Fault]] = {}
+    """One CE2412 for each change of `faults`, in their order: a statement that changes two
+    owners (a call that changes two `var`s) makes two changes."""
+    groups: dict[tuple[int, int, int, int, str], list[Fault]] = {}
     for fault in faults:
         span = fault.change.span
-        groups.setdefault((span.line, span.col, span.end_line, span.end_col), []).append(fault)
+        owner = _name_of_place(function, fault.change.place)
+        groups.setdefault((span.line, span.col, span.end_line, span.end_col, owner),
+                          []).append(fault)
     for group in groups.values():
         _emit(reporter, function, group)
 
