@@ -344,7 +344,9 @@ _LOOP_STORAGE = "it borrows storage that the iterator of the loop owns and frees
 
 def _outside(checker: 'BorrowChecker', returned: BodyReturn,
              owners: tuple[Owner, ...]) -> Optional[str]:
-    """The reason for the first owner that is not a source, or None when all are."""
+    """The reason for the first owner that is not a source, or None when all are. A
+    temporary is an owner of its own (`TemporaryOwner`), so a value with no owner reads
+    storage that the program keeps: a literal or a constant."""
     if any(isinstance(owner, TemporaryOwner) for owner in owners):
         return _TEMPORARY
     for owner in owners:
@@ -352,6 +354,8 @@ def _outside(checker: 'BorrowChecker', returned: BodyReturn,
             continue
         if _is_a_view(checker, owner):
             view = checker.borrow_state[owner]
+            if not row_of(view).may_leave_function:
+                return _LOOP_STORAGE
             reason = _outside(checker, returned, (*view.borrows_from, *view.temporaries))
             if reason is not None:
                 return reason
@@ -360,13 +364,14 @@ def _outside(checker: 'BorrowChecker', returned: BodyReturn,
         if owner in returned.params:
             return f"it borrows '{name}', which is not a source of the answer"
         return f"it borrows the local '{name}', which the function frees"
-    return None if owners else _TEMPORARY
+    return None
 
 
 def _is_a_view(checker: 'BorrowChecker', owner: Owner) -> bool:
-    """Is `owner` a `let` of a view, or a `let` reference, whose owners are known? Its owners
-    are judged instead. A binder and a loop item are not one, and nor is a plain copy of an
-    answer, which has owners too."""
+    """Is `owner` a view whose owners are known: a `let` of a view, a `let` reference, a
+    binder of a pattern or an item of a walk? A view of the whole of it is another name for it
+    (R1), so its owners are judged instead. A plain copy of an answer is no view, though it
+    has owners too."""
     state = checker.borrow_state.get(owner)
     return (state is not None and row_of(state).judged_by_its_owners
             and bool(state.borrows_from))

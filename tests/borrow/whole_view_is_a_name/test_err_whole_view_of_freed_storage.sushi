@@ -1,0 +1,28 @@
+# A `let` of the whole of an item is another name for the item (ruling R1), so it reads what
+# the item reads. The item of a walk over an iterator that the function owns is in storage
+# that the function frees, so a `peek` return of the `let` stays refused.
+# EXPECT_ERROR_CODES_EXACT: CE2443, CE2443
+use <collections/iter>
+
+fn make() string[]:
+    return from(["ann".concat(""), "bob".concat("")])
+
+fn named(peek string[] w) peek string:
+    let Iterator@(peek string) it = make().iter().skip(0)
+    foreach(x in it):
+        let string s = x
+        return s
+    return w[0]
+
+fn temporary(peek string[] w) peek string:
+    foreach(x in make().iter()):
+        let string s = x
+        let string t = s
+        return t
+    return w[0]
+
+fn main() i32:
+    let string[] names = make()
+    println(named(peek names))
+    println(temporary(peek names))
+    return 0

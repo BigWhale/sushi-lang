@@ -6184,13 +6184,14 @@ note = "error: the storage belongs to the caller, so no form is an error"
 id = "E1xS5xP5"
 lists = ["E1", "S5", "P5"]
 error = ""
-success = "escapes/red_mx_e1_s5_p5.sushi"
+success = "escapes/test_mx_e1_s5_p5.sushi"
 main = "red"
 expect = ""
 main_result = "the success program is refused with CE2443: cannot return 's' from a borrowed return: it borrows the local 'x', which the function frees"
 reason = ""
 ruling = "P1-R1"
 note = "error: the storage belongs to the caller, so no form is an error"
+now = "green"
 
 [[cell]]
 id = "E1xS6"
@@ -6208,37 +6209,40 @@ note = "error: the storage belongs to the caller, so no form is an error"
 id = "E1xS6xP5"
 lists = ["E1", "S6", "P5"]
 error = ""
-success = "escapes/red_mx_e1_s6_p5.sushi"
+success = "escapes/test_mx_e1_s6_p5.sushi"
 main = "red"
 expect = ""
 main_result = "the success program is refused with CE2443: cannot return 's' from a borrowed return: it borrows the local 'w', which the function frees"
 reason = ""
 ruling = "P1-R1"
 note = "error: the storage belongs to the caller, so no form is an error"
+now = "green"
 
 [[cell]]
 id = "P6xS6xC1"
 lists = ["P6", "S6", "C1"]
 error = ""
-success = "paths/red_mx_p6_s6_c1.sushi"
+success = "paths/test_mx_p6_s6_c1.sushi"
 main = "red"
 expect = ""
 main_result = "the success program is refused with CE2412: cannot mutate 'it' while 'd.clone()' borrows from it"
 reason = ""
 ruling = ""
 note = "error: the change does not touch the storage that the item reads; issue #1658"
+now = "green"
 
 [[cell]]
 id = "P6xP7xC1"
 lists = ["P6", "P7", "C1"]
 error = ""
-success = "paths/red_mx_p6_p7_c1.sushi"
+success = "paths/test_mx_p6_p7_c1.sushi"
 main = "red"
 expect = ""
 main_result = "the success program is refused with CE2412: cannot mutate 'r' while 'r.clone()??' borrows from it"
 reason = ""
 ruling = ""
 note = "error: the change does not touch the storage that the item reads; issue #1658"
+now = "green"
 
 [[cell]]
 id = "P7xS6"
@@ -6256,25 +6260,27 @@ note = "error: the program makes no change; issue #1655"
 id = "S14xE1"
 lists = ["S14", "E1"]
 error = ""
-success = "escapes/red_mx_s14_e1.sushi"
+success = "escapes/test_mx_s14_e1.sushi"
 main = "red"
 expect = ""
 main_result = "the success program is refused with CE2443: cannot return 'K.iter()' from a borrowed return: it borrows a temporary, which is freed at the end of the statement"
 reason = ""
 ruling = ""
 note = "error: a constant lives for the whole run; issue #1659"
+now = "green"
 
 [[cell]]
 id = "P6xE1"
 lists = ["P6", "E1"]
 error = ""
-success = "escapes/red_mx_p6_e1.sushi"
+success = "escapes/test_mx_p6_e1.sushi"
 main = "red"
 expect = ""
 main_result = "the success program is refused with CE2443: cannot return 'j.clone()' from a borrowed return: an iterator in its adapter tree owns storage, which is not a source"
 reason = ""
 ruling = ""
 note = "error: the clone owns its storage; issue #1659"
+now = "green"
 
 [[cell]]
 id = "S1xT1"

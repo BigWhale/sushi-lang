@@ -192,6 +192,15 @@ def holds_owned_storage(checker: 'BorrowChecker', iterator: e.ShirExpr,
     can answer a clone of it."""
     iterator = walk_place(iterator, Step.CALL | Step.TRY,
                           crosses_call=lambda call: _is_clone(checker, call)).node
+    if isinstance(iterator, e.LocalRef):
+        # A view of the whole of a name is another name for it (R1).
+        behind = checker.borrow_state.get(loans.name_behind(checker, iterator.local))
+        if (behind is not None and behind.local != iterator.local
+                and row_of(behind).owns_value_and_borrows):
+            if loans.is_a_name_for(checker, behind.local, params):
+                return False
+            return (behind.lent_value is None
+                    or holds_owned_storage(checker, behind.lent_value, params))
     if isinstance(iterator, e.LocalRef) and loans.is_a_name_for(checker, iterator.local, params):
         return False
     if not loans.is_lent(checker, iterator):

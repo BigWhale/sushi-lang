@@ -483,6 +483,25 @@ def adapts_a_view(checker: 'BorrowChecker', value: object) -> bool:
 # What a clone only copies
 
 
+def name_behind(checker: 'BorrowChecker', local: 'Owner') -> 'Owner':
+    """The name that `local` is another name for (R1): through each view of the whole of one
+    other name, to a name that is no such view. A name that owns its value is itself."""
+    seen = {local}
+    while True:
+        state = checker.borrow_state.get(local)
+        if state is None or row_of(state).owns_value_and_borrows:
+            return local
+        held = {view.owner for view in state.places if view.owner != local}
+        if len(held) != 1 or not all(view.place == Place(exact=True) for view in state.places
+                                     if view.owner != local):
+            return local
+        behind = held.pop()
+        if behind in seen or isinstance(behind, TemporaryOwner):
+            return local
+        seen.add(behind)
+        local = behind
+
+
 def is_a_name_for(checker: 'BorrowChecker', local: 'Owner', names: AbstractSet['Owner']) -> bool:
     """Is `local` one of `names`, or a view of the whole of one, through each view (R1)?"""
     return _views_one_of(checker, local, names)
@@ -518,9 +537,13 @@ def _copied_owners(checker: 'BorrowChecker', value: e.ShirExpr,
 
 def _reads_the_storage_of(checker: 'BorrowChecker', value: e.ShirExpr, owner: 'Owner') -> bool:
     """Can the lent iterator `value` read storage that the parameter `owner` owns? A producer
-    over an item and the answer of a call with a `peek` return can."""
+    over an item and the answer of a call with a `peek` return can. A `??` reads what it
+    unwraps, and a view of the whole of a name is another name for it (R1)."""
+    unwrapped = walk_place(value, Step.TRY).node
+    if not isinstance(unwrapped, e.LocalRef):
+        value = unwrapped
     if isinstance(value, e.LocalRef):
-        state = checker.borrow_state.get(value.local)
+        state = checker.borrow_state.get(name_behind(checker, value.local))
         return state is None or owner not in state.copies
     if owner not in (_lent_owners(checker, value) or ()):
         return False
@@ -534,4 +557,10 @@ def _reads_the_storage_of(checker: 'BorrowChecker', value: e.ShirExpr, owner: 'O
     if callee is not None and _is_lazy_adapter(checker, value):
         return any(_reads_the_storage_of(checker, source, owner)
                    for source in adapter_inputs(value, callee))
+    if callee is not None and callee.method.name == "clone" and answers_a_payload(checker, value):
+        # The clone of a `Result` that holds an iterator clones the iterator (#1658).
+        return any(not (isinstance(source, e.LocalRef)
+                        and _views_one_of(checker, source.local, {owner}))
+                   and _reads_the_storage_of(checker, source, owner)
+                   for source in payload_inputs(checker, value, callee))
     return True

@@ -8,3 +8,4 @@ Each program holds the base program and the helpers: struct P, eat, grow, two, t
 A program declares p only when it uses it, because an unused local is a warning. The owner is names, a unit var g (C9), a field q.xs (C11), an enum that holds the array or the map (C6nomname, C6matchnom) or the variadic parameter args (S12).
 Groups: starts_x_changes (list 1 x list 2), paths, timing, parts, escapes (lists 3 to 6 against the bases), starts_x_timing, paths_x_timing (lists 1 and 3 x list 4).
 Run the matrix with: uv run python tests/run_tests.py --filter matrix
+now is the result after a change of the compiler, when it differs from main: green when a red cell gives its correct result now. The program of such a cell is test_..., and its "# On main," line keeps what main did.
