@@ -18,7 +18,8 @@ from dataclasses import dataclass
 from typing import Callable, Iterable, Optional
 
 from sushi_lang.internals.report import Span
-from sushi_lang.semantics.method_effects import EFFECT_FAMILIES, answers_address, effect_of
+from sushi_lang.semantics.method_effects import (ADDRESS_OF, EFFECT_FAMILIES, gives_an_address,
+                                                  effect_of)
 from sushi_lang.semantics.param_modes import Convention
 from sushi_lang.semantics.shir.callee import BuiltinMethod
 from sushi_lang.semantics.slir import places as p
@@ -57,9 +58,11 @@ class Fault:
 
 def check_views(function: SlirFunction, *,
                 var_changes: Callable[[st.SlirStatement],
-                                       tuple[tuple[p.Place, bool], ...]]
+                                       tuple[tuple[p.Place, bool], ...]],
+                owns: Optional[Callable[[p.Place], bool]] = None
                 ) -> list[Fault]:
-    """Each fault of `function`, in the order of its blocks and statements."""
+    """Each fault of `function`, in the order of its blocks and statements. `owns` says
+    whether the value of a place owns storage; with none, each place owns."""
     defs = _address_defs(function)
     every_address = _places_of(defs.values())
     aliases = _changed_while_taken(function, every_address, var_changes)
@@ -75,6 +78,7 @@ def check_views(function: SlirFunction, *,
     at_top = _worlds_at_top(function, defs)
     faults: list[Fault] = []
     seen: set[LocalId] = set()
+    reported: set[LocalId] = set()
     for block in function.blocks:
         if block.id not in at_top:
             continue
@@ -89,19 +93,35 @@ def check_views(function: SlirFunction, *,
                     local: tuple(dict.fromkeys(defs[at][1] for at in ats))
                     for local, ats in _facts(world, _ADDRESS).items()}}
                 changes = list(touches(node, addresses=addresses, var_changes=var_changes))
+                second: list[Fault] = []
                 if isinstance(node, st.BeginBorrow) and node.view in address_locals:
-                    faults.extend(_second_reference(node, begun, begins, address_locals,
-                                                    live(block.id, index), seen))
-                live_here = live(block.id, index) if changes else frozenset()
+                    second = _second_reference(node, begun, begins, address_locals,
+                                               live(block.id, index), seen)
+                    if second:
+                        reported.add(node.view)
+                    faults.extend(second)
+                taken = [] if second else _taken_by_a_writer(node, address_locals, addresses,
+                                                             owns)
+                live_here = live(block.id, index) if changes or taken else frozenset()
                 during = _read_by_the_callee(node) if changes else frozenset()
                 for view, regions in begun.items():
-                    if view in seen or view in _written_through(node, addresses) or (
-                            killed_by(node) == view and view not in during):
+                    if view in seen:
                         continue
-                    if view in live_here and killed_by(node) != view:
-                        found = changes
+                    every = changes if view in address_locals or view == getattr(
+                        node, "view", None) else [*changes, *taken]
+                    mine = _without(every, [
+                        place for other in sorted(reported - {view}, key=lambda x: x.index)
+                        for place in _through_the_view(node, addresses, other) or ()])
+                    own = _through_the_view(node, addresses, view)
+                    if own is not None:
+                        found = [change for change in _without(mine, own)
+                                 if change.frees or change.is_move]
+                    elif killed_by(node) == view and view not in during:
+                        continue
+                    elif view in live_here and killed_by(node) != view:
+                        found = mine
                     elif view in during:
-                        found = [change for change in changes if change.frees or change.is_move]
+                        found = [change for change in mine if change.frees or change.is_move]
                     else:
                         continue
                     spine = all(begins[at].spine for at in regions)
@@ -114,13 +134,47 @@ def check_views(function: SlirFunction, *,
                         continue
                     seen.add(view)
                     reads = _reads_after(blocks, block.id, index, view)
-                    if view in during:
+                    if view in during or own is not None:
                         reads = tuple(sorted([node.span, *(read for read in reads
                                                            if read != node.span)], key=_key))
                     faults.append(Fault(CHANGED_WHILE_VIEWED, hit[0], view, hit[1].span, reads))
             worlds = frozenset(_apply(world, node, (block.id.index, index), defs)
                                for world in worlds)
-    return sorted([*faults, *aliases], key=lambda fault: _key(fault.change.span))
+    return sorted([*_one_fault_each(faults), *aliases], key=lambda fault: _key(fault.change.span))
+
+
+def _one_fault_each(faults: list[Fault]) -> list[Fault]:
+    """`faults` with no second reference whose own statement changes the live reference: the
+    change (CE2412) is the one fault there (#1640). A change through the second reference
+    is no change of another view (`reported` in `check_views`): the second reference is the
+    one fault there."""
+    changes = [fault for fault in faults if fault.code == CHANGED_WHILE_VIEWED]
+    return [fault for fault in faults if fault.code == CHANGED_WHILE_VIEWED or not any(
+        change.view == fault.view and _within(change.change.span, fault.change.span)
+        for change in changes)]
+
+
+def _within(inner: Span, outer: Span) -> bool:
+    return (outer.line, outer.col) <= (inner.line, inner.col) and (
+        inner.end_line, inner.end_col) <= (outer.end_line, outer.end_col)
+
+
+def _taken_by_a_writer(node: st.SlirStatement | tm.SlirTerminator,
+                       address_locals: frozenset[LocalId],
+                       addresses: dict[LocalId, tuple[p.Place, ...]],
+                       owns: Optional[Callable[[p.Place], bool]]) -> list[Touch]:
+    """The region of a `poke` reference that begins: the reference can write its place, and
+    free the storage of an owning value there, so the begin is a change of the place for
+    each other live view of it. A write of a plain place frees nothing (`_reaches`). A live
+    reference beside it is a second reference (`_second_reference`): that is the one fault
+    of the begin."""
+    if (not isinstance(node, st.BeginBorrow) or node.mode is not BorrowMode.POKE
+            or node.view not in address_locals):
+        return []
+    return [Touch(each, owns is None or owns(place), False, node.span,
+                  st.ChangeOrigin.POKE_ARGUMENT)
+            for place in addresses.get(node.view, ())
+            for each in (place, *through(place, addresses))]
 
 
 def _second_reference(node: st.BeginBorrow, begun: dict[LocalId, list[_At]],
@@ -220,7 +274,7 @@ def _address_defs(function: SlirFunction) -> dict[_At, tuple[LocalId, p.Place]]:
             elif (isinstance(stmt, st.Call) and isinstance(stmt.dest, p.Local)
                     and isinstance(stmt.callee, st.Builtin)
                     and isinstance(stmt.callee.method, BuiltinMethod)
-                    and answers_address(stmt.callee.method) and stmt.args
+                    and gives_an_address(stmt.callee.method) and stmt.args
                     and isinstance(stmt.args[0][0], p.Copy)):
                 found[(block.id.index, at)] = (
                     stmt.dest.id, p.Index(stmt.args[0][0].place, p.ANY_SLOT))
@@ -310,7 +364,7 @@ def _keeps_the_storage(node: st.SlirStatement | tm.SlirTerminator) -> bool:
     return (isinstance(node, st.Call) and isinstance(node.callee, st.Builtin)
             and isinstance(node.callee.method, BuiltinMethod)
             and node.callee.method.family in EFFECT_FAMILIES
-            and not effect_of(node.callee.method.name).moves_storage)
+            and not effect_of(node.callee.method.name.removeprefix(ADDRESS_OF)).moves_storage)
 
 
 def _under(place: p.Place, loan: p.Place) -> bool:
@@ -351,12 +405,15 @@ def _blind(place: p.Place) -> p.Place:
     return place
 
 
-def _written_through(node: st.SlirStatement | tm.SlirTerminator,
-                     addresses: dict[LocalId, tuple[p.Place, ...]]) -> set[LocalId]:
-    """The root local of each place that `node` writes or changes, and each address local
-    that it writes through (the chain of a reference of a reference): a write through an
-    address local is no change of the region of that local. A write of a whole local that
-    is no address local is no write through it (`killed_by`)."""
+def _through_the_view(node: st.SlirStatement | tm.SlirTerminator,
+                      addresses: dict[LocalId, tuple[p.Place, ...]],
+                      view: LocalId) -> Optional[list[p.Place]]:
+    """The places that `node` changes through the address local `view` (or through an
+    address local whose place is under `view`, the chain of a reference of a reference), or
+    None when `node` writes nothing through it. A change through the view is no change of
+    its region. The node uses the view when it writes through it, after each other part: a
+    change by another part that frees or moves the place of the view is a fault there. A
+    write of a whole local that is no address local is no write through it (`killed_by`)."""
     def through_it(place: p.Place) -> bool:
         return not isinstance(place, p.Local) or place.id in addresses
 
@@ -370,8 +427,31 @@ def _written_through(node: st.SlirStatement | tm.SlirTerminator,
                    if isinstance(operand, p.Copy) and convention is Convention.INOUT]
     elif isinstance(node, (st.Drop, st.DropIfSet)):
         places.append(node.place)
+    own: list[p.Place] = []
+    for place in places:
+        if view in _roots_through(place, addresses):
+            own += [place, *through(place, addresses)]
+    return own or None
+
+
+def _without(changes: list[Touch], own: list[p.Place]) -> list[Touch]:
+    """`changes` with one change of each place of `own`: the change of another part of the
+    same place stays (a receiver and an argument that name one place)."""
+    left = list(own)
+    found = []
+    for change in changes:
+        if change.place in left:
+            left.remove(change.place)
+        else:
+            found.append(change)
+    return found
+
+
+def _roots_through(place: p.Place, addresses: dict[LocalId, tuple[p.Place, ...]]
+                   ) -> set[LocalId]:
+    """The root local of `place`, and of each place that an address local on the way names."""
     found: set[LocalId] = set()
-    work = list(places)
+    work = [place]
     while work:
         root = p.root_of(work.pop())
         if isinstance(root, p.Local) and root.id not in found:

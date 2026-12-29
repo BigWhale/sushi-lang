@@ -153,7 +153,8 @@ class SlirStage:
                                   overflow=self.overflow)
         faulty = False
         for each in (function, *function.lifted):
-            faults = check_views(each, var_changes=_var_rows(each, self.var_changes))
+            faults = check_views(each, var_changes=_var_rows(each, self.var_changes),
+                                 owns=_owns_place(each, drops))
             if faults and self.reporter is not None:
                 report(self.reporter, each, faults, self.told)
             faulty = faulty or bool(faults)
@@ -210,10 +211,20 @@ def _viewed_vars(function: SlirFunction) -> dict[str, p.Global]:
     return found
 
 
+def _owns_place(function: SlirFunction, drops: frozenset[str]) -> Callable[[p.Place], bool]:
+    """Whether the value of a place of `function` owns storage: a place whose type SLIR does
+    not hold owns it (the worst case)."""
+    def owns(place: p.Place) -> bool:
+        ty = _type_of_place(function, place)
+        return ty is None or owns_resource(deref_type(ty), drops)
+    return owns
+
+
 def _type_of_place(function: SlirFunction, place: p.Place) -> Optional[Type]:
     """The type of each kind of place: a local, a `var`, a field or a captured value, an
     element of an array, the payload of a variant, and the value behind a pointer, a
-    reference or an address local (whose type is the type of its place). None when SLIR
+    reference or an address local (whose type is the type of its place), also a part of
+    it. None when SLIR
     does not hold the type (an element of a `List@(T)`): the caller then assumes the
     worst."""
     if isinstance(place, p.Local):
@@ -228,6 +239,8 @@ def _type_of_place(function: SlirFunction, place: p.Place) -> Optional[Type]:
         return types[place.index] if 0 <= place.index < len(types) else None
     base = _type_of_place(function, place.base) if isinstance(
         place, (p.Field, p.Index, p.Deref)) else None
+    if isinstance(place, (p.Field, p.Index)) and isinstance(base, ReferenceType):
+        base = base.referenced_type
     if isinstance(place, p.Field):
         fields = base.fields if isinstance(base, StructType) else ()
         return fields[place.index][1] if 0 <= place.index < len(fields) else None

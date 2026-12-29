@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from typing import Callable, Iterator
 
-from sushi_lang.semantics.method_effects import answers_address
+from sushi_lang.semantics.method_effects import gives_an_address
 from sushi_lang.semantics.shir.callee import BuiltinMethod
 from sushi_lang.semantics.slir import places as p
 from sushi_lang.semantics.slir import rvalues as r
@@ -97,7 +97,7 @@ def written_through_address(node: st.SlirStatement | tm.SlirTerminator,
         place = node.place
     elif isinstance(node, st.Call) and not (
             isinstance(node.callee, st.Builtin) and isinstance(node.callee.method, BuiltinMethod)
-            and answers_address(node.callee.method)):
+            and gives_an_address(node.callee.method)):
         place = node.dest
     else:
         return None

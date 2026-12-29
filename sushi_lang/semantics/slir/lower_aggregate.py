@@ -95,6 +95,19 @@ def settled(low: Lowering, value: e.ShirExpr, operand: p.Operand,
     return operand
 
 
+def read_beside_a_writer(low: Lowering, value: e.ShirExpr, operand: p.Operand) -> p.Operand:
+    """`operand`, or a view local over it when it reads a place of an owning value where it
+    is, and another operand of its call is `Inout`: the callee reads the argument while it
+    writes that place, and the region lets the check of a view see a write that frees the
+    storage of the argument (CE2412)."""
+    if (isinstance(operand, p.Copy)
+            and (isinstance(value, (e.LocalRef, e.Field, e.Index))
+                 or isinstance(operand.place, p.Global))
+            and low.owns(low.type_of(value))):
+        return _viewed(low, value, operand)
+    return operand
+
+
 def read_by_a_changing_call(low: Lowering, value: e.ShirExpr, operand: p.Operand,
                             symbols: frozenset[str]) -> p.Operand:
     """`operand`, or a view local over it when it reads an owning part of a `var` that the

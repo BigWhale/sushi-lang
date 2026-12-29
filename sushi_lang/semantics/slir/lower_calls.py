@@ -23,8 +23,8 @@ from sushi_lang.semantics.generics.primitives import FLOOR_DIVISION_METHODS
 from sushi_lang.semantics.generics.iterators import (
     ITERATOR_BASE, NEXT, answers_an_iterator, is_lazy_adapter, produces_an_iterator)
 from sushi_lang.semantics.method_effects import (
-    CONTRACT_FAMILIES, ITERATOR_FAMILY, PRIMITIVE_FAMILY, answers_view, is_string_get,
-    receiver_convention)
+    CONTRACT_FAMILIES, ITERATOR_FAMILY, PRIMITIVE_FAMILY, answers_view, effect_of,
+    is_string_get, receiver_convention)
 from sushi_lang.semantics.param_modes import Convention
 from sushi_lang.semantics.shir import exprs as e
 from sushi_lang.semantics.shir.callee import (
@@ -251,6 +251,17 @@ def argument(low: Lowering, node: e.Call, index: int,
     return operand, convention
 
 
+def _reads_while_it_writes(low: Lowering, node: e.Call) -> bool:
+    """Whether the callee can read an argument after it writes a place through an `Inout`
+    operand: a user function, and a built-in method that grows its receiver from a borrowed
+    source (`bulk_writes`). Any other built-in method reads its arguments first."""
+    resolved = low.typeck.callee_of(node.shir_id)
+    target = None if resolved is None else resolved.callee
+    if isinstance(target, Builtin):
+        return effect_of(target.method.name).bulk_writes and _writes_a_place(low, node)
+    return _writes_a_place(low, node)
+
+
 def _writes_a_place(low: Lowering, node: e.Call) -> bool:
     """Whether the receiver or an argument of the call is an `Inout` operand."""
     resolved = low.typeck.callee_of(node.shir_id)
@@ -265,12 +276,15 @@ def _writes_a_place(low: Lowering, node: e.Call) -> bool:
 def _by_convention(low: Lowering, value: e.ShirExpr, convention: Convention,
                    later: list[e.Arg], node: e.Call) -> p.Operand:
     """The operand of an argument: by address where it is, else by value, read before
-    each later argument that can call (`settled`), or in a view local when the call changes
-    its `var` (`read_by_a_changing_call`)."""
+    each later argument that can call (`settled`), or in a view local when the call writes a
+    place through another operand (`read_beside_a_writer`) or changes its `var`
+    (`read_by_a_changing_call`)."""
     changed = frozenset(row.symbol for row in low.answers.ownership.var_changes_of(node.shir_id))
     if convention.by_address:
         return low.operand(value, in_place=True)
     operand = agg.settled(low, value, low.operand(value), [arg.value for arg in later])
+    if _reads_while_it_writes(low, node):
+        operand = agg.read_beside_a_writer(low, value, operand)
     return agg.read_by_a_changing_call(low, value, operand, changed)
 
 

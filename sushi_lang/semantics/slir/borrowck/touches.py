@@ -13,7 +13,7 @@ from typing import Callable, Iterator, Mapping, Optional
 
 from sushi_lang.internals.report import Span
 from sushi_lang.semantics.param_modes import Convention
-from sushi_lang.semantics.method_effects import answers_address
+from sushi_lang.semantics.method_effects import gives_an_address
 from sushi_lang.semantics.shir.callee import BuiltinMethod
 from sushi_lang.semantics.slir import places as p
 from sushi_lang.semantics.slir import rvalues as r
@@ -79,7 +79,7 @@ def _makes_an_address(node: st.Assign | st.Call) -> bool:
     if isinstance(node, st.Assign):
         return isinstance(node.rvalue, r.Ref)
     return (isinstance(node.callee, st.Builtin) and isinstance(node.callee.method, BuiltinMethod)
-            and answers_address(node.callee.method))
+            and gives_an_address(node.callee.method))
 
 
 def through(place: p.Place, addresses: Mapping[LocalId, tuple[p.Place, ...]],

@@ -134,7 +134,7 @@ def borrow_of_constant(checker: 'BorrowChecker', place: e.ShirExpr, mode: Borrow
 def acquire_borrow(checker: 'BorrowChecker', state: BorrowState, span: Optional[Span],
                    *, is_poke: bool, path: tuple[str, ...] = (),
                    call: Optional[ShirId] = None, by_receiver: bool = False,
-                   ends_with_the_call: bool = False) -> bool:
+                   ends_with_the_call: bool = False, read_after_it: bool = False) -> bool:
     """Take a borrow of `state` at the field place `path` (empty for the whole owner), or
     report the conflict that blocks it.
 
@@ -150,14 +150,16 @@ def acquire_borrow(checker: 'BorrowChecker', state: BorrowState, span: Optional[
     """
     blocking = [held for held in state.statement_borrows
                 if (is_poke or held.is_poke) and places_overlap(held.path, path)
-                and (not by_receiver or held.call == call)]
+                and (not by_receiver or held.call == call)
+                and (is_poke or not held.read_after_it)]
     pokes = [held for held in blocking if held.is_poke]
     if is_poke and pokes:
         return _conflict(checker, er.ERR.CE2403, state, span, pokes[0].span)
     if blocking:
         return _conflict(checker, er.ERR.CE2407, state, span, (pokes or blocking)[0].span)
     state.statement_borrows.append(HeldBorrow(path, is_poke, span, call, by_receiver,
-                                              ends_with_the_call and is_poke))
+                                              ends_with_the_call and is_poke,
+                                              read_after_it and is_poke))
     if is_poke:
         state.lend_for_write()
     if state.local is not None:
@@ -223,12 +225,13 @@ def borrow_receiver_place(checker: 'BorrowChecker', receiver: e.ShirExpr, call: 
     """The borrow of the place of a receiver that `call` takes by address, when its owner is a
     local that still holds its value, or a `var`. A receiver and an argument whose field
     places overlap conflict as two arguments do (CE2403, CE2407); a sibling field is no
-    conflict (#1456). A `poke` lasts for the statement, and a `peek` for the call. True when
-    the conflict is reported."""
+    conflict (#1456). A `poke` lasts for the statement, but a read of the owner after its
+    call is no second borrow (`HeldBorrow.read_after_it`, #1443), and a `peek` lasts for the
+    call. True when the conflict is reported."""
     places = (receiver,) if is_poke else _viewed_places(checker, receiver)
     return any(not acquire_borrow(checker, state, receiver.loc, is_poke=is_poke,
                                   path=place_of(checker, place).fields, call=call,
-                                  by_receiver=not is_poke)
+                                  by_receiver=not is_poke, read_after_it=is_poke)
                for place in places
                if (state := owner_state(checker, place)) is not None and not state.is_moved)
 

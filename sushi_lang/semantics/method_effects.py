@@ -203,6 +203,14 @@ def answers_address(method: BuiltinMethod) -> bool:
     return method.name.startswith(ADDRESS_OF)
 
 
+def gives_an_address(method: BuiltinMethod) -> bool:
+    """Whether the answer of `method` holds an address into its receiver: an `address_of`
+    row, and a `cursor_next` row, whose item is an address of a slot of the map in a walk
+    by reference. The check of a view reads each place under that address as a place of
+    the receiver."""
+    return answers_address(method) or steps_a_cursor(method)
+
+
 def gets_a_slot(method: BuiltinMethod) -> bool:
     """Whether `method` is a get-out of `SLOT_GET_OUTS`, or the `address_of` row of one."""
     return (method.name.removeprefix(ADDRESS_OF)
