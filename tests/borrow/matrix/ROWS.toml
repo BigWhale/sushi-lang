@@ -3159,26 +3159,26 @@ note = "error: the change is a statement with no value; it cannot be a later par
 [[cell]]
 id = "S7xC6nomname"
 lists = ["S7", "C6"]
-error = "starts_x_changes/test_err_mx_s7_c6nomname.sushi"
+error = ""
 success = "starts_x_changes/test_mx_s7_c6nomname.sushi"
 main = "green"
-expect = "CE2412"
+expect = ""
 main_result = ""
 reason = ""
 ruling = ""
-note = ""
+note = "error: the start holds the view only inside one call expression, and `match` is a statement, so no `match nom` of the owner can run there; the form with the `match nom` in a callee is the C6 cell"
 
 [[cell]]
 id = "S7xC6matchnom"
 lists = ["S7", "C6"]
-error = "starts_x_changes/test_err_mx_s7_c6matchnom.sushi"
+error = ""
 success = "starts_x_changes/test_mx_s7_c6matchnom.sushi"
 main = "green"
-expect = "CE2412"
+expect = ""
 main_result = ""
 reason = ""
 ruling = ""
-note = ""
+note = "error: the start holds the view only inside one call expression, and `match` is a statement, so no `match nom` of the owner can run there; the form with the `match nom` in a callee is the C6 cell"
 
 [[cell]]
 id = "S7xC7"
@@ -3375,26 +3375,26 @@ note = "error: the change is a statement with no value; it cannot be a later par
 [[cell]]
 id = "S8xC6nomname"
 lists = ["S8", "C6"]
-error = "starts_x_changes/test_err_mx_s8_c6nomname.sushi"
+error = ""
 success = "starts_x_changes/test_mx_s8_c6nomname.sushi"
 main = "green"
-expect = "CE2412"
+expect = ""
 main_result = ""
 reason = ""
 ruling = ""
-note = ""
+note = "error: the start holds the view only inside one call expression, and `match` is a statement, so no `match nom` of the owner can run there; the form with the `match nom` in a callee is the C6 cell"
 
 [[cell]]
 id = "S8xC6matchnom"
 lists = ["S8", "C6"]
-error = "starts_x_changes/test_err_mx_s8_c6matchnom.sushi"
+error = ""
 success = "starts_x_changes/test_mx_s8_c6matchnom.sushi"
 main = "green"
-expect = "CE2412"
+expect = ""
 main_result = ""
 reason = ""
 ruling = ""
-note = ""
+note = "error: the start holds the view only inside one call expression, and `match` is a statement, so no `match nom` of the owner can run there; the form with the `match nom` in a callee is the C6 cell"
 
 [[cell]]
 id = "S8xC7"
@@ -4239,26 +4239,26 @@ note = "error: a `return` ends the function, so no use of the view follows the m
 [[cell]]
 id = "S12xC6nomname"
 lists = ["S12", "C6"]
-error = "starts_x_changes/test_err_mx_s12_c6nomname.sushi"
+error = ""
 success = "starts_x_changes/test_mx_s12_c6nomname.sushi"
 main = "green"
-expect = "CE2412"
+expect = ""
 main_result = ""
 reason = ""
 ruling = ""
-note = ""
+note = "error: the start holds the view only inside one call expression, and `match` is a statement, so no `match nom` of the owner can run there; the form with the `match nom` in a callee is the C6 cell"
 
 [[cell]]
 id = "S12xC6matchnom"
 lists = ["S12", "C6"]
-error = "starts_x_changes/test_err_mx_s12_c6matchnom.sushi"
+error = ""
 success = "starts_x_changes/test_mx_s12_c6matchnom.sushi"
 main = "green"
-expect = "CE2412"
+expect = ""
 main_result = ""
 reason = ""
 ruling = ""
-note = ""
+note = "error: the start holds the view only inside one call expression, and `match` is a statement, so no `match nom` of the owner can run there; the form with the `match nom` in a callee is the C6 cell"
 
 [[cell]]
 id = "S12xC7"
@@ -4455,26 +4455,26 @@ note = "error: the change is a statement with no value; it cannot be a later par
 [[cell]]
 id = "S12gxC6nomname"
 lists = ["S12", "C6"]
-error = "starts_x_changes/test_err_mx_s12g_c6nomname.sushi"
+error = ""
 success = "starts_x_changes/test_mx_s12g_c6nomname.sushi"
 main = "green"
-expect = "CE2412"
+expect = ""
 main_result = ""
 reason = ""
 ruling = ""
-note = ""
+note = "error: the start holds the view only inside one call expression, and `match` is a statement, so no `match nom` of the owner can run there; the form with the `match nom` in a callee is the C6 cell"
 
 [[cell]]
 id = "S12gxC6matchnom"
 lists = ["S12", "C6"]
-error = "starts_x_changes/test_err_mx_s12g_c6matchnom.sushi"
+error = ""
 success = "starts_x_changes/test_mx_s12g_c6matchnom.sushi"
 main = "green"
-expect = "CE2412"
+expect = ""
 main_result = ""
 reason = ""
 ruling = ""
-note = ""
+note = "error: the start holds the view only inside one call expression, and `match` is a statement, so no `match nom` of the owner can run there; the form with the `match nom` in a callee is the C6 cell"
 
 [[cell]]
 id = "S12gxC7"
@@ -5103,26 +5103,26 @@ note = "error: the change is a statement with no value; it cannot be a later par
 [[cell]]
 id = "S15xC6nomname"
 lists = ["S15", "C6"]
-error = "starts_x_changes/test_err_mx_s15_c6nomname.sushi"
+error = ""
 success = "starts_x_changes/test_mx_s15_c6nomname.sushi"
 main = "green"
-expect = "CE2412"
+expect = ""
 main_result = ""
 reason = ""
 ruling = ""
-note = ""
+note = "error: the start holds the view only inside one call expression, and `match` is a statement, so no `match nom` of the owner can run there; the form with the `match nom` in a callee is the C6 cell"
 
 [[cell]]
 id = "S15xC6matchnom"
 lists = ["S15", "C6"]
-error = "starts_x_changes/test_err_mx_s15_c6matchnom.sushi"
+error = ""
 success = "starts_x_changes/test_mx_s15_c6matchnom.sushi"
 main = "green"
-expect = "CE2412"
+expect = ""
 main_result = ""
 reason = ""
 ruling = ""
-note = ""
+note = "error: the start holds the view only inside one call expression, and `match` is a statement, so no `match nom` of the owner can run there; the form with the `match nom` in a callee is the C6 cell"
 
 [[cell]]
 id = "S15xC7"

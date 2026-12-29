@@ -1,5 +1,5 @@
 # Matrix cell S7xC6matchnom. Start: a parameter, seen from the call. Change: a move of the owner by `match nom`.
-# The owner is an enum that holds an array; the callee moves it by `match nom`.
+# The owner is an enum that holds an array; the start reads the payload.
 # No use of the view follows a change of its storage, so the program is legal.
 # EXPECT_STDOUT_EXACT: "ann\n"
 # EXPECT_NO_LEAKS: true
@@ -35,12 +35,6 @@ fn grow_n(poke string[] xs) i32:
 enum V:
     A(string[])
     B
-
-fn f7v(string a, nom V v) ~:
-    println(a)
-    match nom v:
-        V.A(_) -> ~
-        V.B -> ~
 
 fn main() i32:
     let V names = V.A(from(["ann".concat(""), "bob".concat("")]))

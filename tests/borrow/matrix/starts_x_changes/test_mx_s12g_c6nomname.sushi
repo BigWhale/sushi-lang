@@ -1,5 +1,5 @@
 # Matrix cell S12gxC6nomname. Start: the item of an `expand` over a pack parameter. Change: a move of the owner by a `nom` name of a `match`.
-# The owner is an enum that holds an array; the callee moves it by `match nom`.
+# The owner is an enum that holds an array; the start reads the payload.
 # No use of the view follows a change of its storage, so the program is legal.
 # EXPECT_STDOUT_EXACT: "ann\n"
 # EXPECT_NO_LEAKS: true
@@ -39,12 +39,6 @@ enum V:
 fn showg@(...Ts: Display)(...Ts args) ~:
     expand(a in args):
         println("{a}")
-
-fn gone(nom V v) i32:
-    match nom v:
-        V.A(nom y2) -> eat(nom y2)
-        V.B -> ~
-    return 0
 
 fn main() i32:
     let V names = V.A(from(["ann".concat(""), "bob".concat("")]))
