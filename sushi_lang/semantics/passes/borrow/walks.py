@@ -67,7 +67,7 @@ def check_direct_walk(checker: 'BorrowChecker', node: s.Loop, source: s.Items) -
             if temporary else _freeze_owner(checker, node, receiver, iterable, frame))
     item = () if isinstance(source.binder, s.Discard) else (source.binder,)
     if item:
-        _declare_item(checker, node, source, receiver, temporary, frame, walk)
+        _declare_item(checker, node, source, receiver, temporary, frame)
 
     try:
         check_loop_body(checker, node.body, per_round=frozenset(item), walk=walk)
@@ -206,9 +206,9 @@ def _freeze_owner(checker: 'BorrowChecker', node: s.Loop, receiver: e.ShirExpr,
 
 def _declare_item(checker: 'BorrowChecker', node: s.Loop, source: s.Items,
                   receiver: e.ShirExpr, temporary: bool,
-                  frame: list['ScopeLoan'], walk: Optional[BorrowState]) -> None:
-    """The binder of the walk, in the state of its mode. A `poke` item writes an element of
-    the container for each view of it, and spares its own `walk` (#1598)."""
+                  frame: list['ScopeLoan']) -> None:
+    """The binder of the walk, in the state of its mode. A `poke` item is a reference into
+    an element of the container (#1598)."""
     binder = checker.locals.get(source.binder)
     at = node.loc if binder is None or binder.loc is None else binder.loc
     if isinstance(source.by, s.Bare):
@@ -234,8 +234,7 @@ def _declare_item(checker: 'BorrowChecker', node: s.Loop, source: s.Items,
                            if isinstance(held.owner, TemporaryOwner)), written, frame)
     elif not refused:
         freeze_reference(checker, state, receiver, written, is_item=True, frame=frame,
-                         writes=_item_can_free(checker, ty, receiver), bound_at=at,
-                         siblings=frozenset() if walk is None else frozenset((walk.local,)))
+                         writes=_item_can_free(checker, ty, receiver), bound_at=at)
     keep_view(checker, state)
 
 

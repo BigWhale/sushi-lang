@@ -426,19 +426,16 @@ parameter from the function type.
 | walk in place | loop id | `bool` | `in_place_of` |
 | item view | `it.next()` call id | `bool` (the item views the iterator) | `item_views_iterator` |
 | owners of the taken iterators | id of a `peek` call with a `nom Iterator@(T)` argument | the owners that its answer views through those arguments | `taken_owners_of` |
-| borrow region | view `LocalId` | `Region` | `region_of`, `regions` |
+| loans of a view | view `LocalId` | the `Loan` rows: each owner that the view reads and the place under it, through each view that it reads out of; for a reference, its extra owners | `loans_of_view`, `extra_owners_of`, `views` |
 | `var` changes | id of a call, an operator, an interpolation or a conversion | a `VarRow` for each part of a unit `var` that the bodies it runs can change (`passes/var_changes.py`): the symbol, the fields, and whether the change frees there; the lowering writes the place of each on the SLIR `Call` | `var_changes_of` |
 
 `Ownership` is in `sushi_lang/semantics/ownership.py`. Its values are MOVE, ADOPT and
-REJECT. A conditionally moved local gets a drop flag in SLIR lowering. `Region` (`owners`,
-`until`, `leaving`, `extra_owners`) is the borrow region of a view: each owner that it
-freezes, the statement of its last use on each path, its leaving ends (in an arm or a loop
-that a path leaves for good, and after the source of a loop that runs one time,
-`shir/value_ends.py`), and, for a reference, the owners that
-are not the owner of its place (the owners of a `let`-borrow root). SLIR lowering opens
-the region of a reference over the root of its place and `extra_owners`; it never reads
-`owners` by position. A binder of an arm with alternatives freezes the owner of its root
-in each alternative.
+REJECT. A conditionally moved local gets a drop flag in SLIR lowering. A `Loan` (`owner`,
+`steps`, `exact`) is one place that a view reads. The extra owners of a reference are the
+owners that are not the owner of its place (the owners of a `let`-borrow root). SLIR lowering
+opens the region of a view over the places of its loans, and the region of a reference over
+the root of its place and its extra owners. No row says where a view ends: the check of a
+view on SLIR reads the liveness of the view local (docs/design/ir.md 8.6).
 
 ### LiftResults
 

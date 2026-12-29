@@ -1,6 +1,6 @@
 # Matrix cell L3xS2. Part: the change writes another field, and the view is direct, through a `let peek` of the field.
 # The change does not touch the part that the view reads, so the program is legal (ruling R5).
-# MAIN: the success program is refused with CE2412: cannot mutate 'p' while 'x' borrows from it
+# On main, the success program is refused with CE2412: cannot mutate 'p' while 'x' borrows from it
 # EXPECT_STDOUT_EXACT: "n\n"
 # EXPECT_NO_LEAKS: true
 

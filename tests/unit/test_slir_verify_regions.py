@@ -103,9 +103,6 @@ def test_a_region_over_two_owners_passes():
                _drop(2), _dead(2), _drop(1), _dead(1), _blank())))
 
 
-# -- the pairing of `BeginBorrow` and `EndBorrow` ----------------------------------------
-
-
 # -- no change of an owner in its region -------------------------------------------------
 
 

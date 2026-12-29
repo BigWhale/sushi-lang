@@ -93,12 +93,14 @@ class HeldBorrow(NamedTuple):
     """One borrow of an owner for the statement: its field place (empty for the whole
     owner), its mode and its span. `call` is the call that takes it, for a marked argument of
     the call and for its receiver. The borrow of a read-only receiver (`by_receiver`) ends
-    when the call returns (`borrows.end_receiver_borrow`)."""
+    when the call returns (`borrows.end_receiver_borrow`), and so does the `poke` of a marked
+    argument (`ends_with_the_call`)."""
     path: tuple[str, ...]
     is_poke: bool
     span: Optional[Span]
     call: Optional[ShirId] = None
     by_receiver: bool = False
+    ends_with_the_call: bool = False
 
 
 @dataclass

@@ -66,6 +66,7 @@ class ChangeOrigin(enum.Enum):
     SCOPE_END = "scope end"
     STATEMENT_END = "statement end"
     VAR_BY_CALL = "var by call"
+    VAR_BY_DROP = "var by drop"
 
 
 @dataclass(frozen=True, slots=True)

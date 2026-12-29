@@ -109,8 +109,8 @@ def read_by_a_changing_call(low: Lowering, value: e.ShirExpr, operand: p.Operand
 
 def read_out_of_view(low: Lowering, value: e.ShirExpr, operand: p.Operand) -> p.Operand:
     """`operand`, or its copy in a temporary when it reads a plain part of a view: the call
-    that takes it can change the owner of the view, and the region of the view ends before
-    that call (`DropPlacement.end_before_change`)."""
+    that takes it can change the owner of the view, and the copy is no view, so the check of a
+    view (`borrowck/`) finds no read of the view in that call."""
     root = p.root_of(operand.place) if isinstance(operand, p.Copy) else None
     if (isinstance(root, p.Local) and low.locals[root.id.index].view
             and not low.owns(low.type_of(value))):

@@ -27,6 +27,9 @@ def report(reporter: Reporter, function: SlirFunction, faults: Sequence[Fault],
     spans of the template): it is not told again."""
     groups: dict[tuple[object, ...], list[Fault]] = {}
     for fault in faults:
+        if fault.code != er.ERR.CE2412.code:
+            _emit_second_reference(reporter, function, fault, told)
+            continue
         span = fault.change.span
         owner = _name_of_place(function, fault.change.place)
         groups.setdefault((reporter.filename, span.line, span.col, span.end_line,
@@ -37,6 +40,24 @@ def report(reporter: Reporter, function: SlirFunction, faults: Sequence[Fault],
                 continue
             told.add(key)
         _emit(reporter, function, group)
+
+
+def _emit_second_reference(reporter: Reporter, function: SlirFunction, fault: Fault,
+                           told: Optional[set[tuple[object, ...]]]) -> None:
+    """CE2403 or CE2407: a reference beside a live reference of the same storage, with a
+    note at the place where the live one binds it."""
+    span = fault.change.span
+    key = (reporter.filename, span.line, span.col, fault.code)
+    if told is not None:
+        if key in told:
+            return
+        told.add(key)
+    message = er.ERR.CE2403 if fault.code == er.ERR.CE2403.code else er.ERR.CE2407
+    diag = er.emit_with(reporter, message, span,
+                        name=_name_of_place(function, fault.change.place))
+    if fault.view is not None:
+        diag.note_at(f"'{_name_of(function, fault.view)}' binds it here", fault.loan_span)
+    diag.emit()
 
 
 def _emit(reporter: Reporter, function: SlirFunction, faults: list[Fault]) -> None:
@@ -67,6 +88,8 @@ def _wording(function: SlirFunction, change: Touch) -> str:
         return "take `poke`"
     if origin is st.ChangeOrigin.VAR_BY_CALL:
         return "make the call"
+    if origin is st.ChangeOrigin.VAR_BY_DROP:
+        return "drop the value whose `Drop` body changes it"
     if origin in (st.ChangeOrigin.MOVE, st.ChangeOrigin.DESTROY) or change.is_move:
         return "move"
     return "assign"

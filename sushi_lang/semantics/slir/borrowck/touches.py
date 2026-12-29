@@ -44,8 +44,10 @@ def touches(node: st.SlirStatement | tm.SlirTerminator, *,
         yield from _each(node.place, True, False, node.span, node.origin, addresses)
     if not isinstance(node, (st.Assign, st.Call, st.Drop, st.DropIfSet)):
         return
+    by = (st.ChangeOrigin.VAR_BY_DROP if isinstance(node, (st.Drop, st.DropIfSet))
+          else st.ChangeOrigin.VAR_BY_CALL)
     for place, frees in var_changes(node):
-        yield Touch(place, frees, False, node.span, st.ChangeOrigin.VAR_BY_CALL)
+        yield Touch(place, frees, False, node.span, by)
     if not isinstance(node, (st.Assign, st.Call)):
         return
     origin = node.origin
@@ -81,24 +83,25 @@ def _makes_an_address(node: st.Assign | st.Call) -> bool:
 
 
 def through(place: p.Place, addresses: Mapping[LocalId, tuple[p.Place, ...]],
-            depth: int = 4) -> list[p.Place]:
+            seen: frozenset[LocalId] = frozenset()) -> list[p.Place]:
     """The places that `place` names through an address local (its `Deref`, or the local
     itself as an `Inout` argument or the place of a write, which the backend reads as its
     address): the place of
     each `Ref` of the local (or the container of the slot that a call answers the address
     of), with the steps of `place` after the `Deref`. An address in a part of the local (the
     payload of a `Maybe` of an address) names any part of its place. An address local whose
-    place is under another address local is read through that one too."""
+    place is under another address local is read through that one too. The address locals
+    already read (`seen`) are the one bound of the walk: a cycle ends there."""
     steps: list[p.Field | p.Index | p.Downcast] = []
     while isinstance(place, (p.Field, p.Index, p.Downcast)):
         steps.append(place)
         place = place.base
     if isinstance(place, p.Local) and place.id in addresses:
         place = p.Deref(place)
-    if not isinstance(place, p.Deref) or depth == 0:
+    if not isinstance(place, p.Deref):
         return []
     root = p.root_of(place.base)
-    if not isinstance(root, p.Local):
+    if not isinstance(root, p.Local) or root.id in seen:
         return []
     found = []
     for target in addresses.get(root.id, ()):
@@ -106,7 +109,7 @@ def through(place: p.Place, addresses: Mapping[LocalId, tuple[p.Place, ...]],
             for step in reversed(steps):
                 target = _rebase(step, target)
         found.append(target)
-        found += through(target, addresses, depth - 1)
+        found += through(target, addresses, seen | {root.id})
     return found
 
 

@@ -351,7 +351,7 @@ dataflow. The names of the rules are the constants of `verify_rules.py`.
 | no use of a local outside its storage | `verify_flow.py` | A read or a move of a local that holds no value on a path. |
 | a written return slot | `verify_flow.py` | A `return` on a path that did not write `_0`. |
 | one drop or move on every path | `verify_flow.py` | An owning local must be dropped or moved one time on each path. The verifier refuses:<br>A drop two times.<br>A drop of a local that holds no value.<br>A write or a `StorageDead` while the local holds a value.<br>A `return` while the local holds a value.<br>An `inout` parameter that holds no value at a `return`.<br>A move of a parameter that the function does not own.<br>A drop of a borrowed parameter.<br>A drop flag that does not agree with the state of its local.<br>A take that leaves an owning part with no `Drop`. |
-| a view local | `verify_regions.py` | A view local that is not written by one statement on each path, that drops or moves, or that gives an owning part to an owned argument. |
+| a view | `verify_regions.py` (and `verify.py`, `verify_arrays.py`) | A view local that is written by no copy, that drops or moves, or that gives an owning part to an owned argument: a view owns nothing. Which write of a view local is legal is the check of a view (`borrowck/`). |
 | an address local | `verify_regions.py` | A `Ref` that does not come before each use, or an address local that moves or drops as a whole. |
 
 The verifier has no rule of an open region. A change of an owner while a view of it is live

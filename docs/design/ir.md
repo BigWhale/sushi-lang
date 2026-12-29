@@ -1924,12 +1924,11 @@ loop where the view stops being live: the block of an arm or of a loop body (at 
 `if` with no `else` (on its zero edge), and any other statement (after it). The view is dead
 on every path from such a node, so the paths that meet have the same open regions. So
 `g.push(..)` and then `break`, in a walk of a view of `g`, is legal when no statement after the
-loop uses the view (#1603). A change that can reach the next round is CE2412. The walk is
-`semantics/shir/value_ends.py`, and it gives the ends in a leaving arm too.
+loop uses the view (#1603). A change that can reach the next round is CE2412. The check of a view on SLIR reads these
+ends from the liveness of the view local (`slir/borrowck/liveness.py`); no row holds them.
 
 **A source that is evaluated one time.** The source of a walk and of a counted loop runs one
-time, before the first round. A round reads only a part of it (`read_in_rounds`,
-`semantics/shir/value_ends.py`): the container of a direct walk, the place of a walk in place,
+time, before the first round. A round reads only a part of it (the liveness on SLIR sees it): the container of a direct walk, the place of a walk in place,
 and what a lent iterator holds. A view that is in no such part is dead after the source, unless
 the body or a later path reads it. Then `leaving` holds the `shir_id` of the iterable
 (`read_once`, the same module), and the region ends before the header, on the path with no
@@ -2062,9 +2061,8 @@ The rows of `OwnershipResults`:
   answer of a get-out or of a call with a `peek` return) is a TEMPORARY view: it ends at
   the end of the expression that consumes it, the join of the interpolation that holds it
   as a hole, or the call that takes it as an argument or as its receiver. A change of one
-  of its owners before that end is CE2412 (`report_changes_before_the_end`; the change
-  hook `check_owner_not_borrowed` logs each change while a call or a join reads its
-  operands). An index, a slice and a repeat read their base or value again after the index,
+  of its owners before that end is CE2412: the lowering holds the temporary in a view local
+  with a region, and the check of a view on SLIR reports the change. An index, a slice and a repeat read their base or value again after the index,
   the bounds or the count, so a change or a move of an owner there is CE2412 for a view that
   a `let` names too (`read_in_order`, #1609). A binary operator, and the `eq` or
   `compare` that it calls, reads its left operand after the right operand ran too, so
@@ -2086,18 +2084,10 @@ The rows of `OwnershipResults`:
   that ends at the scope exit would refuse a correct program. SLIR lowering writes the
   `BeginBorrow` of the region from the `Loan` rows, and no end: the check of a view on
   SLIR reads the end from the liveness of the view (8.6). The
-  writer is `passes/borrow/regions.py`. The pass keeps each `let` with a `REJECT` row at
-  its value, with its owner set and its statement, and it writes the rows when the walk of
-  the body ends with no error. A last use is a statement that uses the view, after which no
-  path uses it again. The pass reads the statements backwards from the end of the block of
-  the view. A use in a loop that does not hold the `let` is a use of the whole loop, because
-  the next round can use the view again (a source that runs one time: see above). A use in
-  an arm of an `if` or a `match` gives the
-  last uses of that arm, and a use in the condition alone gives the `if` or the `match`
-  itself. A view that no statement uses has its `let` as its last use. A bare binder of
-  an owning payload is a view too (see "Control flow in `borrow`"): its row holds the owners
-  of its root, and its last uses are read in the statements of its arm. A binder that no
-  statement of its arm uses has NO last use, and SLIR lowering gives it no region.
+  writer is `write_loans` (`passes/borrow/loans.py`): the pass keeps the loans of each view
+  (`keep_view`), and it writes the rows when the walk of the body ends with no error. A bare
+  binder of an owning payload is a view too, and its rows hold the owners of its root. The
+  pass finds no last use and no end of a view.
 - The answer of a call of a function or a method with a `peek` return is a view too. Its
   owner set is the owner of each argument at a position of the source row of the call
   (7.3).
@@ -4497,10 +4487,9 @@ CE0158. It checks:
   that name it (`view`, 8.6): the check reads the view from the statement, never from its
   position, so a statement between a `BeginBorrow` and the write of its view changes
   nothing. A view local that no `BeginBorrow` names reads a value that no local owns, and
-  has no region. A region has one view: two `BeginBorrow`s of one region that name two
-  different views, and a `BeginBorrow` whose view is no view local of the function, are
-  CE0158 of this check (the rule `a view local`, `VIEW_LOCAL` of `verify_rules.py`, which
-  `verify_regions.py` reports)
+  has no region. A view local owns nothing: a drop or a move of it, and a write of
+  it by no copy, are CE0158 (the rule `a view`, `VIEW` of `verify_rules.py`). Which write of a
+  view local is legal is the check of a view (`borrowck/`)
 - an address local (8.2): ONE `Ref` writes it on each path, as the writes of a view local
   are counted, and a `Ref` writes a local, never a part of one. At each use, a region over
   the root of the place of each of its `Ref`s is open. It is never the place of a `DropIfSet` as a

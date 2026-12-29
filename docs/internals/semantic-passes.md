@@ -1691,12 +1691,12 @@ do (`check_binary`, `passes/borrow/expressions.py`).
   `LocalId` (`passes/borrow/state.py`), because a hidden local has no source name. A
   record holds the source name for a diagnostic, the `peek` and `poke` counts, `is_moved`,
   `is_destroyed`, the owners a `let`-borrow reads out of (`borrows_from`), where the local
-  was moved or invalidated, and the kind of the local (a `let`-borrow, a borrow parameter,
+  was moved, and the kind of the local (a `let`-borrow, a borrow parameter,
   main's `args`).
 - `active_borrows: Set[LocalId]`: the locals that a call borrows in the current statement.
   It is cleared for each statement.
-- `_scope_binding_borrows`: one frame for each open block, so a `let`-borrow ends with its
-  block.
+- `scope_loans`: one frame for each open block, with the `ScopeLoan` of each binding that the
+  block declared. It holds no order of events.
 - `block_locals`: the locals that each open block declared, the parameters in the first, for
   the exits of rule 7; `loop_frames`: the `break` and `continue` paths of each loop that the walk
   is in; `moved_locals` and `kept_at_an_exit`, whose intersection is the row of the

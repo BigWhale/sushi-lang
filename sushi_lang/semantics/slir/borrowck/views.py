@@ -24,6 +24,7 @@ from sushi_lang.semantics.shir.callee import BuiltinMethod
 from sushi_lang.semantics.slir import places as p
 from sushi_lang.semantics.slir import rvalues as r
 from sushi_lang.semantics.slir import statements as st
+from sushi_lang.semantics.typesys import BorrowMode
 from sushi_lang.semantics.slir import terminators as tm
 from sushi_lang.semantics.slir.borrowck.liveness import killed_by, live_after, uses
 from sushi_lang.semantics.slir.borrowck.touches import Touch, through, touches
@@ -33,6 +34,10 @@ from sushi_lang.semantics.slir.verify_flow import overlaps, successors
 
 #: The code of a change of an owner while a view of it is live.
 CHANGED_WHILE_VIEWED = "CE2412"
+#: A `poke` reference beside a live `poke` reference of the same storage, and a mix of a
+#: `peek` and a `poke` reference.
+TWO_WRITERS = "CE2403"
+WRITER_AND_READER = "CE2407"
 
 #: The place of a `BeginBorrow`: its block, and its index in the block.
 _At = tuple[int, int]
@@ -84,6 +89,9 @@ def check_views(function: SlirFunction, *,
                     local: tuple(dict.fromkeys(defs[at][1] for at in ats))
                     for local, ats in _facts(world, _ADDRESS).items()}}
                 changes = list(touches(node, addresses=addresses, var_changes=var_changes))
+                if isinstance(node, st.BeginBorrow) and node.view in address_locals:
+                    faults.extend(_second_reference(node, begun, begins, address_locals,
+                                                    live(block.id, index), seen))
                 live_here = live(block.id, index) if changes else frozenset()
                 during = _read_by_the_callee(node) if changes else frozenset()
                 for view, regions in begun.items():
@@ -113,6 +121,32 @@ def check_views(function: SlirFunction, *,
             worlds = frozenset(_apply(world, node, (block.id.index, index), defs)
                                for world in worlds)
     return sorted([*faults, *aliases], key=lambda fault: _key(fault.change.span))
+
+
+def _second_reference(node: st.BeginBorrow, begun: dict[LocalId, list[_At]],
+                      begins: dict[_At, st.BeginBorrow], address_locals: frozenset[LocalId],
+                      live_here: frozenset[LocalId], seen: set[LocalId]) -> list[Fault]:
+    """The region of a reference that begins beside the region of a live reference of the
+    same storage: CE2403 for two `poke` references, CE2407 for a `peek` and a `poke` one.
+    Two `peek` references share. One fault for each new reference."""
+    if node.view in seen:
+        return []
+    for other, regions in sorted(begun.items(), key=lambda item: item[0].index):
+        if other == node.view or other not in address_locals or other not in live_here:
+            continue
+        for at in sorted(regions):
+            begin = begins[at]
+            if node.mode is not BorrowMode.POKE and begin.mode is not BorrowMode.POKE:
+                continue
+            if not any(same_storage(mine, theirs) for mine in node.loans[:1]
+                       for theirs in begin.loans[:1]):
+                continue
+            code = (TWO_WRITERS if node.mode is BorrowMode.POKE and begin.mode is BorrowMode.POKE
+                    else WRITER_AND_READER)
+            seen.add(node.view)
+            change = Touch(node.loans[0], False, False, node.span, None)
+            return [Fault(code, change, other, begin.span, ())]
+    return []
 
 
 def _changed_while_taken(function: SlirFunction, addresses: dict[LocalId, tuple[p.Place, ...]],
@@ -219,10 +253,11 @@ def _closure(loan: p.Place, addresses: dict[LocalId, tuple[p.Place, ...]],
              views: dict[LocalId, tuple[p.Place, ...]]) -> list[p.Place]:
     """`loan`, each place that it names through an address local, and the loans of each
     view local under it that is no address local: a view of a view reads the storage of the
-    first view. An address local names its place exactly (`through`)."""
+    first view. An address local names its place exactly (`through`). The places already
+    found are the one bound of the walk."""
     found: list[p.Place] = []
     work = [loan]
-    while work and len(found) < 64:
+    while work:
         each = work.pop()
         if each in found:
             continue

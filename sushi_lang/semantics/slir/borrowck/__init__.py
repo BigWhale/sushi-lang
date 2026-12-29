@@ -2,9 +2,10 @@
 borrow rule. `touches.py` gives what a statement changes, `liveness.py` where a view can be
 read again, `views.py` the faults, and `report.py` the diagnostics."""
 
-#: The codes that the check of a view gives. A body of the borrow pass whose only errors have
-#: these codes still lowers and is checked, and so does each other body of the program.
-SLIR_CHECK_CODES = frozenset({"CE2412"})
+#: The codes that the check of a view gives: a change of a live view (CE2412), and a reference
+#: beside a live reference of the same storage (CE2403, CE2407). An error with one of these
+#: codes does not stop the lowering and the check of the other bodies of the program.
+SLIR_CHECK_CODES = frozenset({"CE2412", "CE2403", "CE2407"})
 
 
 def errors_beyond_the_check(codes: object) -> bool:

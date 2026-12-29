@@ -2,19 +2,14 @@
 
 A borrowed view is a shallow `Copy` of a value that an owner keeps, in a VIEW local: it
 never drops, never moves and is never an `Owned` argument. A `let` with a `REJECT` row at
-its value makes a view local, and its region is the region row of `borrow`: one
-`BeginBorrow` for each owner at the write, and one `EndBorrow` for each after the statement
-of each last use. A rebind of the local with a `REJECT` row writes it again in that region
-(`rebind_view`). An arm of an `if` or a `match` with no last use in it ends the region at
-its top, when the branch holds a last use (a last use in the condition, or in another arm);
-an `if` with no `else` ends it on its zero edge. An arm that leaves the scope of the view has
-its own ends, from the `leaving` field of the row (ir.md 7.9), and so does a path that leaves
-a loop for good. An arm of a `match` ends the region of a temporary view of its scrutinee at
-its top, after its binders: the region of each binder is over the owners of that view (`owners_of`), so it stays open in the arm. An
-exit ends each region that it crosses (`drops.py`). A view that goes into a temporary (the answer
-of a get-out or of a call with a `peek` return, the payload of a `??` over a borrowed wrapper)
-has a region over the field place of each place that it reads (`owners_of`), which ends with the storage of the temporary, or before a change of an owner that does not read
-it (`DropPlacement.end_before_change`). Each arm is a free function that takes the
+its value makes a view local, with one `BeginBorrow` over the places of its `Loan` rows at
+the write. No statement ends a region: the check of a view (`borrowck/`) reads the end from
+the liveness of the view local. A rebind of the local with a `REJECT` row writes it again,
+with a region of its own over the owners of the new value (`rebind_view`). A bare binder of
+an owning payload has a region over the owners of the place that it reads (`owners_of`). A
+view that goes into a temporary (the answer of a get-out or of a call with a `peek` return,
+the payload of a `??` over a borrowed wrapper) has a region over the field place of each
+place that it reads (`owners_of`). Each arm is a free function that takes the
 `Lowering` of `lower.py` first. This module reads `lower.py` for its types only.
 """
 from __future__ import annotations

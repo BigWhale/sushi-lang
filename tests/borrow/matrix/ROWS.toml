@@ -5824,13 +5824,14 @@ note = ""
 id = "L3xB1"
 lists = ["L3", "B1"]
 error = ""
-success = "parts/red_mx_l3_b1.sushi"
+success = "parts/test_mx_l3_b1.sushi"
 main = "red"
 expect = ""
 main_result = "the success program is refused with CE2412: cannot mutate 'p' while 'x' borrows from it"
 reason = ""
 ruling = "P1-R5"
 note = "error: the change does not touch the part that the view reads"
+now = "green"
 
 [[cell]]
 id = "L3xB2"
@@ -5896,25 +5897,27 @@ note = "error: the change does not touch the part that the view reads"
 id = "L3xS2"
 lists = ["L3", "S2"]
 error = ""
-success = "parts/red_mx_l3_s2.sushi"
+success = "parts/test_mx_l3_s2.sushi"
 main = "red"
 expect = ""
 main_result = "the success program is refused with CE2412: cannot mutate 'p' while 'x' borrows from it"
 reason = ""
 ruling = "P1-R5"
 note = "error: the change does not touch the part that the view reads"
+now = "green"
 
 [[cell]]
 id = "L3xS5"
 lists = ["L3", "S5"]
 error = ""
-success = "parts/red_mx_l3_s5.sushi"
+success = "parts/test_mx_l3_s5.sushi"
 main = "red"
 expect = ""
 main_result = "the success program is refused with CE2412: cannot mutate 'r' while 'x' borrows from it"
 reason = ""
 ruling = "P1-R5"
 note = "error: the change does not touch the part that the view reads"
+now = "green"
 
 [[cell]]
 id = "E1xB1"
