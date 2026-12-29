@@ -89,9 +89,13 @@ def let_view(low: Lowering, stmt: s.Assign, target: e.LocalRef) -> None:
 def rebind_view(low: Lowering, stmt: s.Assign, target: e.LocalRef) -> None:
     """`v := <view>` of a view local, to a view of a part of its owners (docs/design/slices.md,
     S9): a write of the local in the region that its `let` began. The old value owns
-    nothing, so nothing drops."""
-    written, _ = _view_of(low, stmt.value)
-    low.write(p.Local(low.local_of(target.local, target.loc)), written, stmt.loc)
+    nothing, so nothing drops. The new value has a region of its own, over the owners of
+    the places that it reads: the old region is over the old value."""
+    ident = low.local_of(target.local, target.loc)
+    written, held = _view_of(low, stmt.value)
+    owners = list(dict.fromkeys(owner for place in held for owner in owners_of(low, place)))
+    low.write(p.Local(ident), written, stmt.loc)
+    low.emit(low.placement.begin_region(ident, owners, stmt.loc))
 
 
 def _view_of(low: Lowering, value: e.ShirExpr) -> tuple[r.Use | CallValue, tuple[p.Place, ...]]:
