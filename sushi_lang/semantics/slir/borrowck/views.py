@@ -96,7 +96,7 @@ def check_views(function: SlirFunction, *,
                 second: list[Fault] = []
                 if isinstance(node, st.BeginBorrow) and node.view in address_locals:
                     second = _second_reference(node, begun, begins, address_locals,
-                                               live(block.id, index), seen)
+                                               live(block.id, index), seen, addresses)
                     if second:
                         reported.add(node.view)
                     faults.extend(second)
@@ -179,21 +179,29 @@ def _taken_by_a_writer(node: st.SlirStatement | tm.SlirTerminator,
 
 def _second_reference(node: st.BeginBorrow, begun: dict[LocalId, list[_At]],
                       begins: dict[_At, st.BeginBorrow], address_locals: frozenset[LocalId],
-                      live_here: frozenset[LocalId], seen: set[LocalId]) -> list[Fault]:
+                      live_here: frozenset[LocalId], seen: set[LocalId],
+                      addresses: dict[LocalId, tuple[p.Place, ...]]) -> list[Fault]:
     """The region of a reference that begins beside the region of a live reference of the
     same storage: CE2403 for two `poke` references, CE2407 for a `peek` and a `poke` one.
-    Two `peek` references share. One fault for each new reference."""
-    if node.view in seen:
+    Two `peek` references share. The storage of a loan is each place that it names through
+    an address local (`_closure`). A reference that reaches its place through the live
+    reference is derived from it, and is no second reference. One fault for each new
+    reference."""
+    if node.view in seen or not node.loans:
         return []
+    views = _loans_of_views(begun, begins)
+    mine = _closure(node.loans[0], addresses, views)
+    derived_from = _roots_through(node.loans[0], addresses)
     for other, regions in sorted(begun.items(), key=lambda item: item[0].index):
-        if other == node.view or other not in address_locals or other not in live_here:
+        if (other == node.view or other not in address_locals or other not in live_here
+                or other in derived_from):
             continue
         for at in sorted(regions):
             begin = begins[at]
             if node.mode is not BorrowMode.POKE and begin.mode is not BorrowMode.POKE:
                 continue
-            if not any(same_storage(mine, theirs) for mine in node.loans[:1]
-                       for theirs in begin.loans[:1]):
+            theirs = _closure(begin.loans[0], addresses, views) if begin.loans else []
+            if not any(same_storage(one, two) for one in mine for two in theirs):
                 continue
             code = (TWO_WRITERS if node.mode is BorrowMode.POKE and begin.mode is BorrowMode.POKE
                     else WRITER_AND_READER)

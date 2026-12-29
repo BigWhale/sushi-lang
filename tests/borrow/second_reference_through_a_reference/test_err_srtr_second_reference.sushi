@@ -1,0 +1,55 @@
+# A second reference of a storage is refused while the first reference lives, also when
+# one of the two reaches the storage through another reference. The order of the two
+# `let` lines does not change the result.
+# EXPECT_ERROR_CODES_EXACT: CE2403, CE2407, CE2407, CE2403
+
+struct P:
+    string s
+
+struct W:
+    P p
+
+struct L:
+    string[] a
+
+struct V:
+    L l
+
+fn two_writers() i32:
+    let W w = W(P("a".clone()))
+    let poke P r = w.p
+    let poke string a = r.s
+    let poke string b = w.p.s
+    println(a)
+    println(b)
+    return 0
+
+fn reader_beside_a_derived_writer() i32:
+    let W w = W(P("a".clone()))
+    let poke W r = w
+    let poke P q = r.p
+    let peek string t = w.p.s
+    println(q.s)
+    println(t)
+    return 0
+
+fn writer_beside_a_derived_reader() i32:
+    let W w = W(P("a".clone()))
+    let poke W r = w
+    let peek string t = r.p.s
+    let poke P q = w.p
+    println(t)
+    println(q.s)
+    return 0
+
+fn element_and_its_array() i32:
+    let V v = V(L(from(["a".clone()])))
+    let poke L r = v.l
+    let poke string a = r.a[0]
+    let poke string[] b = v.l.a
+    println(a)
+    println(b.len())
+    return 0
+
+fn main() i32:
+    return two_writers() + reader_beside_a_derived_writer() + writer_beside_a_derived_reader() + element_and_its_array()
