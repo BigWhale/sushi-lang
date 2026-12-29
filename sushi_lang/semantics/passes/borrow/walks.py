@@ -35,7 +35,8 @@ from sushi_lang.semantics.typesys import BorrowMode, ReferenceType
 from . import arms, frame_storage
 from .bindings import declare_bare_binders, release_binding_borrow
 from .borrows import clear_borrows
-from .consume import consume, decide, held_places, source_class, value_owners
+from .consume import (
+    consume, decide, held_places, source_class, temporaries_of_root, value_owners)
 from .diagnostics import emit_change_under_iterator, spelled
 from .expressions import reject_a_use_after_the_change
 from .iterators import (
@@ -121,6 +122,8 @@ def check_value_walk(checker: 'BorrowChecker', node: s.Loop, source: s.Items) ->
         # An item that leaves the function is in the storage of a `nom` parameter.
         lent = (owners or () if checker.borrowed_return is not None and not in_place and not dies
                 else frozen)
+        if owners is None and not in_place:
+            lent = (*lent, *temporaries_of_root(checker, iterable))
         _declare_value_item(checker, node, source,
                             lent if walked is None else (*lent, walked), frame, dies)
         if walk is not None:
@@ -231,7 +234,8 @@ def _declare_item(checker: 'BorrowChecker', node: s.Loop, source: s.Items,
     binder = checker.locals.get(source.binder)
     at = node.loc if binder is None or binder.loc is None else binder.loc
     if isinstance(source.by, s.Bare):
-        owners = {source.binder: () if temporary else value_owners(checker, receiver)}
+        owners = {source.binder: temporaries_of_root(checker, receiver) if temporary
+                  else value_owners(checker, receiver)}
         element = Place((_element_step(source.iterable),), exact=True)
         places = tuple(HeldPlace(held.owner, held.place.then(element))
                        for held in held_places(checker, receiver))

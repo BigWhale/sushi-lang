@@ -522,6 +522,13 @@ def owners_of_root(checker: 'BorrowChecker', root: e.ShirExpr) -> tuple:
     return (TemporaryOwner(root.shir_id, root),)
 
 
+def temporaries_of_root(checker: 'BorrowChecker', root: e.ShirExpr) -> tuple:
+    """The temporaries of `owners_of_root`: what a name that reads out of `root` holds for as
+    long as it lives, also when the name freezes no other owner of `root`."""
+    return tuple(owner for owner in owners_of_root(checker, root)
+                 if isinstance(owner, TemporaryOwner))
+
+
 def held_places(checker: 'BorrowChecker', value: object) -> tuple[HeldPlace, ...]:
     """The places that a view of `value` reads out of. The answer of a call (a borrowed
     return, a lent iterator) can read any part of what its receiver and its arguments name.

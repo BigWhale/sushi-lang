@@ -33,7 +33,7 @@ from sushi_lang.semantics.typesys import BorrowMode, BuiltinType, ReferenceType
 
 from . import arms, frame_storage
 from .borrows import borrow_of_constant
-from .consume import owners_of_owner, owners_of_root, places_through, view_owners
+from .consume import owners_of_owner, places_through, temporaries_of_root, view_owners
 from .diagnostics import spelled
 from .pattern_takes import owns_scrutinee
 from .reads import (
@@ -42,7 +42,7 @@ from .reads import (
 from .regions import note_binder, note_part_view
 from .kinds import BindingKind, row_of
 from .state import (
-    ANY_SLOT, BorrowState, HeldPlace, Place, TemporaryOwner, places_overlap, record_owners)
+    ANY_SLOT, BorrowState, HeldPlace, Place, places_overlap, record_owners)
 from .writes import check_owner_not_borrowed, check_place_not_borrowed, reject_readonly_write
 
 if TYPE_CHECKING:
@@ -195,9 +195,8 @@ def declare_reference_binders(checker: 'BorrowChecker', node: s.Match,
                         parts=_parts_in_the_slot(checker, root, parts[local, id(root)])):
                     refused.add(owner)
             else:
-                record_owners(checker.borrow_state, state,
-                              (owner for owner in owners_of_root(checker, root)
-                               if isinstance(owner, TemporaryOwner)), at, frame)
+                record_owners(checker.borrow_state, state, temporaries_of_root(checker, root),
+                              at, frame)
         note_binder(checker, state, body)
 
 
