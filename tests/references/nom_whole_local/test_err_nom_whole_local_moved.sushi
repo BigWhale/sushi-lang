@@ -1,0 +1,10 @@
+# A whole local that moved keeps the error of the same form with no marker: the use after
+# the move (CE2405), and no CE2446 for the marker.
+# EXPECT_ERROR_CODES_EXACT: CE2405
+
+fn main() i32:
+    let string s = "ab".repeat(2)
+    let string u = s
+    let string w = nom s
+    println("{u}{w}")
+    return 0

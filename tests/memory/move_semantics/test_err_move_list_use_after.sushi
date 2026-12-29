@@ -3,7 +3,7 @@
 # EXPECT_ERROR_CODE: CE2405
 
 fn total(nom List@(i32) xs) i32:
-    return xs.len()
+    return xs.len() as i32
 
 fn run() i32:
     let List@(i32) xs = List.new()

@@ -93,9 +93,9 @@ def check_block(checker: 'BorrowChecker', block: ShirBlock,
     checker.scope_loans.append(list(frozen))
     try:
         for _index, statement in reached_statements(block, checker.body, checker.typeck):
-            errors = checker.err.errors
+            errors, moved = checker.err.errors, frozenset(checker.moved_before)
             arms.check(checker, statement)
-            reject_marked_local(checker, statement, errors)
+            reject_marked_local(checker, statement, errors, moved)
     finally:
         checker.scope_loans.pop()
 

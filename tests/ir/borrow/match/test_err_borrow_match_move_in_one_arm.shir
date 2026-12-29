@@ -9,7 +9,6 @@ ShirBody eat
 ShirBody maybe
   params : [(_0 "n": i32, Guaranteed)]
   locals : [_1 "msg": string]
-  cond_moved : [_1]
   block  :
     Assign(LocalRef(_1), adopt Interp(["", Lit(1), " towels"]), is_init: true)
     Match(LocalRef(_0), [Arm(Literal(0), [ExprStmt(Call(Free(@eat), [(move LocalRef(_1), Owned)]))]), Arm(Wildcard, [ExprStmt(Call(Intrinsic("println"), [(Lit("kept"), Guaranteed)]))])], consumes: false)
@@ -26,7 +25,6 @@ ShirBody every
 ShirBody leaves
   params : [(_0 "b": u8, Guaranteed)]
   locals : [_1 "msg": string]
-  cond_moved : [_1]
   block  :
     Assign(LocalRef(_1), adopt Interp(["", Lit(3), " towels"]), is_init: true)
     Match(LocalRef(_0), [Arm(IntRange(a'0', a'9', inclusive: true), [ExprStmt(Call(Free(@eat), [(move LocalRef(_1), Owned)])), Return(adopt Lit(1))]), Arm(Wildcard, [ExprStmt(Call(Intrinsic("println"), [(Lit("kept"), Guaranteed)]))])], consumes: false)
@@ -36,7 +34,6 @@ ShirBody leaves
 ShirBody looped
   params : [(_0 "n": i32, Guaranteed)]
   locals : [_1 "msg": string, _2 "i": i32]
-  cond_moved : [_1]
   block  :
     Assign(LocalRef(_1), adopt Interp(["", Lit(4), " towels"]), is_init: true)
     Assign(LocalRef(_2), adopt Lit(0), is_init: true)
@@ -46,7 +43,6 @@ ShirBody looped
 ShirBody scoped
   params : [(_0 "n": i32, Guaranteed)]
   locals : [_1 "t": string]
-  cond_moved : [_1]
   block  :
     Match(LocalRef(_0), [Arm(Literal(0), [Assign(LocalRef(_1), adopt Interp(["", Lit(5), " towels"]), is_init: true), If(Binary(>, LocalRef(_0), Lit(0)), then: [ExprStmt(Call(Free(@eat), [(move LocalRef(_1), Owned)]))])]), Arm(Wildcard, [ExprStmt(Call(Intrinsic("println"), [(Lit("kept"), Guaranteed)]))])], consumes: false)
 

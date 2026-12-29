@@ -47,8 +47,9 @@ class MoveFault:
     `destroy` (CE2406). `method` is the `nom self` method of CE2435, and `statement` the span
     of the source statement of the move, when lowering knows it. `how` is what the use does:
     it reads the local, it takes it (`taken`), or a `nom self` method takes it as its
-    receiver (`receiver`), or it reads a part of an element (`element`), which views the
-    storage of its array. `apart` is false when the use and the move are one SLIR
+    receiver (`receiver`), it reads a part of an element (`element`), which views the
+    storage of its array, it stores into a part of the local (`store`), or the SLIR
+    statement reads it with no operand of its own (`statement`: a bound check, a length). `apart` is false when the use and the move are one SLIR
     statement: two takes of one call."""
     code: str
     use: Span
@@ -80,9 +81,11 @@ def one_error_per_move(faults: list[MoveFault],
     """One move is one error (#1443, #1640, #995): the faults to report, and the reads in
     place that the error of a view gets as notes.
 
-    A use that the source writes before the move, in the same statement, and that a later
+    A use that the source writes before the move (it ends where the move begins, or before),
+    in the same statement, and that a later
     SLIR statement makes, reads or takes the local where it is after the move ran: it is a
-    read in place. Two takes of one call are no read in place (#1620). The reads in place
+    read in place. Two takes of one call, a store after its value and a read that has only
+    the span of its SLIR statement are no read in place (#1620). The reads in place
     of a move that the check of a view tells (`told`: the local, the span of the change, and
     the header of the walk of a `foreach` when the view is one) are notes of that error; the
     reads in place of any other move make one CE2401. A move or a `destroy` that the check
@@ -95,7 +98,10 @@ def one_error_per_move(faults: list[MoveFault],
     for local, span, loan in told:
         loans.setdefault((local, _at(span)), []).extend(() if loan is None else (loan,))
     early = [fault for fault in faults if fault.code == er.ERR.CE2405.code and fault.apart
-             and _inside(fault.use, fault.statement) and _at(fault.use) < _at(fault.moved_at)]
+             and fault.how not in ("store", "statement")
+             and _inside(fault.use, fault.statement)
+             and (fault.use.end_line, fault.use.end_col) <= (fault.moved_at.line,
+                                                             fault.moved_at.col)]
     attached = [fault for fault in early if (fault.local, _at(fault.moved_at)) in loans]
     for fault in early:
         loans.setdefault((fault.local, _at(fault.moved_at)), [])
@@ -235,16 +241,16 @@ class _Moves:
         if isinstance(part, p.Move):
             self.move(held, part, span)
         elif isinstance(part, p.Copy):
-            self.read(held, part.place, part.span or span)
+            self.read(held, part.place, part.span or span, "" if part.span else "statement")
         else:
-            self.read(held, part, span)
+            self.read(held, part, span, "statement")
 
     def indexes(self, held: _State, place: p.Place, span: Span) -> None:
         """The local of each index of `place`, read before the place."""
         for local in p.locals_read(place)[1:]:
             self.used(held, local, span)
 
-    def read(self, held: _State, place: p.Place, span: Span) -> None:
+    def read(self, held: _State, place: p.Place, span: Span, how: str = "") -> None:
         self.indexes(held, place, span)
         root = p.root_of(place)
         if not isinstance(root, p.Local):
@@ -252,7 +258,8 @@ class _Moves:
         local = root.id
         if self.taken_in.get(local) == self.step and self.another_part(held, local, place):
             return
-        self.used(held, local, span, "element" if p.in_an_element(place) else "read")
+        self.used(held, local, span,
+                  how or ("element" if p.in_an_element(place) else "read"))
 
     def move(self, held: _State, operand: p.Move, span: Span) -> None:
         place = operand.place
@@ -287,7 +294,7 @@ class _Moves:
         if isinstance(place, p.Local):
             self.end(held, place.id)
             return
-        self.read(held, place, span)
+        self.read(held, place, span, "store")
 
     def end(self, held: _State, local: LocalId, keep: bool = False) -> None:
         """The take of `local` ends; without `keep` the local holds a new value, or none."""

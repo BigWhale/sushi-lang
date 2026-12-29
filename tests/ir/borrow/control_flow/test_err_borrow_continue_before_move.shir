@@ -9,7 +9,6 @@ ShirBody eat
 ShirBody skip
   params : [(_0 "n": i32, Guaranteed)]
   locals : [_1 "i": i32, _2 "line": string]
-  cond_moved : [_2]
   block  :
     Assign(LocalRef(_1), adopt Lit(0), is_init: true)
     Loop(Cond(Binary(<, LocalRef(_1), LocalRef(_0))), [Assign(LocalRef(_2), adopt Interp(["", LocalRef(_1), ""]), is_init: true), Assign(LocalRef(_1), adopt Binary(+, LocalRef(_1), Lit(1)), is_init: false), If(Binary(==, LocalRef(_1), Lit(2)), then: [Continue]), ExprStmt(Call(Free(@eat), [(move LocalRef(_2), Owned)]))])

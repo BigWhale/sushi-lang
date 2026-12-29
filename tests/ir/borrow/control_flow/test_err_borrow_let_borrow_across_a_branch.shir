@@ -11,7 +11,6 @@ ShirBody look
 ShirBody change
   params : [(_0 "text": string, Guaranteed), (_1 "reset": bool, Guaranteed)]
   locals : [_2 "view": string]
-  cond_moved : [_0]
   loans  : [_2: {_0}]
   block  :
     Assign(LocalRef(_2), reject LocalRef(_0), is_init: true)

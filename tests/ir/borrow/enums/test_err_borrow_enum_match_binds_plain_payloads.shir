@@ -21,7 +21,6 @@ ShirBody inner
 ShirBody towel
   params : [(_0 "n": i32, Guaranteed)]
   locals : [_1 "msg": string, _2 "m": Maybe@(i32), _3 "k": i32]
-  cond_moved : [_1]
   block  :
     Assign(LocalRef(_1), adopt Interp(["", LocalRef(_0), " towels"]), is_init: true)
     Assign(LocalRef(_2), adopt EnumInit(@Maybe, "Some", [adopt LocalRef(_0)]), is_init: true)

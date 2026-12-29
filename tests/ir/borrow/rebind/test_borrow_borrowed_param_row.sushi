@@ -5,7 +5,7 @@
 #
 # A by-value parameter that owns starts as a local that is moved on every path, because
 # the callee does not own the value of the caller (ir.md 7.9). A rebind on some paths and
-# not on others gives it a `cond_moved` row: in `pick` at the exit, in `again` at the
+# not on others gives it a drop flag in SLIR: in `pick` at the exit, in `again` at the
 # second rebind. A rebind on every path gives none (`each`).
 fn pick(string s, bool fresh) ~:
     if (fresh):

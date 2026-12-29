@@ -71,7 +71,7 @@ def indirect(low: Lowering, node: e.Call, callee: Indirect) -> st.SlirCallee:
     value = callee.value
     base = (agg.place_of(low, value) if isinstance(value, _PLACES)
             else p.Local(low.temporary(low.value(value), low.type_of(value), value.loc)))
-    return st.Indirect(p.Copy(p.Field(base, index)))
+    return st.Indirect(p.Copy(p.Field(base, index), value.loc))
 
 
 def environment_struct(types: Sequence[Type]) -> StructType:
