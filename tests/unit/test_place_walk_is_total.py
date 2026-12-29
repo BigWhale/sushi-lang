@@ -63,6 +63,8 @@ _NOT_A_ROOT_WALK = {
     ("sushi_lang/semantics/slir/borrowck/touches.py", "through"),
     ("sushi_lang/semantics/slir/borrowck/views.py", "_blind"),
     ("sushi_lang/semantics/slir/borrowck/views.py", "overlaps_within"),
+    # The type of a SLIR place that a drop names, for the `var` rows of its `Drop` bodies.
+    ("sushi_lang/semantics/slir/lower.py", "_type_of_place"),
 }
 
 
