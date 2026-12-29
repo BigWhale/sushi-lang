@@ -253,6 +253,10 @@ def substitute_type_params(ty: Type, substitution: dict[str, Type]) -> Type:
         return ReferenceType(referenced_type=substituted_ref, mutability=ty.mutability)
 
     elif isinstance(ty, IteratorType):
+        from sushi_lang.semantics.generics.iterators import written_receiver
+        receiver = written_receiver(ty, substitution)
+        if receiver is not None:
+            return receiver
         # `replace`, so the item mode and the written spelling ride along.
         return replace(ty, element_type=substitute_type_params(ty.element_type, substitution))
 

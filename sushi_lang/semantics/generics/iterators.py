@@ -37,6 +37,36 @@ TEXT_ITERATORS: Mapping[str, int] = MappingProxyType({
 SPLIT = "split"
 
 
+def _receiver_key(name: str) -> str:
+    """The key of the receiver of a copy in a substitution. A `@` is in no parameter name."""
+    return f"{ITERATOR_BASE}@({name})"
+
+
+def receiver_entry(template: Any, receiver: Any) -> Dict[str, Type]:
+    """The receiver of a copy of an `extend@(T) Iterator@(T)` template, under the key that
+    a written `Iterator@(T)` of the copy reads (`written_receiver`). Empty for any other
+    template or receiver.
+
+    `T` is the value type of the item in each mode (docs/design/iteration.md, ruling 13),
+    so a written `Iterator@(T)` with no mode is the type of `self`, its item mode
+    included (#1657). An `Iterator@(peek T)` template names its mode itself.
+    """
+    shape = getattr(getattr(template, "decl", None), "target_shape", None)
+    if (shape is None or shape.lends or not shape.param_names
+            or not isinstance(receiver, IteratorType) or not receiver.peeks):
+        return {}
+    return {_receiver_key(shape.param_names[0]): receiver}
+
+
+def written_receiver(ty: IteratorType, substitution: Mapping[str, Any]) -> Optional[Type]:
+    """The receiver that a written `Iterator@(T)` names in a copy (`receiver_entry`), or
+    None."""
+    name = getattr(ty.element_type, "name", None)
+    if ty.peeks or not isinstance(name, str):
+        return None
+    return substitution.get(_receiver_key(name))
+
+
 def produces_from_a_container(family: Optional[str], method: str, arity: int) -> bool:
     """Is a call of the built-in method `method` of `family`, with `arity` arguments, a
     producer over a container? Each stage that walks SHIR asks this one rule."""

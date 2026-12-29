@@ -156,9 +156,11 @@ def substituted_extension_signature(validator: 'TypeValidator', template, receiv
     template, a method-generic template, and a generic-target template in a template
     check (#1070). It interns what the signature names (risk 1) and writes no table.
     """
+    from sushi_lang.semantics.generics.iterators import receiver_entry
     from sushi_lang.semantics.generics.types import substitute_type_params
     from sushi_lang.semantics.passes.collect.functions import ExtensionMethod, Param
 
+    substitution = {**substitution, **receiver_entry(template, receiver_type)}
     ret = (substitute_type_params(template.ret_type, substitution)
            if template.ret_type is not None else None)
     err = (substitute_type_params(template.err_type, substitution)

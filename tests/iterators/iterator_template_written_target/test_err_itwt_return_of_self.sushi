@@ -1,0 +1,12 @@
+# A return written `Iterator@(T)` in a method of `extend@(T) Iterator@(T)` has the type of
+# `self`. The template applies to an iterator that lends its items too, so a return of
+# `self` is refused at the template, with no call.
+# EXPECT_ERROR_CODES_EXACT: CE2411
+use <collections/iter>
+
+extend@(T) Iterator@(T) again(nom self) Iterator@(T):
+    return self
+
+fn main() i32:
+    println(1)
+    return 0

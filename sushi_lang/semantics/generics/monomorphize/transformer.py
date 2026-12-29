@@ -172,6 +172,10 @@ class TypeSubstitutor:
         # The item mode and the written spelling ride along. The mode of a plain item is
         # settled where the instance is checked (`generics/iterators.py`).
         if isinstance(ty, IteratorType):
+            from sushi_lang.semantics.generics.iterators import written_receiver
+            receiver = written_receiver(ty, substitution)
+            if receiver is not None:
+                return receiver
             return replace(ty, element_type=self.substitute_type(ty.element_type, substitution))
 
         # A NAMED type is terminal: its interned name already IS (declaration, type

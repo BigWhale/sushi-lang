@@ -7,6 +7,7 @@ from typing import Callable, Dict, Iterator, Optional, Tuple, Set, TYPE_CHECKING
 from sushi_lang.semantics.ast import ExtendDef
 from sushi_lang.semantics.typesys import DynamicArrayType, EnumType, Type, StructType
 from sushi_lang.semantics.generics.types import TemplateId, substitute_type_params
+from sushi_lang.semantics.generics.iterators import receiver_entry
 from sushi_lang.semantics.generics.monomorphize.transformer import substituted_param
 from sushi_lang.semantics.generics.extension_targets import (
     CONCRETE_EXTENSION_TARGETS, extend_header, extension_template_id, instantiation_key,
@@ -117,6 +118,7 @@ def monomorphize_extension_method(
     substitution = _type_substitution(generic_method.type_params, type_args)
     substitution.update(_type_substitution(generic_method.method_type_param_names,
                                            method_type_args))
+    substitution.update(receiver_entry(generic_method, concrete_target_type))
     with cutting(substitutor, generic_method.filename, concrete_target_type):
         concrete = substitute_signature(generic_method.decl, substitution, substitutor)
     # The record holds the written types with the constraints of their type parameters.

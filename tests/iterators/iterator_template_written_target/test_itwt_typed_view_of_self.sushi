@@ -1,0 +1,23 @@
+# In a method of `extend@(T) Iterator@(T)`, a written `Iterator@(T)` is the type of `self`,
+# its item mode included, so a typed view of `self` is legal in each item mode.
+# EXPECT_STDOUT_EXACT: "x 1\nx 1\nx 1\n"
+# EXPECT_NO_LEAKS: true
+use <collections/iter>
+
+extend@(T) Iterator@(T) seen(peek self) i32:
+    return 1
+
+extend@(T) Iterator@(T) o(poke self) ~:
+    let peek Iterator@(T) c = self
+    println("x {c.seen()}")
+
+fn main() i32:
+    let string text = "a b".concat("")
+    let Iterator@(peek string) w = text.split_whitespace()
+    w.o()
+    let string[] names = from(["ann".concat("")])
+    let Iterator@(string) owned = names.iter().clone_each()
+    owned.o()
+    let Iterator@(i32) r = 0..3
+    r.o()
+    return 0
