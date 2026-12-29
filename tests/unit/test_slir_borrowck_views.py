@@ -168,3 +168,13 @@ def test_the_length_of_a_walk_is_reached_by_a_change_of_the_container_only():
     walk = [_live(2), _begin(2, _local(1)), _set(2, r.Len(_local(1)))]
     assert _check(*walk, _poke(zero), _read(READS[0]), types=types) == []
     assert len(_check(*walk, _poke(_local(1)), _read(READS[0]), types=types)) == 1
+
+
+def test_a_view_of_a_view_reads_the_loans_of_the_first_view():
+    read_four = st.Call(_local(3), st.Direct("unit$read", "read"), ((_copy(4), GUARANTEED),),
+                        READS[0])
+    function = _function([BLANK, STRING, STRING, BLANK, STRING], {2, 4}, _block(
+        0, _ret(), _live(1), _text(1), *_viewed(_local(1), _local(1)), _live(4),
+        _begin(4, _local(2)), _set(4, r.Use(_copy(2))), _poke(_local(1)), read_four))
+    faults = check_views(function, var_changes=_no_var)
+    assert [fault.view for fault in faults] == [LocalId(4)]

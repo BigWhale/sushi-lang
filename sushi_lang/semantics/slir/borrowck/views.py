@@ -98,7 +98,8 @@ def check_views(function: SlirFunction, *,
                         found = [] if _keeps_the_storage(node) else [
                             change for change in found if change.frees or change.is_move]
                     hit = _first_hit(found, [begins[at] for at in sorted(regions)], addresses,
-                                     _reads_the_spine(function, view))
+                                     _reads_the_spine(function, view),
+                                     _loans_of_views(begun, begins))
                     if hit is None:
                         continue
                     seen.add(view)
@@ -174,15 +175,43 @@ def _key(span: Span) -> tuple[int, int, int, int]:
     return (span.line, span.col, span.end_line, span.end_col)
 
 
+def _loans_of_views(begun: dict[LocalId, list[_At]], begins: dict[_At, st.BeginBorrow]
+                    ) -> dict[LocalId, tuple[p.Place, ...]]:
+    """The loans of the open regions of each view of a path."""
+    return {view: tuple(loan for at in ats for loan in begins[at].loans)
+            for view, ats in begun.items()}
+
+
+def _closure(loan: p.Place, addresses: dict[LocalId, tuple[p.Place, ...]],
+             views: dict[LocalId, tuple[p.Place, ...]]) -> list[p.Place]:
+    """`loan`, each place that it names through an address local, and the loans of each
+    view local under it that is no address local: a view of a view reads the storage of the
+    first view. An address local names its place exactly (`through`)."""
+    found: list[p.Place] = []
+    work = [loan]
+    while work and len(found) < 64:
+        each = work.pop()
+        if each in found:
+            continue
+        found.append(each)
+        work += through(each, addresses)
+        root = p.root_of(each)
+        if isinstance(root, p.Local) and root.id in views and root.id not in addresses:
+            work += views[root.id]
+    return found
+
+
 def _first_hit(changes: list[Touch], regions: list[st.BeginBorrow],
-               addresses: dict[LocalId, tuple[p.Place, ...]], spine: bool = False
+               addresses: dict[LocalId, tuple[p.Place, ...]], spine: bool = False,
+               views: Optional[dict[LocalId, tuple[p.Place, ...]]] = None
                ) -> Optional[tuple[Touch, st.BeginBorrow]]:
     """The first change that reaches a loan of a region. A loan of an address local is
-    also a loan of each place that the local names: a view of a reference reads them."""
+    also a loan of each place that the local names: a view of a reference reads them. A
+    loan of a view local is also a loan of each loan of that view."""
     for change in changes:
         for region in regions:
             loans = [found for loan in region.loans
-                     for found in (loan, *through(loan, addresses))]
+                     for found in _closure(loan, addresses, views or {})]
             if any(_reaches(change, loan, spine) for loan in loans):
                 return change, region
     return None
