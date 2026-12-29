@@ -1679,8 +1679,11 @@ owning local; where two paths that meet at a join give a local two states, it gi
 drop flag (`DropPlacement.join`, `slir/drops.py`; [the IR design](../design/ir.md), 8.10). A use
 after a move is the check of a move on SLIR (rule 4). Two facts of a move stay in the pass, for
 its own rules (`BorrowChecker`): a move in the open statement ends the borrows of the statement
-(`moved_in_statement`), and a `nom` iterator parameter that a consuming use took has no loan
-over it (`moved_before`).
+(`moved_in_statement`), and a local that a consuming use took on some path, with no rebind
+after it, is `taken` (`BorrowState.taken`, a path fact of `FlowFacts`, joined by union; a path
+that returns does not reach the join). A `nom` on a taken whole local gets no CE2446, because
+the check of a move gives its one error, and a taken `nom` iterator parameter has no loan over
+it (`went_on`).
 
 ### Borrow Tracking
 
@@ -1696,7 +1699,8 @@ over it (`moved_before`).
 - `scope_loans`: one frame for each open block, with the `ScopeLoan` of each binding that the
   block declared. It holds no order of events.
 - `loop_frames`: the `break` and `continue` paths of each loop that the walk is in.
-- `moved_in_statement` and `moved_before`: the two facts of a move of rule 7.
+- `moved_in_statement`: the first fact of a move of rule 7. The second, `taken`, is on
+  `BorrowState`.
 
 The checker does not raise. Each finding goes through the reporter as a registered code
 (`self.err.emit(...)`), so one run reports every fault.

@@ -118,6 +118,9 @@ class BorrowState:
     kind: BindingKind = BindingKind.OWNED
     is_method_param: bool = False       # CE2422 names the callable: a method or a function
     owns_no_heap: bool = False
+    # A consuming use took the value on some path to here, and no rebind since gave a new
+    # one. A path fact of the walk (`flow.py`), joined by union.
+    taken: bool = False
     bound_at_span: Optional[Span] = None      # where the binding was introduced
     declared_at_span: Optional[Span] = None   # where the variable was introduced
     borrows_from: tuple[Owner, ...] = ()      # the root owners a `let`-borrow reads out of

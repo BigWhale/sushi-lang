@@ -93,7 +93,8 @@ def check_block(checker: 'BorrowChecker', block: ShirBlock,
     checker.scope_loans.append(list(frozen))
     try:
         for _index, statement in reached_statements(block, checker.body, checker.typeck):
-            errors, moved = checker.err.errors, frozenset(checker.moved_before)
+            errors = checker.err.errors
+            moved = frozenset(n for n, st_ in checker.borrow_state.items() if st_.taken)
             arms.check(checker, statement)
             reject_marked_local(checker, statement, errors, moved)
     finally:
@@ -153,6 +154,7 @@ def _check_rebind(checker: 'BorrowChecker', node: s.Assign, local: LocalId) -> N
         _reject_owned_store(checker, node.target, node.loc, node.value, offered)
     state = checker.borrow_state.get(local)
     if state is not None:
+        state.taken = False
         settle_rebound_function_value(checker, state, node.value)
         if not isinstance(state.var_type, ReferenceType):
             frame_storage.note_value(checker, state, node.value)

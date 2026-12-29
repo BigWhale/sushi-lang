@@ -363,9 +363,11 @@ def consume_named(checker: 'BorrowChecker', node: e.LocalRef, provenance: Proven
 
 def _moved(checker: 'BorrowChecker', local) -> None:
     """A consuming use moved `local`: a later borrow of it in the statement is no borrow
-    (`BorrowChecker.moved_in_statement`, `BorrowChecker.moved_before`)."""
+    (`BorrowChecker.moved_in_statement`), and the path holds it taken (`BorrowState.taken`)."""
     checker.moved_in_statement.add(local)
-    checker.moved_before.add(local)
+    state = checker.borrow_state.get(local)
+    if state is not None:
+        state.taken = True
 
 
 def bind(checker: 'BorrowChecker', node: s.Assign, dest: BorrowState) -> None:

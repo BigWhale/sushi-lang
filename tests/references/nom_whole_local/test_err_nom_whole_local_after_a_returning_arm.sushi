@@ -1,0 +1,18 @@
+# A move on a path that returns does not reach the code after the `if`, so a later `nom`
+# on the whole local is the marker with no meaning (CE2446), not a use after a move.
+# EXPECT_ERROR_CODES_EXACT: CE2446
+
+fn eat(nom string[] s) ~:
+    println(s.len())
+
+fn run(bool early) i32:
+    let string[] s = from(["a{1}"])
+    if (early):
+        eat(nom s)
+        return 1
+    let string[] t = nom s
+    println(t.len())
+    return 0
+
+fn main() i32:
+    return run(false)

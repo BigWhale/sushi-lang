@@ -2564,8 +2564,10 @@ CE2435 for the receiver of a `nom self` method, or CE2406. The check runs on the
 body, so a body that failed typecheck, or a program with an error outside the checks on
 SLIR, gets no move fault until the other error is fixed. Two facts of a move stay in
 `borrow`, for its own rules: a move in the open statement ends the borrows of the statement
-(`moved_in_statement`), and a `nom` iterator parameter that a consuming use took has no loan
-over it (`moved_before`). A `Guaranteed` parameter that owns holds the value of the caller:
+(`moved_in_statement`), and a local that a consuming use took on some path, with no rebind
+after it (`BorrowState.taken`, a path fact of `FlowFacts`, joined by union), gets no CE2446 for a
+`nom` on it (the check of a move gives its one error) and, for a `nom` iterator parameter, no
+loan over it (`went_on`). A `Guaranteed` parameter that owns holds the value of the caller:
 a rebind gives it a value of its own (8.10, rule 5), but a use of it stays a borrow, so a
 `nom` and a `return` of it are [CE2411](../error-catalog.md#ce2411).
 

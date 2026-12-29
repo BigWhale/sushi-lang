@@ -36,12 +36,17 @@ class FlowFacts:
     # rebind of a view reads no other view that a round can rebind: rule S9 freezes it. So
     # one discovery round finds each entry.
     frame_views: tuple = ()
+    # The locals that a consuming use took on some path, with no rebind after it. No check
+    # reads it as a move state (the check of a move is on SLIR): a marked whole local in it
+    # gets no CE2446, and a `nom` iterator parameter in it has no loan (`went_on`).
+    taken: frozenset[LocalId] = frozenset()
 
     def __or__(self, other: "FlowFacts") -> "FlowFacts":
         """Join two paths: intersection for permission, union for the frame views."""
         return FlowFacts(
             owns_no_heap=self.owns_no_heap & other.owns_no_heap,
             frame_views=_union_by_name(self.frame_views, other.frame_views),
+            taken=self.taken | other.taken,
         )
 
     def without(self, names: frozenset[LocalId]) -> "FlowFacts":
@@ -51,6 +56,7 @@ class FlowFacts:
         return FlowFacts(
             owns_no_heap=self.owns_no_heap - names,
             frame_views=tuple(e for e in self.frame_views if e[0] not in names),
+            taken=self.taken - names,
         )
 
     @staticmethod
@@ -87,6 +93,7 @@ def snapshot_flow(checker: 'BorrowChecker') -> FlowFacts:
     return FlowFacts(
         owns_no_heap=frozenset(n for n, s in states if s.owns_no_heap),
         frame_views=tuple((n, s.frame_view) for n, s in states if s.frame_view is not None),
+        taken=frozenset(n for n, s in states if s.taken),
     )
 
 
@@ -95,4 +102,5 @@ def restore_flow(checker: 'BorrowChecker', facts: FlowFacts) -> None:
     frame_views = dict(facts.frame_views)
     for name, state in checker.borrow_state.items():
         state.owns_no_heap = name in facts.owns_no_heap
+        state.taken = name in facts.taken
         state.frame_view = frame_views.get(name)

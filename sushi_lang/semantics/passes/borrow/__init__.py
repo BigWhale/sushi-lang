@@ -129,11 +129,6 @@ class BorrowChecker:
         # The locals that a consuming use of the open statement moved: a later borrow of one
         # in the statement is no borrow, and a later use is the check of a move on SLIR.
         self.moved_in_statement: Set[Owner] = set()
-        # Each local that a consuming use moved, in the order of the walk, on some path. No
-        # check reads it as a move state: a `nom` iterator parameter in it is held by its
-        # taker, so no later loan is over it (iteration.md ruling 10), and a marked whole
-        # local in it has the use after a move of SLIR as its one error, not CE2446.
-        self.moved_before: Set[Owner] = set()
         # Each call that CE2444 refuses at the call: its answer views storage that it freed.
         self.freed_answers: Set[ShirId] = set()
         # The new values of the statement that a `Drop` body can change a `var` for, and the
@@ -206,7 +201,6 @@ class BorrowChecker:
         self.try_operands = set()
         self.refused_writes = set()
         self.moved_in_statement = set()
-        self.moved_before = set()
         self.freed_answers = set()
 
     def _leave(self) -> None:
