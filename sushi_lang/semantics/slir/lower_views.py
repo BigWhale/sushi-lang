@@ -344,6 +344,13 @@ def _loan_place(low: Lowering, owner: ShirLocalId | str, steps: tuple[str, ...],
                           else low.locals[place.id.index].ty if isinstance(place, p.Local)
                           else low.typeck.local_type(owner) if isinstance(owner, ShirLocalId)
                           else None)
+    return place_of_steps(place, ty, steps)
+
+
+def place_of_steps(place: p.Place, ty: Optional[Type], steps: tuple[str, ...]) -> p.Place:
+    """The part of `place`, of type `ty`, that the steps of a loan or a `var` row name (the
+    fields of the borrow pass). A step that names no field of a struct, no slot of an enum
+    variant and no key of a map ends the place."""
     for step in steps:
         if step == "[key]":
             return p.Index(place, p.KEY_SLOT)

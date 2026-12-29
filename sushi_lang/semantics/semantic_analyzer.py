@@ -1029,7 +1029,7 @@ class SemanticAnalyzer:
                          failed=lambda: errors_beyond_the_check(
                              d.code for d in (*self.reporter.items, *reporter.items)
                              if d.kind == "error"),
-                         reporter=reporter)
+                         reporter=reporter, var_changes=self.var_changes)
         borrow = BorrowChecker(reporter, tables=self.tables, shir=self.shir,
                                next_stage=slir.lower_body,
                                destroy_effects=self.destroy_effects,

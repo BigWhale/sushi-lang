@@ -50,7 +50,7 @@ class Fault:
 
 
 def check_views(function: SlirFunction, *,
-                var_changes: Callable[[st.Assign | st.Call],
+                var_changes: Callable[[st.SlirStatement],
                                        tuple[tuple[p.Place, bool], ...]]
                 ) -> list[Fault]:
     """Each fault of `function`, in the order of its blocks and statements."""

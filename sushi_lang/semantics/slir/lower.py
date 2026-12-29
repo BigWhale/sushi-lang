@@ -104,8 +104,10 @@ from sushi_lang.semantics.slir.borrowck.report import report
 from sushi_lang.semantics.slir.borrowck.views import check_views
 from sushi_lang.semantics.slir.verify import SlirVerifier
 from sushi_lang.semantics.generics.types import TypeParameter
+from sushi_lang.semantics.passes.var_changes import VarChangeSummary
 from sushi_lang.semantics.typesys import (
-    BorrowMode, BuiltinType, ReferenceType, Type, UnknownType, deref_type, owns_resource)
+    BorrowMode, BuiltinType, ReferenceType, StructType, Type, UnknownType, deref_type,
+    owns_resource)
 from sushi_lang.semantics.unit_symbols import declaring_unit
 
 if TYPE_CHECKING:
@@ -128,6 +130,7 @@ class SlirStage:
     failed: Callable[[], bool]
     reporter: Optional[Reporter] = None
     verifier: SlirVerifier = field(default_factory=SlirVerifier)
+    var_changes: Optional[VarChangeSummary] = None
 
     def lower_body(self, decl: object, body: ShirBody, *, tables: SymbolTables,
                    filename: Optional[str], refused: bool = False) -> None:
@@ -150,7 +153,7 @@ class SlirStage:
                                   overflow=self.overflow)
         faulty = False
         for each in (function, *function.lifted):
-            faults = check_views(each, var_changes=_var_rows)
+            faults = check_views(each, var_changes=_var_rows(each, self.var_changes))
             if faults and self.reporter is not None:
                 report(self.reporter, each, faults)
             faulty = faulty or bool(faults)
@@ -161,12 +164,61 @@ class SlirStage:
         self.slir.record(body.fn_id, function)
 
 
-def _var_rows(node: st.Assign | st.Call) -> tuple[tuple[p.Place, bool], ...]:
-    """The unit `var`s that a call or a user operator can change: the row of `borrow` that
-    the lowering wrote."""
-    if isinstance(node, st.Call):
-        return node.vars_changed
-    return node.rvalue.vars_changed if isinstance(node.rvalue, r.Binary) else ()
+VarRows: TypeAlias = Callable[[st.SlirStatement], tuple[tuple[p.Place, bool], ...]]
+
+
+def _var_rows(function: SlirFunction, summary: Optional[VarChangeSummary]) -> VarRows:
+    """The unit `var`s that a statement of `function` can change: the row of `borrow` that
+    the lowering wrote on a call or a user operator, and each `var` that a `Drop` body in the
+    type of a dropped value changes (`passes/var_changes.py`). A `var` that no view of the
+    function reads has no row: its change is no fault."""
+    homes = _viewed_vars(function)
+
+    def rows(node: st.SlirStatement) -> tuple[tuple[p.Place, bool], ...]:
+        if isinstance(node, st.Call):
+            return node.vars_changed
+        if isinstance(node, st.Assign):
+            return node.rvalue.vars_changed if isinstance(node.rvalue, r.Binary) else ()
+        if (not isinstance(node, (st.Drop, st.DropIfSet)) or summary is None
+                or summary.is_empty or not homes):
+            return ()
+        ty = _type_of_place(function, node.place)
+        changes = summary.of(summary.drops_of(deref_type(ty))) if ty is not None else ()
+        return tuple(dict.fromkeys(
+            (views.place_of_steps(homes[change.symbol], homes[change.symbol].ty,
+                                  change.place.fields), change.moves_storage)
+            for change in changes if change.symbol in homes))
+    return rows
+
+
+def _viewed_vars(function: SlirFunction) -> dict[str, p.Global]:
+    """The `Global` of each `var` that a loan of a view, or the place of a `Ref`, names."""
+    found: dict[str, p.Global] = {}
+    for block in function.blocks:
+        for stmt in block.statements:
+            places: tuple[p.Place, ...] = ()
+            if isinstance(stmt, st.BeginBorrow):
+                places = stmt.loans
+            elif isinstance(stmt, st.Assign) and isinstance(stmt.rvalue, r.Ref):
+                places = (stmt.rvalue.place,)
+            for place in places:
+                root = p.root_of(place)
+                if isinstance(root, p.Global):
+                    found.setdefault(root.symbol, root)
+    return found
+
+
+def _type_of_place(function: SlirFunction, place: p.Place) -> Optional[Type]:
+    """The type of a local, a `var`, or a field of a struct of one; else None."""
+    if isinstance(place, p.Local):
+        return function.locals[place.id.index].ty
+    if isinstance(place, p.Global):
+        return place.ty
+    if isinstance(place, p.Field) and not isinstance(place, p.Capture):
+        base = _type_of_place(function, place.base)
+        if isinstance(base, StructType) and place.index < len(base.fields):
+            return base.fields[place.index][1]
+    return None
 
 
 @dataclass(slots=True)

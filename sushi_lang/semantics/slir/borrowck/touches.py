@@ -36,12 +36,16 @@ class Touch:
 
 def touches(node: st.SlirStatement | tm.SlirTerminator, *,
             addresses: Mapping[LocalId, tuple[p.Place, ...]],
-            var_changes: Callable[[st.Assign | st.Call], tuple[tuple[p.Place, bool], ...]]
+            var_changes: Callable[[st.SlirStatement], tuple[tuple[p.Place, bool], ...]]
             ) -> Iterator[Touch]:
     """Each place that `node` changes. A place under the `Deref` of an address local is also
     the same part of each place that its `Ref`s name."""
     if isinstance(node, (st.Drop, st.DropIfSet)):
         yield from _each(node.place, True, False, node.span, node.origin, addresses)
+    if not isinstance(node, (st.Assign, st.Call, st.Drop, st.DropIfSet)):
+        return
+    for place, frees in var_changes(node):
+        yield Touch(place, frees, False, node.span, st.ChangeOrigin.VAR_BY_CALL)
     if not isinstance(node, (st.Assign, st.Call)):
         return
     origin = node.origin
@@ -57,8 +61,6 @@ def touches(node: st.SlirStatement | tm.SlirTerminator, *,
         for operand, convention in node.args:
             if isinstance(operand, p.Copy) and convention is Convention.INOUT:
                 yield from _each(operand.place, True, False, node.span, origin, addresses)
-    for place, frees in var_changes(node):
-        yield Touch(place, frees, False, node.span, st.ChangeOrigin.VAR_BY_CALL)
 
 
 def _each(place: p.Place, frees: bool, is_move: bool, span: Span,

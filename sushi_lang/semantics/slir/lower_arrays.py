@@ -109,10 +109,15 @@ def view(low: Lowering, base: p.Place, node: e.Slice) -> p.Place:
     (`_exclusive_end`). RE2028 prints the bounds as written, `a..b` or `a..=b`. The open
     slice `a[i..]` ends at the length, so its check is `0 <= start <= len`, and its message
     gives the length as the end. A string is a `_char_view`: its bounds and its length are
-    counts of characters."""
+    counts of characters. An owning base that a bound can change goes into a view local
+    first (`agg.settled`), so the check of a view sees the change."""
     span = node.loc
-    start = index_operand(low, node.start)
     ty = low.type_of(node.base)
+    if low.owns(ty):
+        bounds = [bound for bound in (node.start, node.end) if bound is not None]
+        settled = agg.settled(low, node.base, p.Copy(base), bounds)
+        base = settled.place if isinstance(settled, p.Copy) else base
+    start = index_operand(low, node.start)
     written = None if node.end is None else index_operand(low, node.end)
     dots = p.Const(k.text("..=" if node.inclusive else ".."))
     end = written

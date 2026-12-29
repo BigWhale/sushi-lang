@@ -82,3 +82,9 @@ def test_a_user_operator_that_changes_a_var_touches_the_place_of_its_row():
     stmt = st.Assign(_local(3), r.Binary("==", _copy(1), _copy(2), user=True), SPAN)
     found = _of(stmt, var_changes=lambda node: ((p.Global("unit$G", I32), True),))
     assert Touch(p.Global("unit$G", I32), True, False, SPAN, st.ChangeOrigin.VAR_BY_CALL) in found
+
+
+def test_a_drop_whose_drop_body_changes_a_var_touches_the_place_of_its_row():
+    stmt = st.Drop(_local(1), SPAN, st.ChangeOrigin.SCOPE_END)
+    found = _of(stmt, var_changes=lambda node: ((p.Global("unit$G", I32), True),))
+    assert Touch(p.Global("unit$G", I32), True, False, SPAN, st.ChangeOrigin.VAR_BY_CALL) in found
