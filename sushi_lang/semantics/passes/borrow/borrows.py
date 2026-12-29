@@ -260,7 +260,7 @@ def _viewed_places(checker: 'BorrowChecker', value: e.ShirExpr) -> tuple[e.ShirE
     reads what the receiver reads. Every other source of a call with a `peek` return, an
     argument or a `poke self` receiver, has its borrow for the statement already. A lent
     iterator reads what each of its inputs reads (`iterator_inputs`), and the name of one is a
-    binding: a change of an owner ends it (`calls.reject_borrow_read_by_the_change`). Any
+    binding: a change of an owner while it is live is the check of a view on SLIR. Any
     other value is itself."""
     call = borrowed_call(checker, value)
     while call is not None:

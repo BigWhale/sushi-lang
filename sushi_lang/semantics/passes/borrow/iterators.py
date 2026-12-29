@@ -281,7 +281,7 @@ def settle_iterator_call(checker: 'BorrowChecker', node: e.Call, callee: Builtin
 
 
 def _record_clone_owners(checker: 'BorrowChecker', clone: e.Call) -> None:
-    """The row that ends the region of a view after its clone (`value_ends.held_parts`). A
+    """The row that ends the region of a view after its clone (`lower_views.held_parts`). A
     clone that reads a temporary has no row, so it holds its receiver."""
     found = loans.loans_of(checker, clone)
     copied = loans.clone_copies(checker, clone, found)

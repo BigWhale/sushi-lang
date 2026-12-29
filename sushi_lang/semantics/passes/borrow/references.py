@@ -3,9 +3,8 @@
 A reference `let` (`let peek T x = <place>`, `let poke T x = <place>`, #409) and a `peek` or
 `poke` binder of a pattern (#300, #788) point INTO a place. The state of each keeps its
 reference type, so a write through a `peek` reference is CE2408 and a consuming use of a
-reference is CE2411. Each freezes the root of its place, its owner, to its last use: a
-change of the owner before a later use is CE2412, and the reference has a region row
-(`regions.py`). One `poke` reference of an owner at a time (CE2403), and no `peek` reference
+reference is CE2411. Each records the root of its place, its owner, as a loan: a change
+of the owner before a later use is CE2412, by the check of a view on SLIR (`slir/borrowck/`). One `poke` reference of an owner at a time (CE2403), and no `peek` reference
 beside a `poke` one (CE2407); the binders of one pattern that point into disjoint slots
 share. A `poke` reference into a place that a `peek` reference roots is CE2408.
 

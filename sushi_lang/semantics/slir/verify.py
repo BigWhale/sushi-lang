@@ -30,7 +30,7 @@ other than a `string` into an `Owned` argument, and a registered `RExxxx` for a 
 one operand of the type that each printf conversion of its text takes. The type of a place
 also gives its root local, so a `Move` of a projection is a `Move` of its root.
 
-Then `verify_regions.py` checks the view locals and the borrow regions, and the dataflow of
+Then `verify_regions.py` checks the view locals and the address locals, and the dataflow of
 `verify_flow.py` checks the moves and the drops of each local on each path. A view local
 owns nothing, so the rule of the drops does not read it. The checks of a call are in
 `verify_calls.py`, the checks of an array value, a length and a slice in `verify_arrays.py`,

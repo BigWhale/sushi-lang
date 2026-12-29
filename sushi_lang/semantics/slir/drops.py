@@ -63,7 +63,7 @@ class _Scope:
 class OpenRegion:
     """The borrow region of a local of an open scope: its `BorrowId`, and its loans (the
     field place of each owner). A temporary view is `spent` when a new value is made and
-    holds no part of it (`value_ends.held_parts`)."""
+    holds no part of it (`lower_views.held_parts`)."""
     view: LocalId
     id: BorrowId
     owners: tuple[p.Place, ...] = ()
