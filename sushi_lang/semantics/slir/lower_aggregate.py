@@ -88,14 +88,17 @@ def settled(low: Lowering, value: e.ShirExpr, operand: p.Operand,
     and the region lets the check of a view see a later change of the place (CE2412). A
     place of a local or a `var` that its reader reads at the end of the statement
     (`read_at_the_end`: a hole of an interpolation, which reads each hole when it joins
-    them) goes into a view local also when it is plain (#1408); a plain part of the answer of
-    a call is a copy."""
+    them) goes into a view local also when it is plain (#1408), and so does a place read
+    through a view local (the answer of a call with a `peek` return); a plain part of any
+    other answer of a call is a copy."""
     if (isinstance(operand, p.Copy)
             and (isinstance(value, (e.LocalRef, e.Field, e.Index))
                  or isinstance(operand.place, p.Global))
             and any_calls(low, later)):
+        root = p.root_of(operand.place)
         named = isinstance(walk_place(value, Step.MEMBER | Step.INDEX).node,
-                           (e.LocalRef, e.StorageRef))
+                           (e.LocalRef, e.StorageRef)) or (
+            isinstance(root, p.Local) and low.locals[root.id.index].view)
         if (read_at_the_end and named) or low.owns(low.type_of(value)):
             return _viewed(low, value, operand)
         return _copied(low, value, operand)
