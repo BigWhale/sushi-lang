@@ -347,16 +347,19 @@ dataflow. The names of the rules are the constants of `verify_rules.py`.
 | capture places | `verify_values.py` | A closure value of a wrong shape, a write of the environment, a move out of a capture. |
 | an iterator value | `verify_values.py` | Parts that do not fit the row of the iterator. |
 | a stack-state iterator never leaves | `verify_values.py` | A stack-state iterator that reaches `_0` or an owned argument. |
-| no use after a move | `verify_flow.py` | A read or a move of a local that a path moved or dropped. A drop after a move. |
+| no second owner by a copy | `verify_flow.py` | A `Copy` of an owning value into a local that gets a `Drop` or a `DropIfSet` (#1652). A `string` and a function value are the carve-outs. |
 | no use of a local outside its storage | `verify_flow.py` | A read or a move of a local that holds no value on a path. |
 | a written return slot | `verify_flow.py` | A `return` on a path that did not write `_0`. |
-| one drop or move on every path | `verify_flow.py` | An owning local must be dropped or moved one time on each path. The verifier refuses:<br>A drop two times.<br>A drop of a local that holds no value.<br>A write or a `StorageDead` while the local holds a value.<br>A `return` while the local holds a value.<br>An `inout` parameter that holds no value at a `return`.<br>A move of a parameter that the function does not own.<br>A drop of a borrowed parameter.<br>A drop flag that does not agree with the state of its local.<br>A take that leaves an owning part with no `Drop`. |
+| one drop or move on every path | `verify_flow.py` | An owning local must be dropped or moved one time on each path. The verifier refuses:<br>A drop two times.<br>A drop after a move.<br>A read after a drop.<br>A drop of a local that holds no value.<br>A write or a `StorageDead` while the local holds a value.<br>A `return` while the local holds a value.<br>An `inout` parameter that holds no value at a `return`.<br>A move of a parameter that the function does not own.<br>A drop of a borrowed parameter.<br>A drop flag that does not agree with the state of its local.<br>A take that leaves an owning part with no `Drop`. |
 | a view | `verify_regions.py` (and `verify.py`, `verify_arrays.py`) | A view local that is written by no copy, that drops or moves, or that gives an owning part to an owned argument: a view owns nothing. Which write of a view local is legal is the check of a view (`borrowck/`). |
 | an address local | `verify_regions.py` | A `Ref` that does not come before each use, or an address local that moves or drops as a whole. |
 
 The verifier has no rule of an open region. A change of an owner while a view of it is live
 is the check of a view (`semantics/slir/borrowck/`, docs/design/ir.md 8.6). It runs before
 the verifier and reports CE2412 to the user; a function with a fault goes to no verifier.
+The verifier has no rule of a use after a move either: that is the check of a move
+(`semantics/slir/borrowck/moves.py`), which runs before the check of a view and reports
+CE2405, CE2435 or CE2406.
 | no ptr at a public signature | `verify_quarantine.py` | A `ptr`, or a type that holds one, in a public signature. |
 
 ### Stated gaps

@@ -1521,7 +1521,7 @@ use.
 The pass walks the SHIR body of each declaration that `typecheck` finished with no error,
 with its `TypeckResults` ([the IR design](../design/ir.md), 7.9). Each answer is a row of
 the `OwnershipResults` of the body: the `Ownership` of each consuming use, which
-`classify()` decides one time (`consume.decide`), and the conditionally moved locals. The
+`classify()` decides one time (`consume.decide`). The
 convention of each call argument is the `TypeckResults` row of the call, and the pass does
 not derive it again. When the walk of a body ends with no error, `check_ownership` finds
 each consuming use with no row ([CE0157](../error-catalog.md#ce0157)). A construct
@@ -1605,8 +1605,11 @@ arr.destroy()
 println(arr.len())         # CE2406: use of destroyed variable 'arr'
 ```
 
-[CE2406](../error-catalog.md#ce2406) is the one diagnostic for a use after a destroy. The `borrow` pass reads the flow,
-and it covers a value of every type. (The `typecheck` pass gave CE2024 for an array at the
+[CE2406](../error-catalog.md#ce2406) is the one diagnostic for a use after a destroy. The `borrow` pass does not give
+these errors: the check of a move on SLIR (`slir/borrowck/moves.py`, [the IR design](../design/ir.md),
+8.13) reads the flow of the SLIR of the body and gives CE2405, CE2435 or CE2406, for a value of
+every type. It runs on the SLIR of a body, so a body that failed typecheck, or a program with an
+error outside the checks on SLIR, gets no such error until the other error is fixed. (The `typecheck` pass gave CE2024 for an array at the
 same position until #1137; that code is retired.)
 
 5. **A `let` reading through an owner BORROWS, and consuming or invalidating that borrow is an
@@ -1649,39 +1652,35 @@ reference binding adds the WRITE path -- a store through it reaches the owner.
 
 `check_loop_body` (`passes/borrow/statements.py`) checks the body of a `while` loop in two
 rounds. The condition runs before the body on every iteration, so it is the first step of
-each round (#1271): a move in the condition comes round the back edge as a move in the body
-does.
+each round (#1271): a fact that the condition changes comes round the back edge as a fact
+that the body changes does.
 
 - `entry`: the facts before the loop.
-- Round 1 is a discovery round: it reports no error, writes no row of `OwnershipResults` and
-  records no exit (`discovery_rounds`).
+- Round 1 is a discovery round: it reports no error and writes no row of `OwnershipResults`
+  (`discovery_rounds`).
 - `fixed_point`: `entry` joined with the facts that reach the back edge after round 1 -- the end
-  of the body and every `continue`. Round 2, the reporting round, starts here, so a move in one
+  of the body and every `continue`. Round 2, the reporting round, starts here, so a fact of one
   round is seen by the next.
 - The exit: the facts after the condition of round 2 (the condition is false) joined with every
-  `break` path of round 2. This is the state after the loop, so a move before a `break` is still
-  seen after the loop.
+  `break` path of round 2. This is the state after the loop.
 
 A `break` or a `continue` ends its path for the joins of an `if` inside the body
 (`terminates(..., leaves_round=True)`, the one path predicate of SHIR, `semantics/shir/paths.py`).
 In a `foreach`, the item of each round is a new value, so no fact about it crosses the back
-edge (`FlowFacts.without`). A change of what the walk reads is reported at the walk, and a
-move that the walk reports is not reported a second time (`move_reported_by`).
+edge (`FlowFacts.without`). A change of what the walk reads is reported at the walk. The
+facts that go round are `owns_no_heap` and the views of the frame; the moves are not facts of
+the pass (rule 7).
 
-7. **A local moved on some paths is conditionally moved**
+7. **The pass keeps no moved state**
 
-`FlowFacts` joins `moved` by union (moved on some path) and `moved_on_every_path` by
-intersection. At each EXIT of a scope -- the end of a block that the path reaches, a `return`,
-the error path of a `??`, and a `break` or a `continue` for the blocks of its loop body -- the
-pass records each local of the scope that is not moved on every path there
-(`flow.record_exit`). A rebind drops the old value of its local, so it is an exit of that
-value: a local moved on some paths only before a rebind is recorded too
-(`flow.record_rebind`). A local that is moved on some path and that an exit sees not moved on
-every path is a row of the conditionally moved locals: SLIR lowering gives it a drop flag. A
-local moved in each arm of an `if`, or before every exit, has no row and gets no drop.
-The right operand of `and` and of `or` runs on some paths only, so a move in it is a move on
-some paths: the path that skips it and the path through it join as the two blocks of an `if`
-do (`check_binary`, `passes/borrow/expressions.py`).
+The pass writes the `Ownership` of each consuming use (`move`, `adopt`, `reject`) and keeps no
+moved state and no join of it. SLIR lowering reads the `move` rows and tracks the state of each
+owning local; where two paths that meet at a join give a local two states, it gives the local a
+drop flag (`DropPlacement.join`, `slir/drops.py`; [the IR design](../design/ir.md), 8.10). A use
+after a move is the check of a move on SLIR (rule 4). Two facts of a move stay in the pass, for
+its own rules (`BorrowChecker`): a move in the open statement ends the borrows of the statement
+(`moved_in_statement`), and a `nom` iterator parameter that a consuming use took has no loan
+over it (`moved_before`).
 
 ### Borrow Tracking
 
@@ -1689,18 +1688,15 @@ do (`check_binary`, `passes/borrow/expressions.py`).
 
 - `borrow_state: Dict[LocalId, BorrowState]`: one record for each local, keyed by its
   `LocalId` (`passes/borrow/state.py`), because a hidden local has no source name. A
-  record holds the source name for a diagnostic, the `peek` and `poke` counts, `is_moved`,
-  `is_destroyed`, the owners a `let`-borrow reads out of (`borrows_from`), where the local
-  was moved, and the kind of the local (a `let`-borrow, a borrow parameter,
-  main's `args`).
+  record holds the source name for a diagnostic, the borrows of the statement, the owners a
+  `let`-borrow reads out of (`borrows_from`), and the kind of the local (a `let`-borrow, a
+  borrow parameter, main's `args`).
 - `active_borrows: Set[LocalId]`: the locals that a call borrows in the current statement.
   It is cleared for each statement.
 - `scope_loans`: one frame for each open block, with the `ScopeLoan` of each binding that the
   block declared. It holds no order of events.
-- `block_locals`: the locals that each open block declared, the parameters in the first, for
-  the exits of rule 7; `loop_frames`: the `break` and `continue` paths of each loop that the walk
-  is in; `moved_locals` and `kept_at_an_exit`, whose intersection is the row of the
-  conditionally moved locals.
+- `loop_frames`: the `break` and `continue` paths of each loop that the walk is in.
+- `moved_in_statement` and `moved_before`: the two facts of a move of rule 7.
 
 The checker does not raise. Each finding goes through the reporter as a registered code
 (`self.err.emit(...)`), so one run reports every fault.

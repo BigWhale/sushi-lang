@@ -663,7 +663,7 @@ def check_loop_body(checker: 'BorrowChecker', body: ShirBlock,
     """Check a loop body to a fixed point, so that the back edge is honoured.
 
     The discovery rounds find the facts that come round the back edge: they report no
-    error, write no row and record no exit. One discovery round is enough for the facts
+    error and write no row. One discovery round is enough for the facts
     that only grow. `owns_no_heap` only shrinks, and a binding that loses it at the back
     edge makes a move in the next round, so discovery runs again until `owns_no_heap`
     holds (#1479). The reporting round starts from the entry joined with the back edges,

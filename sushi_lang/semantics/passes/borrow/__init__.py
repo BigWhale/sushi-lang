@@ -19,10 +19,10 @@ A construct that the pass does not check is an internal error; after an error, t
 the body ends there (`AfterAnError`). The body of a constant or `var`
 initializer is walked as any other body: the constant evaluator makes its value, so a
 constant that it names is read, not moved (`consume.source_provenance`). A body that the
-walk finished with no error writes its conditionally moved locals and the loans of each view
-(`loans.write_loans`), has its table
-checked (`check_ownership`, CE0157), and goes to the stage after the pass, the SLIR
-lowering (`slir/lower.py`), where the check of a view runs (`slir/borrowck/`). A body with
+walk finished with no error writes the loans of each view (`loans.write_loans`), has its
+table checked (`check_ownership`, CE0157), and goes to the stage after the pass, the SLIR
+lowering (`slir/lower.py`), where the check of a move and the check of a view run
+(`slir/borrowck/`). A body with
 an error does not go there: it gives only the error of the pass.
 """
 

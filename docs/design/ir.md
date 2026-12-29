@@ -2017,13 +2017,11 @@ The rows of `OwnershipResults`:
   of the consumed node. A capture has no node in the body, so its
   row has the key of the capture type in 7.3: the `shir_id` of the `Lambda` and the
   `LocalId` of the captured local.
-- A conditionally moved local is a row by its `LocalId`. A local with no row is moved on
-  no path, or moved on every path, at each exit of its scope and at each rebind of it.
-  SLIR lowering reads no row to tell the two apart: it tracks the state of each owning
-  local along its walk, from the `move` rows of the consuming uses, and on the straight
-  line that state is exact (8.10, rule 3). A local gets a drop flag only where its state
-  differs between the paths that meet at a join, and such a local must have a row (8.10,
-  rule 4).
+- A moved local has no row. SLIR lowering tracks the state of each owning local along
+  its walk, from the `move` rows of the consuming uses, and on the straight line that
+  state is exact (8.10, rule 3). A local gets a drop flag only where its state differs
+  between the paths that meet at a join (8.10, rule 4). A use of a local after a move is
+  the check of a move on SLIR (`slir/borrowck/moves.py`, 8.13), not a fact of `borrow`.
 - LENT or OWNED (a bool, true for LENT) and the heap decision of a lent iterator (a bool)
   are rows by the `shir_id` of the producer call or the lazy-adapter call.
 - The owners whose storage the clone of a lent iterator reads are a row by the `shir_id` of the
@@ -2332,8 +2330,8 @@ reference type: a write through a `peek` one is [CE2408](../error-catalog.md#ce2
 it freezes the owners of the scrutinee to its last use whatever the type of the pointee
 ([CE2412](../error-catalog.md#ce2412)). A `nom` binder TAKES its payload
 (`passes/borrow/pattern_takes.py`): it is an owned local of the arm, with no region, so a
-later use after a move of it is CE2405 and a move of it on some paths of the arm gives it a
-`cond_moved` row. The match must own the scrutinee: a temporary (a FRESH value), or
+later use after a move of it is CE2405 (the check of a move on SLIR) and a move of it on
+some paths of the arm gives it a drop flag (8.10, rule 4). The match must own the scrutinee: a temporary (a FRESH value), or
 `match nom r:`; a `nom` binder under any other match is
 [CE2432](../error-catalog.md#ce2432) at the binder, with a note at the owner of the
 scrutinee, and a help that names `match nom` (or a `.clone()`, when no name owns the
@@ -2413,7 +2411,7 @@ construction) are a take when the field is ONE step off a local that the body OW
 field owns (`passes/borrow/takes.py`). The take has a `move` row (on the `Take`, or on the
 `Field` of the argument) and spends the WHOLE receiver: a consuming use of the local with
 no row of its own, so a later mention is CE2405, a live borrow of the local in the
-statement is CE2401, and a take on some paths gives the local a `cond_moved` row. A `Take`
+statement is CE2401, and a take on some paths gives the local a drop flag (8.10, rule 4). A `Take`
 of a whole local is CE2446 at the `nom`, when its statement gave no other error: the position
 consumes the local with no marker, so SLIR never reads such a `Take`. Any other
 `Take` is its place, and the marker is inert: the `Take` gets the decision of its place,
@@ -2558,32 +2556,18 @@ place: one diagnostic for each such place, at the place, which names the element
 value and its path (`p.0`), with a note at the destructure, as for `a := p.0`. A place of a plain element copies it. So a rebind of a view is its error also when
 the value owns.
 
-**The conditionally moved locals.** The state of a local holds two facts: moved on SOME
-path (the join is a union, and a use after it is CE2405) and moved on EVERY path (the join
-is an intersection). An EXIT of a scope is the end of a block that the path reaches, a
-`Return`, the error path of a `Try`, and a `Break` or a `Continue` for the blocks of its
-loop body. A rebind (an `Assign` with no `is_init`) is an exit of the OLD value of its
-local: it drops that value (8.10, rule 6), so it needs to know whether the value is live.
-At each exit, `borrow` records each local of the scope that is not moved on every path
-there, and at a rebind it records the local when the old value is moved on some paths
-and not on others; a local of a `let` is in its scope after its value, so an exit in the
-value is no exit of the local. A local that is moved on some path and that an exit sees
-not moved on every path is a row of the conditionally moved locals. So a local moved in
-each block of an `If` has no row; a local moved in one block, or moved before a `Return`
-and not on the path that goes on, or moved after a `Try` whose error path leaves with it,
-has a row; a local moved and then rebound has a row only when an exit keeps it, because
-that exit sees the new value (moved, rebound and moved again has none; 8.10, rule 3); and
-a local moved on some paths before a rebind has a row, although each exit after
-it sees the local moved on every path, because the rebind drops the old value only on the
-paths that did not move it. A `Guaranteed` parameter that owns starts as a local that is
-moved on every path, because the callee does not own the value of the caller (8.10, rule
-5): a rebind on some paths and not on others gives it a row. The state of such a
-parameter holds two more facts, apart from the moves that a use reads (CE2405): it holds
-the value of the caller on SOME path (the join is a union) and on EVERY path (the join is
-an intersection); a rebind clears both (`holds_caller_value`, `passes/borrow/state.py`). An
-exit and a rebind that see the first fact and not the second write the row
-(`passes/borrow/flow.py`). A use of the parameter stays a borrow after a rebind: a `nom`
-and a `return` of it are [CE2411](../error-catalog.md#ce2411).
+**Moves.** `borrow` keeps no moved state and no join of it. It writes the `Ownership` of
+each consuming use (`move`, `adopt`, `reject`), and SLIR lowering reads the `move` rows to
+track the state of each owning local (8.10). A use of a local after a move or a `destroy`
+on some path is the check of a move on SLIR (`slir/borrowck/moves.py`, 8.13): CE2405,
+CE2435 for the receiver of a `nom self` method, or CE2406. The check runs on the SLIR of a
+body, so a body that failed typecheck, or a program with an error outside the checks on
+SLIR, gets no move fault until the other error is fixed. Two facts of a move stay in
+`borrow`, for its own rules: a move in the open statement ends the borrows of the statement
+(`moved_in_statement`), and a `nom` iterator parameter that a consuming use took has no loan
+over it (`moved_before`). A `Guaranteed` parameter that owns holds the value of the caller:
+a rebind gives it a value of its own (8.10, rule 5), but a use of it stays a borrow, so a
+`nom` and a `return` of it are [CE2411](../error-catalog.md#ce2411).
 
 **The completeness checks.** `check_ownership` runs when `borrow` ends a body with no
 error. It reads `TypeckResults` and `LiftResults` for the positions, and it needs an
@@ -2593,8 +2577,7 @@ walk, which makes no value; a heap decision for each lent one; and a walk-in-pla
 for each `Loop` of kind `Protocol` or `IteratorValue`. A `REJECT` row is legal only at
 the four positions of a borrowed view above. The clone of an iterator and a borrowed call
 that answers an iterator (a call with a source row, 7.3, whose answer is an iterator) have
-LENT or OWNED too, and the check asks for them (`_makes_an_iterator`). The conditionally
-moved locals have no check, because no row is an answer. `check_lift`
+LENT or OWNED too, and the check asks for them (`_makes_an_iterator`). `check_lift`
 (`semantics/shir/lift_check.py`) runs when `lift` ends a body with no error, and it needs a
 symbol and an environment for each `Lambda`, a lambda in the body of a lambda too. A gap of
 either check is the internal error [CE0157](../error-catalog.md#ce0157), which names the
@@ -2603,10 +2586,7 @@ pass, the table, the answer, the class of the node, its position and the body.
 **The dump.** `--dump-shir` prints the answers of both tables in place, where a row exists:
 the `Ownership` of a consuming use as a word before the node (`move LocalRef(_0)`,
 `adopt Lit(2)`, `reject ...`), the name of the answer in lower case (not a SLIR operand,
-which is `Copy`, `Move` or `Const`); the conditionally moved locals
-on a `cond_moved : [_5]` line after the `locals` line; the borrow regions on a
-`regions : [_4: {_1, _2} until #17]` line after it, each view with its owner set and the
-`shir_id` of its last use on each path (`until #17, #23` for two paths); `iterator: lent` or
+which is `Copy`, `Move` or `Const`); `iterator: lent` or
 `iterator: owned` and `heap: true` or `heap: false` after the arguments of an iterator
 call; `in_place: true` or `in_place: false` after the body of a `Loop`; and
 `symbol: "<symbol>"` and `env: [(move _4), (adopt _5)]` after the fields of a `Lambda`,
@@ -4056,18 +4036,17 @@ locals, and the locals that own nothing, and nothing else:
    declaration of a local and each rebind of it mark it live. At an exit, a live local gets
    `Drop` and a moved local gets nothing; at a rebind, a live old value drops and a moved
    one drops nothing (rule 6). While every path that reaches a point gives a local one
-   state, that state decides, and no row is read: on the straight line the state is
-   exact, whether `borrow` wrote a `cond_moved` row for the local or not (a local that is
-   moved, rebound and kept at an exit has a row, 7.9; a local that is moved, rebound and
-   moved again has none). A local whose state differs between the paths that meet at a
-   join must have a `cond_moved` row, and rule 4 gives it a flag; after the join its
-   state is UNKNOWN. A loop header is a join too: the entry and each path back to the
-   header (the end of the body, a `Continue`) meet there. A state that disagrees with the
-   rows of `borrow` is an internal error, never a guess: a second move of a moved local, a
-   move of a local whose state is unknown, a move of a parameter that the function does
-   not own, and a join of two states for a local that has no row.
-4. A local marked CONDITIONALLY moved gets a `bool` flag local where its state differs
-   between the paths that meet at a join (rule 3); on the straight line it needs none.
+   state, that state decides: on the straight line the state is exact (a local that is
+   moved, rebound and moved again needs no flag). A local whose state differs between the
+   paths that meet at a join gets a flag (rule 4); after the join its state is UNKNOWN. A
+   loop header is a join too: the entry and each path back to the header (the end of the
+   body, a `Continue`) meet there. A second move of a moved local, and a move of a local
+   whose state is unknown, change no state: each is a use after a move, which the check
+   of a move on SLIR reports (`slir/borrowck/moves.py`, 8.13), and such a function goes to
+   no verifier. A move of a parameter that the function does not own is an internal
+   error: `borrow` refuses it.
+4. A local gets a `bool` flag local where its state differs between the paths that meet
+   at a join (rule 3); on the straight line it needs none.
    The flag is set `true` at the declaration (set again on each loop iteration and at
    each rebind), set `false` at each move site, and where the state of the local is
    unknown its drop becomes `DropIfSet`, at a scope exit and at the drop of the old value
@@ -4085,15 +4064,16 @@ locals, and the locals that own nothing, and nothing else:
    records the local and lowers the body again, until a walk finds no new local; a local
    whose state at a loop header differs from the state that a path back brings is
    recorded with the loop, and the next walk starts the header with that state unknown.
-   The row is the answer of `borrow` at the exits of the scope of the local and at each
-   rebind of it (7.9). A local with no row is moved on no path, or each exit and each
-   rebind see it moved on every path, and rule 3 applies to it.
+   The lowering reads no answer of `borrow` to find a flag: `DropPlacement.join`
+   (`slir/drops.py`) is the one place that decides it, and no later pass changes a `Drop`
+   into a `DropIfSet`. A local moved on no path gets `Drop`, a local moved on some paths
+   gets `DropIfSet`, and a local moved on every path gets no drop.
 5. A borrow never drops. `Guaranteed`, `InGuaranteed` and `Inout` parameters never drop
    the value of the caller; an `Owned` parameter drops in the callee. A `Guaranteed`
    parameter starts NOT OWNED, in the state "moved" of rule 3: a rebind of it (rule 6)
    makes it owned, and from there it drops at each exit as a local does. Where a path that
-   rebound it meets a path that did not, it has a `cond_moved` row and a flag (rule 4),
-   which is set `false` at the entry.
+   rebound it meets a path that did not, it gets a flag (rule 4), which is set `false` at
+   the entry.
 6. An `Assign` to an owning place that may hold a live value drops the OLD value, and the
    order is normative (4.6): compute the new value FIRST, then `Drop` the old, then store.
    The source may alias the value about to be freed. A rebind through a `poke` parameter
@@ -4160,15 +4140,15 @@ fn main() i32:
 In `greet`, `msg` is moved on one path and not on the other, so it needs a drop flag.
 
 **SHIR**: a tree, `Try` intact, no drops, no blocks. The printer shows side-table answers
-in place: `Free(@decorate)` and the conventions are `TypeckResults` facts (7.3), and `move`,
-`adopt` and the `cond_moved` line are the answers of `borrow` (7.10). This is the
+in place: `Free(@decorate)` and the conventions are `TypeckResults` facts (7.3), and `move`
+and `adopt` are the answers of `borrow` (7.10). SHIR has no line for the flag of `msg`: SLIR
+lowering finds it at the join (8.10, rule 4). This is the
 `--dump-shir` text of `greet`:
 
 ```text
 ShirBody greet
   params : [(_0 "name": string, Owned), (_1 "loud": bool, Guaranteed)]
   locals : [_2 "msg": string]
-  cond_moved : [_2]
   block  :
     Assign(LocalRef(_2), adopt Try(adopt Call(Free(@decorate), [(move LocalRef(_0), Owned)])), is_init: true)
     If(LocalRef(_1), then: [ExprStmt(Call(Free(@shout), [(move LocalRef(_2), Owned)]))])
@@ -4333,13 +4313,17 @@ lowers one body, then verifies the `SlirFunction` and each function that it lift
 (`SlirVerifier.verify`, then `verify_function` in `semantics/slir/verify.py`), and only then
 records the function in the `SlirProgram` (`SlirProgram.record`). So the backend never
 receives a function that the verifier did not check. A failed rule is the internal error
-CE0158. It checks:
+CE0158. Before the verifier, `lower_body` runs the check of a move
+(`slir/borrowck/moves.py`) and the check of a view (`slir/borrowck/views.py`): they give
+the diagnostics of a use after a move (CE2405, CE2435, CE2406) and of a view, and a
+function with such a fault goes to no verifier. So the verifier has no rule of a use after
+a move. It checks:
 
 - every local is typed, and every `Place` type-checks against it
 - every `Downcast` names a real variant of the place's enum
-- no use of a place after a `Move` of it, on any path
 - no read and no `Move` of a local that holds no value on a path: before its first write,
-  or after its `StorageLive` or its `StorageDead`
+  or after its `StorageLive` or its `StorageDead`; a read after a `Drop` and a drop after a
+  `Move` break the rule `one drop or move on every path`
 - no `Move` of a place that holds an `Index`: an element never moves (8.4)
 - a `Drop` of a part (a place whose outer projection is a `Field`, an `Index` or a
   `Downcast`): its root is a local that is no view and that holds a value on every path, and
@@ -4364,11 +4348,12 @@ CE0158. It checks:
   `Move` of another sub-place moved EARLIER IN THE SAME BLOCK is legal when neither place
   is a projection of the other (the parts are disjoint). A read of a disjoint sub-place IN
   THE STATEMENT OF THE TAKE is legal too: one call can move one field and read another
-  (`take(nom x.bytes, x.flag)`). A read in a later statement is a use after a move, as the
-  `borrow` pass says (CE2405). A part that a `Drop` of the take frees is not disjoint: a
-  read or a `Move` of it stays a use after a move. A write, a `StorageLive`, a
-  `StorageDead` or a `Drop` of the root ends that permission, and so does the end of the
-  block. Any other read or move of the root after a part move is a use after a move. At the
+  (`take(nom x.bytes, x.flag)`). A read in a later statement is a use after a move, which
+  the check of a move reports (CE2405), with the same rule of disjoint parts. A part that a
+  `Drop` of the take frees is not disjoint: a read or a `Move` of it stays a use after a
+  move. A write, a `StorageLive`, a `StorageDead` or a `Drop` of the root ends that
+  permission, and so does the end of the block. Any other read or move of the root after a
+  part move is a use after a move. At the
   end of a take (a write, the storage or a drop of the root, or the end of the block), each
   owning part of the root that the take does not move has a `Drop` earlier in the block, of
   the part or of a part that holds it; a struct, a tuple and the payload of a variant split
@@ -4424,6 +4409,10 @@ CE0158. It checks:
   value: a named function owns no heap, and `borrow` adopts it (7.9). A string bound
   directly from a literal also owns no heap and gets `ADOPT` (7.9). So a `nom` argument
   of such a string is a `copy` with `@owned`, not a `move` (the example of 8.11)
+- no second owner by a copy (`SECOND_OWNER`, `verify_flow._no_second_owner`): no `Assign`
+  of a `Copy` of an owning value into a local that gets a `Drop` or a `DropIfSet`, because
+  the two owners free one value (#1652). A `string` and a function value are the carve-out,
+  as for the `Owned` argument above
 - a call of a `BuiltinMethod` has a receiver operand, the first operand
 - no `Binary` carries `and` or `or` (8.9)
 - a switch on an integer: the operand of a `SwitchInt` is an integer or a `bool`, and each

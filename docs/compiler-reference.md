@@ -775,7 +775,7 @@ Write the SHIR (the Sushi High-level IR, `docs/design/ir.md`) of each body to a 
 - The block of each body, one statement on each line
 - A hole, `<hole: AstClass>`, for each construct that lowering does not handle yet. The name is the AST class of the construct, for example `<hole: Name>` for a name with no declaration
 - The answers of the typecheck pass, in place, where its table holds a row: the resolved callee in place of the written one (`Call(Free(@decorate), ...)`, `Intrinsic("println")`), each argument of a call as `(value, Convention)` with its resolved convention, and the type of each local
-- The answers of the borrow pass, in place, where its table holds a row: the ownership of each consuming use as a word before the node (`move LocalRef(_0)`, `adopt Lit(2)`, `reject ...`), the conditionally moved locals on a `cond_moved : [_5]` line after the `locals` line, `iterator: lent` or `iterator: owned` and `heap: true` or `heap: false` after the arguments of an iterator call, and `in_place: true` or `in_place: false` after the body of a loop
+- The answers of the borrow pass, in place, where its table holds a row: the ownership of each consuming use as a word before the node (`move LocalRef(_0)`, `adopt Lit(2)`, `reject ...`), `iterator: lent` or `iterator: owned` and `heap: true` or `heap: false` after the arguments of an iterator call, and `in_place: true` or `in_place: false` after the body of a loop
 - The answers of the lift pass, in place, where its table holds a row: `symbol: "<symbol>"` and `env: [(adopt _4, Copy), ...]` after the fields of a lambda
 - With no row, the text is the written form: a body that a pass refused or did not reach prints no answer of that pass
 

@@ -13,8 +13,6 @@ The rows and their keys:
 - the `Ownership` of a consuming use (`semantics/ownership.py`: MOVE, ADOPT or REJECT), by
   the `shir_id` of the consumed node; a capture of a lambda by the `shir_id` of the
   `Lambda` and the captured local;
-- the conditionally moved locals, by `LocalId`: SLIR lowering gives each one a drop flag
-  (ir.md 8.10, rule 4);
 - LENT or OWNED for an iterator producer or a lazy adapter, by the `shir_id` of the call;
 - whether the state of a lent iterator goes to the heap, because the iterator leaves
   through a `peek` return, by the same key;

@@ -269,15 +269,13 @@ container still owns calls it (`tests/unit/test_clone_entry_is_copy_out.py`).
 **A conditional move carries a runtime drop flag.** "Mark the source moved" is a
 compile-time fact, but a move inside an if arm, a match arm, or a loop body does not dominate the
 owner's scope exit: on the paths that skip the move, a static skip would leak the value. The borrow pass
-records, at each exit of a scope (the end of a block that the path reaches, a `return`, the error
-path of a `??`, a `break`, a `continue`, and a rebind for the old value of its local), each
-local of the scope that is not moved on every path there. A local that is moved on some path and that an exit sees not moved on every path is
-conditionally moved: a row of the `OwnershipResults` of the body (`docs/design/ir.md` 7.9), keyed
-by its `LocalId`. A local moved in each arm of an `if` is moved on every path and has no row.
-SHIR-to-SLIR lowering gives each row an `i1` drop flag (ir.md 8.10, rule 4) — set live at
-declaration (again on every loop iteration and at a rebind), cleared at each move site — and
-the drop of a flagged local is `DropIfSet`. A local that each exit sees moved on every path
-gets no drop; the gate `tests/memory/conditional_moves/` holds the leak batch.
+keeps no moved state: it writes the `Ownership` of each consuming use. SHIR-to-SLIR lowering
+tracks the state of each owning local from the `move` rows, and where two paths that meet at a
+join give a local two states, it gives the local an `i1` drop flag (`DropPlacement.join`,
+ir.md 8.10, rule 4) — set live at declaration (again on every loop iteration and at a rebind),
+cleared at each move site — and the drop of a flagged local is `DropIfSet`. A local moved in
+each arm of an `if` is moved on every path and gets no drop; the gate
+`tests/memory/conditional_moves/` holds the leak batch.
 
 ### 5.1 The decision is computed in semantics, not in the backend
 
