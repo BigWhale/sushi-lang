@@ -79,7 +79,8 @@ def in_written_order(low: Lowering, values: Sequence[e.ShirExpr],
 
 
 def settled(low: Lowering, value: e.ShirExpr, operand: p.Operand,
-            later: Sequence[e.ShirExpr], *, read_at_the_end: bool = False) -> p.Operand:
+            later: Sequence[e.ShirExpr], *, read_at_the_end: bool = False,
+            through_a_view: bool = False) -> p.Operand:
     """`operand`, or its copy in a temporary when it reads a place of a plain value (a `var`
     that it reads where it is included) and a later value of the statement can call a
     function: the call can change the place through a `poke`, or move its root, before the
@@ -88,9 +89,10 @@ def settled(low: Lowering, value: e.ShirExpr, operand: p.Operand,
     and the region lets the check of a view see a later change of the place (CE2412). A
     place of a local or a `var` that its reader reads at the end of the statement
     (`read_at_the_end`: a hole of an interpolation, which reads each hole when it joins
-    them) goes into a view local also when it is plain (#1408), and so does a place read
-    through a view local (the answer of a call with a `peek` return); a plain part of any
-    other answer of a call is a copy."""
+    them) goes into a view local also when it is plain (#1408). With `through_a_view` (the
+    value receiver of a built-in method), so does a place read through a view local (the
+    answer of a call with a `peek` return); any other plain part of an answer of a call is a
+    copy."""
     if (isinstance(operand, p.Copy)
             and (isinstance(value, (e.LocalRef, e.Field, e.Index))
                  or isinstance(operand.place, p.Global))
@@ -98,7 +100,7 @@ def settled(low: Lowering, value: e.ShirExpr, operand: p.Operand,
         root = p.root_of(operand.place)
         named = isinstance(walk_place(value, Step.MEMBER | Step.INDEX).node,
                            (e.LocalRef, e.StorageRef)) or (
-            isinstance(root, p.Local) and low.locals[root.id.index].view)
+            through_a_view and isinstance(root, p.Local) and low.locals[root.id.index].view)
         if (read_at_the_end and named) or low.owns(low.type_of(value)):
             return _viewed(low, value, operand)
         return _copied(low, value, operand)
@@ -116,7 +118,8 @@ def held_receiver(low: Lowering, value: e.ShirExpr, operand: p.Operand, conventi
     if not isinstance(operand, p.Copy) or not any_calls(low, later):
         return operand
     if not convention.by_address:
-        return settled(low, value, operand, later, read_at_the_end=built_in)
+        return settled(low, value, operand, later, read_at_the_end=built_in,
+                       through_a_view=built_in)
     root = p.root_of(operand.place)
     if isinstance(root, p.Local) and low.placement.is_address(root.id):
         return operand
