@@ -590,12 +590,12 @@ class Lowering:
         if (isinstance(value, r.Clone) and isinstance(value.operand, p.Copy)
                 and isinstance(value.operand.place, p.Local)
                 and isinstance(self.locals[value.operand.place.id.index].ty, IteratorType)):
-            return self._owners_of_a_lent(value.operand.place.id)
+            return self.owners_of_a_lent(value.operand.place.id)
         if isinstance(value, CallValue):
             return list(value.lent_owners)
         if (isinstance(value, r.Use) and isinstance(value.operand, p.Move)
                 and isinstance(value.operand.place, p.Local)):
-            return self._owners_of_a_lent(value.operand.place.id)
+            return self.owners_of_a_lent(value.operand.place.id)
         if not (isinstance(value, r.Aggregate) and isinstance(value.kind, r.AggIterator)):
             return []
         if not (getattr(value.kind.source, "lent", False) and value.parts
@@ -603,10 +603,10 @@ class Lowering:
             return list(dict.fromkeys(
                 owner for part in value.parts
                 if isinstance(part, p.Move) and isinstance(part.place, p.Local)
-                for owner in self._owners_of_a_lent(part.place.id)))
+                for owner in self.owners_of_a_lent(part.place.id)))
         return views.owners_of(self, value.parts[0].place)
 
-    def _owners_of_a_lent(self, local: LocalId) -> list[p.Place]:
+    def owners_of_a_lent(self, local: LocalId) -> list[p.Place]:
         """The owners that a lent iterator in `local` walks: the owners of the open regions
         of the local (a view of it, or an owning lent iterator in a region of its own). The
         iterator that a view local or an address local views is read through: a clone has a cursor and a copy

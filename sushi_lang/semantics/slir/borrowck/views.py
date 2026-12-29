@@ -42,10 +42,11 @@ _At = tuple[int, int]
 @dataclass(frozen=True, slots=True)
 class Fault:
     """The change `change` touches a loan of `view`, which the `BeginBorrow` at `loan_span`
-    began, and each span of `reads` reads the view after the change."""
+    began, and each span of `reads` reads the view after the change. A fault with no view
+    is a call that changes a `var` that it takes `Inout` (`_changed_while_taken`)."""
     code: str
     change: Touch
-    view: LocalId
+    view: Optional[LocalId]
     loan_span: Span
     reads: tuple[Span, ...]
 
@@ -55,14 +56,15 @@ def check_views(function: SlirFunction, *,
                                        tuple[tuple[p.Place, bool], ...]]
                 ) -> list[Fault]:
     """Each fault of `function`, in the order of its blocks and statements."""
+    defs = _address_defs(function)
+    every_address = _places_of(defs.values())
+    aliases = _changed_while_taken(function, every_address, var_changes)
     begins: dict[_At, st.BeginBorrow] = {
         (block.id.index, at): stmt for block in function.blocks
         for at, stmt in enumerate(block.statements) if isinstance(stmt, st.BeginBorrow)}
     if not begins:
-        return []
+        return aliases
     views = frozenset(begin.view for begin in begins.values())
-    defs = _address_defs(function)
-    every_address = _places_of(defs.values())
     address_locals = frozenset(local for local, _ in defs.values())
     live = live_after(function, views, address_locals)
     blocks = {block.id: block for block in function.blocks}
@@ -111,7 +113,30 @@ def check_views(function: SlirFunction, *,
                     faults.append(Fault(CHANGED_WHILE_VIEWED, hit[0], view, hit[1].span, reads))
             worlds = frozenset(_apply(world, node, (block.id.index, index), defs)
                                for world in worlds)
-    return faults
+    return sorted([*faults, *aliases], key=lambda fault: _key(fault.change.span))
+
+
+def _changed_while_taken(function: SlirFunction, addresses: dict[LocalId, tuple[p.Place, ...]],
+                         var_changes: Callable[[st.SlirStatement],
+                                               tuple[tuple[p.Place, bool], ...]]
+                         ) -> list[Fault]:
+    """A call that takes a `var` `Inout` while its body changes the `var` by its name: the
+    callee writes the `var` through its argument while the body changes it. One fault for
+    each call, with no view: the argument is the view."""
+    found: list[Fault] = []
+    for block in function.blocks:
+        for stmt in block.statements:
+            if not isinstance(stmt, st.Call):
+                continue
+            taken = [place for operand, convention in stmt.args
+                     if isinstance(operand, p.Copy) and convention is Convention.INOUT
+                     for place in (operand.place, *through(operand.place, addresses))]
+            hit = next(((changed, frees) for changed, frees in var_changes(stmt)
+                        if any(same_storage(changed, place) for place in taken)), None)
+            if hit is not None:
+                change = Touch(hit[0], hit[1], False, stmt.span, st.ChangeOrigin.VAR_BY_CALL)
+                found.append(Fault(CHANGED_WHILE_VIEWED, change, None, stmt.span, (stmt.span,)))
+    return found
 
 
 #: The two kinds of a fact of a path: the region of a view, and the address of an address

@@ -76,7 +76,7 @@ def _view_name(reporter: Reporter, function: SlirFunction, fault: Fault) -> str:
     """The source name of the view. A temporary view (an operand that a later part of the
     statement can change) has the name of its reader, as the borrow pass spells it: the
     text of the call that reads it, `f(...)`."""
-    named = function.locals[fault.view.index].name
+    named = None if fault.view is None else function.locals[fault.view.index].name
     if named is not None:
         return named
     source = reporter.body_source()
@@ -93,7 +93,7 @@ def _view_name(reporter: Reporter, function: SlirFunction, fault: Fault) -> str:
             return f"{text[:text.index('(')].strip()}(...)"
         if text:
             return text
-    return f"_{fault.view.index}"
+    return "the call" if fault.view is None else f"_{fault.view.index}"
 
 
 def _name_of(function: SlirFunction, local) -> str:

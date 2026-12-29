@@ -194,3 +194,23 @@ def test_a_write_through_a_reference_after_a_change_of_its_owner_is_a_fault():
                     st.Drop(_local(4), READS[0]), _text(4),
                     types=[BLANK, STRING, STRING, BLANK, STRING])
     assert [fault.view for fault in faults] == [LocalId(4)]
+
+
+def test_a_call_that_changes_a_var_which_it_takes_inout_is_a_fault():
+    var = p.Global("unit$G", STRING)
+    grown = st.Call(_local(3), st.Direct("unit$grown", "grown"),
+                    ((p.Copy(var), Convention.INOUT),), CHANGE, st.ChangeOrigin.POKE_ARGUMENT,
+                    ((var, True),))
+    function = _function([BLANK, STRING, STRING, BLANK], set(), _block(0, _ret(), grown))
+    faults = check_views(function, var_changes=lambda call: call.vars_changed)
+    assert [(fault.view, fault.change.place, fault.reads) for fault in faults] == [
+        (None, var, (CHANGE,))]
+
+
+def test_a_call_that_changes_another_var_than_it_takes_inout_is_no_fault():
+    var, other = p.Global("unit$G", STRING), p.Global("unit$H", STRING)
+    grown = st.Call(_local(3), st.Direct("unit$grown", "grown"),
+                    ((p.Copy(var), Convention.INOUT),), CHANGE, st.ChangeOrigin.POKE_ARGUMENT,
+                    ((other, True),))
+    function = _function([BLANK, STRING, STRING, BLANK], set(), _block(0, _ret(), grown))
+    assert check_views(function, var_changes=lambda call: call.vars_changed) == []

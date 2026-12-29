@@ -95,10 +95,24 @@ def call(low: Lowering, node: e.Call) -> Value:
         return views.view_of_answer(low, node, value, sources,
                                     isinstance(resolved.callee, Method))
     if sources is not None and answers_an_iterator(low.type_of(node)):
-        owners = views.view_of_answer(low, node, value, sources,
-                                      isinstance(resolved.callee, Method)).owners
-        return replace(value, lent_owners=owners)
+        return replace(value, lent_owners=_walked_by_the_answer(
+            low, node, value, sources, isinstance(resolved.callee, Method)))
     return value
+
+
+def _walked_by_the_answer(low: Lowering, node: e.Call, value: CallValue,
+                          sources: tuple[int, ...], method: bool) -> tuple[p.Place, ...]:
+    """The owners that a lent iterator which a call answers walks: the owners of its
+    sources, and of each lent iterator that the call takes (a `nom Iterator@(T)` parameter),
+    which the answer can hold."""
+    owners = views.view_of_answer(low, node, value, sources, method).owners
+    offset = 1 if method else 0
+    taken = [value.args[at + offset][0] for at in sorted(low.typeck.lent_positions_of(node.shir_id))
+             if at + offset < len(value.args)]
+    return tuple(dict.fromkeys((*owners, *(
+        owner for operand in taken
+        if isinstance(operand, p.Move) and isinstance(operand.place, p.Local)
+        for owner in low.owners_of_a_lent(operand.place.id)))))
 
 
 def divides(callee: Builtin) -> bool:
