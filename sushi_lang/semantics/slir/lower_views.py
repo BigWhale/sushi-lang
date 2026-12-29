@@ -177,8 +177,19 @@ def _root_of_view(low: Lowering, value: e.ShirExpr) -> object:
             or low.answers.ownership.ownership_of(resolved.callee.recv.shir_id)
             is Ownership.REJECT))
 
-    return walk_place(value, Step.MEMBER | Step.INDEX | Step.TRY | Step.CALL,
-                      crosses_call=crosses).node
+    walked = walk_place(value, Step.MEMBER | Step.INDEX | Step.TRY | Step.CALL,
+                        crosses_call=crosses)
+    for step in walked.path:
+        if isinstance(step, e.Try) and spends_a_local(low, step):
+            return step
+    return walked.node
+
+
+def spends_a_local(low: Lowering, node: e.Try) -> bool:
+    """Does the `??` move the payload out of an owned local (a `MOVE` row at it,
+    `passes/borrow/consume.spends_a_local`)? Its answer is a temporary, and the walk ends."""
+    return (isinstance(node.inner, e.LocalRef)
+            and low.answers.ownership.ownership_of(node.inner.shir_id) is Ownership.MOVE)
 
 
 def _owner(low: Lowering, owner: ShirLocalId | str, span: Span) -> p.Place:

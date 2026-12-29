@@ -1,0 +1,48 @@
+# Each view of a part of `r??` with a `peek` and a plain parameter `r`: the `??` reads `r`
+# through, so each view and each iterator borrows the caller's value.
+# EXPECT_STDOUT_EXACT: "alpha beta\n5\nxx\nalpha\nbeta\nalpha\nbeta\nalpha beta\n5\nxx\nalpha\nbeta\nalpha\nbeta\n"
+# EXPECT_NO_LEAKS: true
+use <collections/iter>
+use <collections/strings>
+
+struct R:
+    i32[] d
+    string n
+    string[] s
+
+fn mk() R | StdError:
+    return Result.Ok(R(from([5, 6, 7]), "alpha beta".concat(""), from(["xx".concat(""), "yy".concat("")])))
+
+fn peeked(peek Result@(R, StdError) r) i32 | StdError:
+    let string t = r??.n.trim()
+    let i32[] u = r??.d[0..2]
+    let Maybe@(string) x = r??.s.get(0)
+    let Iterator@(peek string) it = r??.n.split_whitespace()
+    println(t)
+    println(u[0])
+    println(x.realise("none"))
+    foreach(w in it):
+        println(w)
+    foreach(w in r??.n.split_whitespace()):
+        println(w)
+    return Result.Ok(0)
+
+fn plain(Result@(R, StdError) r) i32 | StdError:
+    let string t = r??.n.trim()
+    let i32[] u = r??.d[0..2]
+    let Maybe@(string) x = r??.s.get(0)
+    let Iterator@(peek string) it = r??.n.split_whitespace()
+    println(t)
+    println(u[0])
+    println(x.realise("none"))
+    foreach(w in it):
+        println(w)
+    foreach(w in r??.n.split_whitespace()):
+        println(w)
+    return Result.Ok(0)
+
+fn main() i32:
+    let Result@(R, StdError) q = mk()
+    peeked(peek q).realise(1)
+    plain(q).realise(1)
+    return 0

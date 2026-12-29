@@ -167,13 +167,19 @@ def read_walk(checker: 'BorrowChecker', node: object) -> Walked:
     `or_err` (`consume.read_through_receiver`: an owned receiver goes into the call). It
     ends at a name, at a call with a `peek` return (`it.next()` included), or at a temporary.
     SLIR walks the same steps (`slir/lower_views._root_of_view`)."""
-    from .consume import read_through_receiver
+    from .consume import read_through_receiver, spends_a_local
     if isinstance(node, e.Take):
         node = node.place
-    return walk_place(node, OWNER_STEPS, crosses_call=lambda call: (
+    walked = walk_place(node, OWNER_STEPS, crosses_call=lambda call: (
         checker.answers().sources_of(call.shir_id) is None
         and (view_receiver(checker, call) is not None
              or read_through_receiver(checker, call) is not None)))
+    # A `??` that spends an owned local makes a new value (#1655): the walk ends there, at
+    # a temporary, and not at the local.
+    for at, step in enumerate(walked.path):
+        if isinstance(step, e.Try) and spends_a_local(checker, step):
+            return Walked(step, walked.path[:at])
+    return walked
 
 
 def owner_of(checker: 'BorrowChecker', node: object) -> Optional['Owner']:
@@ -400,7 +406,7 @@ def _producer_owners(checker: 'BorrowChecker', node: e.Call,
     owners of a delimiter place too. None over a temporary: the iterator is owned."""
     if not _over_text(checker, node):
         return (_owners_through(checker, owner_of(checker, callee.recv))
-                if _read_in_place(checker, callee.recv) else None)
+                if names_an_owner(checker, callee.recv) else None)
     owners = _text_owners(checker, callee.recv)
     delimiter = _split_delimiter(checker, node)
     found = _text_owners(checker, delimiter) if delimiter is not None else None
@@ -409,15 +415,9 @@ def _producer_owners(checker: 'BorrowChecker', node: e.Call,
     return owners
 
 
-def _read_in_place(checker: 'BorrowChecker', node: e.ShirExpr) -> bool:
-    """Does a producer read the container `node` where it is? It does under a name, unless the
-    walk to the name crosses a `??` that spends an owned local (#1655): the container is then
-    a part of a new value, and the producer takes it."""
-    from .consume import spends_a_local
-    walked = read_walk(checker, node)
-    return (isinstance(walked.node, (e.LocalRef, e.ConstRef, e.StorageRef))
-            and not any(isinstance(step, e.Try) and spends_a_local(checker, step)
-                        for step in walked.path))
+def _at_a_spent_local(checker: 'BorrowChecker', node: e.ShirExpr) -> bool:
+    """Does the owner walk of `node` end at a `??` that spends an owned local (`read_walk`)?"""
+    return isinstance(read_walk(checker, node).node, e.Try)
 
 
 def reads_in_place(checker: 'BorrowChecker', text: e.ShirExpr) -> bool:
@@ -429,8 +429,12 @@ def _text_owners(checker: 'BorrowChecker', text: e.ShirExpr) -> Optional[tuple['
     """The owners of a text that a producer reads where it is: a place, or the answer of a
     call with a `peek` return whose sources are no temporary (a literal has no owner). None
     for a temporary, which the producer takes."""
-    if _read_in_place(checker, text):
+    if names_an_owner(checker, text):
         return _owners_through(checker, owner_of(checker, text))
+    if checker.walk_head and _at_a_spent_local(checker, text):
+        # The payload is a temporary of the header of the walk, which lives until the walk
+        # ends: the producer reads it in place (#1655).
+        return ()
     call = borrowed_call(checker, text)
     if call is None:
         return None
