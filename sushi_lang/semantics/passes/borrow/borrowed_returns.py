@@ -248,7 +248,9 @@ def check_borrowed_return(checker: 'BorrowChecker', value: e.ShirExpr) -> None:
     if returned is not None and returned.sources:
         reason = _why_not_a_view(checker, returned, value)
         if reason is not None and not (returned.template_copy and _owns_nothing(checker, value)):
-            _emit_not_a_view(checker, returned, value, reason)
+            _emit_not_a_view(checker, returned, value, reason,
+                             help_text="return a copy with `.clone()` and drop `peek`"
+                             if reason.startswith(_UNIT_VAR) else None)
         if reason is None:
             _reject_view_of_the_frame(checker, returned, value)
         if reason is None and _is_kept_iterator(checker, value):
@@ -340,6 +342,7 @@ _TEMPORARY = "it borrows a temporary, which is freed at the end of the statement
 _OWNED = "it is an owned value, not a borrow of a source"
 _OWNED_STORAGE = "an iterator in its adapter tree owns storage, which is not a source"
 _LOOP_STORAGE = "it borrows storage that the iterator of the loop owns and frees"
+_UNIT_VAR = "it borrows the unit variable "
 
 
 def _outside(checker: 'BorrowChecker', returned: BodyReturn,
@@ -363,6 +366,8 @@ def _outside(checker: 'BorrowChecker', returned: BodyReturn,
         name = checker.name_of(owner)
         if owner in returned.params:
             return f"it borrows '{name}', which is not a source of the answer"
+        if isinstance(owner, str):
+            return f"{_UNIT_VAR}'{name}', which is not a source of the answer"
         return f"it borrows the local '{name}', which the function frees"
     return None
 

@@ -1,0 +1,18 @@
+# A `peek` return of a view of a unit `var` is refused: a `var` is no source of the answer.
+# The reason names the unit variable; no function frees it.
+# EXPECT_ERROR_CODES_EXACT: CE2443
+# EXPECT_STDERR_CONTAINS: it borrows the unit variable 'G', which is not a source of the answer
+# EXPECT_STDERR_CONTAINS: help: return a copy with `.clone()` and drop `peek`
+# EXPECT_STDERR_LACKS: which the function frees
+
+var string G = "a"
+
+fn f(peek string s) peek string:
+    println(s)
+    let peek string v = G
+    return v
+
+fn main() i32:
+    let string z = "z".concat("")
+    println(f(peek z))
+    return 0
