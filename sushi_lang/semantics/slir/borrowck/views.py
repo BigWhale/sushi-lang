@@ -25,7 +25,7 @@ from sushi_lang.semantics.slir import rvalues as r
 from sushi_lang.semantics.slir import statements as st
 from sushi_lang.semantics.slir import terminators as tm
 from sushi_lang.semantics.slir.borrowck.liveness import killed_by, live_after, uses
-from sushi_lang.semantics.slir.borrowck.touches import Touch, touches
+from sushi_lang.semantics.slir.borrowck.touches import Touch, through, touches
 from sushi_lang.semantics.slir.function import SlirBlock, SlirFunction
 from sushi_lang.semantics.slir.ids import BlockId, LocalId
 from sushi_lang.semantics.slir.verify_flow import overlaps, successors
@@ -84,7 +84,8 @@ def check_views(function: SlirFunction, *,
                     if view not in live_here or view in seen or killed_by(node) == view \
                             or view in _written_through(node, addresses):
                         continue
-                    hit = _first_hit(changes, [begins[at] for at in sorted(regions)])
+                    hit = _first_hit(changes, [begins[at] for at in sorted(regions)],
+                                     addresses)
                     if hit is None:
                         continue
                     seen.add(view)
@@ -146,11 +147,16 @@ def _key(span: Span) -> tuple[int, int, int, int]:
     return (span.line, span.col, span.end_line, span.end_col)
 
 
-def _first_hit(changes: list[Touch], regions: list[st.BeginBorrow]
+def _first_hit(changes: list[Touch], regions: list[st.BeginBorrow],
+               addresses: dict[LocalId, tuple[p.Place, ...]]
                ) -> Optional[tuple[Touch, st.BeginBorrow]]:
+    """The first change that reaches a loan of a region. A loan of an address local is
+    also a loan of each place that the local names: a view of a reference reads them."""
     for change in changes:
         for region in regions:
-            if any(_reaches(change, loan) for loan in region.loans):
+            loans = [found for loan in region.loans
+                     for found in (loan, *through(loan, addresses))]
+            if any(_reaches(change, loan) for loan in loans):
                 return change, region
     return None
 

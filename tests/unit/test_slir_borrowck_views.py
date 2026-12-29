@@ -134,3 +134,11 @@ def test_a_write_through_a_value_slot_of_a_map_reaches_no_key():
                   types=[BLANK, STRINGS, STRING, BLANK]) == []
     assert len(_check(*_viewed(key, key), _poke(_local(1)), _read(READS[0]),
                       types=[BLANK, STRINGS, STRING, BLANK])) == 1
+
+
+def test_a_view_of_a_reference_reads_the_place_of_the_reference():
+    faults = _check(_live(1), _text(1), _live(4), _set(4, r.Ref(_local(1), BorrowMode.PEEK)),
+                    *_viewed(_local(4), _local(4)), _poke(_local(1)), _read(READS[0]),
+                    types=[BLANK, STRING, STRING, BLANK, STRING])
+    assert len(faults) == 1
+    assert faults[0].reads == (READS[0],)
