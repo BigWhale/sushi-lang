@@ -184,14 +184,16 @@ def _second_reference(node: st.BeginBorrow, begun: dict[LocalId, list[_At]],
     """The region of a reference that begins beside the region of a live reference of the
     same storage: CE2403 for two `poke` references, CE2407 for a `peek` and a `poke` one.
     Two `peek` references share. The storage of a loan is each place that it names through
-    an address local (`_closure`). A reference that reaches its place through the live
-    reference is derived from it, and is no second reference. One fault for each new
+    an address local and each view local (`_closure`). A reference that reaches its place
+    through the live reference, also through a view, is derived from it, and is no second
+    reference. One fault for each new
     reference."""
     if node.view in seen or not node.loans:
         return []
     views = _loans_of_views(begun, begins)
     mine = _closure(node.loans[0], addresses, views)
-    derived_from = _roots_through(node.loans[0], addresses)
+    derived_from = {root.id for place in mine
+                    if isinstance(root := p.root_of(place), p.Local)}
     for other, regions in sorted(begun.items(), key=lambda item: item[0].index):
         if (other == node.view or other not in address_locals or other not in live_here
                 or other in derived_from):

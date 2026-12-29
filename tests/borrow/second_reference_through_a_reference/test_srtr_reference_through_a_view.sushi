@@ -1,0 +1,35 @@
+# A reference that reaches a live reference through a view is derived from it, and is no
+# second reference: `x` reads `v`, a slice of `r.a`, and `y` is an item of a walk of `r.a`.
+# EXPECT_STDOUT_EXACT: x\na\nx\ny\na\n
+# EXPECT_NO_LEAKS: true
+
+struct P:
+    string s
+    string[] a
+
+struct W:
+    P p
+
+fn mk() W:
+    return W(P("a".clone(), from(["x".clone(), "y".clone()])))
+
+fn through_a_slice() i32:
+    let W w = mk()
+    let poke P r = w.p
+    let string[] v = r.a[0..2]
+    let peek string x = v[0]
+    println(x)
+    println(r.s)
+    return 0
+
+fn through_an_item() i32:
+    let W w = mk()
+    let poke P r = w.p
+    foreach(x in r.a.iter()):
+        let peek string y = x
+        println(y)
+    println(r.s)
+    return 0
+
+fn main() i32:
+    return through_a_slice() + through_an_item()
