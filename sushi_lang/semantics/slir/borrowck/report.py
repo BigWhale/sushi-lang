@@ -99,11 +99,16 @@ def _emit(reporter: Reporter, function: SlirFunction, faults: list[Fault],
         when = ("when the interpolation joins its holes" if reader is None
                 else f"by `{reader}`")
         diag.note_at(f"'{place}' is {use} here, {when}, after the change", fault.loan_span)
+    resource = first.view is not None and holds_declared_resource(
+        function.locals[first.view.index].ty, drops)
     if first.change.span in first.reads:
-        diag.help(f"pass an independent value: `{name}.clone()`")
+        diag.help(f"'{name}' owns a resource and cannot be cloned, so no call can read it "
+                  f"while it changes '{owner}'" if resource
+                  else f"pass an independent value: `{name}.clone()`")
     elif _is_named(function, first) or _answers(lines, first):
-        diag.help(f"{_wording(function, first.change)} after the last use of '{name}', "
-                  f"or bind an independent value with `.clone()`")
+        diag.help(f"{_wording(function, first.change)} after the last use of '{name}'"
+                  + (f": '{name}' owns a resource and cannot be cloned" if resource
+                     else ", or bind an independent value with `.clone()`"))
     else:
         diag.help("put the change on its own line before the statement, or keep the old "
                   "value in a `let` first")
