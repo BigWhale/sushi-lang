@@ -1,8 +1,21 @@
-# EXPECT_ERROR_CODES_EXACT: CE1001
+# EXPECT_ERROR_CODES_EXACT: CE1001, CE2405
+# EXPECT_STDERR_CONTAINS: "cannot borrow moved variable 'text'"
 #
-# A name with no declaration is an error of the scope pass (CE1001). The check of a
-# move on SLIR does not run in a program with this error. The use after a move in a
-# body with no other error is test_err_borrow_spend_after_move.
+# A name with no declaration is an error of the scope pass (CE1001). The error of one body
+# does not hide the errors of another: the borrow pass still checks `spend`, and its use
+# after a move is CE2405, as on the old pipeline.
+
+fn make() string:
+    return "{1} towels"
+
+fn eat(nom string text) ~:
+    println(text)
+
+fn spend() ~:
+    let string text = make()
+    eat(nom text)
+    println(text)
 
 fn main() i32:
+    spend()
     return nope
