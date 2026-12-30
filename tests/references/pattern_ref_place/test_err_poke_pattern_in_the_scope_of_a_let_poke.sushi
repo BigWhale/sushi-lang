@@ -1,0 +1,16 @@
+# A `let poke` binding is block-scoped: a `poke` pattern binding into its owner after the
+# last use of the `let poke` is in the scope of the `let poke`, and is CE2403.
+# EXPECT_ERROR_CODES_EXACT: CE2403
+
+enum Box:
+    Full(string)
+    Empty
+
+fn main() i32:
+    let Box b = Box.Full("q".concat(""))
+    let poke Box c = b
+    c := Box.Full("r".concat(""))
+    match b:
+        Box.Full(poke s) -> println(s)
+        Box.Empty -> println("e")
+    return 0

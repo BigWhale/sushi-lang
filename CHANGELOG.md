@@ -36,6 +36,10 @@ All notable changes to Sushi Lang will be documented in this file.
     later read reaches the old value of `v`.
   - **A `poke` argument ends when its call returns**, unless the answer holds it:
     `two(rebind(poke names), names[0])` is legal.
+  - **A reference binding stays block-scoped for CE2403 and CE2407.** A second `let poke`, or a
+    `let peek` beside a `let poke`, of one owner in the scope of the first binding is refused,
+    also after the last use of the first, as before. A change of the owner ends the first
+    binding. A `poke` argument of a call meets only a binding that is read later.
   - **A view of a part under a live `poke` reference is refused.** With `let poke P r = w.p`,
     a slice or a walk of `w.p.a` that is read later is CE2407, as `let peek string x = w.p.a[0]`
     was.

@@ -75,6 +75,9 @@ def check_views(function: SlirFunction, *,
     address_locals = frozenset(local for local, _ in defs.values())
     live = live_after(function, views, address_locals)
     blocks = {block.id: block for block in function.blocks}
+    bindings = frozenset(local for local in address_locals
+                         if function.locals[local.index].name is not None)
+    bound = _bound(function, bindings, begins, every_address, var_changes)
     at_top = _worlds_at_top(function, defs)
     faults: list[Fault] = []
     seen: dict[LocalId, set[p.Place]] = {}
@@ -95,8 +98,10 @@ def check_views(function: SlirFunction, *,
                 changes = list(touches(node, addresses=addresses, var_changes=var_changes))
                 second: list[Fault] = []
                 if isinstance(node, st.BeginBorrow) and node.view in address_locals:
-                    second = _second_reference(node, begun, begins, address_locals,
-                                               live(block.id, index), seen, addresses)
+                    second = _second_reference(
+                        node, begun, begins, address_locals, live(block.id, index),
+                        (bound(block.id, index) if node.view in bindings else frozenset()),
+                        seen, addresses, frozenset(reported))
                     if second:
                         reported.add(node.view)
                     faults.extend(second)
@@ -190,23 +195,29 @@ def _taken_by_a_writer(node: st.SlirStatement | tm.SlirTerminator,
 
 def _second_reference(node: st.BeginBorrow, begun: dict[LocalId, list[_At]],
                       begins: dict[_At, st.BeginBorrow], address_locals: frozenset[LocalId],
-                      live_here: frozenset[LocalId], seen: dict[LocalId, set[p.Place]],
-                      addresses: dict[LocalId, tuple[p.Place, ...]]) -> list[Fault]:
+                      live_here: frozenset[LocalId], bound: frozenset[LocalId],
+                      seen: dict[LocalId, set[p.Place]],
+                      addresses: dict[LocalId, tuple[p.Place, ...]],
+                      refused: frozenset[LocalId]) -> list[Fault]:
     """The region of a reference that begins beside the region of a live reference of the
     same storage: CE2403 for two `poke` references, CE2407 for a `peek` and a `poke` one.
-    Two `peek` references share. The storage of a loan is each place that it names through
-    an address local and each view local (`_closure`). A reference that reaches its place
-    through the live reference, also through a view, is derived from it, and is no second
-    reference. One fault for each new
-    reference."""
+    Two `peek` references share. A new reference binding meets each live reference and each
+    reference binding that is still bound (`bound`, `_bound`); a reference of a call meets
+    the live ones only. A live reference is reported before a bound one. A reference that
+    this check `refused` holds no borrow: one fault, one error. The storage of a loan is
+    each place that it names through an address local and each view local (`_closure`). A
+    reference that reaches its place through the live reference, also through a view, is
+    derived from it, and is no second reference. One fault for each new reference."""
     if node.view in seen or not node.loans:
         return []
     views = _loans_of_views(begun, begins)
     mine = _closure(node.loans[0], addresses, views)
     derived_from = {root.id for place in mine
                     if isinstance(root := p.root_of(place), p.Local)}
-    for other, regions in sorted(begun.items(), key=lambda item: item[0].index):
-        if (other == node.view or other not in address_locals or other not in live_here
+    for other, regions in sorted(begun.items(),
+                                 key=lambda item: (item[0] not in live_here, item[0].index)):
+        if (other == node.view or other not in address_locals or other in refused
+                or other not in live_here and other not in bound
                 or other in derived_from):
             continue
         for at in sorted(regions):
@@ -222,6 +233,69 @@ def _second_reference(node: st.BeginBorrow, begun: dict[LocalId, list[_At]],
             change = Touch(node.loans[0], False, False, node.span, None)
             return [Fault(code, change, other, begin.span, ())]
     return []
+
+
+def _bound(function: SlirFunction, bindings: frozenset[LocalId],
+           begins: dict[_At, st.BeginBorrow], addresses: dict[LocalId, tuple[p.Place, ...]],
+           var_changes: Callable[[st.SlirStatement], tuple[tuple[p.Place, bool], ...]]
+           ) -> Callable[[BlockId, int], frozenset[LocalId]]:
+    """The reference bindings that a path keeps bound before the node `index` of a block.
+    A reference binding (a `let` reference or a reference name of a pattern: an address local
+    with a source name) is block-scoped for the rule of one exclusive borrow (borrowing.md
+    3b): it is bound from its `BeginBorrow` to the end of its scope, also after its last use.
+    A change of its owner, other than through the binding, ends it early: after it, a read
+    of the binding is CE2412, so the binding has no more use. A forward dataflow; the paths
+    meet by union."""
+    if not bindings:
+        return lambda ident, index: frozenset()
+    loans: dict[LocalId, list[p.Place]] = {}
+    for begin in begins.values():
+        if begin.view in bindings:
+            loans.setdefault(begin.view, []).extend(
+                found for loan in begin.loans for found in _closure(loan, addresses, {}))
+
+    def step(node: st.SlirStatement | tm.SlirTerminator, bound: set[LocalId]) -> None:
+        if isinstance(node, (st.StorageLive, st.StorageDead)):
+            bound.discard(node.local)
+            return
+        if bound and isinstance(node, (st.Assign, st.Call, st.Drop, st.DropIfSet)):
+            changes = list(touches(node, addresses=addresses, var_changes=var_changes))
+            for binding in list(bound):
+                own = _through_the_view(node, addresses, binding)
+                if any(same_storage(change.place, loan)
+                       for change in (_without(changes, own) if own else changes)
+                       for loan in loans.get(binding, ())):
+                    bound.discard(binding)
+        if isinstance(node, st.BeginBorrow) and node.view in bindings:
+            bound.add(node.view)
+
+    blocks = {block.id: block for block in function.blocks}
+    at_top: dict[BlockId, frozenset[LocalId]] = {function.entry: frozenset()}
+    work = [function.entry]
+    while work:
+        block = blocks[work.pop()]
+        bound = set(at_top[block.id])
+        for node in [*block.statements, block.terminator]:
+            step(node, bound)
+        for target in successors(block.terminator):
+            known = at_top.get(target)
+            met = frozenset(bound) | (known or frozenset())
+            if met != known:
+                at_top[target] = met
+                work.append(target)
+    before: dict[BlockId, list[frozenset[LocalId]]] = {}
+
+    def answer(ident: BlockId, index: int) -> frozenset[LocalId]:
+        if ident not in before:
+            bound = set(at_top.get(ident, frozenset()))
+            found = []
+            for node in [*blocks[ident].statements, blocks[ident].terminator]:
+                found.append(frozenset(bound))
+                step(node, bound)
+            before[ident] = found
+        return before[ident][index]
+
+    return answer
 
 
 def _changed_while_taken(function: SlirFunction, addresses: dict[LocalId, tuple[p.Place, ...]],

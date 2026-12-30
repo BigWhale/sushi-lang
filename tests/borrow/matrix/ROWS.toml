@@ -250,7 +250,8 @@ expect = "CE2407"
 main_result = ""
 reason = ""
 ruling = ""
-note = "success: a reference binding is block-scoped, so a `let poke` of the owner in the scope of the `let peek` / `let poke` is refused by the rule of one exclusive borrow (CE2407 / CE2403), also after the last use"
+also = ["starts_x_changes/test_err_mx_s2_c3_after_the_last_use.sushi", "starts_x_changes/test_err_mx_s2_c3_with_no_use.sushi"]
+note = "success: a reference binding is block-scoped, so a `let poke` of the owner in the scope of the `let peek` / `let poke` is refused by the rule of one exclusive borrow (CE2407 / CE2403), also after the last use; the programs of also refuse it"
 
 [[cell]]
 id = "S2xC4"
@@ -466,7 +467,8 @@ expect = "CE2403"
 main_result = ""
 reason = ""
 ruling = ""
-note = "success: a reference binding is block-scoped, so a `let poke` of the owner in the scope of the `let peek` / `let poke` is refused by the rule of one exclusive borrow (CE2407 / CE2403), also after the last use"
+also = ["starts_x_changes/test_err_mx_s2poke_c3_after_the_last_use.sushi"]
+note = "success: a reference binding is block-scoped, so a `let poke` of the owner in the scope of the `let peek` / `let poke` is refused by the rule of one exclusive borrow (CE2407 / CE2403), also after the last use; the programs of also refuse it"
 
 [[cell]]
 id = "S2pokexC4"

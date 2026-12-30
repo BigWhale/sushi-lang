@@ -1,0 +1,12 @@
+# A second `let poke` of one owner is CE2403, and the refused binding holds no borrow: a
+# later `let peek` through the first binding is no second fault. One fault, one error.
+# EXPECT_ERROR_CODES_EXACT: CE2403
+
+fn main() i32:
+    let string[] a = from(["ann".concat("")])
+    let poke string x = a[0]
+    let poke string y = a[0]
+    let peek string z = x
+    println(z)
+    println(y)
+    return 0

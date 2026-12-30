@@ -191,3 +191,13 @@ def test_each_call_of_a_user_body_names_its_fixtures():
         assert form in COVERAGE, f"{form}: no form of the language"
         missing = [path for path in paths if not (_TESTS / path).is_file()]
         assert not missing, f"{form}: the fixtures {missing} do not exist"
+
+
+def test_each_also_program_is_an_error_program_that_exists():
+    """A program that `also` names is an error program of the matrix, and it exists."""
+    rows = tomllib.loads(_ROWS.read_text(encoding="utf-8"))
+    matrix = _ROWS.parent
+    for cell in rows["cell"]:
+        for path in cell.get("also", []):
+            assert Path(path).name.startswith("test_err_mx_"), f"{cell['id']}: {path}"
+            assert (matrix / path).is_file(), f"{cell['id']}: {path} does not exist"

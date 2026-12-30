@@ -266,8 +266,11 @@ deriving it in several.
 - **A `poke` reference that begins is a change of its place.** For each other live view of the
   place, the begin of a `poke` reference (a `let poke`, a `poke` binder) is a change, as a write
   is: a use of that view after it is CE2412. Beside a live reference of the same storage, a
-  second `poke` reference is CE2403, and a `peek` and a `poke` one are CE2407. The one check is
-  the check of a view on SLIR (`slir/borrowck/views.py`).
+  second `poke` reference is CE2403, and a `peek` and a `poke` one are CE2407. A reference
+  binding is block-scoped for this rule (`borrowing.md` 3b): a new reference binding meets it
+  to the end of its scope, also after its last use, until a change of its owner ends it. A
+  reference of a call meets the live references only. The one check is the check of a view on
+  SLIR (`slir/borrowck/views.py`).
 - **A view reads each binding and each reference that its sources name.** The answer of a call
   with a `peek` return reads the storage of its sources (section 10h), so with
   `let peek string v = s`, the operand `v.sleft(9)` is a use of `v`, as the operand `v` is.
