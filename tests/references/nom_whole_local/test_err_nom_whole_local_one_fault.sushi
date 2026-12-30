@@ -1,8 +1,7 @@
 # A whole local that the position cannot take keeps the error of the same form with no
-# marker: a parameter that borrows (CE2411). Storage that the program keeps has CE2436. A
-# local that moved is test_err_nom_whole_local_moved: its error comes from the check of a
-# move on SLIR, which does not run in a program with these errors.
-# EXPECT_ERROR_CODES_EXACT: CE2411, CE2411, CE2436, CE2436
+# marker: a parameter that borrows (CE2411) and a local that moved (CE2405). Storage that
+# the program keeps has CE2436.
+# EXPECT_ERROR_CODES_EXACT: CE2405, CE2411, CE2411, CE2436, CE2436
 const string KEPT = "kept"
 var string STORE = "store"
 
@@ -19,4 +18,8 @@ fn storage() string:
     return nom STORE
 
 fn main() i32:
+    let string s = "ab".repeat(2)
+    let string u = s
+    let string w = nom s
+    println("{u}{w}")
     return 0
