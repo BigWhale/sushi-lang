@@ -1,0 +1,12 @@
+# The walk is an adapter over the iterator of the container.
+# EXPECT_ERROR_CODES_EXACT: CE2412
+# EXPECT_STDERR_CONTAINS: "cannot mutate 'xs' while 'xs.iter().skip(1)' borrows from it"
+# EXPECT_STDERR_CONTAINS: "the loop walks 'xs.iter().skip(1)' from here"
+# EXPECT_STDERR_CONTAINS: "call `.push()` after the loop"
+# EXPECT_STDERR_LACKS: "the interpolation"
+fn main() i32:
+    let string[] xs = from(["a".concat(""), "b".concat("")])
+    foreach(x in xs.iter().skip(1)):
+        xs.push("c".concat(""))
+        println(x)
+    return 0

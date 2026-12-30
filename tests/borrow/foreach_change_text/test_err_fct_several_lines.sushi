@@ -1,0 +1,13 @@
+# The header of the loop is on two lines.
+# EXPECT_ERROR_CODES_EXACT: CE2412
+# EXPECT_STDERR_CONTAINS: "cannot mutate 'xs' while 'xs.iter()' borrows from it"
+# EXPECT_STDERR_CONTAINS: "the loop walks 'xs.iter()' from here"
+# EXPECT_STDERR_CONTAINS: "or walk an independent value: `xs.clone().iter()`"
+# EXPECT_STDERR_LACKS: "the interpolation"
+fn main() i32:
+    let string[] xs = from(["a".concat(""), "b".concat("")])
+    foreach(x in
+            xs.iter()):
+        xs.push("c".concat(""))
+        println(x)
+    return 0

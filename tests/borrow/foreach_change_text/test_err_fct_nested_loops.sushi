@@ -1,0 +1,13 @@
+# The inner loop walks the item of the outer one: the outer walk is the borrower.
+# EXPECT_ERROR_CODES_EXACT: CE2412
+# EXPECT_STDERR_CONTAINS: "cannot mutate 'xs' while 'xs.iter()' borrows from it"
+# EXPECT_STDERR_CONTAINS: "the loop walks 'xs.iter()' from here"
+# EXPECT_STDERR_LACKS: "the interpolation"
+# EXPECT_STDERR_LACKS: "the loop walks 'r.iter()'"
+fn main() i32:
+    let string[][] xs = from([from(["a".concat("")])])
+    foreach(r in xs.iter()):
+        foreach(x in r.iter()):
+            xs.push(from(["c".concat("")]))
+            println(x)
+    return 0

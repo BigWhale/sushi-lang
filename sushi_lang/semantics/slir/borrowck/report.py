@@ -19,10 +19,11 @@ from sushi_lang.semantics.slir import statements as st
 from sushi_lang.semantics.slir.borrowck.moves import MoveFault
 from sushi_lang.semantics.slir.borrowck.touches import Touch
 from sushi_lang.semantics.slir.borrowck.views import Fault
-from sushi_lang.semantics.slir.function import SlirFunction, address_locals
+from sushi_lang.semantics.slir.function import SlirFunction, Walk, address_locals
 from sushi_lang.semantics.slir.ids import LocalId
 from sushi_lang.semantics.generics.opaque import bound_hint, bound_place, bound_word, note_opaque
 from sushi_lang.semantics.generics.types import TypeParameter
+from sushi_lang.semantics.source_text import source_text
 from sushi_lang.semantics.typesys import BorrowMode, holds_declared_resource
 
 
@@ -89,9 +90,9 @@ def _emit(reporter: Reporter, function: SlirFunction, faults: list[Fault],
     first = faults[0]
     lines = _lines(reporter)
     owner = _name_of_place(function, first.change.place, lines, first.change.span)
-    walked = _walked(lines, first)
-    if walked is not None:
-        _emit_walk(reporter, function, first, owner, walked, drops)
+    faults, walks = _split_walks(function, faults)
+    if walks:
+        _emit_walk(reporter, function, walks, faults, owner, drops)
         return
     items: list[Fault | MoveFault] = sorted(
         [*faults, *reads], key=lambda item: _position(
@@ -126,11 +127,7 @@ def _emit(reporter: Reporter, function: SlirFunction, faults: list[Fault],
                          f"the {event}", item.use)
             continue
         if _is_named(function, item) or _answers(lines, item):
-            view = _view_name(lines, function, item)
-            diag.note_at(f"'{view}' borrows from '{owner}' here", item.loan_span)
-            for read in item.reads:
-                diag.note_at(f"'{view}' is read here, {during}" if read == item.change.span
-                             else f"'{view}' is used here, after the change", read)
+            _note_view(diag, function, lines, item, owner)
             continue
         use = "written" if _writes(function, item) else (
             "taken" if _taken(function, item) else "read")
@@ -170,6 +167,23 @@ def _emit(reporter: Reporter, function: SlirFunction, faults: list[Fault],
         diag.help("put the change on its own line before the statement, or keep the old "
                   "value in a `let` first")
     diag.emit()
+
+
+def _note_view(diag: er.DiagnosticBuilder, function: SlirFunction, lines: list[str],
+               fault: Fault, owner: str) -> None:
+    """The notes of a view that a `let` names, or of the answer of a call: where it borrows,
+    and each read after the change. The read that a walk of the view makes on each round is
+    at the view in the header of the loop."""
+    view = _view_name(lines, function, fault)
+    diag.note_at(f"'{view}' borrows from '{owner}' here", fault.loan_span)
+    in_header = {_key(span): walk.source[1] for walk in function.walks
+                 if walk.source is not None and walk.source[0] == fault.view
+                 for span in (walk.header, walk.rounds)}
+    reads = [in_header.get(_key(read), read) for read in fault.reads]
+    for read in {_key(read): read for read in reads}.values():
+        diag.note_at(f"'{view}' is read here, by the call that changes '{owner}'"
+                     if read == fault.change.span
+                     else f"'{view}' is used here, after the change", read)
 
 
 def _position(span: Span) -> tuple[int, int]:
@@ -275,14 +289,23 @@ def _emit_moved(reporter: Reporter, function: SlirFunction, fault: MoveFault,
     diag.emit()
 
 
-def _emit_walk(reporter: Reporter, function: SlirFunction, fault: Fault, owner: str,
-               walked: str, drops: AbstractSet[str]) -> None:
+def _emit_walk(reporter: Reporter, function: SlirFunction, walks: list[tuple[Fault, Walk]],
+               others: list[Fault], owner: str, drops: AbstractSet[str]) -> None:
     """CE2412 for a change of the container that a walk of a `foreach` still walks (#956),
-    with the words of the borrow pass: a note at the loop header, and the help to walk an
-    independent value of a container iterator; in a template, the help names the type
-    parameter that has no clone."""
+    with the words of the borrow pass: a note at the header of each loop, the notes of each
+    other view that a `let` names, and the help to walk an independent value of a container
+    iterator; in a template, the help names the type parameter that has no clone."""
+    fault = walks[0][0]
+    lines = _lines(reporter)
+    texts = [source_text(reporter.body_source(), walk.walked) or "the iterator"
+             for _, walk in walks]
+    walked = texts[0]
     diag = er.emit_with(reporter, er.ERR.CE2412, fault.change.span, owner=owner, name=walked)
-    diag.note_at(f"the loop walks '{walked}' from here to the loop exit", fault.loan_span)
+    for text, (_, walk) in zip(texts, walks, strict=True):
+        diag.note_at(f"the loop walks '{text}' from here to the loop exit", walk.header)
+    for other in others:
+        if _is_named(function, other):
+            _note_view(diag, function, lines, other, owner)
     what = _wording(function, fault.change)
     container = re.match(r"^(.+)\.(iter|keys|values|entries)\(\)$", walked)
     param = _opaque_parameter(function, fault.change.place) if function.check_only else None
@@ -320,22 +343,40 @@ def _opaque_parameter(function: SlirFunction, place: p.Place) -> Optional[TypePa
     return next((each for each in found if isinstance(each, TypeParameter)), None)
 
 
-def walks(reporter: Reporter, fault: Fault) -> bool:
-    """Whether the view of `fault` begins at the header of a `foreach`: the walk, its item,
-    or a view that the walk reads."""
-    lines = _lines(reporter)
-    span = fault.loan_span
-    return 0 < span.line <= len(lines) and lines[span.line - 1].lstrip().startswith("foreach")
+def of_a_walk(function: SlirFunction, fault: Fault) -> bool:
+    """Whether the view of `fault` is the walk of a `foreach`, its item, or a view that the
+    walk reads."""
+    return _walk_of(function, fault) is not None or any(
+        _begins_in_header(fault, walk) for walk in function.walks)
 
 
-def _walked(lines: list[str], fault: Fault) -> Optional[str]:
-    """The text of the iterable of the `foreach` whose walk is the view of `fault`, or None
-    when the view is no walk of a `foreach`."""
-    if fault.view is None:
-        return None
-    text = _text(lines, fault.loan_span)
-    found = re.match(r"^foreach\s*\(.*?\bin\s+(.+)\)\s*:?$", text)
-    return None if found is None else found.group(1).strip()
+def _begins_in_header(fault: Fault, walk: Walk) -> bool:
+    """Whether the view of `fault` begins between the start of the header of `walk` and its
+    body: the item, a part of it, or an operand of the iterable."""
+    return (_position(walk.header) <= _position(fault.loan_span)
+            <= _position(walk.rounds))
+
+
+def _walk_of(function: SlirFunction, fault: Fault) -> Optional[Walk]:
+    """The walk whose rounds read the view of `fault` after the change."""
+    return next((walk for walk in function.walks if fault.view is not None
+                 and walk.view == fault.view and walk.header in fault.reads), None)
+
+
+def _split_walks(function: SlirFunction, faults: list[Fault]
+                 ) -> tuple[list[Fault], list[tuple[Fault, Walk]]]:
+    """The faults of one change that are no part of a walk, and each walk that the change
+    reaches. A view that begins in the header of such a walk is a part of the walk. A walk
+    that reads a named view of `faults` is told by that view."""
+    found = [(fault, walk) for fault in faults
+             if (walk := _walk_of(function, fault)) is not None]
+    named = {fault.view for fault in faults if _is_named(function, fault)}
+    kept = sorted(((fault, walk) for fault, walk in found if walk.source is None
+                   or walk.source[0] == walk.view or walk.source[0] not in named),
+                  key=lambda each: _position(each[1].header))
+    others = [fault for fault in faults if not any(
+        fault.view == walk.view or _begins_in_header(fault, walk) for _, walk in found)]
+    return others, kept
 
 
 def _wording(function: SlirFunction, change: Touch) -> str:

@@ -45,6 +45,20 @@ class SlirBlock:
 
 
 @dataclass(frozen=True, slots=True)
+class Walk:
+    """The walk of a `foreach`, for the text of a diagnostic: `view` is the local that each
+    round reads (the length or the cursor of a direct walk, or the iterator), `header` the
+    span of its reads there, `rounds` the span of the statements that bind the item, and
+    `walked` the span of the iterable. `source` is the local that the iterable reads, with
+    its span."""
+    view: Optional[LocalId]
+    header: Span
+    rounds: Span
+    walked: Span
+    source: Optional[tuple[LocalId, Span]] = None
+
+
+@dataclass(frozen=True, slots=True)
 class SlirFunction:
     """`symbol` is the name in the module (monomorphic, ruling Q1), `name` the source name
     that the printer writes, and `unit` the declaring unit, whose module holds it.
@@ -54,7 +68,8 @@ class SlirFunction:
     body, a lambda in a lambda too, in the order of its symbol. `check_only` is true for
     the SLIR of a template body and of its lambdas: no code is made from it, and a type
     parameter in it is an owning type with an unknown drop. `capture_names` holds the source
-    name of each capture of a function cut from a lambda, for a diagnostic."""
+    name of each capture of a function cut from a lambda, and `walks` each walk of a
+    `foreach`, for a diagnostic."""
     symbol: str
     name: str
     unit: str
@@ -66,6 +81,7 @@ class SlirFunction:
     lifted: tuple[SlirFunction, ...] = ()
     check_only: bool = False
     capture_names: tuple[str, ...] = ()
+    walks: tuple[Walk, ...] = ()
 
 
 def address_locals(function: SlirFunction) -> frozenset[LocalId]:

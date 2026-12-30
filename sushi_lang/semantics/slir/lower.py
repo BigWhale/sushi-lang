@@ -91,7 +91,7 @@ from sushi_lang.semantics.slir import terminators as tm
 from sushi_lang.semantics.slir.drops import DropPlacement, FlowState
 from sushi_lang.semantics.unit_reuse import object_label
 from sushi_lang.semantics.slir.function import (
-    STAGE, SlirBlock, SlirFunction, SlirLocal, SlirProgram,
+    STAGE, SlirBlock, SlirFunction, SlirLocal, SlirProgram, Walk,
 )
 from sushi_lang.semantics.slir.ids import BlockId, LocalId
 from sushi_lang.semantics.slir.lower_control import LoopFrame
@@ -100,7 +100,7 @@ from sushi_lang.semantics.slir.lower_values import (
     CallValue, Learned, ShortCircuit, Value, ViewValue, holds, moves_of, root_of_move,
     until_stable)
 from sushi_lang.semantics.slir.borrowck.moves import Destroys, check_moves, one_error_per_move
-from sushi_lang.semantics.slir.borrowck.report import report, report_moves, walks
+from sushi_lang.semantics.slir.borrowck.report import of_a_walk, report, report_moves
 from sushi_lang.semantics.slir.borrowck.views import check_views
 from sushi_lang.semantics.slir.verify import SlirVerifier
 from sushi_lang.semantics.generics.types import TypeParameter
@@ -184,8 +184,7 @@ class SlirStage:
                                  owns=_owns_place(each, drops))
             moves, reads = one_error_per_move(moves, [
                 (root.id, fault.change.span,
-                 fault.loan_span if self.reporter is not None and walks(self.reporter, fault)
-                 else None)
+                 fault.loan_span if of_a_walk(each, fault) else None)
                 for fault in faults
                 if isinstance(root := p.root_of(fault.change.place), p.Local)])
             if self.reporter is not None:
@@ -336,7 +335,7 @@ def lower_function(decl: object, answers: BodyTables, *, decls: DeclNames, name:
     return SlirFunction(symbol, name, unit if home is None else home, params,
                         tuple(lowering.locals), blocks, blocks[0].id,
                         lifted=tuple(replace(each, check_only=check_only) for each in lifted),
-                        check_only=check_only)
+                        check_only=check_only, walks=tuple(lowering.walks))
 
 
 @dataclass(slots=True)
@@ -363,6 +362,7 @@ class Lowering:
     takes: dict[p.Place, tuple[p.Field, ...]] = field(default_factory=dict)
     calls: dict[ShirId, bool] = field(default_factory=dict)
     walk_owners: dict[LocalId, p.Place] = field(default_factory=dict)
+    walks: list[Walk] = field(default_factory=list)
     captures: dict[ShirLocalId, p.Capture] = field(default_factory=dict)
     lifted: list[SlirFunction] = field(default_factory=list)
     expression_return: Optional[ShirId] = None

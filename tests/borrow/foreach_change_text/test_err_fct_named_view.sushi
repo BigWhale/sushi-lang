@@ -1,0 +1,15 @@
+# The walk reads a view that a `let` names: the view is the borrower.
+# EXPECT_ERROR_CODES_EXACT: CE2412
+# EXPECT_STDERR_CONTAINS: "cannot mutate 'xs' while 'v' borrows from it"
+# EXPECT_STDERR_CONTAINS: "'v' borrows from 'xs' here"
+# EXPECT_STDERR_CONTAINS: "'v' is used here, after the change"
+# EXPECT_STDERR_CONTAINS: "call `.push()` after the last use of 'v'"
+# EXPECT_STDERR_LACKS: "the interpolation"
+# EXPECT_STDERR_LACKS: "'x' borrows from"
+fn main() i32:
+    let string[] xs = from(["a".concat(""), "b".concat("")])
+    let string[] v = xs[0..1]
+    foreach(x in v.iter()):
+        xs.push("c".concat(""))
+        println(x)
+    return 0

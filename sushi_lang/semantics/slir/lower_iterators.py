@@ -30,6 +30,7 @@ from sushi_lang.semantics.generics.iterators import item_parts, lends_a_part, pr
 from sushi_lang.semantics.generics.type_display import display_type
 from sushi_lang.semantics.method_effects import CURSOR_NEXT
 from sushi_lang.semantics.param_modes import Convention
+from sushi_lang.semantics.places import Step, walk_place
 from sushi_lang.semantics.shir import exprs as e
 from sushi_lang.semantics.shir import stmts as s
 from sushi_lang.semantics.shir.callee import Builtin, Method
@@ -43,6 +44,7 @@ from sushi_lang.semantics.slir import lower_views as views
 from sushi_lang.semantics.slir import places as p
 from sushi_lang.semantics.slir import rvalues as r
 from sushi_lang.semantics.slir import statements as st
+from sushi_lang.semantics.slir.function import Walk
 from sushi_lang.semantics.typesys import (
     BuiltinType, EnumType, FunctionType, IteratorType, PointerType, Type, deref_type,
 )
@@ -67,6 +69,21 @@ def loop(low: Lowering, stmt: s.Loop) -> None:
         _value_walk(low, stmt, source, kind)
     else:
         ctl.loop(low, stmt)
+
+
+def _record_walk(low: Lowering, stmt: s.Loop, source: s.Items,
+                 view: Optional[p.Place]) -> None:
+    """Record the walk of `stmt` (`Walk`), which reads `view` on each round."""
+    def crosses(call: e.ShirExpr) -> bool:
+        resolved = low.typeck.callee_of(call.shir_id)
+        return resolved is not None and isinstance(resolved.callee, Builtin)
+
+    root = walk_place(source.iterable, Step.MEMBER | Step.INDEX | Step.TRY | Step.CALL,
+                      crosses_call=crosses).node
+    read = (low.ids[root.local], root.loc) if (
+        isinstance(root, e.LocalRef) and root.local in low.ids) else None
+    low.walks.append(Walk(view.id if isinstance(view, p.Local) else None, stmt.loc,
+                          stmt.body.loc, source.iterable.loc, read))
 
 
 def _producer(low: Lowering, iterable: e.ShirExpr) -> Builtin:
@@ -96,6 +113,7 @@ def _cursor(low: Lowering, stmt: s.Loop, source: s.Items) -> None:
         low.emit(low.placement.begin_region(
             count.place.id, views.owners_of(low, base) if viewed else [base], stmt.loc,
             spine=True))
+    _record_walk(low, stmt, source, count.place if isinstance(count, p.Copy) else None)
     ctl.counted_walk(low, stmt, count, lambda at: _binds(source, p.Index(base, at)))
 
 
@@ -128,6 +146,7 @@ def _map_cursor(low: Lowering, stmt: s.Loop, source: s.Items, kind: HashMapCurso
     viewed = isinstance(root, p.Local) and low.locals[root.id.index].view
     low.emit(low.placement.begin_region(
         cursor, views.owners_of(low, owner) if viewed else [owner], span, spine=True))
+    _record_walk(low, stmt, source, p.Local(cursor))
     method = replace(producer.method, name=f"{CURSOR_NEXT}{kind.view.name}")
     step = _header_step(low, stmt, stepped, st.Builtin(method, ()), (
         (p.Copy(owner), Convention.IN_GUARANTEED),
@@ -317,6 +336,7 @@ def _value_walk(low: Lowering, stmt: s.Loop, source: s.Items,
     tag on the `None` edge, exit."""
     span = stmt.loc
     iterator = _walked_iterator(low, stmt, source.iterable)
+    _record_walk(low, stmt, source, iterator)
     target: st.SlirCallee
     owned_parts: tuple[tuple[int, Type], ...] = ()
     if isinstance(kind, Protocol):
