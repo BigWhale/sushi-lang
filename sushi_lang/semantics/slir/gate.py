@@ -10,7 +10,12 @@ of the bodies. A body lowers when all three are true:
 2. No error of the body passes is in the source of the declaration of the body. A copy of a
    template has the spans of its template, so an error of the template stops each copy.
 3. No declaration that the body depends on (`depends_on`) has an error outside its bodies:
-   in a signature, a constant, a perk implementation, an extern.
+   in a signature, a constant, a perk implementation, an extern. A constant or a `var` whose
+   initializer names such a declaration has failed too, to a fixed point (`_closed`).
+
+A fault of a body that is reported at the name of its declaration
+(`BODY_FAULTS_AT_THE_HEADER`) is a fault of the body, not of the declaration: rule 2 stops
+the body and its copies, and rule 3 does not stop the callers.
 
 An error with a code of the checks on SLIR (`SLIR_CHECK_CODES`) is no error for the gate.
 An error of the body passes with no location, or at a location outside every declaration,
@@ -23,6 +28,8 @@ import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Iterable, Iterator, Optional, Sequence
 
+from sushi_lang.semantics.ast import Name, Node
+from sushi_lang.semantics.ast_walk import node_fields, walk_nodes
 from sushi_lang.semantics.shir.ids import DeclId
 from sushi_lang.semantics.shir.walk import walk
 from sushi_lang.semantics.slir.borrowck import SLIR_CHECK_CODES
@@ -37,6 +44,11 @@ if TYPE_CHECKING:
 
 #: The family of the codes of the `docs` pass: an error of a doc block changes no table.
 _DOCS_FAMILY = "CE7"
+
+#: The codes of the body passes that judge the content of a body and are reported at the
+#: name of its declaration: a path that reaches the end of a body that answers a value
+#: (CE0107) or of a `!` body (CE0159). Such an error is a fault of the body only.
+BODY_FAULTS_AT_THE_HEADER = frozenset({"CE0107", "CE0159"})
 
 _WORD = re.compile(r"[A-Za-z_][A-Za-z_0-9]*")
 
@@ -115,6 +127,40 @@ def _names(decl: object) -> set[str]:
     return words
 
 
+def _initializer_names(value: object) -> set[str]:
+    """The words of each name in the initializer of a constant or a `var`: a name, a
+    member, a method and an enum. The text of a literal is not a name."""
+    words: set[str] = set()
+
+    def visit(node: Node) -> bool:
+        if isinstance(node, Name):
+            words.update(_words(node.id))
+        elif not type(node).__name__.endswith("Lit"):
+            for _field, part in node_fields(node):
+                if isinstance(part, str):
+                    words.update(_words(part))
+        return True
+
+    walk_nodes(value, visit)
+    return words
+
+
+def _closed(failed: set[str], programs: Iterable[Program]) -> frozenset[str]:
+    """`failed`, with the name of each constant and `var` whose initializer names a failed
+    declaration, until no name is added. A body that reads `A` of `const A = B` depends on
+    `B` through `A`."""
+    constants = [(decl.name, _initializer_names(decl.value))
+                 for program in programs for decl in program.constants or ()]
+    grown = True
+    while grown:
+        grown = False
+        for name, names in constants:
+            if name not in failed and names & failed:
+                failed |= _words(name)
+                grown = True
+    return frozenset(failed)
+
+
 @dataclass(frozen=True, slots=True)
 class LoweringGate:
     """Which bodies lower: the answer of the three rules of the module."""
@@ -132,7 +178,9 @@ class LoweringGate:
         AST of each unit."""
         stops = any(d.kind == "error" and not d.code.startswith(_DOCS_FAMILY)
                     for d in before)
-        declarations = {filename: list(_declarations(program)) for filename, program in units}
+        programs = dict(units)
+        declarations = {filename: list(_declarations(program))
+                        for filename, program in programs.items()}
         sites: list[Site] = []
         failed: set[str] = set()
         for d in during:
@@ -147,11 +195,13 @@ class LoweringGate:
                       if _inside(getattr(decl, "loc", None), line, col)]
             if not owners:
                 stops = True
+            if d.code in BODY_FAULTS_AT_THE_HEADER:
+                continue
             for decl in owners:
                 if not any(_inside(getattr(body, "loc", None), line, col)
                            for body in _bodies(decl)):
                     failed |= _names(decl)
-        return cls(stops, tuple(sites), frozenset(failed))
+        return cls(stops, tuple(sites), _closed(failed, programs.values()))
 
     def lowers(self, decl: object, body: ShirBody, typeck: TypeckResults, decls: DeclNames,
                filename: Optional[str]) -> bool:
