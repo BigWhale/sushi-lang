@@ -55,8 +55,10 @@ def take(checker: 'BorrowChecker', node: e.ShirExpr, root: e.LocalRef,
     inside a branch exactly as `f(nom s)` does.
     """
     from .consume import consume_named, decide
+    from .loans import place_of
     decision = decide(checker, node, Provenance.OWNED, TypeClass.MOVE)
-    consume_named(checker, root, Provenance.OWNED, place.loc, write=False)
+    consume_named(checker, root, Provenance.OWNED, place.loc, write=False,
+                  path=place_of(checker, place).fields)
     return decision
 
 

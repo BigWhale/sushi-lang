@@ -35,7 +35,8 @@ All notable changes to Sushi Lang will be documented in this file.
   - **A rebind of a view ends its old value.** `v := g.b.sleft(chs(poke g.a))` is legal when no
     later read reaches the old value of `v`.
   - **A `poke` argument ends when its call returns**, unless the answer holds it:
-    `two(rebind(poke names), names[0])` is legal.
+    `two(rebind(poke names), names[0])` is legal. An operand that owns, written before the
+    `poke`, moves after it, so `show(s, change(poke s))` with `...string` stays CE2401.
   - **A reference binding stays block-scoped for CE2403 and CE2407.** A second `let poke`, or a
     `let peek` beside a `let poke`, of one owner in the scope of the first binding is refused,
     also after the last use of the first, as before. A change of the owner on any path to the

@@ -1,0 +1,64 @@
+# A call and a construction move an operand that owns after each later operand ran. A later
+# operand that takes `poke` of the same local, or of the field that the operand takes, would
+# change the value that moves, so each form is refused at the operand (CE2401).
+# EXPECT_ERROR_CODES_EXACT: CE2401, CE2401, CE2401, CE2401, CE2401, CE2401
+# EXPECT_STDERR_CONTAINS: test_err_top_taken_then_poke.sushi:31:14: error [CE2401]
+# EXPECT_STDERR_CONTAINS: test_err_top_taken_then_poke.sushi:35:23: error [CE2401]
+# EXPECT_STDERR_CONTAINS: test_err_top_taken_then_poke.sushi:40:26: error [CE2401]
+# EXPECT_STDERR_CONTAINS: test_err_top_taken_then_poke.sushi:45:27: error [CE2401]
+# EXPECT_STDERR_CONTAINS: test_err_top_taken_then_poke.sushi:51:5: error [CE2401]
+# EXPECT_STDERR_CONTAINS: test_err_top_taken_then_poke.sushi:55:14: error [CE2401]
+# EXPECT_STDERR_CONTAINS: changed here by a later operand, before the move
+struct Pair:
+    string a
+    string b
+
+enum Both:
+    Two(string, string)
+
+fn modify(poke string x) i32:
+    x := "new".clone()
+    return 0
+
+fn take(nom string a, i32 b) ~:
+    println("{a} {b}")
+
+extend string eat(nom self, i32 n) ~:
+    println("{self} {n}")
+
+fn argument() ~:
+    let string s = "old".clone()
+    take(nom s, modify(poke s))
+
+fn field() ~:
+    let string s = "old".clone()
+    let Pair p = Pair(s, modify(poke s).to_str())
+    println(p.b)
+
+fn named_field() ~:
+    let string s = "old".clone()
+    let Pair p = Pair(b: s, a: modify(poke s).to_str())
+    println(p.b)
+
+fn payload() ~:
+    let string s = "old".clone()
+    let Both b = Both.Two(s, modify(poke s).to_str())
+    match b:
+        Both.Two(x, y) -> println("{x} {y}")
+
+fn receiver() ~:
+    let string s = "old".clone()
+    s.eat(modify(poke s))
+
+fn field_take() ~:
+    let Pair p = Pair("a".clone(), "b".clone())
+    take(nom p.a, modify(poke p.a))
+
+fn main() i32:
+    argument()
+    field()
+    named_field()
+    payload()
+    receiver()
+    field_take()
+    return 0

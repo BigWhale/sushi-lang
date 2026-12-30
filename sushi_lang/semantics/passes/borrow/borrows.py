@@ -246,10 +246,13 @@ def end_receiver_borrow(checker: 'BorrowChecker', call: ShirId) -> None:
     position that consumes it borrows the receiver (`register_implicit_borrow`). A `poke` of
     a call is a change that ended before a later part of the statement runs, so a read of the
     owner after it is no second borrow: a read of a view across the change is the check of a
-    view on SLIR (CE2412, #1443, #1623)."""
+    view on SLIR (CE2412, #1443, #1623). The statement keeps the ended `poke`, because an
+    earlier operand can move the owner after it (`consume.consume_named`, CE2401)."""
     for owner in checker.active_borrows:
         state = checker.borrow_state.get(owner)
         if state is not None:
+            state.ended_pokes.extend(held for held in state.statement_borrows
+                                     if held.call == call and held.ends_with_the_call)
             state.statement_borrows = [held for held in state.statement_borrows
                                        if held.call != call
                                        or not (held.by_receiver or held.ends_with_the_call)]
@@ -284,5 +287,6 @@ def clear_borrows(checker: 'BorrowChecker') -> None:
     for state in [checker.borrow_state.get(owner) for owner in checker.active_borrows]:
         if state is not None:
             state.statement_borrows.clear()
+            state.ended_pokes.clear()
     checker.active_borrows.clear()
     checker.moved_in_statement.clear()

@@ -15,8 +15,9 @@ of an owner reaches a live view, and whether a use comes after a move, are the c
 SLIR (`slir/borrowck/`). Every
 span here is the SECOND location of a relational diagnostic.
 
-The borrows of the statement (`statement_borrows`) clear per statement; each one holds
-its field place (`places_overlap`), so a borrow of one field is no borrow of a sibling.
+The borrows of the statement (`statement_borrows`, `ended_pokes`) clear per statement; each
+one holds its field place (`places_overlap`), so a borrow of one field is no borrow of a
+sibling.
 
 `owns_no_heap` is option B, on the BINDING rather than the type because
 `BuiltinType.STRING` is an enum member with nowhere to put a flag -- do not "fix" it with
@@ -95,7 +96,8 @@ class HeldBorrow(NamedTuple):
     owner), its mode and its span. `call` is the call that takes it, for a marked argument of
     the call and for its receiver. The borrow of a read-only receiver (`by_receiver`) ends
     when the call returns (`borrows.end_receiver_borrow`), and so does the `poke` of a marked
-    argument (`ends_with_the_call`). The `poke` of a receiver (`read_after_it`) is a change
+    argument (`ends_with_the_call`), which the statement keeps as a change
+    (`BorrowState.ended_pokes`). The `poke` of a receiver (`read_after_it`) is a change
     that ended when its call returned: a read of the owner by another call of the statement is
     no second borrow, and a later `poke` still is (CE2403)."""
     path: tuple[str, ...]
@@ -114,6 +116,8 @@ class BorrowState:
     local: Optional[Owner] = None       # the key of the state
     var_type: Optional[Type] = None
     statement_borrows: list[HeldBorrow] = field(default_factory=list)
+    # The `poke` borrows of the statement whose call returned.
+    ended_pokes: list[HeldBorrow] = field(default_factory=list)
     is_argv_view: bool = False          # main's `string[] args`; moving it frees argv
     kind: BindingKind = BindingKind.OWNED
     is_method_param: bool = False       # CE2422 names the callable: a method or a function
@@ -147,6 +151,16 @@ class BorrowState:
     def is_borrowed(self) -> bool:
         """Returns True if variable has any active borrows."""
         return bool(self.statement_borrows)
+
+    def poke_written_after(self, use: Optional[Span],
+                           path: tuple[str, ...]) -> Optional[Span]:
+        """The span of the first ended `poke` of the statement that the source writes after
+        `use` and that overlaps the field place `path`, or None."""
+        if use is None:
+            return None
+        return next((held.span for held in self.ended_pokes
+                     if held.span is not None and places_overlap(held.path, path)
+                     and (held.span.line, held.span.col) >= (use.end_line, use.end_col)), None)
 
     @property
     def first_borrow_span(self) -> Optional[Span]:

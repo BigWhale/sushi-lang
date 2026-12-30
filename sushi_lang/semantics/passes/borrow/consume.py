@@ -320,8 +320,9 @@ def reject_move_of_storage(checker: 'BorrowChecker', node: e.ConstRef | e.Storag
 
 def consume_named(checker: 'BorrowChecker', node: e.LocalRef, provenance: Provenance,
                   use_span: Optional[Span], use_of_copy: Optional[CopyUse] = None,
-                  write: bool = True) -> Ownership:
-    """Decide a consuming use of a local, and apply the decision to the local."""
+                  write: bool = True, path: tuple[str, ...] = ()) -> Ownership:
+    """Decide a consuming use of a local, and apply the decision to the local. `path` is the
+    field that a field take hands out, empty for the whole local."""
     state = checker.borrow_state.get(node.local)
     ty = state.var_type if state is not None else checker.local_type(node.local)
     decision = decide(checker, node, provenance,
@@ -355,6 +356,15 @@ def consume_named(checker: 'BorrowChecker', node: e.LocalRef, provenance: Proven
                           f"points at it; borrow it twice, or clone what the owning "
                           f"position needs: `{name}.clone()`")
             diag.emit()
+            return decision
+        # A call and a construction move an operand after each later operand ran, so the
+        # operand would hand over the value that a later `poke` wrote.
+        changed = state.poke_written_after(use_span, path)
+        if changed is not None:
+            checker.err.emit_with(er.ERR.CE2401, use_span, name=state.name) \
+                .note_at("changed here by a later operand, before the move", changed) \
+                .help(f"the operand moves after every operand ran, so it would take the changed "
+                      f"value: change '{state.name}' in a statement of its own").emit()
             return decision
         _moved(checker, node.local)
     elif decision is Ownership.REJECT:

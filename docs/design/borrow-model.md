@@ -303,8 +303,9 @@ deriving it in several.
   CE2407 (`xs.g(poke xs)`). An `Owned` operand that owns, a `nom` argument or an operand
   of a variadic tail `...T`, moves into the callee when the call runs, so a later part
   that moves the same local is CE2401 with a note at the operand
-  (`show(s, take(nom s))`). A later `poke` of it is the borrow that the move meets
-  (CE2401 at the operand). An operand of a variadic tail of a plain type is copied at its
+  (`show(s, take(nom s))`). A later part that takes `poke` of it changes the value before the
+  move, so it is CE2401 at the operand too (`show(s, change(poke s))`); a `poke` that the
+  source writes before the operand is legal. An operand of a variadic tail of a plain type is copied at its
   position, as a `Guaranteed` operand is (`total(x, bump(poke x))` reads the old `x`).
 - **A call holds its written receiver until it runs.** SLIR gives an `Inout` receiver (of
   a built-in method, or a `poke self` of an extension method) as a place, which it
