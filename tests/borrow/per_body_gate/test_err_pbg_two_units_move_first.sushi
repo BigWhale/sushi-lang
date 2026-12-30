@@ -1,0 +1,16 @@
+# EXPECT_ERROR_CODES_EXACT: CE2405, CE2002
+# EXPECT_STDERR_CONTAINS: "cannot borrow moved variable 'text'"
+#
+# The unit `helpers/pbg_spend` comes before this unit and has a use after a move. The type
+# error of this unit is reported beside it.
+
+use "helpers/pbg_spend"
+
+fn wrong() ~:
+    let i32 count = "forty-two"
+    println("{count}")
+
+fn main() i32:
+    spend()
+    wrong()
+    return 0

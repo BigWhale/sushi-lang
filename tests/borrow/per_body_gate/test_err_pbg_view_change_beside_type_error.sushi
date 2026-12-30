@@ -1,0 +1,19 @@
+# EXPECT_ERROR_CODES_EXACT: CE2002, CE2412
+#
+# A change of an owner under a live view (CE2412) in `grow` is reported beside the type
+# error of `wrong`.
+
+fn wrong() ~:
+    let i32 count = "forty-two"
+    println("{count}")
+
+fn grow() ~:
+    let string[] names = from(["Arthur".clone()])
+    foreach(name in names.iter()):
+        names.push(name.clone())
+    println(names.len())
+
+fn main() i32:
+    wrong()
+    grow()
+    return 0

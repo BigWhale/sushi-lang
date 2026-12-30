@@ -1,0 +1,7 @@
+fn eat(nom string text) ~:
+    println(text)
+
+public fn spend() ~:
+    let string text = "{1} towels"
+    eat(nom text)
+    println(text)

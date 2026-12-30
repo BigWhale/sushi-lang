@@ -1,0 +1,8 @@
+public fn show(Missing x) i32:
+    return 1
+
+public const i8 Y = a'\xc8'
+
+public struct Crate:
+    Missing inner
+    i32 n

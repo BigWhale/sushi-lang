@@ -1,0 +1,25 @@
+# EXPECT_ERROR_CODES_EXACT: CE2001, CE2405
+#
+# A field of `Box` has an unknown type. `user` names `Box`, so it does not lower and gives no
+# internal error. The use after a move in `spend` is reported.
+
+struct Box:
+    Missing inner
+    i32 n
+
+fn eat(nom string text) ~:
+    println(text)
+
+fn spend() ~:
+    let string text = "{1} towels"
+    eat(nom text)
+    println(text)
+
+fn user() i32:
+    let Box b = Box(inner: 1, n: 2)
+    return b.n
+
+fn main() i32:
+    println(user())
+    spend()
+    return 0

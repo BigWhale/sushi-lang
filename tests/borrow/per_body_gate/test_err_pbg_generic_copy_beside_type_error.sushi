@@ -1,0 +1,23 @@
+# EXPECT_ERROR_CODES_EXACT: CE2002, CE2405
+# EXPECT_STDERR_CONTAINS: "cannot borrow moved variable 'text'"
+#
+# The use after a move is in a generic function. The template and its copy for `i32` have no
+# error of their own, so the fault is reported beside the type error of `wrong`, one time.
+
+fn wrong() ~:
+    let i32 count = "forty-two"
+    println("{count}")
+
+fn eat(nom string text) ~:
+    println(text)
+
+fn spend@(T)(nom T value) T:
+    let string text = "{1} towels"
+    eat(nom text)
+    println(text)
+    return value
+
+fn main() i32:
+    wrong()
+    println(spend(nom 7))
+    return 0

@@ -1,0 +1,19 @@
+# EXPECT_ERROR_CODES_EXACT: CE2073, CE2405
+#
+# The value of the constant `X` does not fit its type. `main` reads `X`, so it does not
+# lower and gives no internal error. The use after a move in `spend` is reported.
+
+const i8 X = a'\xc8'
+
+fn eat(nom string text) ~:
+    println(text)
+
+fn spend() ~:
+    let string text = "{1} towels"
+    eat(nom text)
+    println(text)
+
+fn main() i32:
+    println(X)
+    spend()
+    return 0

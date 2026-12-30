@@ -1,0 +1,3 @@
+public fn wrong() ~:
+    let i32 count = "forty-two"
+    println("{count}")

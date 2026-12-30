@@ -1,0 +1,24 @@
+# EXPECT_ERROR_CODES_EXACT: CE2001, CW1001, CE2405
+#
+# The signature of `show` names an unknown type. `user` calls `show`, so `user` depends on
+# that signature and does not lower; it gives no internal error. The use after a move in
+# `spend` is reported.
+
+fn show(Missing x) i32:
+    return 1
+
+fn eat(nom string text) ~:
+    println(text)
+
+fn spend() ~:
+    let string text = "{1} towels"
+    eat(nom text)
+    println(text)
+
+fn user() i32:
+    return show(1)
+
+fn main() i32:
+    println(user())
+    spend()
+    return 0
