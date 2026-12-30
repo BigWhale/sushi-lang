@@ -57,9 +57,15 @@ the checks on SLIR (`semantics/slir/borrowck/`) run on each function: the check 
 (CE2405, CE2435, CE2406) and the check of a view (CE2412 for a change of an owner before a
 later read of a view of it; CE2401, CE2403 and CE2407 for the order in one statement). They
 are the one check of the order of events of the borrow rule ([the IR design](../design/ir.md),
-8.6, 8.13). The SLIR stage lowers nothing while the program has an error that is not one of
-these codes (`SLIR_CHECK_CODES`); a body that `borrow` refused only with such a code lowers
-and is checked. The SLIR verifier (`semantics/slir/verify.py`) checks each function that the
+8.6, 8.13). The SLIR stage runs after the body passes of the whole program: `borrow` queues
+each body, and the gate (`semantics/slir/gate.py`) decides which bodies lower. An error of a
+whole-program stage before the per-unit loop, except `docs`, stops every body; these stages
+write the tables that every body reads. Any other error stops only the body whose
+declaration holds it and each body that depends on a declaration with an error outside its
+bodies (a called signature, a named type, a read constant, the template of a copy). The
+bodies of the callees are no dependency. An error with a code of the checks on SLIR
+(`SLIR_CHECK_CODES`) does not count. So a type error in one body does not hide a use after
+a move in another body, in any order of the units and of the bodies. The SLIR verifier (`semantics/slir/verify.py`) checks each function that the
 lowering finished and the checks accepted; a broken rule is the internal error
 [CE0158](../error-catalog.md#ce0158). The backend emits each function from its SLIR
 (`backend/slir/`), and a SLIR shape that the emitter does not handle is an internal error.

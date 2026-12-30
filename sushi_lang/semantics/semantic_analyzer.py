@@ -274,21 +274,27 @@ class SemanticAnalyzer:
             borrow        the facts of each place: kinds, loans, _check_units                      passes/borrow/
                           moves, the rights of a write,
                           OwnershipResults (SHIR)
-            slir          SHIR to SLIR, one SlirFunction for     _check_units                      slir/lower.py
-                          each body (not a pass), then the
-                          check of a move and of a view on                                         slir/borrowck/
+            slir          SHIR to SLIR, one SlirFunction for     _lower_to_slir                    slir/lower.py
+                          each body that the gate lets lower,                                      slir/gate.py
+                          after the copies (not a pass), then
+                          the check of a move and of a view on                                     slir/borrowck/
                           SLIR, then the verifier                                                  slir/verify.py
 
         From the switch to SHIR (docs/design/ir.md 7.9), `scope`, lowering, `typecheck`,
-        `lift`, `borrow` and the SLIR stage run per unit, in one loop. `scope` reads the
+        `lift` and `borrow` run per unit, in one loop, and `borrow` queues each body for the
+        SLIR stage. `scope` reads the
         AST, and lowering makes the SHIR body of each declaration. The three SHIR passes
         walk that body, and each gives the next stage each body that it finished with no
         error: `typecheck` gives it to `lift`, `lift` gives it to `borrow`, and `borrow`
         gives it to the SLIR stage. A body whose walk in `typecheck` reported an error goes
         to `lift` and `borrow` too, for the diagnostics of `borrow`, and never to the SLIR
-        stage. The SLIR stage lowers nothing while the program has an error that is not a
-        code of the checks on SLIR (`SLIR_CHECK_CODES`, `slir/borrowck/__init__.py`); a
-        body that `borrow` refused only with such a code lowers and is checked. The check
+        stage. The SLIR stage queues each body; after the body passes of the whole program
+        (the loop and `_check_array_extensions`), `_lower_to_slir` lowers each queued body
+        that the gate lets lower (`slir/gate.py`). An error of a whole-program stage before
+        the loop, except `docs`, stops every body; any other error stops its own body and
+        each body that depends on a declaration with an error. A code of the checks on SLIR
+        (`SLIR_CHECK_CODES`) does not count, so a body that `borrow` refused only with such
+        a code lowers and is checked. The check
         of a move and the check of a view on SLIR are the one check of the order of a use:
         a use after a move, and a change of an owner while a view of it is live
         (docs/design/ir.md 7.9, 8.6, 8.13).
@@ -978,7 +984,7 @@ class SemanticAnalyzer:
         result goes to `self.shir`, and the body half of `typecheck` walks it; `typecheck`
         gives each body that it finished with no error to `lift`, `lift` gives each body
         that it finished to `borrow`, and `borrow` gives each body that it finished to the
-        SLIR stage, which writes `self.slir` while the program has no error. A body whose
+        SLIR stage, which queues it for `_lower_to_slir`. A body whose
         walk in `typecheck` reported an error goes to `lift` and `borrow` too. The reporter of the unit tells lowering whether
         scope reported an error: in such a unit a hole does not stop the compile under the
         strict variable.

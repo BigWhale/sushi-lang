@@ -2776,11 +2776,16 @@ drop of the old part of a field write or an element write included; gate:
 printer of `--dump-slir`
 (`printer.py`). Every class is a slotted dataclass, and every statement and terminator has
 a required `span` (gate: `tests/unit/test_ir_nodes_are_slotted.py`). The borrow pass
-gives each body that it finished to the SLIR stage of its unit (`SlirStage`). The stage
-lowers no body while the program has an error whose code is not one of the checks on SLIR
-(`SLIR_CHECK_CODES`, `borrowck/__init__.py`): a body that the borrow pass refused only with
-such a code lowers and is checked, and so do the other bodies of the program. So an error of
-another kind, in any body, hides each fault of a move and of a view until it is fixed. A template
+gives each body that it finished to the SLIR stage of its unit (`SlirStage`), which queues it.
+After the body passes of every unit and every copy, the analysis lowers each queued body that
+the gate lets lower (`gate.py`), so the answer does not depend on the order of the units or of
+the bodies. An error of a whole-program stage before the per-unit loop (all but `docs`) stops
+every body. Any other error stops the body whose declaration holds it (a copy has the spans
+of its template, so an error of the template stops each copy), and each body that depends on
+a declaration with an error outside its bodies (`depends_on`: the declarations that the body
+names, the callees that typecheck resolved, and the types that the body holds). An error with
+a code of the checks on SLIR (`SLIR_CHECK_CODES`, `borrowck/__init__.py`) is no error for
+the gate. Template checks lower first: a fault of the check refuses the template. A template
 check body lowers to a check-only function (`check_only`): its symbol is its name, a type
 parameter in it is an owning type with an unknown drop, a value pack parameter has the type
 `peek Ts`, which owns nothing, and an `Expand` is a header that ends in a
