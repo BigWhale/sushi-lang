@@ -1,0 +1,179 @@
+# A built-in method that writes its receiver is a change of the local, as a `poke` argument
+# is. An operand of a call or of a construction, and a part of a literal, moves after each
+# later operand ran, so each form is refused at the operand, one time (CE2401).
+# EXPECT_ERROR_CODES_EXACT: CE2401, CE2401, CE2401, CE2401, CE2401, CE2401, CE2401, CE2401, CE2401, CE2401, CE2401, CE2401, CE2401, CE2401, CE2401, CE2401, CE2401, CE2401, CE2401
+# EXPECT_STDERR_CONTAINS: test_err_top_taken_then_builtin_write.sushi:71:41: error [CE2401]
+# EXPECT_STDERR_CONTAINS: test_err_top_taken_then_builtin_write.sushi:76:48: error [CE2401]
+# EXPECT_STDERR_CONTAINS: test_err_top_taken_then_builtin_write.sushi:81:36: error [CE2401]
+# EXPECT_STDERR_CONTAINS: test_err_top_taken_then_builtin_write.sushi:86:37: error [CE2401]
+# EXPECT_STDERR_CONTAINS: test_err_top_taken_then_builtin_write.sushi:91:19: error [CE2401]
+# EXPECT_STDERR_CONTAINS: test_err_top_taken_then_builtin_write.sushi:96:30: error [CE2401]
+# EXPECT_STDERR_CONTAINS: test_err_top_taken_then_builtin_write.sushi:101:26: error [CE2401]
+# EXPECT_STDERR_CONTAINS: test_err_top_taken_then_builtin_write.sushi:106:14: error [CE2401]
+# EXPECT_STDERR_CONTAINS: test_err_top_taken_then_builtin_write.sushi:110:10: error [CE2401]
+# EXPECT_STDERR_CONTAINS: test_err_top_taken_then_builtin_write.sushi:114:21: error [CE2401]
+# EXPECT_STDERR_CONTAINS: test_err_top_taken_then_builtin_write.sushi:119:24: error [CE2401]
+# EXPECT_STDERR_CONTAINS: test_err_top_taken_then_builtin_write.sushi:124:28: error [CE2401]
+# EXPECT_STDERR_CONTAINS: test_err_top_taken_then_builtin_write.sushi:130:5: error [CE2401]
+# EXPECT_STDERR_CONTAINS: test_err_top_taken_then_builtin_write.sushi:134:14: error [CE2401]
+# EXPECT_STDERR_CONTAINS: test_err_top_taken_then_builtin_write.sushi:139:19: error [CE2401]
+# EXPECT_STDERR_CONTAINS: test_err_top_taken_then_builtin_write.sushi:144:18: error [CE2401]
+# EXPECT_STDERR_CONTAINS: test_err_top_taken_then_builtin_write.sushi:148:28: error [CE2401]
+# EXPECT_STDERR_CONTAINS: test_err_top_taken_then_builtin_write.sushi:152:23: error [CE2401]
+# EXPECT_STDERR_CONTAINS: test_err_top_taken_then_builtin_write.sushi:157:23: error [CE2401]
+# EXPECT_STDERR_CONTAINS: changed here by a later operand, before the move
+use <collections/hashmap>
+use <collections/iter>
+
+struct Row:
+    string[] a
+    Maybe@(string) b
+
+struct Two:
+    string[] f
+    string[] g
+
+enum Held:
+    Both(string[], Maybe@(string))
+
+fn make() string[]:
+    return from(["a".concat(""), "b".concat("")])
+
+fn wrap(Maybe@(string) m) string[]:
+    return from([m.is_some().to_str()])
+
+fn take(nom string[] a, Maybe@(string) b) ~:
+    println("{a.len()} {b.is_some()}")
+
+fn take_list(nom List@(string) a, Maybe@(string) b) ~:
+    println("{a.len()} {b.is_some()}")
+
+fn take_map(nom HashMap@(string, i32) a, Maybe@(i32) b) ~:
+    println("{a.len()} {b.is_some()}")
+
+fn take_map_and_value(nom HashMap@(string, i32) a, i32 b) ~:
+    println("{a.len()} {b}")
+
+fn take_iterator(nom Iterator@(i32) it, Maybe@(i32) b) ~:
+    println(b.is_some())
+    foreach(x in it):
+        println(x)
+
+fn show(...string[] values) ~:
+    foreach(v in values.iter()):
+        println(v.len())
+
+extend string[] eat(nom self, Maybe@(string) b) ~:
+    println("{self.len()} {b.is_some()}")
+
+fn tuple_part() ~:
+    let string[] xs = make()
+    let (string[], Maybe@(string)) t = (xs, xs.pop())
+    println(t.0.len())
+
+fn nested_part() ~:
+    let string[] xs = make()
+    let (string[], (i32, Maybe@(string))) t = (xs, (1, xs.pop()))
+    println(t.0.len())
+
+fn tuple_of_a_changed_field() ~:
+    let Two w = Two(make(), make())
+    let (Two, Maybe@(string)) t = (w, w.f.pop())
+    println(t.0.f.len())
+
+fn tuple_of_a_changed_element() ~:
+    let i32[][] rows = from([from([1, 2])])
+    let (i32[][], Maybe@(i32)) t = (rows, rows[0].pop())
+    println(t.0[0].len())
+
+fn destructure() ~:
+    let string[] xs = make()
+    let (a, b) = (xs, xs.pop())
+    println("{a.len()} {b.is_some()}")
+
+fn dynamic_array() ~:
+    let string[] xs = make()
+    let string[][] t = from([xs, wrap(xs.pop())])
+    println(t[0].len())
+
+fn fixed_array() ~:
+    let string[] xs = make()
+    let string[][2] t = [xs, wrap(xs.pop())]
+    println(t[0].len())
+
+fn argument() ~:
+    let string[] xs = make()
+    take(nom xs, xs.pop())
+
+fn variadic_tail() ~:
+    let string[] xs = make()
+    show(xs, wrap(xs.pop()))
+
+fn field() ~:
+    let string[] xs = make()
+    let Row r = Row(xs, xs.pop())
+    println(r.a.len())
+
+fn named_field() ~:
+    let string[] xs = make()
+    let Row r = Row(a: xs, b: xs.pop())
+    println(r.a.len())
+
+fn payload() ~:
+    let string[] xs = make()
+    let Held h = Held.Both(xs, xs.pop())
+    match h:
+        Held.Both(a, b) -> println("{a.len()} {b.is_some()}")
+
+fn receiver() ~:
+    let string[] xs = make()
+    xs.eat(xs.pop())
+
+fn field_take() ~:
+    let Two w = Two(make(), make())
+    take(nom w.f, w.f.pop())
+
+fn list() ~:
+    let List@(string) xs = List.new()
+    xs.push("a".concat(""))
+    take_list(nom xs, xs.pop())
+
+fn map_remove() ~:
+    let HashMap@(string, i32) m = HashMap.new()
+    m.insert("k".concat(""), 1)
+    take_map(nom m, m.remove("k"))
+
+fn map_get_or_insert() ~:
+    let HashMap@(string, i32) m = HashMap.new()
+    take_map_and_value(nom m, m.get_or_insert("k".concat(""), 1))
+
+fn iterator() ~:
+    let Iterator@(i32) it = 0..4
+    take_iterator(nom it, it.next())
+
+fn lent_iterator() ~:
+    let i32[] xs = from([1, 2, 3])
+    let Iterator@(i32) it = xs.iter()
+    take_iterator(nom it, it.next())
+
+fn main() i32:
+    tuple_part()
+    nested_part()
+    tuple_of_a_changed_field()
+    tuple_of_a_changed_element()
+    destructure()
+    dynamic_array()
+    fixed_array()
+    argument()
+    variadic_tail()
+    field()
+    named_field()
+    payload()
+    receiver()
+    field_take()
+    list()
+    map_remove()
+    map_get_or_insert()
+    iterator()
+    lent_iterator()
+    return 0

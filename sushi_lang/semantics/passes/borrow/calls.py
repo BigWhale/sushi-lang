@@ -30,7 +30,7 @@ from . import arms, var_calls
 from .borrowed_returns import settle_taken_iterators
 from .borrows import (
     BY_ADDRESS, borrow_of_constant, borrow_receiver_place, check_borrow, end_receiver_borrow,
-    register_implicit_borrow)
+    record_builtin_write, register_implicit_borrow)
 from .iterators import (
     hold_owners_for_the_call, is_lent_name, settle_borrowed_iterator,
     settle_iterator_call, take_lent_iterator)
@@ -316,7 +316,8 @@ def _write_builtin_receiver(checker: 'BorrowChecker', node: e.Call, callee: Buil
     read-only name, is refused by the one gate of a write (`reject_readonly_write`: CE2408,
     CE2422, CE2426, CE2429, ...). A bulk copy may not read the array that it grows
     (`reject_self_aliasing_copy`), and a refill may not read a slot of an owning array that
-    it refills (`reject_refill_from_own_slot`), CE2430.
+    it refills (`reject_refill_from_own_slot`), CE2430. The statement keeps the write as a
+    change of the place (`record_builtin_write`).
     """
     receiver = callee.recv
     what = f"call `.{callee.method.name}()`"
@@ -324,6 +325,7 @@ def _write_builtin_receiver(checker: 'BorrowChecker', node: e.Call, callee: Buil
     if reject_readonly_write(checker, owner, node.loc, what, receiver=receiver):
         checker.refused_writes.add(node.shir_id)
     else:
+        record_builtin_write(checker, receiver, node.shir_id)
         _hold_viewed_receiver(checker, node, receiver)
     if not reject_self_aliasing_copy(checker, node, callee):
         reject_refill_from_own_slot(checker, node, callee)

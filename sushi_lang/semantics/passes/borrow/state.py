@@ -116,7 +116,8 @@ class BorrowState:
     local: Optional[Owner] = None       # the key of the state
     var_type: Optional[Type] = None
     statement_borrows: list[HeldBorrow] = field(default_factory=list)
-    # The `poke` borrows of the statement whose call returned.
+    # The `poke` borrows of the statement whose call returned, and each write of a receiver by
+    # a built-in method.
     ended_pokes: list[HeldBorrow] = field(default_factory=list)
     is_argv_view: bool = False          # main's `string[] args`; moving it frees argv
     kind: BindingKind = BindingKind.OWNED

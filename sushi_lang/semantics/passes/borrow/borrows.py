@@ -240,6 +240,19 @@ def borrow_receiver_place(checker: 'BorrowChecker', receiver: e.ShirExpr, call: 
             return
 
 
+def record_builtin_write(checker: 'BorrowChecker', receiver: e.ShirExpr, call: ShirId) -> None:
+    """A built-in method wrote its receiver: the statement keeps the change as an ended `poke`
+    of the place (`BorrowState.ended_pokes`), because an earlier operand can move the owner
+    after it (`consume.consume_named`, CE2401). The call holds no borrow of the receiver, so a
+    second write in the statement is no conflict."""
+    state = owner_state(checker, receiver)
+    if state is None or state.local is None or state.local in checker.moved_in_statement:
+        return
+    state.ended_pokes.append(HeldBorrow(place_of(checker, receiver).fields, True,
+                                        receiver.loc, call))
+    checker.active_borrows.add(state.local)
+
+
 def end_receiver_borrow(checker: 'BorrowChecker', call: ShirId) -> None:
     """`call` returned: the borrow of its read-only receiver ends, and so does the `poke` of
     each marked argument (`HeldBorrow.ends_with_the_call`). An answer that views the receiver is a view that no `let` names, and the
