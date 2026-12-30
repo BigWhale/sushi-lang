@@ -1,0 +1,14 @@
+# The rebind of a local in a nested part of a destructure gives the local a new value too. A
+# later `nom` on the whole local is the marker with no meaning (CE2446).
+# EXPECT_ERROR_CODES_EXACT: CE2446
+# EXPECT_STDERR_CONTAINS: test_err_drt_nested.sushi:12:20: error [CE2446]
+
+fn main() i32:
+    let string s = "ab".repeat(2)
+    let i32 n = 0
+    let i32 m = 0
+    let string t = s
+    (n, (s, m)) := (1, ("cd".repeat(2), 2))
+    let string u = nom s
+    println("{u} {t} {n} {m}")
+    return 0

@@ -142,12 +142,20 @@ def _check_rebind(checker: 'BorrowChecker', node: s.Assign, local: LocalId) -> N
     else:
         consume(checker, node.value)
         _reject_owned_store(checker, node.target, node.loc, node.value, offered)
-    state = checker.borrow_state.get(local)
+    state = _holds_a_new_value(checker, local)
     if state is not None:
-        state.taken = False
         settle_rebound_function_value(checker, state, node.value)
         if not isinstance(state.var_type, ReferenceType):
             frame_storage.note_value(checker, state, node.value)
+
+
+def _holds_a_new_value(checker: 'BorrowChecker', local: LocalId) -> Optional[BorrowState]:
+    """A rebind of the whole local, in an assignment or in a destructure, gives it a new value:
+    no path to here holds it taken (`BorrowState.taken`). The state of the local."""
+    state = checker.borrow_state.get(local)
+    if state is not None:
+        state.taken = False
+    return state
 
 
 def _reject_owned_store(checker: 'BorrowChecker', target: e.LocalRef, span: Optional[Span],
@@ -374,6 +382,7 @@ def _rebind_place(checker: 'BorrowChecker', place: e.ShirExpr) -> None:
     if not isinstance(place, e.LocalRef):
         arms.unhandled(checker, place)
     _reject_readonly_rebind(checker, place, place.loc, None)
+    _holds_a_new_value(checker, place.local)
 
 
 def check_return(checker: 'BorrowChecker', node: s.Return) -> None:

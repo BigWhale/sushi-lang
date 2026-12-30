@@ -1,0 +1,14 @@
+# The rebind of a local in a destructure gives the local a new value, as `s := v` does. A
+# later `nom` on the whole local is then the marker with no meaning (CE2446).
+# EXPECT_ERROR_CODES_EXACT: CE2446
+# EXPECT_STDERR_CONTAINS: test_err_drt_local.sushi:11:20: error [CE2446]
+
+fn main() i32:
+    let string s = "ab".repeat(2)
+    let i32 n = 0
+    let string t = s
+    (s, n) := ("cd".repeat(2), 1)
+    let string u = nom s
+    println(u)
+    println(t)
+    return 0
