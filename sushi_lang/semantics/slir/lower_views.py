@@ -23,7 +23,7 @@ from sushi_lang.semantics.generics.iterators import SPLIT, TWO_SOURCE_ADAPTERS
 from sushi_lang.semantics.method_effects import (
     OWN_FAMILY, address_row, answers_view, can_answer_the_payload, receiver_convention)
 from sushi_lang.semantics.ownership import Ownership
-from sushi_lang.semantics.places import Step, is_place_call, walk_place
+from sushi_lang.semantics.places import Step, Walked, is_place_call, walk_place
 from sushi_lang.semantics.shir import dispatch
 from sushi_lang.semantics.shir import exprs as e
 from sushi_lang.semantics.shir import stmts as s
@@ -154,7 +154,7 @@ def held_root(low: Lowering, value: e.ShirExpr) -> ShirId:
     if not isinstance(node, ShirNode) or isinstance(node, (e.LocalRef, e.StorageRef)):
         er.raise_internal_error("CE0000", span=value.loc,
                                 detail="a borrowed let of a temporary with no root")
-    return node.shir_id
+    return _taker_of(low, value, node).shir_id
 
 
 def temporary_root(low: Lowering, value: e.ShirExpr) -> Optional[ShirId]:
@@ -163,12 +163,33 @@ def temporary_root(low: Lowering, value: e.ShirExpr) -> Optional[ShirId]:
     node = _root_of_view(low, value)
     if not isinstance(node, ShirNode) or isinstance(node, (e.LocalRef, e.StorageRef)):
         return None
-    return node.shir_id
+    return _taker_of(low, value, node).shir_id
+
+
+def _taker_of(low: Lowering, value: e.ShirExpr, root: ShirNode) -> ShirNode:
+    """The node that holds the storage that a view of `root` reads: the `??` over `root`
+    when `root` is the answer of a call and the `??` takes it (its payload moves into a
+    temporary of its own, as `r??` of an owned local does), else `root`."""
+    if not isinstance(root, e.Call) or low.typeck.sources_of(root.shir_id) is not None:
+        return root
+    for step in _view_walk(low, value).path:
+        if isinstance(step, e.Try) and step.inner is root:
+            return step
+    return root
 
 
 def _root_of_view(low: Lowering, value: e.ShirExpr) -> object:
     """The end of the owner walk of the borrow pass (`passes/borrow/loans.read_walk`) over
     `value`: a name, a call with a `peek` return, or a temporary."""
+    walked = _view_walk(low, value)
+    for step in walked.path:
+        if isinstance(step, e.Try) and spends_a_local(low, step):
+            return step
+    return walked.node
+
+
+def _view_walk(low: Lowering, value: e.ShirExpr) -> Walked:
+    """The owner walk of `_root_of_view`, with each node that it crosses."""
     def crosses(call: e.ShirExpr) -> bool:
         resolved = low.typeck.callee_of(call.shir_id)
         return (resolved is not None and isinstance(resolved.callee, Builtin)
@@ -177,12 +198,8 @@ def _root_of_view(low: Lowering, value: e.ShirExpr) -> object:
             or low.answers.ownership.ownership_of(resolved.callee.recv.shir_id)
             is Ownership.REJECT))
 
-    walked = walk_place(value, Step.MEMBER | Step.INDEX | Step.TRY | Step.CALL,
-                        crosses_call=crosses)
-    for step in walked.path:
-        if isinstance(step, e.Try) and spends_a_local(low, step):
-            return step
-    return walked.node
+    return walk_place(value, Step.MEMBER | Step.INDEX | Step.TRY | Step.CALL,
+                      crosses_call=crosses)
 
 
 def spends_a_local(low: Lowering, node: e.Try) -> bool:

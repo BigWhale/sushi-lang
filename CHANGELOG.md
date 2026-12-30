@@ -140,6 +140,10 @@ All notable changes to Sushi Lang will be documented in this file.
 
 ### Fixed
 
+- **A `let` of a part of the payload of `call()??` compiles.** `let string n = get_w()??.name`,
+  `get_ww()??.inner`, `get_r()??[0].name` and a destructure of such a part were the internal
+  error CE0158. The `let` holds the payload to the end of its block, as it does for `r??.name`.
+  A diagnostic of the check of a view or of a move names a temporary by its source text.
 - **A template with the return `T | E` compiles when `T` is a `Result` (#1654).** The copy was
   the internal error CE0149. It answers `Result@(Result@(T, E), E)`, as a concrete function can.
 - **An iterator over a field of a `??` answer compiles (#1655).** A `let` of an iterator over an

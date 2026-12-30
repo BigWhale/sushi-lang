@@ -20,6 +20,7 @@ from sushi_lang.semantics.slir.borrowck.moves import MoveFault
 from sushi_lang.semantics.slir.borrowck.touches import Touch
 from sushi_lang.semantics.slir.borrowck.views import Fault
 from sushi_lang.semantics.slir.function import SlirFunction, address_locals
+from sushi_lang.semantics.slir.ids import LocalId
 from sushi_lang.semantics.generics.opaque import bound_hint, bound_place, bound_word, note_opaque
 from sushi_lang.semantics.generics.types import TypeParameter
 from sushi_lang.semantics.typesys import BorrowMode, holds_declared_resource
@@ -35,12 +36,13 @@ def report(reporter: Reporter, function: SlirFunction, faults: Sequence[Fault],
     spans of the template): it is not told again. `reads` are the reads in place that the
     check of a move found for a move of `faults`: each is a note of the error of its move."""
     groups: dict[tuple[object, ...], list[Fault]] = {}
+    lines = _lines(reporter)
     for fault in faults:
         if fault.code != er.ERR.CE2412.code:
             _emit_second_reference(reporter, function, fault, told)
             continue
         span = fault.change.span
-        owner = _name_of_place(function, fault.change.place)
+        owner = _name_of_place(function, fault.change.place, lines, span)
         groups.setdefault((reporter.filename, span.line, span.col, span.end_line,
                            span.end_col, owner), []).append(fault)
     for key, group in groups.items():
@@ -66,10 +68,12 @@ def _emit_second_reference(reporter: Reporter, function: SlirFunction, fault: Fa
             return
         told.add(key)
     message = er.ERR.CE2403 if fault.code == er.ERR.CE2403.code else er.ERR.CE2407
+    lines = _lines(reporter)
     diag = er.emit_with(reporter, message, span,
-                        name=_name_of_place(function, fault.change.place))
+                        name=_name_of_place(function, fault.change.place, lines, span))
     if fault.view is not None:
-        diag.note_at(f"'{_name_of(function, fault.view)}' binds it here", fault.loan_span)
+        diag.note_at(f"'{_name_of(function, fault.view, lines, fault.loan_span)}' binds it here",
+                     fault.loan_span)
     diag.emit()
 
 
@@ -83,8 +87,8 @@ def _emit(reporter: Reporter, function: SlirFunction, faults: list[Fault],
     order gives the code (#1640): CE2412 for a view, CE2401 for a move of a place that is
     read, taken or written where it is."""
     first = faults[0]
-    owner = _name_of_place(function, first.change.place)
     lines = _lines(reporter)
+    owner = _name_of_place(function, first.change.place, lines, first.change.span)
     walked = _walked(lines, first)
     if walked is not None:
         _emit_walk(reporter, function, first, owner, walked, drops)
@@ -199,7 +203,7 @@ def report_moves(reporter: Reporter, function: SlirFunction, faults: Sequence[Mo
             if key in told:
                 continue
             told.add(key)
-        name = _name_of(function, fault.local)
+        name = _name_of(function, fault.local, _lines(reporter), fault.use)
         if fault.code == er.ERR.CE2406.code:
             er.emit_with(reporter, er.ERR.CE2406, span, name=name).emit()
         elif fault.code == er.ERR.CE2435.code:
@@ -229,7 +233,7 @@ def _emit_read_after_move(reporter: Reporter, function: SlirFunction,
             return
         told.add(key)
     lines = _lines(reporter)
-    name = _name_of(function, first.local)
+    name = _name_of(function, first.local, lines, first.moved_at)
     viewed = first.how == "element"
     reader = _reader_at(lines, first.use)
     diag = (er.emit_with(reporter, er.ERR.CE2412, first.moved_at, owner=name,
@@ -442,17 +446,21 @@ def _reader_at(lines: list[str], span: Span) -> Optional[str]:
     return place
 
 
-def _name_of(function: SlirFunction, local) -> str:
+def _name_of(function: SlirFunction, local: LocalId, lines: list[str], span: Span) -> str:
+    """The source name of `local`. A temporary has no name: the source text of `span`, the
+    place in the source where the diagnostic points, spells it. A diagnostic never names
+    an internal local (gate `tests/unit/test_slir_report_names_no_temporary.py`)."""
     named = function.locals[local.index].name
-    return named if named is not None else f"_{local.index}"
+    return named if named is not None else _text(lines, span) or "a temporary value"
 
 
-def _name_of_place(function: SlirFunction, place: p.Place) -> str:
+def _name_of_place(function: SlirFunction, place: p.Place, lines: list[str],
+                   span: Span) -> str:
     root = p.root_of(place)
     if isinstance(root, p.Global):
         return root.symbol.rpartition("$")[2] or root.symbol
     if isinstance(root, p.Local):
-        return _name_of(function, root.id)
+        return _name_of(function, root.id, lines, span)
     if isinstance(root, p.Capture) and 0 <= root.index < len(function.capture_names):
         return function.capture_names[root.index]
     return "a captured value"
