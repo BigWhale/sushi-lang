@@ -43,8 +43,8 @@ All notable changes to Sushi Lang will be documented in this file.
     argument of a call meets only a binding that is read later.
   - **A `let peek` of one field and a `let poke` of a sibling field of one owner are legal.**
     Each reference is exact to its part: `let peek string v = q.n`, then
-    `let poke string w = q.m`, compiles. Before, this was CE2407. Two bindings of the same
-    field, or of the owner and one of its fields, are still CE2407.
+    `let poke string w = q.m`, compiles. Before, this was CE2407. A `let peek` and a
+    `let poke` of the same field, or of the owner and one of its fields, are still CE2407.
   - **A view of a part under a live `poke` reference is refused.** With `let poke P r = w.p`,
     a slice or a walk of `w.p.a` that is read later is CE2407, as `let peek string x = w.p.a[0]`
     was.
