@@ -48,7 +48,8 @@ All notable changes to Sushi Lang will be documented in this file.
     later `poke` of its owner is CE2412, not CE2407.
   - **An error of another kind hides these faults.** A program with a type error, or any error
     that is not one of CE2412, CE2401, CE2403, CE2407, CE2405, CE2435 and CE2406, gets no report
-    of a use after a move or of a change under a live view until that error is fixed.
+    of a use after a move or of a change under a live view until that error is fixed. The stop
+    starts at that error, in the order of the source: a body above it is still checked.
 - **A value that owns itself and borrows cannot bind a type parameter (CE2449).** A lent
   iterator (`names.iter()`) is refused at a parameter written as `T`, in each mode (plain,
   `peek`, `poke`, `nom`), or as `Result@(T, E)`, of a function, a method, a static and the
