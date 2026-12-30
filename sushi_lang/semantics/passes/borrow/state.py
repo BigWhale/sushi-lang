@@ -154,12 +154,13 @@ class BorrowState:
 
     def poke_written_after(self, use: Optional[Span],
                            path: tuple[str, ...]) -> Optional[Span]:
-        """The span of the first ended `poke` of the statement that the source writes after
-        `use` and that overlaps the field place `path`, or None."""
+        """The span of the first `poke` of the statement that the source writes after `use` and
+        that overlaps the field place `path`, or None: an ended one, or the `poke` of a
+        receiver, which the statement still holds."""
         if use is None:
             return None
-        return next((held.span for held in self.ended_pokes
-                     if held.span is not None and places_overlap(held.path, path)
+        return next((held.span for held in (*self.ended_pokes, *self.statement_borrows)
+                     if held.is_poke and held.span is not None and places_overlap(held.path, path)
                      and (held.span.line, held.span.col) >= (use.end_line, use.end_col)), None)
 
     @property

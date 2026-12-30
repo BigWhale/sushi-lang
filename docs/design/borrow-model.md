@@ -305,7 +305,9 @@ deriving it in several.
   that moves the same local is CE2401 with a note at the operand
   (`show(s, take(nom s))`). A later part that takes `poke` of it changes the value before the
   move, so it is CE2401 at the operand too (`show(s, change(poke s))`); a `poke` that the
-  source writes before the operand is legal. An operand of a variadic tail of a plain type is copied at its
+  source writes before the operand is legal. A part of a tuple literal or of an array literal
+  moves when the literal is built, so a later `poke` of it is CE2401 at the part
+  (`(s, change(poke s))`, `from([s, change(poke s)])`). An operand of a variadic tail of a plain type is copied at its
   position, as a `Guaranteed` operand is (`total(x, bump(poke x))` reads the old `x`).
 - **A call holds its written receiver until it runs.** SLIR gives an `Inout` receiver (of
   a built-in method, or a `poke self` of an extension method) as a place, which it

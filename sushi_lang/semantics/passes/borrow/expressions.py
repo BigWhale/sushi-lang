@@ -26,7 +26,7 @@ from sushi_lang.semantics.operators import SHORT_CIRCUIT_OPS
 from . import arms
 from .borrows import BY_ADDRESS, check_borrow as borrow_place
 from .consume import (
-    consume, consume_argument, consume_named, decide, unwrap_place)
+    consume, consume_argument, consume_named, consume_part, decide, move_parts, unwrap_place)
 from .diagnostics import CopyUse
 from .flow import FlowFacts, restore_flow, snapshot_flow
 from .iterators import is_lent_name
@@ -88,14 +88,16 @@ def check_array_init(checker: 'BorrowChecker', node: e.ArrayInit) -> None:
     """An array construction takes each element of a `Single` run by POSITION, in the
     written order. A repeated value is read, then its count (ruling R2), and each slot
     takes its own copy after the count. A range run reads its bounds."""
+    moving: list[e.LocalRef] = []
     for run in node.runs:
         if isinstance(run, e.Single):
-            _take_by_position(checker, run.value)
+            _take_part(checker, run.value, moving)
         elif isinstance(run, e.Repeat):
             read_value(checker, run.value)
             read_value(checker, run.count)
         else:
             read_value(checker, run.range)
+    move_parts(checker, moving)
 
 
 def read_value(checker: 'BorrowChecker', value: e.ShirExpr) -> None:
@@ -135,8 +137,10 @@ def check_struct_init(checker: 'BorrowChecker', node: e.StructInit) -> None:
 
 def check_tuple_init(checker: 'BorrowChecker', node: e.TupleInit) -> None:
     """A tuple consumes each part by POSITION."""
+    moving: list[e.LocalRef] = []
     for part in node.parts:
-        _take_by_position(checker, part)
+        _take_part(checker, part, moving)
+    move_parts(checker, moving)
 
 
 def check_enum_init(checker: 'BorrowChecker', node: e.EnumInit) -> None:
@@ -145,9 +149,13 @@ def check_enum_init(checker: 'BorrowChecker', node: e.EnumInit) -> None:
     _take_args(checker, node.payload)
 
 
-def _take_by_position(checker: 'BorrowChecker', value: e.ShirExpr) -> None:
+def _take_part(checker: 'BorrowChecker', value: e.ShirExpr, moving: list[e.LocalRef]) -> None:
+    """Read a part of a literal and consume it by position. A local that it moves goes to
+    `moving`: it moves when the literal is built (`consume.move_parts`)."""
     arms.check(checker, value)
-    consume(checker, value)
+    part = consume_part(checker, value)
+    if part is not None:
+        moving.append(part)
 
 
 def _take_args(checker: 'BorrowChecker', args: Sequence[e.Arg]) -> None:

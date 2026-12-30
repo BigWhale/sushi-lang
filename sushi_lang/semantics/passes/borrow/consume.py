@@ -10,7 +10,7 @@ that it reads is a `let`-borrow of the owner (`bind`).
 
 from __future__ import annotations
 from dataclasses import replace
-from typing import Optional, TYPE_CHECKING
+from typing import Optional, Sequence, TYPE_CHECKING
 
 from sushi_lang.internals import errors as er
 from sushi_lang.internals.report import Span
@@ -357,19 +357,46 @@ def consume_named(checker: 'BorrowChecker', node: e.LocalRef, provenance: Proven
                           f"position needs: `{name}.clone()`")
             diag.emit()
             return decision
-        # A call and a construction move an operand after each later operand ran, so the
-        # operand would hand over the value that a later `poke` wrote.
-        changed = state.poke_written_after(use_span, path)
-        if changed is not None:
-            checker.err.emit_with(er.ERR.CE2401, use_span, name=state.name) \
-                .note_at("changed here by a later operand, before the move", changed) \
-                .help(f"the operand moves after every operand ran, so it would take the changed "
-                      f"value: change '{state.name}' in a statement of its own").emit()
+        if _reject_later_poke(checker, state, use_span, path):
             return decision
         _moved(checker, node.local)
     elif decision is Ownership.REJECT:
         emit_consume_of_borrow(checker, state.name, use_span, state, use_of_copy)
     return decision
+
+
+def _reject_later_poke(checker: 'BorrowChecker', state: BorrowState, use_span: Optional[Span],
+                       path: tuple[str, ...] = ()) -> bool:
+    """CE2401 for an operand at `use_span` that moves after a `poke` that the source writes
+    after it. A call and a construction move an operand after each later operand ran, so the
+    operand would hand over the value that the `poke` wrote. True when it refuses."""
+    changed = state.poke_written_after(use_span, path)
+    if changed is None:
+        return False
+    checker.err.emit_with(er.ERR.CE2401, use_span, name=state.name) \
+        .note_at("changed here by a later operand, before the move", changed) \
+        .help(f"the operand moves after every operand ran, so it would take the changed "
+              f"value: change '{state.name}' in a statement of its own").emit()
+    return True
+
+
+def consume_part(checker: 'BorrowChecker', part: e.ShirExpr) -> Optional[e.LocalRef]:
+    """The consuming use of a part of a tuple or an array literal, at its position. The local
+    that the part moves, or None. The literal moves it when it is built, after each later part
+    ran (`move_parts`), so until then a later part can still borrow it."""
+    already = isinstance(part, e.LocalRef) and part.local in checker.moved_in_statement
+    consume(checker, part)
+    if already or not isinstance(part, e.LocalRef) or part.local not in checker.moved_in_statement:
+        return None
+    checker.moved_in_statement.discard(part.local)
+    return part
+
+
+def move_parts(checker: 'BorrowChecker', parts: Sequence[e.LocalRef]) -> None:
+    """The literal is built: each local of `parts` moves (`consume_part`)."""
+    for part in parts:
+        _reject_later_poke(checker, checker.borrow_state[part.local], part.loc)
+        checker.moved_in_statement.add(part.local)
 
 
 def _moved(checker: 'BorrowChecker', local) -> None:

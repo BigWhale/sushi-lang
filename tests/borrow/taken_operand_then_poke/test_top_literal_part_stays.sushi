@@ -1,0 +1,51 @@
+# A part of a tuple literal or of an array literal stays legal when no later part takes `poke`
+# of the place that it moves: the change is written first, it is of a sibling field, or it is
+# of another local. A plain part is a copy, made at its position. A later part can read the
+# local of an earlier part, because the literal moves it after the read.
+# EXPECT_STDOUT_EXACT: "new\nnew\n1 11\n1 11\n7 new\nold\nold 3 3\nold\n"
+# EXPECT_NO_LEAKS: true
+struct Row:
+    i32 n
+    string s
+
+fn modify(poke string x) i32:
+    x := "new".clone()
+    return 0
+
+fn bump(poke i32 x) i32:
+    x := x + 10
+    return x
+
+fn count(peek string x) i32:
+    return x.len() as i32
+
+fn count_plain(string x) i32:
+    return x.len() as i32
+
+fn main() i32:
+    let string a = "old".clone()
+    let (i32, string) first = (modify(poke a), a)
+    println(first.1)
+    let string b = "old".clone()
+    let string[] items = from([modify(poke b).to_str(), b])
+    println(items[1])
+    let i32 n = 1
+    let (i32, i32) copied = (n, bump(poke n))
+    println("{copied.0} {copied.1}")
+    let i32 m = 1
+    let i32[] numbers = from([m, bump(poke m)])
+    println("{numbers[0]} {numbers[1]}")
+    let Row r = Row(7, "old".clone())
+    let (i32, i32) sibling = (r.n, modify(poke r.s))
+    println("{sibling.0} {r.s}")
+    let string c = "old".clone()
+    let string other = "x".clone()
+    let (string, i32) apart = (c, modify(poke other))
+    println(apart.0)
+    let string d = "old".clone()
+    let (string, i32, i32) read = (d, count(peek d), count_plain(d))
+    println("{read.0} {read.1} {read.2}")
+    let string e = "old".clone()
+    let string[] texts = from([e, "{count(peek e)}"])
+    println(texts[0])
+    return 0
