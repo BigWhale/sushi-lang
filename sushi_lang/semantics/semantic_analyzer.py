@@ -267,10 +267,13 @@ class SemanticAnalyzer:
             typecheck     type validation and inference (SHIR)   _check_units                      passes/types/
             lift          the lambdas of a body, LiftResults     _check_units                      passes/lift.py
                           (SHIR)
-            borrow        borrow checking, OwnershipResults      _check_units                      passes/borrow/
-                          (SHIR)
+            borrow        the facts of each place: kinds, loans, _check_units                      passes/borrow/
+                          moves, the rights of a write,
+                          OwnershipResults (SHIR)
             slir          SHIR to SLIR, one SlirFunction for     _check_units                      slir/lower.py
-                          each body (not a pass)
+                          each body (not a pass), then the
+                          check of a move and of a view on                                         slir/borrowck/
+                          SLIR, then the verifier                                                  slir/verify.py
 
         From the switch to SHIR (docs/design/ir.md 7.9), `scope`, lowering, `typecheck`,
         `lift`, `borrow` and the SLIR stage run per unit, in one loop. `scope` reads the
@@ -279,7 +282,12 @@ class SemanticAnalyzer:
         error: `typecheck` gives it to `lift`, `lift` gives it to `borrow`, and `borrow`
         gives it to the SLIR stage. A body whose walk in `typecheck` reported an error goes
         to `lift` and `borrow` too, for the diagnostics of `borrow`, and never to the SLIR
-        stage, which lowers nothing while the program has an error (docs/design/ir.md 7.9).
+        stage. The SLIR stage lowers nothing while the program has an error that is not a
+        code of the checks on SLIR (`SLIR_CHECK_CODES`, `slir/borrowck/__init__.py`); a
+        body that `borrow` refused only with such a code lowers and is checked. The check
+        of a move and the check of a view on SLIR are the one check of the order of a use:
+        a use after a move, and a change of an owner while a view of it is live
+        (docs/design/ir.md 7.9, 8.6, 8.13).
         `effects` runs on the AST before the loop, because `borrow` reads its summaries.
         `refuse_mismatched_methods` (not a pass) also runs before the loop: it records each
         perk method that CE4004 or CE0133 refuses, so that no call of it in any unit adds a

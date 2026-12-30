@@ -93,8 +93,9 @@ full `ReferenceType` in the borrow state, which is what makes the write gate ans
 
 **3 — the `let` binding of a read** inherits BORROWED provenance: a field read
 (`h.inner`), an index (`rows[i]`) and a container get-out (`c.get(0)`, under `.or_err(nom e)??` too, and `own.get()`) all
-borrow. The owner is frozen until the end of the block that declares the binding
-(**[CE2412](../error-catalog.md#ce2412)**).
+borrow. A change of the owner before a later read of the binding is
+**[CE2412](../error-catalog.md#ce2412)**; a binding whose last read is before the change is
+legal (the check of a view on SLIR, §5).
 
 **3b — the reference-typed `let`** binds a POINTER into a place the owner keeps:
 `let poke T x = <place>` writes through, `let peek T x = <place>` reads through. The place
@@ -263,6 +264,11 @@ Each gate turns the next occurrence of its bug class into a red test:
 | `test_peek_write_gate_is_total.py` | its case table covers every method in `MUTATING_METHODS` (the table is `METHOD_EFFECTS`, `semantics/method_effects.py`; it compiles nothing) |
 | `test_readonly_receiver_matrix.py` | every kind of the read-only table has its code |
 | `test_borrow_flag_lifecycle.py` | every `BorrowState` flag x flow event |
+| `test_borrow_kind_table_is_total.py` | one row of columns for each kind of a binding, read only through `row_of` |
+| `test_borrow_loans_of_is_total.py` | one arm of `loans_of` for each SHIR expression class; each start of a view gives its answer to `record_loans` |
+| `test_borrow_pass_checks_no_order.py` | the borrow pass states facts only: no change on a path, no region row; the verifier repeats no rule of the check on SLIR |
+| `test_slir_borrowck_*.py` | the check of a view and the check of a move on SLIR, over hand-built functions |
+| `test_borrow_matrix_covers_the_language.py` | each form that the check reads has a cell in `tests/borrow/matrix/` |
 | `test_ownership_table.py` | the 3x2 table, reference rows included |
 | `test_consuming_use_coverage.py` | nothing bypasses the backend seam |
 | `test_enum_payload_layout.py` | the payload offsets mechanism 5 depends on |

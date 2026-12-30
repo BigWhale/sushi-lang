@@ -353,6 +353,7 @@ dataflow. The names of the rules are the constants of `verify_rules.py`.
 | one drop or move on every path | `verify_flow.py` | An owning local must be dropped or moved one time on each path. The verifier refuses:<br>A drop two times.<br>A drop after a move.<br>A read after a drop.<br>A drop of a local that holds no value.<br>A write or a `StorageDead` while the local holds a value.<br>A `return` while the local holds a value.<br>An `inout` parameter that holds no value at a `return`.<br>A move of a parameter that the function does not own.<br>A drop of a borrowed parameter.<br>A drop flag that does not agree with the state of its local.<br>A take that leaves an owning part with no `Drop`. |
 | a view | `verify_regions.py` (and `verify.py`, `verify_arrays.py`) | A view local that is written by no copy, that drops or moves, or that gives an owning part to an owned argument: a view owns nothing. Which write of a view local is legal is the check of a view (`borrowck/`). |
 | an address local | `verify_regions.py` | A `Ref` that does not come before each use, or an address local that moves or drops as a whole. |
+| no ptr at a public signature | `verify_quarantine.py` | A `ptr`, or a type that holds one, in a public signature. |
 
 The verifier has no rule of an open region. A change of an owner while a view of it is live
 is the check of a view (`semantics/slir/borrowck/`, docs/design/ir.md 8.6). It runs before
@@ -360,7 +361,6 @@ the verifier and reports CE2412 to the user; a function with a fault goes to no 
 The verifier has no rule of a use after a move either: that is the check of a move
 (`semantics/slir/borrowck/moves.py`), which runs before the check of a view and reports
 CE2405, CE2435 or CE2406.
-| no ptr at a public signature | `verify_quarantine.py` | A `ptr`, or a type that holds one, in a public signature. |
 
 ### Stated gaps
 
@@ -377,7 +377,9 @@ table that resolves the argument of the list. The follow-up is issue #1278.
 
 `verify.py` is at its limit of 600 lines. Never add a rule to it. Put a rule that checks a
 value or a place in `verify_values.py`, a rule that checks a call in `verify_calls.py`,
-and a rule that checks a region in `verify_regions.py`. Add the name of the rule to
+and a rule of a view local or of an address local in `verify_regions.py`. A rule of
+the order of a view or of a move is no rule of the verifier: it is the check on SLIR
+(`borrowck/`). Add the name of the rule to
 `verify_rules.py`. Add a test to the test file of the module: `test_slir_verifier_values.py`,
 `test_slir_verifier.py` (for `verify_calls.py`) or `test_slir_verify_regions.py`.
 

@@ -1583,7 +1583,7 @@ binder names the value that the `let` at the top of the body unwraps, so it is t
 (7.7), and it holds no operand of its own.
 
 `is_init` carries the one semantic difference between `Let` and `Rebind`: a rebind
-RE-INITIALIZES, which clears a moved flag. A reference binding (`let poke T x = place`) is
+RE-INITIALIZES: the local holds a value again after a move, for the check of a move on SLIR. A reference binding (`let poke T x = place`) is
 an `Assign` with `is_init` whose value is a `Borrow`, and its local has the reference type.
 A tuple rebind `(a, b) := v` is ONE `Destructure` whose targets are `Place`s:
 `Destructure([Place(a), Place(b)], v)`. The AST builder splits it into a destructure of `v`
@@ -2008,7 +2008,8 @@ The rows of `OwnershipResults`:
 
   SLIR lowering gives a borrowed view a `Copy` of its place into a VIEW local (8.2). A view
   local owns nothing: no drop, no move and no `Owned` argument. The copy is shallow. It is
-  safe, because `borrow` freezes each owner while the view lives (CE2412). A `REJECT` row at any other position of a body that `borrow`
+  safe, because a change of an owner before a later read of the view is CE2412 (the check
+  of a view on SLIR, 8.6). A `REJECT` row at any other position of a body that `borrow`
   ended with no error is the internal error CE0157 of the completeness check. `ADOPT` never
   gives `Copy` of a fresh value: a fresh owning temporary would then be dropped twice.
   `ADOPT` on a value that is a VIEW (the answer of a call with a `peek` return, the
@@ -2028,19 +2029,20 @@ The rows of `OwnershipResults`:
   clone (`loans_of` without `clone_copies`, `passes/borrow/loans.py`). They are the owners that a walk of the
   clone freezes. A clone that reads a temporary has no row.
 - The walk in place is a bool by the `shir_id` of the `Loop`.
-- The borrow REGION of a view is a row by the `LocalId` of the local that holds the view.
-  The row holds the owner set of the view, and the `shir_id` of the last use of the view
-  on each path. `borrow` is its one writer. It keeps the owner set of a let-borrow
-  already (`record_loans`). A let-borrow freezes each owner to the LAST use of the view,
-  so the region ends at the last use, and not at the exit of the scope of the view. When a
-  later part of the statement of the last use changes an owner (the `Drop` of the old part
-  of a write, which comes after its new value by rule 6 of 8.10; a `poke` argument after
-  the argument that reads the view), the region ends right AFTER the evaluation of the last
-  use, before that change, and not at the end of the statement. A hole of an interpolation
+- The LOANS of a view are a row by the `LocalId` of the local that holds the view: each
+  owner that the view reads, with the place under it (`loans_of`), through each view that
+  it reads out of (`loan_closure`, ruling R1). `borrow` is its one writer
+  (`record_loans`). Where the region of a view ends is no row: the lowering writes one
+  `BeginBorrow` with the loans, and the check of a view on SLIR reads the liveness of the
+  view local (8.6). A let-borrow freezes each owner to the LAST use of the view, and not to
+  the exit of the scope of the view. When a later part of the statement of the last use
+  changes an owner (the `Drop` of the old part of a write, which comes after its new value
+  by rule 6 of 8.10; a `poke` argument after the argument that reads the view), the view is
+  dead at that change, because no read of it comes after. A hole of an interpolation
   is no such use: the one `interp` call reads each hole when it joins the holes, after
   every hole ran (8.9). So a view in a hole and a change of its owner in a later hole of
-  the same interpolation is a use after the change, CE2412 (`check_interp`,
-  `passes/borrow/calls.py`, #1404). A store is a use of the `poke` reference that it goes
+  the same interpolation is a use after the change, CE2412 (the check of a view on SLIR,
+  #1404). A store is a use of the `poke` reference that it goes
   through, and it comes after the value and after each index of its place; a call writes an
   `Inout` operand after every argument. So a change of the owner in one of them is CE2412
   (the check of a view on SLIR: the store and the `Inout` operand are uses of the address
@@ -2770,10 +2772,15 @@ placement of 8.10 (`drops.py`, the one module that builds a `Drop` or a `DropIfS
 drop of the old part of a field write or an element write included; gate:
 `tests/unit/test_slir_drop_placement_is_one.py`), the verifier of 8.13 (`verify.py`,
 `verify_calls.py`, `verify_arrays.py`, `verify_flow.py`, `verify_regions.py` and
-`verify_rules.py`) and the printer of `--dump-slir`
+`verify_rules.py`), the checks of a move and of a view (`borrowck/`, 8.6, 8.13) and the
+printer of `--dump-slir`
 (`printer.py`). Every class is a slotted dataclass, and every statement and terminator has
 a required `span` (gate: `tests/unit/test_ir_nodes_are_slotted.py`). The borrow pass
-gives each body that it finished to the SLIR stage of its unit (`SlirStage`). A template
+gives each body that it finished to the SLIR stage of its unit (`SlirStage`). The stage
+lowers no body while the program has an error whose code is not one of the checks on SLIR
+(`SLIR_CHECK_CODES`, `borrowck/__init__.py`): a body that the borrow pass refused only with
+such a code lowers and is checked, and so do the other bodies of the program. So an error of
+another kind, in any body, hides each fault of a move and of a view until it is fixed. A template
 check body lowers to a check-only function (`check_only`): its symbol is its name, a type
 parameter in it is an owning type with an unknown drop, a value pack parameter has the type
 `peek Ts`, which owns nothing, and an `Expand` is a header that ends in a
@@ -4510,16 +4517,14 @@ an owning value other than a `string` into an `Owned` argument. `verify_arrays.p
 checks of an array value (the parts of each run, and no `Move` of a repeated value), of a
 length and a slice, and of the `Drop` of a part (an owning type, off a local that is no
 view; the dataflow reads its root). `verify_flow.py` holds the dataflow of the moves and the
-drops. `verify_regions.py` holds the rules of a view local and of a borrow region (rules
-`a view local`, `a borrow region` and `no change of an owner in its region`; the read of a
-view local outside its regions is `a view local`): a dataflow
-gives each block the set of open regions at its top, every path into a block brings the
-same set of region ids, the owners of a region at a block are the owners that each path
-brings (two parts of a tuple literal, 8.9), the checks of the uses and of the owners read
-the answer of the dataflow, and a `Trap` closes nothing; a write, a `Move`, a drop or an `Inout`
-argument of an owner counts at its root and at each projection of it. It runs after the
-structure check and before the dataflow of the moves and the drops, which does not read a
-view local. `verify_values.py` holds the checks of a function value and of an iterator
+drops: a read of a local with no value on a path, one drop or move of an owning local on
+each path, and no second owner by a copy. A read or a move after a move is not a rule of the
+verifier: it is the check of a move (`slir/borrowck/moves.py`). `verify_regions.py` holds
+the rules of a view local and of an address local (rules `a view` and `an address local`): a
+view local owns nothing, and one `Ref` writes an address local on each path, before each
+use. Where a region ends, and a change of an owner in a region, are the check of a view
+(`slir/borrowck/`, 8.6), not rules of the verifier. It runs after the structure check and
+before the dataflow of the moves and the drops, which does not read a view local. `verify_values.py` holds the checks of a function value and of an iterator
 value: the conventions of an `Indirect` call, the capture places, the parts of an
 `AggClosure` and of an `AggIterator`, and the stack-state iterator. `verify_rules.py` holds
 the names of the rules, which the six others share. The
@@ -4559,7 +4564,7 @@ and a `DropIfSet` of a place that is no `Local` is refused, so no drop is a shap
 verifier does not check. A projection of a `Global` is checked against the type
 that the `Global` carries. The negative case of each
 rule is a pytest test over a hand-built function (`tests/unit/test_slir_verifier.py`,
-`tests/unit/test_slir_verify_regions.py` for the views and the regions,
+`tests/unit/test_slir_verify_regions.py` for the view locals and the address locals,
 `tests/unit/test_slir_verifier_globals.py` for the drop of a `Global`, and
 `tests/unit/test_slir_verifier_libraries.py` for a library callee), because a correct
 lowering makes none.

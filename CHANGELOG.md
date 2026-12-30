@@ -22,6 +22,36 @@ All notable changes to Sushi Lang will be documented in this file.
 
 ### Changed
 
+- **The borrow rule is checked in one place.** A use after a move, a use after a `destroy` and a
+  change of an owner while a view of it is live are now checked on the lowered form of each
+  function, and the view ends at its last read on each path. The rule does not change, but some
+  answers do:
+  - **A view is exact to the part that it reads.** A write of another field does not end it:
+    `let string v = g.title.trim()`, then `g.author := x`, then `println(v)` is legal. Two
+    elements of one array still overlap.
+  - **A view of a whole value is another name for it**, for a `let`, a binder of a `match` or a
+    `foreach`, a reference and a lent iterator. A view of a part of such a view also borrows the
+    name behind it.
+  - **A rebind of a view ends its old value.** `v := g.b.sleft(chs(poke g.a))` is legal when no
+    later read reaches the old value of `v`.
+  - **A `poke` argument ends when its call returns**, unless the answer holds it:
+    `two(rebind(poke names), names[0])` is legal.
+  - **A view of a part under a live `poke` reference is refused.** With `let poke P r = w.p`,
+    a slice or a walk of `w.p.a` that is read later is CE2407, as `let peek string x = w.p.a[0]`
+    was.
+  - **One change is one CE2412**, at the call or the write that makes the change, with a note
+    where each view borrows and at each read that the change reaches. A lent iterator beside a
+    later `poke` of its owner is CE2412, not CE2407.
+  - **An error of another kind hides these faults.** A program with a type error, or any error
+    that is not one of CE2412, CE2401, CE2403, CE2407, CE2405, CE2435 and CE2406, gets no report
+    of a use after a move or of a change under a live view until that error is fixed.
+- **A value that owns itself and borrows cannot bind a type parameter (CE2449).** A lent
+  iterator (`names.iter()`) is refused at a parameter written as `T`, in each mode (plain,
+  `peek`, `poke`, `nom`), or as `Result@(T, E)`, of a function, a method, a static and the
+  target of a method. The check is at the call. Write the parameter as `Iterator@(...)`, or clone
+  the container first. An iterator that owns its storage (`0..3`) is legal there. CE2448 (a
+  borrowed iterator at a parameter with `T: Clone`) is removed: CE2449 covers it. A lambda in a
+  copy of a template that only calls its function value is legal now.
 - **The compiler emits the generated string methods in the module that calls them.** The
   stdlib has no `.bc` unit now. A module that calls none of these methods gets none of them.
   The stdlib build writes no `.bc` file and prints no `.bc` line. The format of the reuse
@@ -106,6 +136,22 @@ All notable changes to Sushi Lang will be documented in this file.
 
 ### Fixed
 
+- **A template with the return `T | E` compiles when `T` is a `Result` (#1654).** The copy was
+  the internal error CE0149. It answers `Result@(Result@(T, E), E)`, as a concrete function can.
+- **An iterator over a field of a `??` answer compiles (#1655).** A `let` of an iterator over an
+  inline array field of `r??` or of a temporary was an internal error. An owning field of a
+  spent payload is CE2411, and a `let` of a text iterator over one is CE2444.
+- **A written `Iterator@(T)` in an iterator template takes the item mode of `self` (#1657).** A
+  typed `let` of `self` in the copy for a receiver that lends its items was the internal error
+  CE0149. A copy that gives such a `self` to another written `Iterator@(T)` is the new error
+  CE2136.
+- **The clone of a lent iterator copies what the iterator copies (#1658),** also for a `Result`
+  that holds an iterator under `??`.
+- **A `peek` return of an iterator over a constant is legal (#1659).** A constant is storage that
+  the program keeps.
+- **CE2443 for a view of a unit `var` names the variable (#1660).** The text said that the
+  function frees a local.
+- **A `let` of a borrowed iterator with a `nom` marker on a call is no internal error (#1661).**
 - **A statement that is only a name or a place is the new error CE2135 (#1652).** `b` alone on a
   line, `p.n`, `b[0]`, `t.0` and `match n: 1 -> b` compiled, and the program freed the value two
   times. `b[0..1]` alone was the internal error CE0158. Nothing uses the value, so it is an error

@@ -662,8 +662,21 @@ that the binding reads, and it ends each view of that part, at any depth:
 - A walk that ends reports its change one time. Its item, and the views out of the item, add no
   second error.
 
-One function writes the set: `record_loans`, in `semantics/passes/borrow/state.py`. The
-check of a view on SLIR reads it as the loans of the view (`slir/borrowck/`).
+Two rulings decide what a view reads:
+
+- **R1: a view of a WHOLE value is another name for it**, for each kind of view (a `let`, a
+  binder, a reference, a lent iterator). The rule is about storage, not about rights. So the
+  loans of a view are a closure over the views that it reads through: a view of a part of a
+  whole view also has a loan on the name behind the whole view (`loan_closure`,
+  `semantics/passes/borrow/loans.py`).
+- **R5: each view is exact to the part that it reads.** A change of another field does not
+  end it. Two elements of one array still overlap, because two indexes can name one slot.
+
+One function answers what a value reads: `loans_of`, in `semantics/passes/borrow/loans.py`.
+One function writes the set of a binding: `record_loans`, in
+`semantics/passes/borrow/state.py`. The check of a view on SLIR reads it as the loans of the
+view (`slir/borrowck/`), and it is the one check of the order: a change of an owner before a
+later read of the view is CE2412, and a view whose last read is before the change is legal.
 
 Today every binding reads out of one owner, so the set has one member and no program
 changes. The first value with two owners is a value that is built over two borrowed
