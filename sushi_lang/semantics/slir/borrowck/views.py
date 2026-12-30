@@ -14,7 +14,7 @@ old read. A write through an address local is no change of the region of that lo
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Callable, Iterable, Optional
 
 from sushi_lang.internals.report import Span
@@ -92,7 +92,7 @@ def check_views(function: SlirFunction, *,
             for world in sorted(worlds, key=_order):
                 path = paths.get(world)
                 if path is None:
-                    path = paths[world] = _Path(world, begins, defs, every_address)
+                    path = paths[world] = _Path.of(world, begins, defs, every_address)
                 begun, addresses = path.begun, path.addresses
                 if not begun:
                     continue
@@ -211,7 +211,7 @@ def _second_reference(node: st.BeginBorrow, path: _Path, address_locals: frozens
     derived from it, and is no second reference. One fault for each new reference."""
     if node.view in seen or not node.loans:
         return []
-    mine = path.closure(node.loans[0])
+    mine = path.reach(node.loans[0])
     derived_from = {root.id for place in mine
                     if isinstance(root := p.root_of(place), p.Local)}
     for other, regions in sorted(path.begun.items(),
@@ -224,7 +224,7 @@ def _second_reference(node: st.BeginBorrow, path: _Path, address_locals: frozens
             begin = path.begins[at]
             if node.mode is not BorrowMode.POKE and begin.mode is not BorrowMode.POKE:
                 continue
-            theirs = path.closure(begin.loans[0]) if begin.loans else []
+            theirs = path.reach(begin.loans[0]) if begin.loans else []
             if not any(same_storage(one, two) for one in mine for two in theirs):
                 continue
             code = (TWO_WRITERS if node.mode is BorrowMode.POKE and begin.mode is BorrowMode.POKE
@@ -247,7 +247,7 @@ def _bound(function: SlirFunction, bindings: frozenset[LocalId],
     of the binding is CE2412, so the binding has no more use. A forward dataflow; the paths
     meet by union."""
     if not bindings:
-        return lambda ident, index: frozenset()
+        return lambda _ident, _index: frozenset()
     loans: dict[LocalId, list[p.Place]] = {}
     by_root: dict[p.Place, set[LocalId]] = {}
     for begin in begins.values():
@@ -396,30 +396,34 @@ def _key(span: Span) -> tuple[int, int, int, int]:
     return (span.line, span.col, span.end_line, span.end_col)
 
 
+@dataclass(slots=True)
 class _Path:
-    """The facts of one world (a set of paths into a node), built one time for each world:
-    the open regions of each view (`begun`), the places of each address local
-    (`addresses`), the loans of each view, and the `_closure` of each loan."""
-    __slots__ = ("begins", "begun", "addresses", "_views", "_closures")
+    """The facts of one world (a set of paths into a node), built one time for each world
+    (`of`): the open regions of each view (`begun`), the places of each address local
+    (`addresses`), and the loans of each view and the `_closure` of each loan, built when a
+    check first asks (`reach`)."""
+    begins: dict[_At, st.BeginBorrow]
+    begun: dict[LocalId, list[_At]]
+    addresses: dict[LocalId, tuple[p.Place, ...]]
+    views: Optional[dict[LocalId, tuple[p.Place, ...]]] = None
+    reached: dict[p.Place, list[p.Place]] = field(default_factory=dict)
 
-    def __init__(self, world: _World, begins: dict[_At, st.BeginBorrow],
-                 defs: dict[_At, tuple[LocalId, p.Place]],
-                 every_address: dict[LocalId, tuple[p.Place, ...]]) -> None:
-        self.begins = begins
-        self.begun = _facts(world, _VIEW)
-        self.addresses = {**every_address, **{
+    @staticmethod
+    def of(world: _World, begins: dict[_At, st.BeginBorrow],
+           defs: dict[_At, tuple[LocalId, p.Place]],
+           every_address: dict[LocalId, tuple[p.Place, ...]]) -> _Path:
+        return _Path(begins, _facts(world, _VIEW), {**every_address, **{
             local: tuple(dict.fromkeys(defs[at][1] for at in ats))
-            for local, ats in _facts(world, _ADDRESS).items()}}
-        self._views: Optional[dict[LocalId, tuple[p.Place, ...]]] = None
-        self._closures: dict[p.Place, list[p.Place]] = {}
+            for local, ats in _facts(world, _ADDRESS).items()}})
 
-    def closure(self, loan: p.Place) -> list[p.Place]:
-        found = self._closures.get(loan)
+    def reach(self, loan: p.Place) -> list[p.Place]:
+        """`_closure` of `loan` on this world."""
+        found = self.reached.get(loan)
         if found is None:
-            if self._views is None:
-                self._views = {view: tuple(loan for at in ats for loan in self.begins[at].loans)
-                               for view, ats in self.begun.items()}
-            found = self._closures[loan] = _closure(loan, self.addresses, self._views)
+            if self.views is None:
+                self.views = {view: tuple(loan for at in ats for loan in self.begins[at].loans)
+                              for view, ats in self.begun.items()}
+            found = self.reached[loan] = _closure(loan, self.addresses, self.views)
         return found
 
 
@@ -456,7 +460,7 @@ def _first_hit(changes: list[Touch], regions: list[st.BeginBorrow], path: _Path,
 
     for change in sorted(changes, key=through_an_address):
         for region in regions:
-            loans = [found for loan in region.loans for found in path.closure(loan)]
+            loans = [found for loan in region.loans for found in path.reach(loan)]
             if any(_reaches(change, loan, spine) for loan in loans):
                 return change, region
     return None
