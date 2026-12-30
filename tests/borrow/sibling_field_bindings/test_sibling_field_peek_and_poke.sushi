@@ -1,0 +1,16 @@
+# A `let peek` of one field and a `let poke` of a sibling field of one owner are legal:
+# each view is exact to its part.
+# EXPECT_STDOUT_EXACT: "ann\nzed\n"
+# EXPECT_NO_LEAKS
+struct Q:
+    string n
+    string m
+
+fn main() i32:
+    let Q q = Q("ann".concat(""), "bob".concat(""))
+    let peek string v = q.n
+    let poke string w = q.m
+    w := "zed".concat("")
+    println(v)
+    println(q.m)
+    return 0
