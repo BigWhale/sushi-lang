@@ -134,8 +134,10 @@ def acquire_borrow(checker: 'BorrowChecker', state: BorrowState, span: Optional[
     """Take a borrow of `state` at the field place `path` (empty for the whole owner), or
     report the conflict that blocks it.
 
-    THE place the counters move and the only emit site for CE2403 and CE2407, so an
-    explicit `poke x` and an unmarked argument's implicit borrow cannot drift apart. Two
+    THE place the counters move and the emit site of the pass for CE2403 and CE2407, so an
+    explicit `poke x` and an unmarked argument's implicit borrow cannot drift apart. It
+    covers the borrows of one statement; a reference that lives past its statement is
+    the check of a view on SLIR (`slir/borrowck/views.py`). Two
     borrows conflict only when their places overlap (`places_overlap`).
     Forwarding a whole `poke` parameter (`inner(poke cur)`) is silent, like forwarding a
     field of one: the borrow ends with the statement, and a real conflict is an error.

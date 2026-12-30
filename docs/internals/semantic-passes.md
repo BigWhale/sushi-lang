@@ -55,7 +55,10 @@ it finished to the SLIR lowering (`semantics/slir/lower.py`), which is not a pas
 one `SlirFunction` for each body; a construct that it cannot lower is an internal error. Then
 the checks on SLIR (`semantics/slir/borrowck/`) run on each function: the check of a move
 (CE2405, CE2435, CE2406) and the check of a view (CE2412 for a change of an owner before a
-later read of a view of it; CE2401, CE2403 and CE2407 for the order in one statement). They
+later read of a view of it; CE2403 and CE2407 for a reference beside a live reference of the
+same storage; CE2401 for a read in place after a move in the same statement). `borrow` gives
+CE2403, CE2407 and CE2401 only for the marked borrows of one statement (`acquire_borrow`,
+`consume_named`). The checks on SLIR
 are the one check of the order of events of the borrow rule ([the IR design](../design/ir.md),
 8.6, 8.13). The SLIR stage runs after the body passes of the whole program: `borrow` queues
 each body, and the gate (`semantics/slir/gate.py`) decides which bodies lower. An error of a
@@ -1627,8 +1630,9 @@ println(arr.len())         # CE2406: use of destroyed variable 'arr'
 [CE2406](../error-catalog.md#ce2406) is the one diagnostic for a use after a destroy. The `borrow` pass does not give
 these errors: the check of a move on SLIR (`slir/borrowck/moves.py`, [the IR design](../design/ir.md),
 8.13) reads the flow of the SLIR of the body and gives CE2405, CE2435 or CE2406, for a value of
-every type. It runs on the SLIR of a body, so a body that failed typecheck, or a program with an
-error outside the checks on SLIR, gets no such error until the other error is fixed. (The `typecheck` pass gave CE2024 for an array at the
+every type. It runs on the SLIR of a body, so a body with an error of its own, or a body that the gate
+stops (`slir/gate.py`), gets no such error until the other error is fixed; a fault in another
+body is reported. (The `typecheck` pass gave CE2024 for an array at the
 same position until #1137; that code is retired.)
 
 5. **A `let` reading through an owner BORROWS, and consuming or invalidating that borrow is an
@@ -1691,10 +1695,9 @@ with a note at the walk. The
 facts that go round are `owns_no_heap` and the views of the frame; the moves are not facts of
 the pass (rule 7).
 
-7. **The pass keeps no moved state**
+7. **The pass gives no error for a use after a move**
 
-The pass writes the `Ownership` of each consuming use (`move`, `adopt`, `reject`) and keeps no
-moved state and no join of it. SLIR lowering reads the `move` rows and tracks the state of each
+The pass writes the `Ownership` of each consuming use (`move`, `adopt`, `reject`). SLIR lowering reads the `move` rows and tracks the state of each
 owning local; where two paths that meet at a join give a local two states, it gives the local a
 drop flag (`DropPlacement.join`, `slir/drops.py`; [the IR design](../design/ir.md), 8.10). A use
 after a move is the check of a move on SLIR (rule 4). Two facts of a move stay in the pass, for
@@ -1716,8 +1719,6 @@ it (`went_on`).
   borrow parameter, main's `args`).
 - `active_borrows: Set[LocalId]`: the locals that a call borrows in the current statement.
   It is cleared for each statement.
-- `scope_loans`: one frame for each open block, with the `ScopeLoan` of each binding that the
-  block declared. It holds no order of events.
 - `loop_frames`: the `break` and `continue` paths of each loop that the walk is in.
 - `moved_in_statement`: the first fact of a move of rule 7. The second, `taken`, is on
   `BorrowState`.
@@ -1736,8 +1737,11 @@ whole program, once:
 
 then per unit, in one loop:
 
-  scope (AST) → lowering → typecheck → lift → borrow (the three on SHIR)
-     → SLIR lowering → the check of a move and of a view (slir/borrowck/) → the verifier
+  scope (AST) → lowering → typecheck → lift → borrow (the three on SHIR; borrow queues each body)
+
+then, after the loop, for each queued body that the gate lets lower (slir/gate.py):
+
+  SLIR lowering → the check of a move and of a view (slir/borrowck/) → the verifier
 ```
 
 Each turn of that loop reports into a reporter of its own, and `_merge_unit` drains it

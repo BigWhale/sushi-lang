@@ -421,7 +421,6 @@ parameter from the function type.
 | capture ownership | lambda id, `LocalId` | `Ownership` | `capture_ownership_of` |
 | iterator state | call id | `bool` (lent or owned) | `lent_of` |
 | lent on heap | call id | `bool` | `lent_on_heap` |
-| owners of a clone | id of the clone of a lent iterator, or of a `Result` of one | the owners whose storage the clone reads; no row for a clone that reads a temporary | `clone_owners_of` |
 | walk in place | loop id | `bool` | `in_place_of` |
 | item view | `it.next()` call id | `bool` (the item views the iterator) | `item_views_iterator` |
 | owners of the taken iterators | id of a `peek` call with a `nom Iterator@(T)` argument | the owners that its answer views through those arguments | `taken_owners_of` |

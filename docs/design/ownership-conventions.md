@@ -269,7 +269,7 @@ container still owns calls it (`tests/unit/test_clone_entry_is_copy_out.py`).
 **A conditional move carries a runtime drop flag.** "Mark the source moved" is a
 compile-time fact, but a move inside an if arm, a match arm, or a loop body does not dominate the
 owner's scope exit: on the paths that skip the move, a static skip would leak the value. The borrow pass
-keeps no moved state: it writes the `Ownership` of each consuming use. SHIR-to-SLIR lowering
+gives no error for a use after a move: it writes the `Ownership` of each consuming use. SHIR-to-SLIR lowering
 tracks the state of each owning local from the `move` rows, and where two paths that meet at a
 join give a local two states, it gives the local an `i1` drop flag (`DropPlacement.join`,
 ir.md 8.10, rule 4) — set live at declaration (again on every loop iteration and at a rebind),

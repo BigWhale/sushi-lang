@@ -1922,14 +1922,14 @@ no round too. So `foreach(n in 0..v.len()): g.push(..)` is legal for a view `v` 
 and so is `foreach(n in v.clone().iter()): g.push(..)` (#1612). The condition of a `while` runs
 in each round, so a view in it is live for the whole loop.
 
-`held_parts` gives the parts of a value that the value still reads after its evaluation. A
+Some values still read a part after their evaluation. A
 field, an element, a slice and a `??` hold their base. The answer of a call with a `peek`
 return holds its sources, and a call that answers a view or that reads through its receiver
 holds the receiver. A lent iterator holds the receiver of its producer or its adapter, the second input of `zip` and
 `chain`, and the delimiter of `split`. The clone of a lent iterator holds its receiver only for a
-view of an owner that the clone reads (the clone owners row, #1647). With `let peek y = it`, for a
+view of an owner that the clone reads (`clone_copies`, #1647). With `let peek y = it`, for a
 parameter `it`, the clone in `foreach(w in y.clone()): it.next()` owns a copy of what `it` owns, so
-the region of `y` ends before the header. Any other value is NEW and holds no part: the answer of a
+`y` is not read after the header. Any other value is NEW and holds no part: the answer of a
 call with an owned return, `.clone()`, a construction, an owned iterator, a text. The reason is
 the consuming use: each part that goes into a new value is one, and `borrow` refuses the
 consuming use of a view (CE2411), also for a capture of a lambda.
@@ -2053,14 +2053,14 @@ The rows of `OwnershipResults`:
   of its owners before that end is CE2412: the lowering holds the temporary in a view local
   with a region, and the check of a view on SLIR reports the change. An index, a slice and a repeat read their base or value again after the index,
   the bounds or the count, so a change or a move of an owner there is CE2412 for a view that
-  a `let` names too (`read_in_order`, #1609). A binary operator, and the `eq` or
+  a `let` names too (#1609). A binary operator, and the `eq` or
   `compare` that it calls, reads its left operand after the right operand ran too, so
   `h.s == change(poke h)` is CE2412. A left operand of a plain type is a copy that its
   position makes, so `n + bump(poke n)` is legal. `and` and `or` read two `bool` values, and
   their right operand joins the path that skips it. A `match` on a tuple literal builds no
   tuple, so it reads each part where it is, after the last part ran: a later part that changes
   an owner of an earlier part that owns, or that views what owns, is CE2412, and a move of a
-  whole local is CE2401 (`read_in_order` too). A plain part is a copy at its position and has
+  whole local is CE2401. A plain part is a copy at its position and has
   no check, also when it is read out of the answer of a call with a `peek` return, unless a
   `poke` binder writes it (`written_leaves`). `match nom` takes each part at its position. A view that reads through a binding or
   a reference, also as a source of a call with a `peek` return, is a use of that binding at
@@ -2297,12 +2297,13 @@ consuming use there is FRESH: the `Return` adopts its value, and `const string A
 GREETING` is no take of `GREETING`.
 
 When the walk of a body ends with no error, `check_ownership` runs, and
-the body goes to the SLIR lowering (8.2). The SLIR stage takes no initializer body
-(8.2), and it lowers no body while the program has an error: the program reporter or the
-reporter of the unit holds one (`SlirStage.failed`). So no body with an error of
-`typecheck` or of `borrow` reaches the SLIR lowering, and neither does a body of a program
-whose declaration has an error (CE2416 of an enum payload): the program gets no internal
-error of the verifier after its real error. After an analysis with no error, the pipeline checks the
+`borrow` queues the body for the SLIR stage (8.2). The SLIR stage takes no initializer body
+(8.2). It runs after the body passes of the whole program, and the gate (`slir/gate.py`)
+selects the queued bodies that lower: an error of a whole-program stage before the per-unit
+loop, except `docs`, stops every body, and any other error stops its own body, the copies
+of it, and each body that depends on a declaration with an error outside its bodies (CE2416
+of an enum payload). So no body with an error of `typecheck` or of `borrow` reaches the SLIR
+lowering, and the program gets no internal error of the verifier after its real error. After an analysis with no error, the pipeline checks the
 error holes (`check_error_holes`), and the backend emits each body from its SLIR (8.2).
 
 **Control flow in `borrow`.** The joins read the one path predicate of 7.5. An `If`
@@ -2558,13 +2559,13 @@ place: one diagnostic for each such place, at the place, which names the element
 value and its path (`p.0`), with a note at the destructure, as for `a := p.0`. A place of a plain element copies it. So a rebind of a view is its error also when
 the value owns.
 
-**Moves.** `borrow` keeps no moved state and no join of it. It writes the `Ownership` of
+**Moves.** `borrow` gives no error for a use after a move. It writes the `Ownership` of
 each consuming use (`move`, `adopt`, `reject`), and SLIR lowering reads the `move` rows to
 track the state of each owning local (8.10). A use of a local after a move or a `destroy`
 on some path is the check of a move on SLIR (`slir/borrowck/moves.py`, 8.13): CE2405,
 CE2435 for the receiver of a `nom self` method, or CE2406. The check runs on the SLIR of a
-body, so a body that failed typecheck, or a program with an error outside the checks on
-SLIR, gets no move fault until the other error is fixed. Two facts of a move stay in
+body, so a body with an error of its own, or a body that the gate stops (`slir/gate.py`),
+gets no move fault until the other error is fixed; a fault in another body is reported. Two facts of a move stay in
 `borrow`, for its own rules: a move in the open statement ends the borrows of the statement
 (`moved_in_statement`), and a local that a consuming use took on some path, with no rebind
 after it (`BorrowState.taken`, a path fact of `FlowFacts`, joined by union), gets no CE2446 for a

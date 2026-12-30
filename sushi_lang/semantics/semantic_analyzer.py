@@ -295,8 +295,9 @@ class SemanticAnalyzer:
         each body that depends on a declaration with an error outside its bodies (a
         constant whose initializer names such a declaration has one too). A path fault at
         the name of a declaration (CE0107, CE0159) stops only its own body. A code of the checks on SLIR
-        (`SLIR_CHECK_CODES`) does not count, so a body that `borrow` refused only with such
-        a code lowers and is checked. The check
+        (`SLIR_CHECK_CODES`) is a fault of one body, so it stops no other body. A body in
+        which `borrow` reported an error is not queued, also when the code is one of
+        these. The check
         of a move and the check of a view on SLIR are the one check of the order of a use:
         a use after a move, and a change of an owner while a view of it is live
         (docs/design/ir.md 7.9, 8.6, 8.13).

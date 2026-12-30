@@ -231,7 +231,7 @@ deriving it in several.
   an index or a slice, and an owning value of a repeat `[v; n]`, are read after the index,
   the bounds or the count, and follow the same rule. So do the left operand of an
   operator and each part of a tuple literal that a `match` reads, when it owns or views what
-  owns (`h.s == change(poke h)`): one function reads them all (`read_in_order`). Two readers
+  owns (`h.s == change(poke h)`). Two readers
   read a plain value in place too, when a call with a `peek` return gives it: the index or the
   slice of a plain base, and a built-in method of a plain receiver (`settled` and
   `held_receiver`, `slir/lower_aggregate.py`). So
