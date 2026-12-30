@@ -1,0 +1,25 @@
+# EXPECT_ERROR_CODES_EXACT: CE2073, CE2405
+# EXPECT_STDERR_LACKS: "internal compiler error"
+#
+# `A` is `M`, and `M` is `B`, whose value does not fit its type. `show` reads `A`, so it
+# does not lower and gives no internal error. The use after a move in `spend` is reported.
+
+const i8 B = a'\xc8'
+const i8 M = B
+const i8 A = M
+
+fn show() ~:
+    println(A)
+
+fn eat(nom string text) ~:
+    println(text)
+
+fn spend() ~:
+    let string text = "{1} towels"
+    eat(nom text)
+    println(text)
+
+fn main() i32:
+    show()
+    spend()
+    return 0

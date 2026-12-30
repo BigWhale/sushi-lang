@@ -1,0 +1,21 @@
+# EXPECT_ERROR_CODES_EXACT: CE0159, CE2405
+#
+# The `!` body of `stop` can reach its end (CE0159). This is a fault of the body of `stop`,
+# not of its signature, so `user`, which calls `stop`, lowers, and its use after a move is
+# reported.
+
+fn stop() !:
+    println("x")
+
+fn eat(nom string text) ~:
+    println(text)
+
+fn user() ~:
+    let string s = "a {1}"
+    eat(nom s)
+    println(s)
+    stop()
+
+fn main() i32:
+    user()
+    return 0
