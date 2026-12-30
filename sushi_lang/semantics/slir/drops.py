@@ -349,10 +349,16 @@ class DropPlacement:
     def spend_views(self, first: int) -> None:
         """The value that lowering made holds no view of its parts: each temporary view made
         for it, a local from the index `first` on, is spent."""
-        held = {local for scope in self._scopes if scope.statement for local in scope.locals}
-        self._open = [replace(region, spent=True)
-                      if region.view.index >= first and region.view in held else region
-                      for region in self._open]
+        marks = [at for at, region in enumerate(self._open)
+                 if not region.spent and region.view.index >= first]
+        if not marks:
+            return
+        views = {self._open[at].view for at in marks}
+        held = {local for scope in self._scopes if scope.statement
+                for local in scope.locals if local in views}
+        for at in marks:
+            if self._open[at].view in held:
+                self._open[at] = replace(self._open[at], spent=True)
 
     def meet_binders(self, states: Sequence[FlowState], flagged: frozenset[LocalId]) -> bool:
         """The paths `states` of an arm with alternatives meet at its body (ir.md 8.9): each
