@@ -9,7 +9,7 @@ can change (`passes/var_changes.py`).
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Callable, Iterator, Mapping, Optional
+from typing import Callable, Iterable, Iterator, Mapping, Optional, TypeAlias
 
 from sushi_lang.internals.report import Span
 from sushi_lang.semantics.param_modes import Convention
@@ -19,6 +19,7 @@ from sushi_lang.semantics.slir import places as p
 from sushi_lang.semantics.slir import rvalues as r
 from sushi_lang.semantics.slir import statements as st
 from sushi_lang.semantics.slir import terminators as tm
+from sushi_lang.semantics.slir.borrowck.rows import nothing, row_of
 from sushi_lang.semantics.slir.ids import LocalId
 
 
@@ -35,22 +36,26 @@ class Touch:
     origin: Optional[st.ChangeOrigin]
 
 
-def touches(node: st.SlirStatement | tm.SlirTerminator, *,
-            addresses: Mapping[LocalId, tuple[p.Place, ...]],
-            var_changes: Callable[[st.SlirStatement], tuple[tuple[p.Place, bool], ...]]
-            ) -> Iterator[Touch]:
+Addresses: TypeAlias = Mapping[LocalId, tuple[p.Place, ...]]
+VarChanges: TypeAlias = Callable[[st.SlirStatement], tuple[tuple[p.Place, bool], ...]]
+
+
+def touches(node: st.SlirStatement | tm.SlirTerminator, *, addresses: Addresses,
+            var_changes: VarChanges) -> Iterator[Touch]:
     """Each place that `node` changes. A place under the `Deref` of an address local is also
     the same part of each place that its `Ref`s name."""
-    if isinstance(node, (st.Drop, st.DropIfSet)):
-        yield from _each(node.place, True, False, node.span, node.origin, addresses)
-    if not isinstance(node, (st.Assign, st.Call, st.Drop, st.DropIfSet)):
-        return
-    by = (st.ChangeOrigin.VAR_BY_DROP if isinstance(node, (st.Drop, st.DropIfSet))
-          else st.ChangeOrigin.VAR_BY_CALL)
-    for place, frees in var_changes(node):
-        yield Touch(place, frees, False, node.span, by)
-    if not isinstance(node, (st.Assign, st.Call)):
-        return
+    yield from row_of(TOUCHES, node, "touches")(node, addresses, var_changes)
+
+
+def _of_drop(node: st.Drop | st.DropIfSet, addresses: Addresses,
+             var_changes: VarChanges) -> Iterator[Touch]:
+    yield from _each(node.place, True, False, node.span, node.origin, addresses)
+    yield from _of_vars(node, st.ChangeOrigin.VAR_BY_DROP, var_changes)
+
+
+def _of_write(node: st.Assign | st.Call, addresses: Addresses,
+              var_changes: VarChanges) -> Iterator[Touch]:
+    yield from _of_vars(node, st.ChangeOrigin.VAR_BY_CALL, var_changes)
     origin = node.origin
     for part in st.operands_of(node):
         if isinstance(part, p.Move):
@@ -60,10 +65,28 @@ def touches(node: st.SlirStatement | tm.SlirTerminator, *,
         yield Touch(written, False, False, node.span, origin)
     else:
         yield from _each(written, False, False, node.span, origin, addresses)
-    if isinstance(node, st.Call):
-        for operand, convention in node.args:
-            if isinstance(operand, p.Copy) and convention is Convention.INOUT:
-                yield from _each(operand.place, True, False, node.span, origin, addresses)
+
+
+def _of_call(node: st.Call, addresses: Addresses, var_changes: VarChanges) -> Iterator[Touch]:
+    yield from _of_write(node, addresses, var_changes)
+    for operand, convention in node.args:
+        if isinstance(operand, p.Copy) and convention is Convention.INOUT:
+            yield from _each(operand.place, True, False, node.span, node.origin, addresses)
+
+
+def _of_vars(node: st.SlirStatement, by: st.ChangeOrigin,
+             var_changes: VarChanges) -> Iterator[Touch]:
+    for place, frees in var_changes(node):
+        yield Touch(place, frees, False, node.span, by)
+
+
+#: The row of each class in `touches`.
+TOUCHES: Mapping[type, Callable[..., Iterable[Touch]]] = {
+    st.Assign: _of_write, st.Call: _of_call, st.Drop: _of_drop, st.DropIfSet: _of_drop,
+    st.BeginBorrow: nothing, st.StorageLive: nothing, st.StorageDead: nothing,
+    tm.Goto: nothing, tm.SwitchInt: nothing, tm.Choice: nothing, tm.Return: nothing, tm.Trap: nothing,
+    tm.Unreachable: nothing,
+}
 
 
 def _each(place: p.Place, frees: bool, is_move: bool, span: Span,

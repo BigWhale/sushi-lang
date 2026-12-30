@@ -15,7 +15,7 @@ old read. A write through an address local is no change of the region of that lo
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Callable, Iterable, Optional
+from typing import Callable, Iterable, Mapping, Optional
 
 from sushi_lang.internals.report import Span
 from sushi_lang.semantics.method_effects import (ADDRESS_OF, EFFECT_FAMILIES, gives_an_address,
@@ -28,6 +28,7 @@ from sushi_lang.semantics.slir import statements as st
 from sushi_lang.semantics.typesys import BorrowMode
 from sushi_lang.semantics.slir import terminators as tm
 from sushi_lang.semantics.slir.borrowck.liveness import killed_by, live_after, uses
+from sushi_lang.semantics.slir.borrowck.rows import nothing, row_of
 from sushi_lang.semantics.slir.borrowck.touches import Touch, through, touches
 from sushi_lang.semantics.slir.function import SlirBlock, SlirFunction
 from sushi_lang.semantics.slir.ids import BlockId, LocalId
@@ -267,7 +268,7 @@ def _bound(function: SlirFunction, bindings: frozenset[LocalId],
             ended.discard(node.local)
             return
         bound = begun - ended
-        if bound and isinstance(node, (st.Assign, st.Call, st.Drop, st.DropIfSet)):
+        if bound:
             changes = list(touches(node, addresses=addresses, var_changes=var_changes))
             reached = bound.intersection(set().union(*(
                 by_root.get(_blind(p.root_of(change.place)), ()) for change in changes)))
@@ -548,21 +549,32 @@ def _through_the_view(node: st.SlirStatement | tm.SlirTerminator,
     def through_it(place: p.Place) -> bool:
         return not isinstance(place, p.Local) or place.id in addresses
 
-    places: list[p.Place] = []
-    if isinstance(node, st.Assign) and through_it(node.place):
-        places.append(node.place)
-    elif isinstance(node, st.Call):
-        if through_it(node.dest):
-            places.append(node.dest)
-        places += [operand.place for operand, convention in node.args
-                   if isinstance(operand, p.Copy) and convention is Convention.INOUT]
-    elif isinstance(node, (st.Drop, st.DropIfSet)):
-        places.append(node.place)
     own: list[p.Place] = []
-    for place in places:
+    for place in row_of(WRITTEN, node, "written")(node, through_it):
         if view in _roots_through(place, addresses):
             own += [place, *through(place, addresses)]
     return own or None
+
+
+def _written_by_call(node: st.Call, through_it: Callable[[p.Place], bool]) -> list[p.Place]:
+    return [*filter(through_it, (node.dest,)),
+            *(operand.place for operand, convention in node.args
+              if isinstance(operand, p.Copy) and convention is Convention.INOUT)]
+
+
+def _dropped(node: st.Drop | st.DropIfSet, _: object) -> tuple[p.Place, ...]:
+    return (node.place,)
+
+
+#: The row of each class in `_through_the_view`: the places that it can write through an
+#: address local.
+WRITTEN: Mapping[type, Callable[..., Iterable[p.Place]]] = {
+    st.Assign: lambda node, through_it: filter(through_it, (node.place,)),
+    st.Call: _written_by_call, st.Drop: _dropped, st.DropIfSet: _dropped,
+    st.BeginBorrow: nothing, st.StorageLive: nothing, st.StorageDead: nothing,
+    tm.Goto: nothing, tm.SwitchInt: nothing, tm.Choice: nothing, tm.Return: nothing, tm.Trap: nothing,
+    tm.Unreachable: nothing,
+}
 
 
 def _without(changes: list[Touch], own: list[p.Place]) -> list[Touch]:
@@ -594,13 +606,35 @@ def _roots_through(place: p.Place, addresses: dict[LocalId, tuple[p.Place, ...]]
 def _apply(world: _World, node: st.SlirStatement | tm.SlirTerminator, at: _At,
            defs: dict[_At, tuple[LocalId, p.Place]]) -> _World:
     """The facts of a path after `node`."""
-    if isinstance(node, st.BeginBorrow):
-        return _set_fact(world, _VIEW, node.view, at)
-    if at in defs:
-        return _set_fact(world, _ADDRESS, defs[at][0], at)
-    if isinstance(node, (st.StorageLive, st.StorageDead)):
-        return frozenset(fact for fact in world if fact[1] != node.local)
+    return row_of(FACTS, node, "facts")(world, node, at, defs)
+
+
+_Defs = dict[_At, tuple[LocalId, p.Place]]
+
+
+def _begins(world: _World, node: st.BeginBorrow, at: _At, _: _Defs) -> _World:
+    return _set_fact(world, _VIEW, node.view, at)
+
+
+def _addresses(world: _World, _: st.Assign | st.Call, at: _At, defs: _Defs) -> _World:
+    return _set_fact(world, _ADDRESS, defs[at][0], at) if at in defs else world
+
+
+def _ends(world: _World, node: st.StorageLive | st.StorageDead, _: _At, __: _Defs) -> _World:
+    return frozenset(fact for fact in world if fact[1] != node.local)
+
+
+def _keeps(world: _World, *_: object) -> _World:
     return world
+
+
+#: The row of each class in `_apply`.
+FACTS: Mapping[type, Callable[..., _World]] = {
+    st.BeginBorrow: _begins, st.Assign: _addresses, st.Call: _addresses,
+    st.StorageLive: _ends, st.StorageDead: _ends, st.Drop: _keeps, st.DropIfSet: _keeps,
+    tm.Goto: _keeps, tm.SwitchInt: _keeps, tm.Choice: _keeps, tm.Return: _keeps, tm.Trap: _keeps,
+    tm.Unreachable: _keeps,
+}
 
 
 def _set_fact(world: _World, kind: int, local: LocalId, at: _At) -> _World:

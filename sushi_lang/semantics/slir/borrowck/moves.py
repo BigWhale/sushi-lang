@@ -32,6 +32,7 @@ from sushi_lang.semantics.slir import places as p
 from sushi_lang.semantics.slir import rvalues as r
 from sushi_lang.semantics.slir import statements as st
 from sushi_lang.semantics.slir import terminators as tm
+from sushi_lang.semantics.slir.borrowck.rows import none, row_of
 from sushi_lang.semantics.slir.function import SlirBlock, SlirFunction
 from sushi_lang.semantics.slir.ids import BlockId, LocalId
 from sushi_lang.semantics.slir.verify_flow import overlaps, successors
@@ -198,45 +199,43 @@ class _Moves:
         held = dict(state)
         self.parts.clear()
         self.taken_in.clear()
-        for stmt in block.statements:
+        for node in (*block.statements, block.terminator):
             self.step += 1
-            self.now = id(stmt)
-            self.statement(held, stmt)
-        self.step += 1
-        self.now = id(block.terminator)
-        self.terminator(held, block.terminator)
+            self.now = id(node)
+            row_of(MOVES, node, "moves")(self, held, node)
         return held
 
     # -- the transfer --------------------------------------------------------------------
 
-    def statement(self, held: _State, stmt: st.SlirStatement) -> None:
-        span = stmt.span
-        if isinstance(stmt, st.Assign):
-            for part in r.operands_of(stmt.rvalue):
-                self.operand(held, part, span)
-            self.write(held, stmt.place, span)
-        elif isinstance(stmt, st.Call):
-            parts = list(st.call_operands(stmt.callee, stmt.args))
-            if parts and isinstance(parts[0], p.Move) and parts[0].method is not None:
-                parts.append(parts.pop(0))
-            for part in parts:
-                self.operand(held, part, span)
-            self.write(held, stmt.dest, span)
-            self.destroy(held, stmt)
-        elif isinstance(stmt, (st.Drop, st.DropIfSet)):
-            if isinstance(stmt.place, p.Local):
-                self.end(held, stmt.place.id, keep=True)
-            else:
-                self.read(held, stmt.place, span)
-        elif isinstance(stmt, (st.StorageLive, st.StorageDead)):
-            self.end(held, stmt.local)
+    def assign(self, held: _State, stmt: st.Assign) -> None:
+        for part in r.operands_of(stmt.rvalue):
+            self.operand(held, part, stmt.span)
+        self.write(held, stmt.place, stmt.span)
 
-    def terminator(self, held: _State, term: tm.SlirTerminator) -> None:
-        if isinstance(term, tm.SwitchInt):
-            self.operand(held, term.operand, term.span)
-        elif isinstance(term, tm.Trap):
-            for arg in term.args:
-                self.operand(held, arg, term.span)
+    def call(self, held: _State, stmt: st.Call) -> None:
+        parts = list(st.call_operands(stmt.callee, stmt.args))
+        if parts and isinstance(parts[0], p.Move) and parts[0].method is not None:
+            parts.append(parts.pop(0))
+        for part in parts:
+            self.operand(held, part, stmt.span)
+        self.write(held, stmt.dest, stmt.span)
+        self.destroy(held, stmt)
+
+    def drop(self, held: _State, stmt: st.Drop | st.DropIfSet) -> None:
+        if isinstance(stmt.place, p.Local):
+            self.end(held, stmt.place.id, keep=True)
+        else:
+            self.read(held, stmt.place, stmt.span)
+
+    def storage(self, held: _State, stmt: st.StorageLive | st.StorageDead) -> None:
+        self.end(held, stmt.local)
+
+    def switch(self, held: _State, term: tm.SwitchInt) -> None:
+        self.operand(held, term.operand, term.span)
+
+    def trap(self, held: _State, term: tm.Trap) -> None:
+        for arg in term.args:
+            self.operand(held, arg, term.span)
 
     def operand(self, held: _State, part: p.Operand | p.Place, span: Span) -> None:
         if isinstance(part, p.Const):
@@ -346,3 +345,11 @@ class _Moves:
         self.faults.append(MoveFault(event.code, span, event.span, local, event.method,
                                      event.statement, how, event.at != self.now))
 
+
+#: The row of each class in the dataflow of the moves (`_Moves.through`).
+MOVES: Mapping[type, Callable[..., None]] = {
+    st.Assign: _Moves.assign, st.Call: _Moves.call, st.Drop: _Moves.drop,
+    st.DropIfSet: _Moves.drop, st.StorageLive: _Moves.storage, st.StorageDead: _Moves.storage,
+    st.BeginBorrow: none, tm.SwitchInt: _Moves.switch, tm.Trap: _Moves.trap,
+    tm.Goto: none, tm.Choice: none, tm.Return: none, tm.Unreachable: none,
+}
