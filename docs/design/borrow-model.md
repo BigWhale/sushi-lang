@@ -268,7 +268,8 @@ deriving it in several.
   is: a use of that view after it is CE2412. Beside a live reference of the same storage, a
   second `poke` reference is CE2403, and a `peek` and a `poke` one are CE2407. A reference
   binding is block-scoped for this rule (`borrowing.md` 3b): a new reference binding meets it
-  to the end of its scope, also after its last use, until a change of its owner ends it. A
+  to the end of its scope, also after its last use, until a change of its owner on any path
+  ends it. A
   reference of a call meets the live references only. The one check is the check of a view on
   SLIR (`slir/borrowck/views.py`).
 - **A view reads each binding and each reference that its sources name.** The answer of a call

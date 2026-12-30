@@ -1,0 +1,12 @@
+# A change of the owner in one arm of a `match` ends the `let peek` binding.
+# EXPECT_STDOUT_EXACT: "ann\nann\n"
+fn main() i32:
+    let string[] a = from(["ann".concat(""), "bob".concat("")])
+    let peek string v = a[0]
+    println(v)
+    match a.len() as i32:
+        2 -> a.push("c".concat(""))
+        _ -> println("other")
+    let poke string w = a[0]
+    println(w)
+    return 0

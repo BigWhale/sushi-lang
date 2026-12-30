@@ -1,0 +1,9 @@
+# A change of the owner on one path, then a read of the old binding after the join.
+# EXPECT_ERROR_CODES_EXACT: CE2412
+fn main() i32:
+    let string[] a = from(["ann".concat(""), "bob".concat("")])
+    let peek string v = a[0]
+    if (a.len() > 1):
+        a.push("c".concat(""))
+    println(v)
+    return 0

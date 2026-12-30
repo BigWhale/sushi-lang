@@ -111,8 +111,8 @@ as in mechanism 3, and the binding is released at block exit. Two rules are its 
 one `poke` binding of an owner at a time (**[CE2403](../error-catalog.md#ce2403)**), and a `peek` beside a live `poke`,
 or the reverse, is **[CE2407](../error-catalog.md#ce2407)** — the two codes `acquire_borrow` gives an argument list,
 here at the binding instead of the statement. For these two rules a binding holds its owner
-to the end of its block, also after its last use; a change of its owner ends it before that,
-because a later use of the binding is CE2412. A `poke` argument of a call meets a live
+to the end of its block, also after its last use; a change of its owner on any path ends it
+before that, because a later use of the binding is CE2412. A `poke` argument of a call meets a live
 binding only. `check_let_reference` in `passes/borrow/references.py` states the facts of the
 binding, and `_second_reference` in `slir/borrowck/views.py` is the one check.
 

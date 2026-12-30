@@ -1,0 +1,11 @@
+# A change of the owner in the body of a `while` ends the `let peek` binding.
+# EXPECT_STDOUT_EXACT: "ann\nann\n"
+fn main() i32:
+    let string[] a = from(["ann".concat(""), "bob".concat("")])
+    let peek string v = a[0]
+    println(v)
+    while (a.len() < 4):
+        a.push("c".concat(""))
+    let poke string w = a[0]
+    println(w)
+    return 0
