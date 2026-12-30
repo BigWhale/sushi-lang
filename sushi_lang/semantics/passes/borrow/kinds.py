@@ -207,7 +207,6 @@ class KindRow:
     views_owner_storage: bool
     # Is a use of the name a use of a borrow (`Provenance.BORROWED`)?
     reads_a_borrow: bool
-    # Is the name declared as a borrow, in a signature or a pattern? It never owns its value.
     # Is a return of a view out of the name judged by the owners of the name? Each view kind
     # is: a view of the whole of it is another name for it (R1).
     judged_by_its_owners: bool

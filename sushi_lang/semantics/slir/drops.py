@@ -33,7 +33,7 @@ locals.
 from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
-from typing import Optional, Sequence
+from typing import Sequence
 
 from sushi_lang.internals import errors as er
 from sushi_lang.internals.report import Span
@@ -42,7 +42,6 @@ from sushi_lang.semantics.slir import constants as k
 from sushi_lang.semantics.slir import places as p
 from sushi_lang.semantics.slir import rvalues as r
 from sushi_lang.semantics.slir import statements as st
-from sushi_lang.semantics.shir.ids import ShirId
 from sushi_lang.semantics.slir.ids import BorrowId, LocalId
 from sushi_lang.semantics.slir.verify_flow import overlaps
 from sushi_lang.semantics.typesys import BorrowMode
@@ -52,22 +51,18 @@ _LIVE, _MOVED, _UNKNOWN = "live", "moved", "unknown"
 
 @dataclass(slots=True)
 class _Scope:
-    """A block, or a statement and its temporaries; the locals in declaration order, and the
-    SHIR statement of a statement scope."""
+    """A block, or a statement and its temporaries; the locals in declaration order."""
     statement: bool
     locals: list[LocalId] = field(default_factory=list)
-    at: Optional[ShirId] = None
 
 
 @dataclass(frozen=True, slots=True)
 class OpenRegion:
     """The borrow region of a local of an open scope: its `BorrowId`, and its loans (the
-    field place of each owner). A temporary view is `spent` when a new value is made and
-    holds no part of it (`lower_views.held_parts`)."""
+    field place of each owner)."""
     view: LocalId
     id: BorrowId
     owners: tuple[p.Place, ...] = ()
-    spent: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -131,10 +126,9 @@ class DropPlacement:
         """A block."""
         self._scopes.append(_Scope(statement=False))
 
-    def open_statement(self, at: Optional[ShirId] = None) -> None:
-        """A statement, the SHIR statement `at` or a part of the statement that holds it: its
-        temporaries die at its end (L12)."""
-        self._scopes.append(_Scope(statement=True, at=at))
+    def open_statement(self) -> None:
+        """A statement, or a part of one: its temporaries die at its end (L12)."""
+        self._scopes.append(_Scope(statement=True))
 
     def declare(self, local: LocalId, owning: bool) -> None:
         """A local of the newest block. It holds its value: it is live."""
@@ -200,8 +194,8 @@ class DropPlacement:
 
     def is_lent(self, place: p.Place) -> bool:
         """Whether an open region has an owner that overlaps `place`: a write of `place`
-        changes that owner, so a new value that reads the view goes into a temporary first,
-        and the region ends before the store (ir.md 8.10, rule 6)."""
+        changes that owner, so a new value that reads the view goes into a temporary before
+        the store (ir.md 8.10, rule 6)."""
         return any(overlaps(place, owner) for region in self._open for owner in region.owners)
 
     def holds_own_value(self, local: LocalId) -> bool:
@@ -345,20 +339,6 @@ class DropPlacement:
 
     def open_regions(self) -> tuple[OpenRegion, ...]:
         return tuple(self._open)
-
-    def spend_views(self, first: int) -> None:
-        """The value that lowering made holds no view of its parts: each temporary view made
-        for it, a local from the index `first` on, is spent."""
-        marks = [at for at, region in enumerate(self._open)
-                 if not region.spent and region.view.index >= first]
-        if not marks:
-            return
-        views = {self._open[at].view for at in marks}
-        held = {local for scope in self._scopes if scope.statement
-                for local in scope.locals if local in views}
-        for at in marks:
-            if self._open[at].view in held:
-                self._open[at] = replace(self._open[at], spent=True)
 
     def meet_binders(self, states: Sequence[FlowState], flagged: frozenset[LocalId]) -> bool:
         """The paths `states` of an arm with alternatives meet at its body (ir.md 8.9): each

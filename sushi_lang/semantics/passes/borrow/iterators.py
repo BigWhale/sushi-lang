@@ -275,19 +275,6 @@ def settle_iterator_call(checker: 'BorrowChecker', node: e.Call, callee: Builtin
         checker.table().record_lent(node.shir_id, lent)
         if lent:
             checker.lent_calls[node.shir_id] = payload or _is_clone(checker, node)
-            if callee.method.name == "clone":
-                _record_clone_owners(checker, node)
-
-
-def _record_clone_owners(checker: 'BorrowChecker', clone: e.Call) -> None:
-    """The row that ends the region of a view after its clone (`lower_views.held_parts`). A
-    clone that reads a temporary has no row, so it holds its receiver."""
-    found = loans.loans_of(checker, clone)
-    copied = loans.clone_copies(checker, clone, found)
-    owners = tuple(owner for owner in owners_of(found) if owner not in copied)
-    kept = tuple(owner for owner in owners if not isinstance(owner, TemporaryOwner))
-    if kept == owners:
-        checker.table().record_clone_owners(clone.shir_id, kept)
 
 
 def settle_borrowed_iterator(checker: 'BorrowChecker', node: e.Call) -> None:
@@ -370,18 +357,16 @@ def take_lent_iterator(checker: 'BorrowChecker', callee: object, source: e.ShirE
 
 
 def hold_owners_for_the_call(checker: 'BorrowChecker', source: e.ShirExpr,
-                             call: Optional[ShirId] = None) -> bool:
+                             call: Optional[ShirId] = None) -> None:
     """The shared borrow of each owner of a lent iterator that a callee takes, for the
     statement: an argument of the same call cannot change the owner (CE2407). The iterator
     of a producer holds the field place of its container (`Place.fields`), so a sibling field
     is free (#1461). A lent parameter that the call forwards borrows itself, and the call
     takes it whole. An owner that the iterator reads through a clone is free (`loans.clone_copies`). An owner that an argument moved is in the change log of the call. The
-    borrow is of `call`, so a `poke` receiver of the same call conflicts with it. False
-    when a borrow conflicts."""
+    borrow is of `call`, so a `poke` receiver of the same call conflicts with it."""
     from .borrows import acquire_borrow
     callee = _builtin_of(checker, source) if is_producer(checker, source) else None
     container = None if callee is None else callee.recv
-    free = True
     found = loans.loans_of(checker, source) if loans.is_lent(checker, source) else ()
     owners = owners_of(found)
     copied = loans.clone_copies(checker, source, found)
@@ -393,9 +378,7 @@ def hold_owners_for_the_call(checker: 'BorrowChecker', source: e.ShirExpr,
             path = (loans.place_of(checker, container).fields
                     if container is not None and loans.owner_of(checker, container) == owner
                     else ())
-            free &= acquire_borrow(checker, state, source.loc, is_poke=False, path=path,
-                                   call=call)
-    return free
+            acquire_borrow(checker, state, source.loc, is_poke=False, path=path, call=call)
 
 
 def reached_through_poke(checker: 'BorrowChecker', iterable: e.ShirExpr) -> bool:

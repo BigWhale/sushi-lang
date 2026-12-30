@@ -175,7 +175,7 @@ def _conflict(checker: 'BorrowChecker', code: ErrorMessage, state: BorrowState,
 
 def register_implicit_borrow(checker: 'BorrowChecker', arg: e.ShirExpr, *,
                              receiver_of: Optional[ShirId] = None,
-                             of_call: Optional[ShirId] = None) -> bool:
+                             of_call: Optional[ShirId] = None) -> None:
     """Count an unmarked argument of an owning local as the shared borrow it now is.
 
     A field read, an element read and a slice whose value owns a resource are a shared
@@ -185,11 +185,12 @@ def register_implicit_borrow(checker: 'BorrowChecker', arg: e.ShirExpr, *,
     place that they read (`_viewed_places`). A plain field and a plain element are a copy. A
     `var` that owns is counted on its state (`storage_state`). With `receiver_of`, `arg` is the
     plain receiver of that call, and not an argument; `of_call` is the call that `arg` is an
-    argument of. True when the borrow conflicts with a live one, and the conflict is reported
-    one time (CE2407).
+    argument of. A conflict with a live borrow is reported one time (CE2407): the places
+    after it take no borrow.
     """
-    return any(_share(checker, arg, place, receiver_of, of_call)
-               for place in _viewed_places(checker, arg))
+    for place in _viewed_places(checker, arg):
+        if _share(checker, arg, place, receiver_of, of_call):
+            return
 
 
 def _share(checker: 'BorrowChecker', arg: e.ShirExpr, place: e.ShirExpr,
@@ -220,20 +221,21 @@ def _share(checker: 'BorrowChecker', arg: e.ShirExpr, place: e.ShirExpr,
 
 
 def borrow_receiver_place(checker: 'BorrowChecker', receiver: e.ShirExpr, call: ShirId, *,
-                          is_poke: bool) -> bool:
+                          is_poke: bool) -> None:
     """The borrow of the place of a receiver that `call` takes by address, when its owner is a
     local that still holds its value, or a `var`. A receiver and an argument whose field
     places overlap conflict as two arguments do (CE2403, CE2407); a sibling field is no
     conflict (#1456). A `poke` lasts for the statement, but a read of the owner after its
     call is no second borrow (`HeldBorrow.read_after_it`, #1443), and a `peek` lasts for the
-    call. True when the conflict is reported."""
-    places = (receiver,) if is_poke else _viewed_places(checker, receiver)
-    return any(not acquire_borrow(checker, state, receiver.loc, is_poke=is_poke,
-                                  path=place_of(checker, place).fields, call=call,
-                                  by_receiver=not is_poke, read_after_it=is_poke)
-               for place in places
-               if (state := owner_state(checker, place)) is not None
-               and state.local not in checker.moved_in_statement)
+    call. The places after a conflict take no borrow."""
+    for place in (receiver,) if is_poke else _viewed_places(checker, receiver):
+        state = owner_state(checker, place)
+        if state is None or state.local in checker.moved_in_statement:
+            continue
+        if not acquire_borrow(checker, state, receiver.loc, is_poke=is_poke,
+                              path=place_of(checker, place).fields, call=call,
+                              by_receiver=not is_poke, read_after_it=is_poke):
+            return
 
 
 def end_receiver_borrow(checker: 'BorrowChecker', call: ShirId) -> None:

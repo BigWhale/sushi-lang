@@ -1099,7 +1099,6 @@ class SemanticAnalyzer:
                          destroys=lambda call: destroyed_arguments(self.destroy_effects, call))
         borrow = BorrowChecker(reporter, tables=self.tables, shir=self.shir,
                                next_stage=slir.queue_body,
-                               destroy_effects=self.destroy_effects,
                                var_changes=self.var_changes, namespaces=namespaces,
                                program_failed=lambda: self.reporter.has_errors)
         lift = LiftPass(self.shir, next_stage=borrow.check_body, unit=unit.name)

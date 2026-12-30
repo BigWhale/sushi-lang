@@ -45,7 +45,7 @@ if TYPE_CHECKING:
     from sushi_lang.semantics.shir.ids import LocalId
 
     from . import BorrowChecker
-    from .state import Owner, ScopeLoan
+    from .state import Owner
 
 
 def check_let_reference(checker: 'BorrowChecker', node: s.Assign, local: LocalId) -> None:
@@ -71,17 +71,14 @@ def check_let_reference(checker: 'BorrowChecker', node: s.Assign, local: LocalId
 
 
 def freeze_reference(checker: 'BorrowChecker', state: BorrowState, place: e.ShirExpr,
-            span: Optional[Span], *, writes: bool,
-            rebind: bool = False,
-            frame: Optional[list[ScopeLoan]] = None,
-                     bound_at: Optional[Span] = None, is_item: bool = False,
+                     span: Optional[Span], *, writes: bool,
+                     rebind: bool = False, is_item: bool = False,
                      parts: Sequence[Place] = (Place(exact=True),)) -> bool:
     """Freeze the owner of `place` and what a view of it reads (`loans_of`) for the reference
     `state`, after the gate of a `poke` of the read-only root. `writes`: a `poke` writes the
     owner; a `poke` into a `let`-borrow always passes the write gate. `rebind`: the
-    `poke` can only rebind the name of its owner (`reject_readonly_write`). `bound_at` is
-    where the owner records the binding, when that is not `span`. `is_item`: the reference is
-    an item of the walk of `place`, which passed the write gate, and it writes an element.
+    `poke` can only rebind the name of its owner (`reject_readonly_write`). `is_item`: the
+    reference is an item of the walk of `place`, which passed the write gate, and it writes an element.
     `parts` are the places of a binder under `place` (`bindings.binder_parts`). False when a
     gate refuses the reference, which then freezes nothing."""
     if reads_a_refused_write(checker, place):
@@ -106,8 +103,7 @@ def freeze_reference(checker: 'BorrowChecker', state: BorrowState, place: e.Shir
     step = Place((ANY_SLOT,), exact=True) if is_item or reached is not place else Place(exact=True)
     loans = tuple(HeldPlace(held.owner, held.place.then(step).then(part)) for part in parts
                   for held in seen_through(checker, reached, loans_of(checker, reached)))
-    record_loans(checker.borrow_state, state, loans, bound_at or span,
-                 checker.scope_loans[-1] if frame is None else frame)
+    record_loans(checker.borrow_state, state, loans)
     state.extra_owners = tuple(dict.fromkeys(
         (*state.extra_owners, *(extra for extra in owners_of(loans)
                                 if extra != owner and extra in state.borrows_from))))
@@ -129,7 +125,6 @@ def _owner_place(checker: 'BorrowChecker', place: e.ShirExpr) -> e.ShirExpr:
 def declare_reference_binders(checker: 'BorrowChecker', node: s.Match,
                               references: Iterable[tuple[LocalId, BorrowMode, Optional[Span]]],
                               roots: dict[LocalId, tuple[e.ShirExpr, ...]],
-                              frame: list[ScopeLoan],
                               parts: dict[tuple[LocalId, int], tuple[Place, ...]]) -> None:
     """Declare each `peek` or `poke` binder of an arm: a reference into its payload, which
     records the owner of each of its roots (the scrutinee, or the part of an in-place tuple
@@ -159,13 +154,13 @@ def declare_reference_binders(checker: 'BorrowChecker', node: s.Match,
                 owner = owner_of(checker, root)
                 if owner not in refused and not freeze_reference(
                         checker, state, root, at, writes=not node.consumes,
-                        rebind=_is_a_primitive_name(checker, root), frame=frame,
+                        rebind=_is_a_primitive_name(checker, root),
                         parts=_parts_in_the_slot(checker, root, parts[local, id(root)])):
                     refused.add(owner)
             else:
                 record_loans(checker.borrow_state, state,
                              tuple(held for held in loans_of(checker, root)
-                                   if isinstance(held.owner, TemporaryOwner)), at, frame)
+                                   if isinstance(held.owner, TemporaryOwner)))
         keep_view(checker, state)
 
 

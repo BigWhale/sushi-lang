@@ -1,8 +1,8 @@
 """The statement arms of the borrow pass over SHIR (docs/design/ir.md 7.5, 7.9).
 
 `check_block` checks the statements of one block in the written order, each through the
-table of the pass (`arms.ARMS`), and releases the `let`-borrows that the block opened. The
-borrows of a statement end with the statement (`clear_borrows`).
+table of the pass (`arms.ARMS`). The borrows of a statement end with the statement
+(`clear_borrows`).
 
 An `Assign` of a local is a `let` (`is_init`) or a rebind. A `let` BINDS: it declares the
 local, then takes its value by the decision of a consuming use (`bind`). A rebind
@@ -53,7 +53,6 @@ from .pattern_takes import (
     reject_take_from_a_borrow, taken_binders)
 from .borrowed_returns import check_borrowed_return, reject_view_of_temporary
 from .borrows import clear_borrows
-from .calls import read_in_order
 from .consume import (
     bind, binds_a_bare_literal_string, consume, consume_named, decide, reject_part_of_temporary,
     settle_function_value, settle_rebound_function_value, source_provenance)
@@ -77,28 +76,19 @@ if TYPE_CHECKING:
     from sushi_lang.semantics.shir.ids import LocalId
 
     from . import BorrowChecker
-    from .state import Owner, ScopeLoan
+    from .state import Owner
 
 
-def check_block(checker: 'BorrowChecker', block: ShirBlock,
-                frozen: Sequence[ScopeLoan] = ()) -> None:
-    """Check a block, ending the scope loans that it opened on the way out. `frozen` are the
-    loans of the binders of an arm, which the end of the arm ends.
-
-    The walk reads each statement that a path reaches (`reached_statements`).
-    """
+def check_block(checker: 'BorrowChecker', block: ShirBlock) -> None:
+    """Check each statement of a block that a path reaches (`reached_statements`)."""
     if checker.body is None:
         er.raise_internal_error("CE0000", span=block.loc,
                                 detail="the borrow pass walks a block of no body")
-    checker.scope_loans.append(list(frozen))
-    try:
-        for _index, statement in reached_statements(block, checker.body, checker.typeck):
-            errors = checker.err.errors
-            moved = frozenset(n for n, st_ in checker.borrow_state.items() if st_.taken)
-            arms.check(checker, statement)
-            reject_marked_local(checker, statement, errors, moved)
-    finally:
-        checker.scope_loans.pop()
+    for _index, statement in reached_statements(block, checker.body, checker.typeck):
+        errors = checker.err.errors
+        moved = frozenset(n for n, st_ in checker.borrow_state.items() if st_.taken)
+        arms.check(checker, statement)
+        reject_marked_local(checker, statement, errors, moved)
 
 
 def check_assign(checker: 'BorrowChecker', node: s.Assign) -> None:
@@ -311,8 +301,7 @@ def check_destructure(checker: 'BorrowChecker', node: s.Destructure) -> None:
             state.bound_at_span = node.loc
             record_loans(checker.borrow_state, state,
                          tuple(HeldPlace(held.owner, held.place.then(part))
-                               for held in loans_of(checker, node.value)),
-                         node.loc, checker.scope_loans[-1])
+                               for held in loans_of(checker, node.value)))
             if checker.types.type_class(state.var_type) is TypeClass.MOVE:
                 keep_view(checker, state)
     clear_borrows(checker)
@@ -420,14 +409,12 @@ def check_assert(checker: 'BorrowChecker', node: s.Assert) -> None:
 
 def join_exclusive_paths(
         checker: 'BorrowChecker', blocks: Sequence[ShirBlock | None],
-        enter: Optional[Callable[[int], tuple[Sequence[LocalId],
-                                              Sequence[ScopeLoan]]]] = None,
+        enter: Optional[Callable[[int], None]] = None,
 ) -> None:
     """Check exclusive blocks, each from the state before them; the paths that reach the
     code after them JOIN. `None` is a path that skips every block. `enter` runs at the
     start of each path, with the index of its block: an arm of a match declares its
-    binders there, and answers the binders that are locals of its block and the owners
-    that its binders froze.
+    binders there.
 
     Only the paths that reach the code after the blocks contribute: a block that ends in a
     `return`, a `break` or a `continue` leaves by its own exit, so its facts reach no other
@@ -440,8 +427,9 @@ def join_exclusive_paths(
         if block is None:
             paths.append(entry)
             continue
-        _declared, frozen = enter(index) if enter is not None else ((), ())
-        check_block(checker, block, frozen)
+        if enter is not None:
+            enter(index)
+        check_block(checker, block)
         if not terminates(block, leaves_round=True, calls=checker.typeck):
             paths.append(snapshot_flow(checker))
     restore_flow(checker, FlowFacts.join(paths))
@@ -461,8 +449,7 @@ def check_match(checker: 'BorrowChecker', node: s.Match) -> None:
     each value (the typecheck pass), so no path skips them. Each arm declares its binders
     before its body: the bare binders, the `peek` and `poke` binders (`references.py`), and
     the `nom` binders, which take their payload out of a scrutinee that the match owns
-    (`pattern_takes.py`). The owners that the binders of an arm freeze are released at the
-    end of the arm. A tuple literal as the scrutinee builds no tuple, at each depth, and
+    (`pattern_takes.py`). A tuple literal as the scrutinee builds no tuple, at each depth, and
     each leaf is a root of its own (`in_place_parts`). A binder of a whole nested literal
     is CE2445 of the typecheck pass, so this pass never reads such a match."""
     binders = [bare_binders(arm.pattern) for arm in node.arms]
@@ -482,23 +469,20 @@ def check_match(checker: 'BorrowChecker', node: s.Match) -> None:
                              else seen_through(checker, root, loans_of(checker, root)))))
     clear_borrows(checker)
 
-    def enter(index: int) -> tuple[Sequence[LocalId], Sequence[ScopeLoan]]:
+    def enter(index: int) -> None:
         arm = node.arms[index]
         for root, item in _positions(node, arm.pattern, roots):
             reject_partial_take(checker, item, read_type(checker, root))
             if not owns_scrutinee(checker, node, root):
                 for local in taken_binders(item):
                     reject_take_from_a_borrow(checker, local, root)
-        frame: list[ScopeLoan] = []
         for state in declare_bare_binders(checker, binders[index] or (), arm.body):
-            record_loans(checker.borrow_state, state, binder_loans.get(state.local, ()),
-                         state.bound_at_span, frame)
+            record_loans(checker.borrow_state, state, binder_loans.get(state.local, ()))
             keep_view(checker, state)
         _note_lent_roots(checker, node, arm.pattern, roots)
         roots_of, parts = _roots_by_binder(node, arm.pattern, roots)
-        declare_reference_binders(checker, node, references[index], roots_of, frame,
-                                  parts)
-        taken = declare_taken_binders(checker, taken_binders(arm.pattern))
+        declare_reference_binders(checker, node, references[index], roots_of, parts)
+        declare_taken_binders(checker, taken_binders(arm.pattern))
         for local, root, _part in _binder_roots(node, arm.pattern, roots):
             frame_storage.note_binder(checker, local, root)
         for root, item in _positions(node, arm.pattern, roots):
@@ -506,22 +490,20 @@ def check_match(checker: 'BorrowChecker', node: s.Match) -> None:
                 frame_storage.note_binder(checker, local, root)
             if (_lent_in_match(checker, node, root) is not None
                     and owns_scrutinee(checker, node, root)):
-                hold_lent_payload(checker, taken_binders(item), root, frame)
-        return taken, frame
+                hold_lent_payload(checker, taken_binders(item), root)
     join_exclusive_paths(checker, [arm.body for arm in node.arms], enter=enter)
 
 
 def _read_the_roots(checker: 'BorrowChecker', node: s.Match,
                     roots: Sequence[e.ShirExpr]) -> None:
     """Read each root of a scrutinee in the written order. `match nom r:` takes each one at
-    its position. Any other match reads each leaf after the last one ran (`read_in_order`),
+    its position. Any other match reads each leaf after the last one ran,
     a plain part of the answer of a call with a `peek` return too. A plain leaf that a `poke`
     binder writes stays where it is (`written_leaves`)."""
-    if not node.consumes:
-        read_in_order(checker, roots)
-        return
     for root in roots:
         arms.check(checker, root)
+        if not node.consumes:
+            continue
         if is_lent_name(checker, root):
             # The `let` owns the iterator in its `Result`, so the match takes it.
             consume_named(checker, root, Provenance.OWNED, root.loc)
@@ -734,17 +716,12 @@ def _check_round(checker: 'BorrowChecker', body: ShirBlock,
 
 def check_break(checker: 'BorrowChecker', node: s.Break) -> None:
     """A `break` path leaves the loop: it joins the code after the loop."""
-    _innermost_loop(checker, node).breaks.append(_leave_round(checker))
+    _innermost_loop(checker, node).breaks.append(snapshot_flow(checker))
 
 
 def check_continue(checker: 'BorrowChecker', node: s.Continue) -> None:
     """A `continue` path goes round the back edge to the next round."""
-    _innermost_loop(checker, node).continues.append(_leave_round(checker))
-
-
-def _leave_round(checker: 'BorrowChecker') -> FlowFacts:
-    """The facts of the path that leaves the round."""
-    return snapshot_flow(checker)
+    _innermost_loop(checker, node).continues.append(snapshot_flow(checker))
 
 
 def _innermost_loop(checker: 'BorrowChecker', node: s.Break | s.Continue) -> LoopFrame:

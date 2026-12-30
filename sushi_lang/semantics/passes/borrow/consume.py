@@ -15,6 +15,7 @@ from typing import Optional, TYPE_CHECKING
 from sushi_lang.internals import errors as er
 from sushi_lang.internals.report import Span
 from sushi_lang.semantics.ownership import Ownership, Provenance, TypeClass, classify
+from sushi_lang.semantics.param_modes import Convention
 from sushi_lang.semantics.places import Step, walk_place
 from sushi_lang.semantics.shir import exprs as e
 from sushi_lang.semantics.shir import stmts as s
@@ -274,26 +275,17 @@ def consume(checker: 'BorrowChecker', node: e.ShirExpr,
     return decision
 
 
-def consume_marked(checker: 'BorrowChecker', node: e.ShirExpr) -> Ownership:
-    """A consuming use that carries a written `nom` marker: a field take
-    (`takes.field_take`), or else an ordinary consuming use."""
-    root = field_take(checker, node)
+def consume_argument(checker: 'BorrowChecker', arg: e.Arg) -> None:
+    """The consuming use of an argument of a call or of a construction, which reads all its
+    values first: a field take for a `nom` argument that is one (`takes.field_take`), else
+    `consume`. A second move of the same local, or of the same field, in the statement is a
+    use after a move, which the check of a move on SLIR reports (CE2405). Takes of DISJOINT
+    fields of one local are one take (docs/design/ir.md 8.9, `Take`)."""
+    root = field_take(checker, arg.value) if arg.marker is Convention.OWNED else None
     if root is not None:
-        return take(checker, node, root, node)
-    return consume(checker, node)
-
-
-def consume_once(checker: 'BorrowChecker', value: e.ShirExpr, marked: bool,
-                 use_of_copy: Optional[CopyUse] = None) -> None:
-    """A consuming use of a statement that reads all its values first (a call, a
-    construction): `consume_marked` for a `nom` value, else `consume`. A second move of
-    the same local, or of the same field, in the statement is a use after a move, which the
-    check of a move on SLIR reports (CE2405). Takes of DISJOINT fields of one local are one
-    take (docs/design/ir.md 8.9, `Take`)."""
-    if marked:
-        consume_marked(checker, value)
+        take(checker, arg.value, root, arg.value)
     else:
-        consume(checker, value, use_of_copy)
+        consume(checker, arg.value)
 
 
 def _consume_take(checker: 'BorrowChecker', node: e.Take,
@@ -449,8 +441,7 @@ def _bind_value(checker: 'BorrowChecker', node: s.Assign, value: e.ShirExpr,
     elif binds_the_answer(checker, value) is not None:
         # A plain answer is a copy, and it still freezes the owners of its sources: the
         # source set of a template is the same at every type argument (#1229).
-        record_loans(checker.borrow_state, dest, loans_of(checker, value), node.loc,
-                     checker.scope_loans[-1])
+        record_loans(checker.borrow_state, dest, loans_of(checker, value))
 
 
 def record_borrowed_binding(checker: 'BorrowChecker', node: s.Assign,
@@ -461,21 +452,18 @@ def record_borrowed_binding(checker: 'BorrowChecker', node: s.Assign,
     if is_lent(checker, node.value):
         record_lent_binding(checker, dest, node.value, node.loc)
         return
-    record_loans(checker.borrow_state, dest, loans_of(checker, node.value), node.loc,
-                 checker.scope_loans[-1])
+    record_loans(checker.borrow_state, dest, loans_of(checker, node.value))
 
 
 def record_lent_binding(checker: 'BorrowChecker', dest: BorrowState, value: e.ShirExpr,
-                        at: Optional[Span], frame: Optional[list] = None) -> None:
+                        at: Optional[Span]) -> None:
     """A binding that takes the lent iterator of `value` (a `let`, a `nom` binder of a match)
-    is a `let`-borrow of its owners that owns its value. `frame` holds the owners that the end
-    of the binding releases: with None, those of the block."""
+    is a `let`-borrow of its owners that owns its value."""
     dest.kind = BindingKind.LENT_ITERATOR
     dest.bound_at_span = at
     dest.lent_value = value
     loans = loans_of(checker, value)
-    record_loans(checker.borrow_state, dest, loans, at,
-                 checker.scope_loans[-1] if frame is None else frame)
+    record_loans(checker.borrow_state, dest, loans)
     dest.copies = clone_copies(checker, value, loans)
 
 

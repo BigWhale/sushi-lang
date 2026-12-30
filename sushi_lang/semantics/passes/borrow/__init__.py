@@ -27,7 +27,7 @@ an error does not go there: it gives only the error of the pass.
 """
 
 from __future__ import annotations
-from typing import TYPE_CHECKING, Any, Callable, Dict, FrozenSet, Optional, Set
+from typing import TYPE_CHECKING, Any, Callable, Dict, Optional, Set
 
 from sushi_lang.internals import errors as er
 from sushi_lang.internals.diagnostics import AfterAnError
@@ -50,7 +50,7 @@ from .flow import FlowFacts, LoopFrame
 from .methods import MUTATING_METHODS
 from .iterators import declare_lent_iterator_param, write_heap_decisions
 from .loans import View, write_loans
-from .state import BorrowState, ScopeLoan
+from .state import BorrowState
 from .statements import check_block
 from .types import TypeQueries
 from .kinds import READONLY_RECEIVERS, BindingKind
@@ -73,7 +73,6 @@ class BorrowChecker:
                  tables: SymbolTables,
                  shir: LoweredProgram,
                  next_stage: Callable[..., None],
-                 destroy_effects: Dict[str, FrozenSet[int]],
                  var_changes: VarChangeSummary,
                  namespaces: Optional[NamespaceTable] = None,
                  program_failed: Callable[[], bool] = lambda: False):
@@ -87,10 +86,7 @@ class BorrowChecker:
         self.types = TypeQueries(tables)
         self.shir = shir
         self.next_stage = next_stage
-        # fn name -> the poke param indices it destroys (#168), over EVERY unit, so a
-        # cross-unit callee is not a blind spot (the `effects` pass).
-        self.destroy_effects = destroy_effects
-        # Which unit `var`s each call can change (#1608); the same pass made it.
+        # Which unit `var`s each call can change (#1608); the `effects` pass made it.
         self.var_changes = var_changes
         # The names of the unit, which every body of the unit resolves in.
         self.names = namespaces if namespaces is not None else NamespaceTable()
@@ -107,9 +103,6 @@ class BorrowChecker:
         self.is_main = False
         self.borrow_state: Dict[Owner, BorrowState] = {}
         self.active_borrows: Set[Owner] = set()
-        # One frame per open block; `check_block` pops it, which is what gives a
-        # `let`-borrow a LEXICAL lifetime. `active_borrows` clears per statement.
-        self.scope_loans: list[list[ScopeLoan]] = []
         # One frame per loop that the walk is in: the paths of its `break` and `continue`.
         self.loop_frames: list[LoopFrame] = []
         # The count of the discovery rounds of loops that the walk is in.
@@ -131,8 +124,6 @@ class BorrowChecker:
         self.moved_in_statement: Set[Owner] = set()
         # Each call that CE2444 refuses at the call: its answer views storage that it freed.
         self.freed_answers: Set[ShirId] = set()
-        # The new values of the statement that a `Drop` body can change a `var` for, and the
-        # values that a position took (`var_calls.py`).
         # True when the walk of the body in typecheck reported an error.
         self.typecheck_failed = False
 
@@ -192,7 +183,6 @@ class BorrowChecker:
         self.is_main = self.shir.decls.name_of(body.fn_id) == "main"
         self.borrow_state = {}
         self.active_borrows = set()
-        self.scope_loans = []
         self.loop_frames = []
         self.discovery_rounds = 0
         self.views = {}

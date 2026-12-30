@@ -39,8 +39,8 @@ def rebind(low: Lowering, stmt: s.Assign, target: e.LocalRef) -> None:
     """A rebind: the new value first, then the drop of the old one, then the store, then
     the flag (rules 4 and 6). An old value that a move took, or that the caller owns,
     drops nothing. A new value that may still read the old one (a live owning value, a
-    local that a view lends, `and`, `or`) goes into a temporary first: then the region of a
-    view whose last use is the new value ends before the store."""
+    local that a view lends, `and`, `or`) goes into a temporary first, so it reads
+    the old value before the drop and the store."""
     capture = low.captures.get(target.local)
     if capture is not None:
         _rebind_capture(low, stmt, capture)

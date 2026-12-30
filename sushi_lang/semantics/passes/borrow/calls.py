@@ -9,7 +9,7 @@ function field: the groups that check those calls port them to SHIR (Phase 3 to 
 """
 
 from __future__ import annotations
-from typing import Callable, Optional, Sequence, TYPE_CHECKING
+from typing import Optional, Sequence, TYPE_CHECKING
 
 from sushi_lang.internals import errors as er
 from sushi_lang.semantics.borrowed_return import RECEIVER_POSITION
@@ -37,7 +37,7 @@ from .iterators import (
 from .loans import (
     borrowed_call, is_lent, owner_of, owns_itself_and_borrows, read_walk)
 from .consume import (
-    consume, consume_once, decide, read_through_receiver)
+    consume, consume_argument, decide, read_through_receiver)
 from .diagnostics import (
     CopyUse, emit_borrowing_value_at_type_parameter, spelled)
 from .reads import read_type, string_view_receiver, view_receiver
@@ -61,10 +61,9 @@ def check_call(checker: 'BorrowChecker', node: e.Call) -> None:
     conflict in both orders (CE2401). A `poke` argument for a `peek` parameter has the
     `InGuaranteed` convention of the parameter, and its borrow is still the `poke` that the
     source writes (CE2408 for a read-only place). Then each argument with no borrow takes
-    its convention by POSITION (`apply_convention`): first each implicit shared borrow,
-    then each `Owned` argument, which the callee owns, and the pass decides its
-    `Ownership`. So a take and an implicit borrow of one value conflict in both orders
-    (CE2401). A callee that destroys its `poke` parameter
+    its convention by POSITION: first each implicit shared borrow, then each `Owned`
+    argument, which the callee owns, and the pass decides its `Ownership`. So
+    a take and an implicit borrow of one value conflict in both orders (CE2401). A callee that destroys its `poke` parameter
     destroys the caller's value (#168). The `nom` marker is compared against the declared
     mode by the typecheck pass (CE2427). A built-in method reads its receiver first. A
     family that has no arm is an internal error. A call of a function value reads the value
@@ -132,9 +131,9 @@ def _check_call(checker: 'BorrowChecker', node: e.Call, callee: Callee) -> None:
     if isinstance(callee, Builtin):
         settle_iterator_call(checker, node, callee)
     for arg, convention, mode in zip(node.args, conventions, modes, strict=True):
-        if (mode is None and convention is not Convention.OWNED
+        if (mode is None and convention is Convention.GUARANTEED
                 and arg.value.shir_id not in refused_args):
-            apply_convention(checker, arg.value, convention, node.shir_id)
+            register_implicit_borrow(checker, arg.value, of_call=node.shir_id)
     for value in lent_taken.values():
         hold_owners_for_the_call(checker, value, node.shir_id)
     for arg, convention, mode in zip(node.args, conventions, modes, strict=True):
@@ -142,7 +141,7 @@ def _check_call(checker: 'BorrowChecker', node: e.Call, callee: Callee) -> None:
                 and arg.value.shir_id not in refused_args
                 and not take_lent_iterator(checker, callee, arg.value,
                                            lent_position=arg.value.shir_id in lent_taken)):
-            consume_once(checker, arg.value, arg.marker is Convention.OWNED)
+            consume_argument(checker, arg)
     if isinstance(callee, Method) and callee.receiver is Convention.OWNED:
         if not take_lent_iterator(checker, callee, callee.recv,
                                   lent_position=callee.recv.shir_id in lent_taken):
@@ -250,8 +249,8 @@ def take_receiver(checker: 'BorrowChecker', node: e.Call, receiver: e.ShirExpr,
     the method on the operand, and the check of a move on SLIR reports the use.
     """
     arguments = _arguments_text(checker, [arg.value for arg in node.args])
-    consume_once(checker, receiver, False,
-                 CopyUse(f"call '{method}' on the copy", f".{method}({arguments})"))
+    consume(checker, receiver,
+            CopyUse(f"call '{method}' on the copy", f".{method}({arguments})"))
 
 
 def _take_builtin_receiver(checker: 'BorrowChecker', node: e.Call, callee: Builtin,
@@ -414,21 +413,6 @@ def _convention_of(checker: 'BorrowChecker', node: e.Call,
     return convention
 
 
-def apply_convention(checker: 'BorrowChecker', value: e.ShirExpr,
-                     convention: Optional[Convention], call: Optional[ShirId] = None) -> bool:
-    """Apply the convention of ONE argument to its value.
-
-    An `Owned` argument is a consuming use. A `Guaranteed` argument is the implicit
-    shared borrow of an unmarked argument. An `InGuaranteed` and an `Inout` argument took
-    their borrow when they were read. True when the shared borrow conflicts (CE2407).
-    """
-    if convention is Convention.OWNED:
-        consume(checker, value)
-    elif convention is Convention.GUARANTEED:
-        return register_implicit_borrow(checker, value, of_call=call)
-    return False
-
-
 def check_interp(checker: 'BorrowChecker', node: e.Interp) -> None:
     """An interpolation is one call of the intrinsic `interp` with a `Guaranteed` operand
     for each hole (docs/design/ir.md 8.9): it reads each hole in the written order, and then
@@ -438,17 +422,6 @@ def check_interp(checker: 'BorrowChecker', node: e.Interp) -> None:
     for part in node.parts:
         if not isinstance(part, str):
             arms.check(checker, part)
-
-
-def read_in_order(checker: 'BorrowChecker', values: Sequence[e.ShirExpr],
-                  read: Optional[Callable[['BorrowChecker', e.ShirExpr], None]] = None) -> None:
-    """Read `values` with `read`, from left to right: the base of an index or a slice and
-    then its index or bounds, the value of a repeat and then its count, the two operands of
-    an operator, the parts of a tuple literal that a match reads. A later value that changes
-    an owner of an earlier one is the check of a view on SLIR (#1408, #1425, #1609). `read`
-    is `arms.check` when None."""
-    for value in values:
-        (read or arms.check)(checker, value)
 
 
 def _receiver_of(callee: Callee, convention: Convention) -> Optional[e.ShirExpr]:
@@ -490,9 +463,8 @@ def _viewed_function(checker: 'BorrowChecker', callee: Callee) -> Optional[e.Shi
 
 
 def reject_refill_from_own_slot(checker: 'BorrowChecker', node: e.Call,
-                                callee: Builtin) -> bool:
+                                callee: Builtin) -> None:
     """CE2430: a refill may not read a slot of the array it refills, when the slot owns.
-    True when it refuses.
 
     The refill frees each slot before it stores the copy, so the slot that is the argument
     is freed and every later slot is copied from freed memory. A plain element is read by
@@ -500,15 +472,14 @@ def reject_refill_from_own_slot(checker: 'BorrowChecker', node: e.Call,
     """
     if not effect_of(callee.method.name).refills or not node.args or checker.types.type_class(
             checker.types.element_type(read_type(checker, callee.recv))) is not TypeClass.MOVE:
-        return False
+        return
     target = _slot_path(checker, callee.recv)
     source = _slot_path(checker, node.args[0].value)
     if target is None or source is None or source[:len(target)] != target:
-        return False
+        return
     checker.err.emit(er.ERR.CE2430, node.args[0].value.loc,
                      name=spelled(checker, node.args[0].value),
                      target=spelled(checker, callee.recv))
-    return True
 
 
 def _slot_path(checker: 'BorrowChecker', value: e.ShirExpr) -> Optional[tuple]:

@@ -33,8 +33,6 @@ if TYPE_CHECKING:
     from . import BorrowChecker
 
 _DISPLAY = frozenset({DISPLAY})
-#: The expressions that can make a new value, which the statement drops when nothing takes it.
-_NEW_VALUES = (e.Call, e.Try, e.Cast, e.StructInit, e.EnumInit, e.TupleInit, e.ArrayInit)
 
 
 def change_by_the_call(checker: 'BorrowChecker', node: e.Call, callee: Callee) -> None:

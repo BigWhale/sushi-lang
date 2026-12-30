@@ -48,7 +48,7 @@ the module of the unit that holds its body.
 from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
-from typing import TYPE_CHECKING, Callable, Optional, TypeAlias, cast
+from typing import TYPE_CHECKING, Callable, Optional, TypeAlias
 
 from sushi_lang.internals import errors as er
 from sushi_lang.internals.report import Reporter, Span
@@ -536,7 +536,7 @@ class Lowering:
         arm = _STATEMENTS.get(type(stmt))
         if arm is None:
             dispatch.unhandled(STAGE, stmt)
-        self.placement.open_statement(stmt.shir_id)
+        self.placement.open_statement()
         outer, self.at_statement = self.at_statement, stmt.loc
         try:
             arm(self, stmt)
@@ -718,29 +718,9 @@ class Lowering:
         arm = _VALUES.get(type(expr))
         if arm is None:
             dispatch.unhandled(STAGE, expr)
-        first = len(self.locals)
-        value = arm(self, expr)
-        self._spend_parts(expr, first)
-        return value
-
-    def _spend_parts(self, expr: e.ShirExpr, first: int) -> None:
-        """After the evaluation of `expr`: a copy, and a value that holds no part
-        (`lower_views.held_parts`), spend each temporary view made for them, from the local
-        index `first` on. A name is no new value."""
-        if len(self.locals) > first and not isinstance(
-                expr, (e.LocalRef, e.StorageRef)) and not (
-                self.owns(cast(Type, deref_type(self.type_of(expr))))
-                and views.held_parts(expr, self.typeck, self.answers.ownership)):
-            self.placement.spend_views(first)
+        return arm(self, expr)
 
     def operand(self, expr: e.ShirExpr, *, in_place: bool = False) -> p.Operand:
-        """The operand of `expr` (`_operand`), which spends the views that it does not hold."""
-        first = len(self.locals)
-        operand = self._operand(expr, in_place)
-        self._spend_parts(expr, first)
-        return operand
-
-    def _operand(self, expr: e.ShirExpr, in_place: bool) -> p.Operand:
         """The operand of `expr`, from its `Ownership` row and its shape (ir.md 7.9). A
         literal and a name of a constant are a constant with any other row: an `adopt` of a
         string constant takes a literal, which owns no heap. A read of a `var` goes into a

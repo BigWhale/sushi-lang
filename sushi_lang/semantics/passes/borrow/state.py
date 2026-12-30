@@ -169,19 +169,9 @@ def owners_of(loans: Iterable[HeldPlace]) -> tuple[Owner, ...]:
     return tuple(dict.fromkeys(held.owner for held in loans))
 
 
-class ScopeLoan(NamedTuple):
-    """A binding that reads out of `owner`, in the scope that declared it, and the span where
-    it was bound. The scope ends it (`statements.check_block`)."""
-    owner: Owner
-    binding: Owner
-    span: Optional[Span]
-
-
 def record_loans(borrow_state: dict[Owner, BorrowState], binding: BorrowState,
-                 loans: tuple[HeldPlace, ...], span: Optional[Span],
-                 frame: list[ScopeLoan]) -> None:
-    """Record each owner that `binding` reads out of (`loans.loans_of`) in the open scope
-    `frame`.
+                 loans: tuple[HeldPlace, ...]) -> None:
+    """Record each owner that `binding` reads out of (`loans.loans_of`).
 
     The one writer of `borrows_from`, of `places` and of `temporaries`. A temporary and the
     temporaries of an owner go to `temporaries`: SLIR makes no region from them. Any other
@@ -197,7 +187,5 @@ def record_loans(borrow_state: dict[Owner, BorrowState], binding: BorrowState,
         if owner_state is None:
             continue
         binding.places += tuple(held for held in loans if held.owner == owner)
-        if owner in binding.borrows_from:
-            continue
-        binding.borrows_from = (*binding.borrows_from, owner)
-        frame.append(ScopeLoan(owner, binding.local, span))
+        if owner not in binding.borrows_from:
+            binding.borrows_from = (*binding.borrows_from, owner)

@@ -28,7 +28,6 @@ if TYPE_CHECKING:
     from sushi_lang.semantics.shir.ids import LocalId
 
     from . import BorrowChecker
-    from .state import ScopeLoan
 
 
 def taken_binders(pattern: p.ShirPattern | p.PatBinding) -> list[LocalId]:
@@ -103,27 +102,22 @@ def reject_partial_take(checker: 'BorrowChecker', pattern: p.ShirPattern | p.Pat
             return
 
 
-def declare_taken_binders(checker: 'BorrowChecker', binders: Iterable[LocalId]) -> list[LocalId]:
-    """Declare each `nom` binder of an arm as an owned local; the answer is the binders, for
-    the locals of the block of the arm."""
-    declared = []
+def declare_taken_binders(checker: 'BorrowChecker', binders: Iterable[LocalId]) -> None:
+    """Declare each `nom` binder of an arm as an owned local."""
     for local in binders:
         checker.declare(BorrowState(name=checker.name_of(local), local=local,
                                     var_type=checker.local_type(local),
                                     declared_at_span=_loc(checker, local)))
-        declared.append(local)
-    return declared
 
 
 def hold_lent_payload(checker: 'BorrowChecker', binders: Iterable[LocalId],
-                      root: e.ShirExpr, frame: list[ScopeLoan]) -> None:
+                      root: e.ShirExpr) -> None:
     """A `nom` binder that takes the lent iterator of `root` owns the iterator and borrows its
-    owners, as a `let` of it does. `frame` holds the owners that the end of the arm
-    releases."""
+    owners, as a `let` of it does."""
     for local in binders:
         if holds_an_iterator(checker.local_type(local)):
             record_lent_binding(checker, checker.borrow_state[local], root,
-                                _loc(checker, local), frame)
+                                _loc(checker, local))
 
 
 # One way an arm can match: the bindings it takes, and the owning positions it leaves.

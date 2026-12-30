@@ -59,11 +59,9 @@ def _first_use(node: e.Lambda, local: LocalId) -> Span:
 def _walk_body(checker: 'BorrowChecker', node: e.Lambda,
                environment: tuple[LocalId, ...]) -> None:
     saved = (checker.borrow_state, checker.active_borrows, checker.moved_in_statement,
-             checker.scope_loans, checker.loop_frames,
-             checker.borrowed_return, checker.is_main)
+             checker.loop_frames, checker.borrowed_return, checker.is_main)
     checker.borrow_state, checker.active_borrows = {}, set()
     checker.moved_in_statement = set()
-    checker.scope_loans = []
     checker.loop_frames = []
     checker.borrowed_return, checker.is_main = None, False
     try:
@@ -78,8 +76,7 @@ def _walk_body(checker: 'BorrowChecker', node: e.Lambda,
         check_block(checker, node.body)
     finally:
         (checker.borrow_state, checker.active_borrows, checker.moved_in_statement,
-         checker.scope_loans, checker.loop_frames,
-         checker.borrowed_return, checker.is_main) = saved
+         checker.loop_frames, checker.borrowed_return, checker.is_main) = saved
 
 
 def _param_span(local: ShirLocal) -> Optional[Span]:

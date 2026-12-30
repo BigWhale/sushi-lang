@@ -19,16 +19,14 @@ from typing import Sequence, TYPE_CHECKING
 
 from sushi_lang.semantics.generics.type_display import display_type
 from sushi_lang.semantics.ownership import Provenance, TypeClass
-from sushi_lang.semantics.param_modes import Convention
 from sushi_lang.semantics.shir import exprs as e
 from sushi_lang.semantics.shir.callee import Conversion
 from sushi_lang.semantics.operators import SHORT_CIRCUIT_OPS
 
 from . import arms
 from .borrows import BY_ADDRESS, check_borrow as borrow_place
-from .calls import read_in_order
 from .consume import (
-    consume, consume_named, consume_once, decide, unwrap_place)
+    consume, consume_argument, consume_named, decide, unwrap_place)
 from .diagnostics import CopyUse
 from .flow import FlowFacts, restore_flow, snapshot_flow
 from .iterators import is_lent_name
@@ -58,10 +56,10 @@ def check_binary(checker: 'BorrowChecker', node: e.Binary) -> None:
     """The right operand of `and` and of `or` runs on some paths only: the path that
     skips it and the path through it join, as the two blocks of an `if` do. Any other
     operator reads its two operands after both ran."""
-    if node.op not in SHORT_CIRCUIT_OPS:
-        read_in_order(checker, (node.lhs, node.rhs))
-        return
     arms.check(checker, node.lhs)
+    if node.op not in SHORT_CIRCUIT_OPS:
+        arms.check(checker, node.rhs)
+        return
     skips = snapshot_flow(checker)
     arms.check(checker, node.rhs)
     restore_flow(checker, FlowFacts.join([skips, snapshot_flow(checker)]))
@@ -94,7 +92,8 @@ def check_array_init(checker: 'BorrowChecker', node: e.ArrayInit) -> None:
         if isinstance(run, e.Single):
             _take_by_position(checker, run.value)
         elif isinstance(run, e.Repeat):
-            read_in_order(checker, (run.value, run.count), read_value)
+            read_value(checker, run.value)
+            read_value(checker, run.count)
         else:
             read_value(checker, run.range)
 
@@ -112,15 +111,18 @@ def check_index(checker: 'BorrowChecker', node: e.Index) -> None:
     """An element read reads its array, then its index. The value is a borrow of the root
     of the array, as a field is: a position that takes it decides that, and a plain
     element is a copy. The element is read after the index."""
-    read_in_order(checker, (node.base, node.index))
+    arms.check(checker, node.base)
+    arms.check(checker, node.index)
 
 
 def check_slice(checker: 'BorrowChecker', node: e.Slice) -> None:
     """A slice reads its array, then its bounds. The value is a view of the storage of the
     array (docs/design/slices.md): a `let` of it is a let-borrow of the root, and a
     position that takes it over is refused (CE2411). The view is made after the bounds."""
-    read_in_order(checker, (node.base, node.start) if node.end is None
-                  else (node.base, node.start, node.end))
+    arms.check(checker, node.base)
+    arms.check(checker, node.start)
+    if node.end is not None:
+        arms.check(checker, node.end)
 
 
 def check_struct_init(checker: 'BorrowChecker', node: e.StructInit) -> None:
@@ -162,7 +164,7 @@ def _take_args(checker: 'BorrowChecker', args: Sequence[e.Arg]) -> None:
             arms.check(checker, arg.value)
             owned.append(arg)
     for arg in owned:
-        consume_once(checker, arg.value, arg.marker is Convention.OWNED)
+        consume_argument(checker, arg)
 
 
 def check_take(checker: 'BorrowChecker', node: e.Take) -> None:
