@@ -28,10 +28,10 @@ from sushi_lang.semantics.slir import statements as st
 from sushi_lang.semantics.typesys import BorrowMode
 from sushi_lang.semantics.slir import terminators as tm
 from sushi_lang.semantics.slir.borrowck.liveness import killed_by, live_after, uses
-from sushi_lang.semantics.slir.borrowck.rows import nothing, row_of
 from sushi_lang.semantics.slir.borrowck.touches import Touch, through, touches
 from sushi_lang.semantics.slir.function import SlirBlock, SlirFunction
 from sushi_lang.semantics.slir.ids import BlockId, LocalId
+from sushi_lang.semantics.slir.rows import nothing, row_of
 from sushi_lang.semantics.slir.verify_flow import overlaps, successors
 
 #: The code of a change of an owner while a view of it is live.

@@ -1,5 +1,7 @@
-"""Gate: each walk of the checks on SLIR (`slir/borrowck/`) has one row for each SLIR
-statement class and each SLIR terminator class, and no default.
+"""Gate: each walk of the checks on SLIR (`slir/borrowck/`) and the dataflow of the verifier
+(`verify_flow.Flow`) have one row for each SLIR statement class and each SLIR terminator
+class, and no default. `successors` has one row for each terminator class, and `operands_of`
+one row for each statement class.
 
 A walk with no row for a class would read it as "changes nothing, reads nothing, moves
 nothing", which is not sound. A class that does nothing in a walk has the row `nothing`,
@@ -11,19 +13,22 @@ from __future__ import annotations
 import ast
 import typing
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
 from sushi_lang.internals.errors import InternalCompilerError
-from sushi_lang.semantics.slir import borrowck
+from sushi_lang.semantics import slir
 from sushi_lang.semantics.slir import statements as st
 from sushi_lang.semantics.slir import terminators as tm
+from sushi_lang.semantics.slir import verify_flow
 from sushi_lang.semantics.slir.borrowck import liveness, moves, touches, views
-from sushi_lang.semantics.slir.borrowck.rows import row_of
+from sushi_lang.semantics.slir.rows import row_of
 
-KINDS = {*typing.get_args(st.SlirStatement), *typing.get_args(tm.SlirTerminator)}
+STATEMENTS = set(typing.get_args(st.SlirStatement))
+TERMINATORS = set(typing.get_args(tm.SlirTerminator))
 
-#: Each walk: its module, its table and the function that asks the table.
+#: Each walk: its table, its module and the function that asks the table.
 WALKS = {
     "TOUCHES": (touches, "touches"),
     "KILLS": (liveness, "killed_by"),
@@ -32,13 +37,19 @@ WALKS = {
     "MOVES": (moves, "through"),
     "FACTS": (views, "_apply"),
     "WRITTEN": (views, "_through_the_view"),
+    "FLOW": (verify_flow, "through"),
+    "SUCCESSORS": (verify_flow, "successors"),
+    "OPERANDS": (st, "operands_of"),
 }
+
+#: The classes that a walk gets, where it does not get a statement and a terminator.
+KINDS = {"SUCCESSORS": TERMINATORS, "OPERANDS": STATEMENTS}
 
 
 @pytest.mark.parametrize("name", WALKS)
 def test_one_row_for_each_class(name):
     module, _ = WALKS[name]
-    assert set(getattr(module, name)) == KINDS
+    assert set(getattr(module, name)) == KINDS.get(name, STATEMENTS | TERMINATORS)
 
 
 @pytest.mark.parametrize("name", WALKS)
@@ -53,9 +64,9 @@ def test_the_walk_asks_its_table(name):
     assert set(asked) == {name}
 
 
-def test_each_table_of_the_checks_is_a_walk_of_this_gate():
+def test_each_table_of_slir_is_a_walk_of_this_gate():
     asked = {call.args[0].id
-             for path in Path(borrowck.__file__).parent.glob("*.py")
+             for path in Path(slir.__file__).parent.rglob("*.py")
              for call in ast.walk(ast.parse(path.read_text())) if isinstance(call, ast.Call)
              and isinstance(call.func, ast.Name) and call.func.id == "row_of"
              and isinstance(call.args[0], ast.Name)}
@@ -71,3 +82,19 @@ def test_a_class_with_no_row_is_an_internal_error(name):
     module, _ = WALKS[name]
     with pytest.raises(InternalCompilerError, match="_NewKind"):
         row_of(getattr(module, name), _NewKind(), name)
+
+
+def _flow(statements, terminator):
+    block = SimpleNamespace(statements=statements, terminator=terminator)
+    return verify_flow.Flow(check=None).through(block, {})
+
+
+@pytest.mark.parametrize("ask", [
+    lambda: verify_flow.successors(_NewKind()),
+    lambda: st.operands_of(_NewKind()),
+    lambda: _flow([_NewKind()], tm.Unreachable(None)),
+    lambda: _flow([], _NewKind()),
+], ids=["successors", "operands_of", "flow of a statement", "flow of a terminator"])
+def test_a_shared_helper_has_no_default(ask):
+    with pytest.raises(InternalCompilerError, match="_NewKind"):
+        ask()

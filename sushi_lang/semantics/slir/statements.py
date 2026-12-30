@@ -11,13 +11,14 @@ from __future__ import annotations
 
 import enum
 from dataclasses import dataclass, field
-from typing import Optional, TypeAlias
+from typing import Callable, Mapping, Optional, TypeAlias
 
 from sushi_lang.internals.report import Span
 from sushi_lang.semantics.param_modes import Convention
 from sushi_lang.semantics.shir.callee import BuiltinMethod, Intrinsic
 from sushi_lang.semantics.slir.ids import BorrowId, LocalId
 from sushi_lang.semantics.slir.places import Operand, Place
+from sushi_lang.semantics.slir.rows import nothing, row_of
 from sushi_lang.semantics.slir.rvalues import Rvalue
 from sushi_lang.semantics.slir.rvalues import operands_of as rvalue_operands
 from sushi_lang.semantics.typesys import BorrowMode, Type
@@ -144,11 +145,16 @@ def operands_of(stmt: SlirStatement) -> tuple[Operand | Place, ...]:
     """The operands and the places that `stmt` reads as values, in order: the rvalue of an
     `Assign`, and the arguments and the indirect callee of a `Call`. Any other statement
     reads none."""
-    if isinstance(stmt, Assign):
-        return rvalue_operands(stmt.rvalue)
-    if isinstance(stmt, Call):
-        return call_operands(stmt.callee, stmt.args)
-    return ()
+    return row_of(OPERANDS, stmt, "operands_of")(stmt)
+
+
+#: The row of each statement class in `operands_of`.
+OPERANDS: Mapping[type, Callable[..., tuple[Operand | Place, ...]]] = {
+    Assign: lambda stmt: rvalue_operands(stmt.rvalue),
+    Call: lambda stmt: call_operands(stmt.callee, stmt.args),
+    Drop: nothing, DropIfSet: nothing, BeginBorrow: nothing, StorageLive: nothing,
+    StorageDead: nothing,
+}
 
 
 def call_operands(callee: SlirCallee,

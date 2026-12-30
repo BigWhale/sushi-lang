@@ -19,8 +19,8 @@ from sushi_lang.semantics.slir import places as p
 from sushi_lang.semantics.slir import rvalues as r
 from sushi_lang.semantics.slir import statements as st
 from sushi_lang.semantics.slir import terminators as tm
-from sushi_lang.semantics.slir.borrowck.rows import nothing, row_of
 from sushi_lang.semantics.slir.ids import LocalId
+from sushi_lang.semantics.slir.rows import nothing, row_of
 
 
 @dataclass(frozen=True, slots=True)

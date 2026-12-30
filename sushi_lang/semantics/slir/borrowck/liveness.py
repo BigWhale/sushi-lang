@@ -16,9 +16,9 @@ from sushi_lang.semantics.slir import places as p
 from sushi_lang.semantics.slir import rvalues as r
 from sushi_lang.semantics.slir import statements as st
 from sushi_lang.semantics.slir import terminators as tm
-from sushi_lang.semantics.slir.borrowck.rows import none, nothing, row_of
 from sushi_lang.semantics.slir.function import SlirFunction
 from sushi_lang.semantics.slir.ids import BlockId, LocalId
+from sushi_lang.semantics.slir.rows import none, nothing, row_of
 from sushi_lang.semantics.slir.verify_flow import successors
 
 
