@@ -82,6 +82,7 @@ def check_views(function: SlirFunction, *,
     faults: list[Fault] = []
     seen: dict[LocalId, set[p.Place]] = {}
     reported: set[LocalId] = set()
+    paths: dict[_World, _Path] = {}
     for block in function.blocks:
         if block.id not in at_top:
             continue
@@ -89,19 +90,19 @@ def check_views(function: SlirFunction, *,
         nodes = [*block.statements, block.terminator]
         for index, node in enumerate(nodes):
             for world in sorted(worlds, key=_order):
-                begun = _facts(world, _VIEW)
+                path = paths.get(world)
+                if path is None:
+                    path = paths[world] = _Path(world, begins, defs, every_address)
+                begun, addresses = path.begun, path.addresses
                 if not begun:
                     continue
-                addresses = {**every_address, **{
-                    local: tuple(dict.fromkeys(defs[at][1] for at in ats))
-                    for local, ats in _facts(world, _ADDRESS).items()}}
                 changes = list(touches(node, addresses=addresses, var_changes=var_changes))
                 second: list[Fault] = []
                 if isinstance(node, st.BeginBorrow) and node.view in address_locals:
                     second = _second_reference(
-                        node, begun, begins, address_locals, live(block.id, index),
+                        node, path, address_locals, live(block.id, index),
                         (bound(block.id, index) if node.view in bindings else frozenset()),
-                        seen, addresses, frozenset(reported))
+                        seen, frozenset(reported))
                     if second:
                         reported.add(node.view)
                     faults.extend(second)
@@ -129,12 +130,14 @@ def check_views(function: SlirFunction, *,
                         found = [change for change in mine if change.frees or change.is_move]
                     else:
                         continue
+                    if not found:
+                        continue
                     spine = all(begins[at].spine for at in regions)
                     if spine:
                         found = [] if _keeps_the_storage(node) else [
                             change for change in found if change.frees or change.is_move]
-                    hit = _first_hit(found, [begins[at] for at in sorted(regions)], addresses,
-                                     spine, _loans_of_views(begun, begins))
+                    hit = _first_hit(found, [begins[at] for at in sorted(regions)], path,
+                                     spine)
                     if hit is None or not _first_of_its_owner(seen, view, hit[0]):
                         continue
                     reads = _reads_after(blocks, block.id, index, view)
@@ -193,11 +196,9 @@ def _taken_by_a_writer(node: st.SlirStatement | tm.SlirTerminator,
             for each in (place, *through(place, addresses))]
 
 
-def _second_reference(node: st.BeginBorrow, begun: dict[LocalId, list[_At]],
-                      begins: dict[_At, st.BeginBorrow], address_locals: frozenset[LocalId],
+def _second_reference(node: st.BeginBorrow, path: _Path, address_locals: frozenset[LocalId],
                       live_here: frozenset[LocalId], bound: frozenset[LocalId],
                       seen: dict[LocalId, set[p.Place]],
-                      addresses: dict[LocalId, tuple[p.Place, ...]],
                       refused: frozenset[LocalId]) -> list[Fault]:
     """The region of a reference that begins beside the region of a live reference of the
     same storage: CE2403 for two `poke` references, CE2407 for a `peek` and a `poke` one.
@@ -210,21 +211,20 @@ def _second_reference(node: st.BeginBorrow, begun: dict[LocalId, list[_At]],
     derived from it, and is no second reference. One fault for each new reference."""
     if node.view in seen or not node.loans:
         return []
-    views = _loans_of_views(begun, begins)
-    mine = _closure(node.loans[0], addresses, views)
+    mine = path.closure(node.loans[0])
     derived_from = {root.id for place in mine
                     if isinstance(root := p.root_of(place), p.Local)}
-    for other, regions in sorted(begun.items(),
+    for other, regions in sorted(path.begun.items(),
                                  key=lambda item: (item[0] not in live_here, item[0].index)):
         if (other == node.view or other not in address_locals or other in refused
                 or other not in live_here and other not in bound
                 or other in derived_from):
             continue
         for at in sorted(regions):
-            begin = begins[at]
+            begin = path.begins[at]
             if node.mode is not BorrowMode.POKE and begin.mode is not BorrowMode.POKE:
                 continue
-            theirs = _closure(begin.loans[0], addresses, views) if begin.loans else []
+            theirs = path.closure(begin.loans[0]) if begin.loans else []
             if not any(same_storage(one, two) for one in mine for two in theirs):
                 continue
             code = (TWO_WRITERS if node.mode is BorrowMode.POKE and begin.mode is BorrowMode.POKE
@@ -249,10 +249,13 @@ def _bound(function: SlirFunction, bindings: frozenset[LocalId],
     if not bindings:
         return lambda ident, index: frozenset()
     loans: dict[LocalId, list[p.Place]] = {}
+    by_root: dict[p.Place, set[LocalId]] = {}
     for begin in begins.values():
         if begin.view in bindings:
-            loans.setdefault(begin.view, []).extend(
-                found for loan in begin.loans for found in _closure(loan, addresses, {}))
+            found = [each for loan in begin.loans for each in _closure(loan, addresses, {})]
+            loans.setdefault(begin.view, []).extend(found)
+            for each in found:
+                by_root.setdefault(_blind(p.root_of(each)), set()).add(begin.view)
 
     def step(node: st.SlirStatement | tm.SlirTerminator, bound: set[LocalId]) -> None:
         if isinstance(node, (st.StorageLive, st.StorageDead)):
@@ -260,7 +263,9 @@ def _bound(function: SlirFunction, bindings: frozenset[LocalId],
             return
         if bound and isinstance(node, (st.Assign, st.Call, st.Drop, st.DropIfSet)):
             changes = list(touches(node, addresses=addresses, var_changes=var_changes))
-            for binding in list(bound):
+            reached = bound.intersection(set().union(*(
+                by_root.get(_blind(p.root_of(change.place)), ()) for change in changes)))
+            for binding in reached:
                 own = _through_the_view(node, addresses, binding)
                 if any(same_storage(change.place, loan)
                        for change in (_without(changes, own) if own else changes)
@@ -391,11 +396,31 @@ def _key(span: Span) -> tuple[int, int, int, int]:
     return (span.line, span.col, span.end_line, span.end_col)
 
 
-def _loans_of_views(begun: dict[LocalId, list[_At]], begins: dict[_At, st.BeginBorrow]
-                    ) -> dict[LocalId, tuple[p.Place, ...]]:
-    """The loans of the open regions of each view of a path."""
-    return {view: tuple(loan for at in ats for loan in begins[at].loans)
-            for view, ats in begun.items()}
+class _Path:
+    """The facts of one world (a set of paths into a node), built one time for each world:
+    the open regions of each view (`begun`), the places of each address local
+    (`addresses`), the loans of each view, and the `_closure` of each loan."""
+    __slots__ = ("begins", "begun", "addresses", "_views", "_closures")
+
+    def __init__(self, world: _World, begins: dict[_At, st.BeginBorrow],
+                 defs: dict[_At, tuple[LocalId, p.Place]],
+                 every_address: dict[LocalId, tuple[p.Place, ...]]) -> None:
+        self.begins = begins
+        self.begun = _facts(world, _VIEW)
+        self.addresses = {**every_address, **{
+            local: tuple(dict.fromkeys(defs[at][1] for at in ats))
+            for local, ats in _facts(world, _ADDRESS).items()}}
+        self._views: Optional[dict[LocalId, tuple[p.Place, ...]]] = None
+        self._closures: dict[p.Place, list[p.Place]] = {}
+
+    def closure(self, loan: p.Place) -> list[p.Place]:
+        found = self._closures.get(loan)
+        if found is None:
+            if self._views is None:
+                self._views = {view: tuple(loan for at in ats for loan in self.begins[at].loans)
+                               for view, ats in self.begun.items()}
+            found = self._closures[loan] = _closure(loan, self.addresses, self._views)
+        return found
 
 
 def _closure(loan: p.Place, addresses: dict[LocalId, tuple[p.Place, ...]],
@@ -418,10 +443,8 @@ def _closure(loan: p.Place, addresses: dict[LocalId, tuple[p.Place, ...]],
     return found
 
 
-def _first_hit(changes: list[Touch], regions: list[st.BeginBorrow],
-               addresses: dict[LocalId, tuple[p.Place, ...]], spine: bool = False,
-               views: Optional[dict[LocalId, tuple[p.Place, ...]]] = None
-               ) -> Optional[tuple[Touch, st.BeginBorrow]]:
+def _first_hit(changes: list[Touch], regions: list[st.BeginBorrow], path: _Path,
+               spine: bool = False) -> Optional[tuple[Touch, st.BeginBorrow]]:
     """The first change that reaches a loan of a region. A loan of an address local is
     also a loan of each place that the local names: a view of a reference reads them. A
     loan of a view local is also a loan of each loan of that view. A change of the place
@@ -429,12 +452,11 @@ def _first_hit(changes: list[Touch], regions: list[st.BeginBorrow],
     owner, the place that it changes."""
     def through_an_address(change: Touch) -> bool:
         root = p.root_of(change.place)
-        return isinstance(root, p.Local) and root.id in addresses
+        return isinstance(root, p.Local) and root.id in path.addresses
 
     for change in sorted(changes, key=through_an_address):
         for region in regions:
-            loans = [found for loan in region.loans
-                     for found in _closure(loan, addresses, views or {})]
+            loans = [found for loan in region.loans for found in path.closure(loan)]
             if any(_reaches(change, loan, spine) for loan in loans):
                 return change, region
     return None
