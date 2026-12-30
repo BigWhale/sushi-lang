@@ -53,9 +53,10 @@ All notable changes to Sushi Lang will be documented in this file.
     later `poke` of its owner is CE2412, not CE2407.
   - **An error in one body hides only the faults of that body.** The checks run on each body
     that has no error of its own and that names no declaration with an error (a called
-    signature, a type, a constant, the template of a copy), after the body passes of the whole
-    program, so a type error in `fn b` and a use after a move in `fn a` are both reported, in
-    any order of the two. An error of a whole-program pass (collect, resolve, finite-types,
+    signature, a type, a constant or a constant that reads one, the template of a copy), after
+    the body passes of the whole program, so a type error in `fn b` and a use after a move in
+    `fn a` are both reported, in any order of the two. A missing `return` (CE0107) is a fault of
+    its body only, so it does not hide the faults of the callers. An error of a whole-program pass (collect, resolve, finite-types,
     monomorphize and the other passes before the per-unit loop, except the docs pass) still
     stops the checks for the whole program.
 - **A value that owns itself and borrows cannot bind a type parameter (CE2449).** A lent

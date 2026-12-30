@@ -292,7 +292,9 @@ class SemanticAnalyzer:
         (the loop and `_check_array_extensions`), `_lower_to_slir` lowers each queued body
         that the gate lets lower (`slir/gate.py`). An error of a whole-program stage before
         the loop, except `docs`, stops every body; any other error stops its own body and
-        each body that depends on a declaration with an error. A code of the checks on SLIR
+        each body that depends on a declaration with an error outside its bodies (a
+        constant whose initializer names such a declaration has one too). A path fault at
+        the name of a declaration (CE0107, CE0159) stops only its own body. A code of the checks on SLIR
         (`SLIR_CHECK_CODES`) does not count, so a body that `borrow` refused only with such
         a code lowers and is checked. The check
         of a move and the check of a view on SLIR are the one check of the order of a use:

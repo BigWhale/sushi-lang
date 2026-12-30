@@ -62,8 +62,12 @@ each body, and the gate (`semantics/slir/gate.py`) decides which bodies lower. A
 whole-program stage before the per-unit loop, except `docs`, stops every body; these stages
 write the tables that every body reads. Any other error stops only the body whose
 declaration holds it and each body that depends on a declaration with an error outside its
-bodies (a called signature, a named type, a read constant, the template of a copy). The
-bodies of the callees are no dependency. An error with a code of the checks on SLIR
+bodies (a called signature, a named type, a read constant, the template of a copy). A
+constant or a `var` whose initializer names a declaration with an error has an error too, to
+a fixed point, so a body that reads `A` of `const A = B` depends on `B`. The bodies of the
+callees are no dependency. A fault of a body that is reported at the name of its declaration
+(CE0107, CE0159: `BODY_FAULTS_AT_THE_HEADER` in the gate) is a fault of that body: it stops
+the body and its copies, and not the callers or the users of its type. An error with a code of the checks on SLIR
 (`SLIR_CHECK_CODES`) does not count. So a type error in one body does not hide a use after
 a move in another body, in any order of the units and of the bodies. The SLIR verifier (`semantics/slir/verify.py`) checks each function that the
 lowering finished and the checks accepted; a broken rule is the internal error

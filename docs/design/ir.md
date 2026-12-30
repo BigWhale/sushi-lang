@@ -2783,7 +2783,10 @@ the bodies. An error of a whole-program stage before the per-unit loop (all but 
 every body. Any other error stops the body whose declaration holds it (a copy has the spans
 of its template, so an error of the template stops each copy), and each body that depends on
 a declaration with an error outside its bodies (`depends_on`: the declarations that the body
-names, the callees that typecheck resolved, and the types that the body holds). An error with
+names, the callees that typecheck resolved, and the types that the body holds). A constant or
+a `var` whose initializer names a declaration with an error has an error too, to a fixed
+point. A path fault at the name of a declaration (CE0107, CE0159, `BODY_FAULTS_AT_THE_HEADER`)
+is a fault of its body only: it stops that body and its copies, not the callers. An error with
 a code of the checks on SLIR (`SLIR_CHECK_CODES`, `borrowck/__init__.py`) is no error for
 the gate. Template checks lower first: a fault of the check refuses the template. A template
 check body lowers to a check-only function (`check_only`): its symbol is its name, a type
