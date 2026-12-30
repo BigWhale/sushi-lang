@@ -415,11 +415,6 @@ def _producer_owners(checker: 'BorrowChecker', node: e.Call,
     return owners
 
 
-def _at_a_spent_local(checker: 'BorrowChecker', node: e.ShirExpr) -> bool:
-    """Does the owner walk of `node` end at a `??` that spends an owned local (`read_walk`)?"""
-    return isinstance(read_walk(checker, node).node, e.Try)
-
-
 def reads_in_place(checker: 'BorrowChecker', text: e.ShirExpr) -> bool:
     """Does a producer read the text `text` where it is? A temporary goes to the producer."""
     return _text_owners(checker, text) is not None
@@ -431,10 +426,12 @@ def _text_owners(checker: 'BorrowChecker', text: e.ShirExpr) -> Optional[tuple['
     for a temporary, which the producer takes."""
     if names_an_owner(checker, text):
         return _owners_through(checker, owner_of(checker, text))
-    if checker.walk_head and _at_a_spent_local(checker, text):
-        # The payload is a temporary of the header of the walk, which lives until the walk
-        # ends: the producer reads it in place (#1655).
-        return ()
+    root = read_walk(checker, text).node
+    if isinstance(root, e.Try):
+        # The payload of a `??` that spends an owned local is a temporary of the statement
+        # (#1655): the producer reads it in place while the statement lives, and a `let` of
+        # the iterator is refused (`reject_view_of_temporary`).
+        return (TemporaryOwner(root.shir_id, root),)
     call = borrowed_call(checker, text)
     if call is None:
         return None

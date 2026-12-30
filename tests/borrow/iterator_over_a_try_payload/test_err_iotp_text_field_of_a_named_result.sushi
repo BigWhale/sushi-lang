@@ -1,7 +1,7 @@
 # A `let` of a text iterator over a string field of `r??`, with `r` an owned local `Result`.
-# The `??` spends `r`, so the answer is a new value, and the iterator cannot take the field
-# out of it: the same as `mk()??.n.split_whitespace()`.
-# EXPECT_ERROR_CODES_EXACT: CE2411
+# The `??` spends `r`, so the payload is a temporary of the statement, and a `let` of an
+# iterator that reads it is refused: the temporary is freed at the end of the statement.
+# EXPECT_ERROR_CODES_EXACT: CE2444
 use <collections/iter>
 
 struct R:

@@ -83,13 +83,9 @@ def check_value_walk(checker: 'BorrowChecker', node: s.Loop, source: s.Items) ->
     from .statements import check_loop_body
 
     iterable = source.iterable
-    checker.walk_head += 1
-    try:
-        arms.check(checker, iterable)
-        lent = is_lent(checker, iterable)
-        found = loans_of(checker, iterable) if lent else ()
-    finally:
-        checker.walk_head -= 1
+    arms.check(checker, iterable)
+    lent = is_lent(checker, iterable)
+    found = loans_of(checker, iterable) if lent else ()
     owners = owners_of(found)
     copied = clone_copies(checker, iterable, found)
     in_place = walks_in_place(checker, node, iterable)

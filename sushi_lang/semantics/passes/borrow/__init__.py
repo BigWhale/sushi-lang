@@ -120,9 +120,6 @@ class BorrowChecker:
         # and the lent calls that leave through a `peek` return (`iterators.py`).
         self.lent_calls: Dict[ShirId, bool] = {}
         self.leaving_calls: Set[ShirId] = set()
-        # Above 0 while the header of a walk of a value is read: a temporary of the header
-        # lives until the walk ends (`loans._text_owners`).
-        self.walk_head = 0
         # The operand of each `??` that the walk entered: a read-through `or_err` stands
         # there and nowhere else (CE2522).
         self.try_operands: Set[ShirId] = set()
@@ -201,7 +198,6 @@ class BorrowChecker:
         self.views = {}
         self.lent_calls = {}
         self.leaving_calls = set()
-        self.walk_head = 0
         self.try_operands = set()
         self.refused_writes = set()
         self.moved_in_statement = set()
