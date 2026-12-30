@@ -344,6 +344,7 @@ class Reporter:
         self._instance_refused = False
         # The receiver of a copy whose items are views (#1657), as text, or None.
         self._lent_receiver: Optional[str] = None
+        self._lent_method: Optional[str] = None
         self.items: List[Diagnostic] = []
         self._identities: set = set()
         # The note of each file whose code the user did not write, by its name: the unit
@@ -390,6 +391,24 @@ class Reporter:
         self._template = None
         self._instance_refused = False
         self._lent_receiver = None
+
+    def body_state(self) -> tuple:
+        """What `enter_body` set and the walk of the body changed, for a stage that reports
+        on the body later (`restore_body_state`)."""
+        return (self.origin, self.collapse_repeats, self.muted, self.instance_only,
+                self._template, self._instance_refused, self._lent_receiver,
+                self._lent_method)
+
+    def restore_body_state(self, state: tuple) -> None:
+        """Put back a state that `body_state` gave. Whether the body is muted, or reports
+        only the per-instance remainder, is read again, as `enter_body` reads it: the
+        check of its template can have been refused since."""
+        (self.origin, self.collapse_repeats, self.muted, self.instance_only,
+         self._template, self._instance_refused, self._lent_receiver,
+         self._lent_method) = state
+        if self._template is not None:
+            self.muted = self._template in self.refused_templates
+            self.instance_only = not self.muted and self._template in self.checked_templates
 
     def _record(self, d: Diagnostic) -> Diagnostic:
         # The one funnel every diagnostic passes: `error`, `warn` and the two builder

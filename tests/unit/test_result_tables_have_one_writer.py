@@ -44,6 +44,7 @@ TYPECK = SideTable(
         "type_parameters_of",
         "is_index_position",
         "is_list_lend",
+        "all_types", "all_calls",
     }),
     write_api=frozenset({
         "record_type", "record_local", "record_capture", "record_callee", "record_convention",

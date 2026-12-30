@@ -119,15 +119,31 @@ if TYPE_CHECKING:
 RETURN_SLOT = LocalId(0)
 
 
+@dataclass(frozen=True, slots=True)
+class SlirJob:
+    """A body that the borrow pass finished, with what its lowering needs: the stage of its
+    unit, the tables that typecheck read it in, its file, and the state of the reporter
+    of the unit at the body (`Reporter.body_state`)."""
+    stage: SlirStage
+    decl: object
+    body: ShirBody
+    tables: SymbolTables
+    filename: Optional[str]
+    state: tuple
+
+
 @dataclass(slots=True)
 class SlirStage:
-    """The SLIR stage of one unit: it lowers each body that the borrow pass finished, while
-    the program has no error (`failed`)."""
+    """The SLIR stage of one unit. The borrow pass gives it each body that it finished with
+    no error, and the stage queues the body (`queue_body`). The analysis lowers each body
+    of the queue after the body passes of the whole program, when the gate lets it
+    (`slir/gate.py`)."""
     shir: LoweredProgram
     slir: SlirProgram
     unit: str
     overflow: OverflowMode
-    failed: Callable[[], bool]
+    #: The queue of the whole program, which every stage shares.
+    queue: list[SlirJob]
     reporter: Optional[Reporter] = None
     verifier: SlirVerifier = field(default_factory=SlirVerifier)
     var_changes: Optional[VarChangeSummary] = None
@@ -136,18 +152,25 @@ class SlirStage:
     #: The arguments that the callee of a call destroys (`passes/effects.py`).
     destroys: Optional[Destroys] = None
 
+    def queue_body(self, decl: object, body: ShirBody, *, tables: SymbolTables,
+                   filename: Optional[str]) -> None:
+        """Queue the SHIR body of `decl` for the lowering. An initializer body of a
+        constant or a `var` never lowers: the global takes the value of the constant
+        evaluator (ir.md 8.2)."""
+        if isinstance(body.origin, Initializer):
+            return
+        state = self.reporter.body_state() if self.reporter is not None else ()
+        self.queue.append(SlirJob(self, decl, body, tables, filename, state))
+
     def lower_body(self, decl: object, body: ShirBody, *, tables: SymbolTables,
                    filename: Optional[str]) -> None:
-        """Lower the SHIR body of `decl`, check its views, and record the outcome. An
-        initializer body has no outcome, and neither has a body of a program with an error
-        that the check of a view does not give (`failed`, docs/design/ir.md 7.9).
+        """Lower the SHIR body of `decl`, check its views and its moves, and record the
+        outcome.
 
         The check of a view (`borrowck/`) runs on the function and on each function cut
         from its lambdas, and reports each fault. A function with a fault is not recorded. The verifier
         checks any other function (ir.md 8.13), and the program keeps it for the emitter.
         """
-        if isinstance(body.origin, Initializer) or self.failed():
-            return
         name = self.shir.decls.name_of(body.fn_id)
         drops = drop_type_names(tables.perk_impls)
         function = lower_function(decl, self.shir.tables_of(body), decls=self.shir.decls,

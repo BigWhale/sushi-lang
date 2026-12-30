@@ -28,7 +28,7 @@ value is lent as a `T[]` (`semantics/list_lend.py`).
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Optional, TypeAlias
+from typing import TYPE_CHECKING, Iterator, Optional, TypeAlias
 
 from sushi_lang.semantics.param_modes import Convention
 from sushi_lang.semantics.shir.callee import Callee, Conversion
@@ -144,6 +144,18 @@ class TypeckResults(SideTable):
 
     def callee_of(self, call: ShirId) -> Optional[ResolvedCall]:
         return self._callees.get(call)
+
+    def all_types(self) -> Iterator[Type]:
+        """Each type that the table holds: of a node, a local, a capture and an instance."""
+        yield from self._node_types.values()
+        yield from self._local_types.values()
+        yield from self._capture_types.values()
+        yield from self._instance_types.values()
+
+    def all_calls(self) -> Iterator[ResolvedCall]:
+        """Each resolved call that the table holds, the `next` of a walk included."""
+        yield from self._callees.values()
+        yield from self._iterator_nexts.values()
 
     def convention_of(self, call: ShirId, position: int) -> Optional[Convention]:
         """The resolved convention of the argument at `position` of a call."""

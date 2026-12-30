@@ -20,6 +20,7 @@ if TYPE_CHECKING:
     from sushi_lang.semantics.generics.perk_copies import PerkCopies
     from sushi_lang.semantics.passes.collect.functions import FunctionCollector
 from sushi_lang.semantics.passes.scope import ScopeAnalyzer
+from sushi_lang.semantics.shir.body import TemplateCheck
 from sushi_lang.semantics.shir.lookup import DeclLookup
 from sushi_lang.semantics.shir.lowering import (
     LoweredProgram,
@@ -31,10 +32,10 @@ from sushi_lang.semantics.passes.borrow import BorrowChecker
 from sushi_lang.semantics.passes.lift import LiftPass
 from sushi_lang.semantics.passes.types import (
     TypeValidator, validate_perk_implementation_method)
-from sushi_lang.semantics.slir.borrowck import errors_beyond_the_check
+from sushi_lang.semantics.slir.gate import LoweringGate
 from sushi_lang.semantics.slir.borrowck.moves import destroyed_arguments
 from sushi_lang.semantics.slir.function import SlirProgram
-from sushi_lang.semantics.slir.lower import SlirStage
+from sushi_lang.semantics.slir.lower import SlirJob, SlirStage
 from sushi_lang.semantics.overflow_mode import OverflowMode
 from sushi_lang.semantics.units import UnitManager, Unit
 from sushi_lang.semantics.unit_reuse import UnitReuse
@@ -222,6 +223,9 @@ class SemanticAnalyzer:
         # second summary of the `effects` pass.
         self.var_changes = VarChangeSummary()
         self.slir_told: set[tuple[object, ...]] = set()
+        # The bodies that the borrow pass finished, in the order it finished them. The SLIR
+        # stage lowers them after the body passes of the whole program (`_lower_to_slir`).
+        self.slir_queue: list[SlirJob] = []
         # Every error that a per-unit reporter offered, by code, for the error-hole check
         # at the end of the analysis (docs/design/ir.md 7.4).
         self._offered: Counter[str] = Counter()
@@ -460,10 +464,55 @@ class SemanticAnalyzer:
         # the first unit, so no call of it adds a diagnostic (#1511).
         from sushi_lang.semantics.passes.types.perks import refuse_mismatched_methods
         refuse_mismatched_methods(self.tables)
+        loop_start = len(self.reporter.items)
         self._check_units(compilation_order, monomorphizer)
         self._check_array_extensions(compilation_order, monomorphizer)
         self._reject_opaque_in_program_tables()
         reject_receiver_in_tables(self.tables)
+        self._lower_to_slir(compilation_order, loop_start)
+
+    def _lower_to_slir(self, compilation_order: list[Unit], loop_start: int) -> None:
+        """slir: lower each queued body that the gate lets lower, and check it
+        (`slir/gate.py`). The gate reads the diagnostics of the whole program, so the
+        answer does not depend on the order of the units or of the bodies. The diagnostics
+        of the checks go to the reporter of the unit of the body, and then into the program
+        reporter: the diagnostics of the body passes and of the checks are put in source
+        order together, one file at a time."""
+        items = self.reporter.items
+        gate = LoweringGate.of(items[:loop_start], items[loop_start:],
+                               [(str(unit.file_path), unit.ast) for unit in compilation_order
+                                if unit.ast is not None])
+        marks: dict[int, tuple[Reporter, int, Counter[str]]] = {}
+        # A template check lowers first. A fault that its check on SLIR reports refuses the
+        # template, as an error of its typecheck walk does, so its copies report nothing.
+        checks = [job for job in self.slir_queue if isinstance(job.body.origin, TemplateCheck)]
+        for job in (*checks, *(job for job in self.slir_queue
+                               if not isinstance(job.body.origin, TemplateCheck))):
+            if not gate.lowers(job.decl, job.body, self.shir.typeck_of(job.body),
+                               self.shir.decls, job.filename):
+                continue
+            reporter = job.stage.reporter
+            if reporter is not None:
+                if id(reporter) not in marks:
+                    marks[id(reporter)] = (reporter, len(reporter.items),
+                                           reporter.errors_offered.copy())
+                reporter.restore_body_state(job.state)
+            offered = sum(reporter.errors_offered.values()) if reporter is not None else 0
+            try:
+                job.stage.lower_body(job.decl, job.body, tables=job.tables,
+                                     filename=job.filename)
+            finally:
+                if reporter is not None:
+                    reporter.leave_body()
+            origin = job.body.origin
+            if (isinstance(origin, TemplateCheck) and reporter is not None
+                    and sum(reporter.errors_offered.values()) > offered):
+                self.tables.refused_templates.add(origin.template)
+        self.slir_queue = []
+        for reporter, mark, offered in marks.values():
+            items.extend(reporter.items[mark:])
+            self._offered.update(reporter.errors_offered - offered)
+        items[loop_start:] = in_source_order(items[loop_start:])
 
     def unit_references(self, units: list[Unit]) -> dict[str, frozenset[str]]:
         """Each unit of `units`, and the other units of `units` that its object refers to:
@@ -1036,14 +1085,12 @@ class SemanticAnalyzer:
                               function_tables=(self.tables.funcs, self.tables.generic_funcs),
                               unit_namespaces=self.tables.namespaces)
         slir = SlirStage(self.shir, self.slir, unit=unit.name, overflow=self.overflow,
-                         failed=lambda: errors_beyond_the_check(
-                             d.code for d in (*self.reporter.items, *reporter.items)
-                             if d.kind == "error"),
+                         queue=self.slir_queue,
                          reporter=reporter, var_changes=self.var_changes,
                          told=self.slir_told,
                          destroys=lambda call: destroyed_arguments(self.destroy_effects, call))
         borrow = BorrowChecker(reporter, tables=self.tables, shir=self.shir,
-                               next_stage=slir.lower_body,
+                               next_stage=slir.queue_body,
                                destroy_effects=self.destroy_effects,
                                var_changes=self.var_changes, namespaces=namespaces,
                                program_failed=lambda: self.reporter.has_errors)
