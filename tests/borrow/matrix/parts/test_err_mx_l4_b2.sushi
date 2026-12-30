@@ -1,5 +1,5 @@
 # Matrix cell L4xB2. Part: the change takes another field, and the view goes through a reference. Base: B2 (a name in a `match` arm, a move of the owner).
-# A take of one field spends the whole receiver (S10c): the other fields drop at the take, so the view of a sibling field ends, and the use after it is refused.
+# A take of one field spends the whole receiver (section 10c of borrow-model.md): the other fields drop at the take, so the view of a sibling field ends, and the use after it is refused.
 # EXPECT_ERROR_CODES_EXACT: CE2412
 
 struct P:
