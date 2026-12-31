@@ -1,4 +1,5 @@
 # Matrix cell P1xT6. Path: the view reads the owner directly. Timing: the change is after the last use of the view.
+# Also matrix cell S1xT6. Start: a `let` of a part. Timing: the change is after the last use of the view.
 # No use of the view follows a change of its storage, so the program is legal.
 # EXPECT_STDOUT_EXACT: "ann\n"
 # EXPECT_NO_LEAKS: true

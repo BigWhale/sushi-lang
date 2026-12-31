@@ -2,6 +2,7 @@ The matrix of the borrow check: each cell is one start of a view, one change and
 ROWS.toml has one [[cell]] for each cell. The id joins the list ids with "x" (S1xC1); B1, B2 and B3 are the base programs S1+C1, S5+C6 and S6+C4.
 A cell has an error program (test_err_mx_<id>.sushi: view, change, use) and a success program (test_mx_<id>.sushi: view, last use, change), or one of the two.
 A cell with no error and no success is one that the language cannot write; reason tells why. In a cell with a program, reason tells why the result of the program is correct, when that needs a statement.
+Two cells whose program is the same text name one file; its header names the two cells.
 also names more error programs of a cell, each with its own expected codes in its header (the shapes of one rule that the error program does not hold).
 expect is the correct codes of the error program. ruling names what decides a cell: "borrow-model R1" and "borrow-model R5" are the rulings R1 (a view of a whole value is another name for it) and R5 (each view is exact to the part that it reads) of docs/design/borrow-model.md, "borrow-model section 10c" is the section on the field take of the same file, and #N is an issue. note tells why one of the two programs is missing, or why the error program has its form.
 Each program holds the base program and the helpers: struct P, eat, grow, two, two2, fresh, pick. two and two2 read b in an assert, so that no warning stops a success program.

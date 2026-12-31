@@ -1,4 +1,5 @@
 # Matrix cell S7xC3. Start: a parameter, seen from the call. Change: a write through a `poke` name of the owner.
+# Also matrix cell S8xC3. Start: a view with no name, in one expression. Change: a write through a `poke` name of the owner.
 # No use of the view follows a change of its storage, so the program is legal.
 # EXPECT_STDOUT_EXACT: "ann\n"
 # EXPECT_NO_LEAKS: true

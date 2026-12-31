@@ -1,4 +1,5 @@
 # Matrix cell P1xT2. Path: the view reads the owner directly. Timing: the change is in a later part of the same expression.
+# Also matrix cell S1xT2. Start: a `let` of a part. Timing: the change is in a later part of the same expression.
 # The view is used after the change, so the program is refused.
 # EXPECT_ERROR_CODES_EXACT: CE2412
 
