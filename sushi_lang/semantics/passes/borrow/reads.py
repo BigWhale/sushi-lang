@@ -21,6 +21,7 @@ from sushi_lang.semantics.shir.callee import Builtin, Method
 from sushi_lang.semantics.shir.nodes import ShirNode
 from sushi_lang.semantics.shir.typeck_check import misses_an_answer
 from sushi_lang.semantics.typesys import Type, deref_type
+from .callees import builtin_of, callee_of
 from .state import BorrowState
 
 if TYPE_CHECKING:
@@ -48,8 +49,7 @@ def changes_what_it_reads(checker: 'BorrowChecker', node: object) -> bool:
 
 def _writes_an_operand(checker: 'BorrowChecker', call: e.Call) -> bool:
     """Whether a call takes its receiver or an argument by `poke`."""
-    resolved = checker.answers().callee_of(call.shir_id)
-    callee = resolved.callee if resolved is not None else None
+    callee = callee_of(checker, call)
     if isinstance(callee, Method) and callee.receiver is Convention.INOUT:
         return True
     if isinstance(callee, Builtin) and receiver_convention(callee.method) is Convention.INOUT:
@@ -68,22 +68,16 @@ def reads_a_refused_write(checker: 'BorrowChecker', node: object) -> bool:
 def view_receiver(checker: 'BorrowChecker', node: object) -> Optional[e.ShirExpr]:
     """The receiver of a call of a built-in method whose answer is a view of what the
     receiver holds (`answers_view`: a container get-out or `string.as_bytes`), or None."""
-    if not isinstance(node, e.Call):
-        return None
-    resolved = checker.answers().callee_of(node.shir_id)
-    callee = resolved.callee if resolved is not None else None
-    if isinstance(callee, Builtin) and answers_view(callee.method):
+    callee = builtin_of(checker, node)
+    if callee is not None and answers_view(callee.method):
         return callee.recv
     return None
 
 
 def string_byte_view_receiver(checker: 'BorrowChecker', node: object) -> Optional[e.ShirExpr]:
     """The receiver of a `string.as_bytes()` call, or None for any other node."""
-    if not isinstance(node, e.Call):
-        return None
-    resolved = checker.answers().callee_of(node.shir_id)
-    callee = resolved.callee if resolved is not None else None
-    if isinstance(callee, Builtin) and is_string_byte_view(callee.method):
+    callee = builtin_of(checker, node)
+    if callee is not None and is_string_byte_view(callee.method):
         return callee.recv
     return None
 
@@ -91,11 +85,8 @@ def string_byte_view_receiver(checker: 'BorrowChecker', node: object) -> Optiona
 def string_view_receiver(checker: 'BorrowChecker', node: object) -> Optional[e.ShirExpr]:
     """The receiver of a call of a string method whose answer is a view of the receiver
     (`answers_view`: `split_once`, `rsplit_once`, `as_bytes`), or None."""
-    if not isinstance(node, e.Call):
-        return None
-    resolved = checker.answers().callee_of(node.shir_id)
-    callee = resolved.callee if resolved is not None else None
-    if (isinstance(callee, Builtin) and callee.method.family == STRING_FAMILY
+    callee = builtin_of(checker, node)
+    if (callee is not None and callee.method.family == STRING_FAMILY
             and answers_view(callee.method)):
         return callee.recv
     return None
@@ -108,11 +99,8 @@ def read_through_call(checker: 'BorrowChecker', node: object) -> Optional[e.Shir
     The question is about the shape of the call and the type of its receiver. Who owns the
     receiver is the question of the caller (`consume.read_through_receiver`).
     """
-    if not isinstance(node, e.Call):
-        return None
-    resolved = checker.answers().callee_of(node.shir_id)
-    callee = resolved.callee if resolved is not None else None
-    if not isinstance(callee, Builtin):
+    callee = builtin_of(checker, node)
+    if callee is None:
         return None
     receiver_type = deref_type(read_type(checker, callee.recv))
     signature = builtin_signature_of(receiver_type, callee.method.name)

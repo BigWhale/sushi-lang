@@ -32,6 +32,7 @@ from sushi_lang.semantics.typesys import BorrowMode, ReferenceType
 from . import arms, frame_storage
 from .bindings import declare_bare_binders
 from .borrows import clear_borrows
+from .callees import builtin_of
 from .consume import consume, decide, source_class
 from .diagnostics import spelled
 from .iterators import (
@@ -177,8 +178,7 @@ def _dies_with_the_loop(checker: 'BorrowChecker', iterable: e.ShirExpr) -> bool:
 
 def _receiver(checker: 'BorrowChecker', iterable: e.Call) -> e.ShirExpr:
     """The container of a direct walk: the receiver of its producer."""
-    resolved = checker.answers().callee_of(iterable.shir_id)
-    return cast(Builtin, resolved.callee if resolved is not None else None).recv
+    return cast(Builtin, builtin_of(checker, iterable)).recv
 
 
 def _freeze_owner(checker: 'BorrowChecker', node: s.Loop, receiver: e.ShirExpr,

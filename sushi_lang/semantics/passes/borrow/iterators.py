@@ -39,6 +39,7 @@ from sushi_lang.semantics.shir.ids import ShirId
 from sushi_lang.semantics.shir.ownership import OwnershipResults
 from sushi_lang.semantics.typesys import IteratorType, ReferenceType, deref_type
 
+from .callees import builtin_of
 from .reads import read_type
 from .kinds import BindingKind, row_of
 from .state import TemporaryOwner, owners_of
@@ -48,24 +49,15 @@ if TYPE_CHECKING:
     from .state import BorrowState, Owner
 
 
-def _builtin_of(checker: 'BorrowChecker', node: object) -> Optional[Builtin]:
-    """The built-in callee of `node`, or None."""
-    if not isinstance(node, e.Call):
-        return None
-    resolved = checker.answers().callee_of(node.shir_id)
-    callee = resolved.callee if resolved is not None else None
-    return callee if isinstance(callee, Builtin) else None
-
-
 def is_producer(checker: 'BorrowChecker', node: object) -> bool:
-    callee = _builtin_of(checker, node)
+    callee = builtin_of(checker, node)
     return callee is not None and produces_an_iterator(
         callee.method.family, callee.method.name, len(node.args))
 
 
 def _split_delimiter(checker: 'BorrowChecker', node: object) -> Optional[e.ShirExpr]:
     """The delimiter of a `split` producer over a text, or None for any other node."""
-    callee = _builtin_of(checker, node)
+    callee = builtin_of(checker, node)
     if (callee is None or callee.method.name != SPLIT or not produces_from_a_text(
             callee.method.family, callee.method.name, len(node.args))):
         return None
@@ -73,26 +65,26 @@ def _split_delimiter(checker: 'BorrowChecker', node: object) -> Optional[e.ShirE
 
 
 def _over_text(checker: 'BorrowChecker', node: object) -> bool:
-    callee = _builtin_of(checker, node)
+    callee = builtin_of(checker, node)
     return callee is not None and produces_from_a_text(
         callee.method.family, callee.method.name, len(node.args))
 
 
 def _is_clone(checker: 'BorrowChecker', node: object) -> bool:
-    callee = _builtin_of(checker, node)
+    callee = builtin_of(checker, node)
     return (callee is not None and callee.method.family == ITERATOR_FAMILY
             and callee.method.name == "clone")
 
 
 def _is_lazy_adapter(checker: 'BorrowChecker', node: object) -> bool:
-    callee = _builtin_of(checker, node)
+    callee = builtin_of(checker, node)
     return callee is not None and is_lazy_adapter(callee.method.family, callee.method.name)
 
 
 def answers_a_payload(checker: 'BorrowChecker', node: object) -> bool:
     """Is `node` a call of a built-in method whose answer is, or is a `Result` of, an iterator
     that its receiver or an argument holds (`r.realise(d)`, `r.expect(m)`, `r.clone()`)?"""
-    callee = _builtin_of(checker, node)
+    callee = builtin_of(checker, node)
     return (callee is not None and can_answer_the_payload(callee.method)
             and holds_an_iterator(read_type(checker, node)))
 
@@ -110,7 +102,7 @@ def lent_source(checker: 'BorrowChecker', value: e.ShirExpr) -> e.ShirExpr:
     answer of a payload (its receiver). Any other value is itself."""
     while (_is_clone(checker, value) or is_producer(checker, value)
            or _is_lazy_adapter(checker, value) or answers_a_payload(checker, value)):
-        value = _builtin_of(checker, value).recv
+        value = builtin_of(checker, value).recv
     return value
 
 
@@ -126,7 +118,7 @@ def iterator_inputs(checker: 'BorrowChecker', value: object) -> tuple[e.ShirExpr
     """The values that a built-in iterator call reads for as long as its answer lives: the
     container or the text of a producer, and the delimiter of `split`, the receiver of a clone,
     the inputs of a lazy adapter, and those of a payload. None for any other value."""
-    callee = _builtin_of(checker, value)
+    callee = builtin_of(checker, value)
     if callee is None:
         return ()
     if is_producer(checker, value):
@@ -211,7 +203,7 @@ def _owns_the_storage(checker: 'BorrowChecker', iterator: e.ShirExpr,
                       params: AbstractSet['Owner']) -> bool:
     """`holds_owned_storage` for an iterator that is not lent: an adapter holds what its inputs
     hold, and the text of a producer over a string literal is storage that the program keeps."""
-    callee = _builtin_of(checker, iterator)
+    callee = builtin_of(checker, iterator)
     if callee is not None and _is_lazy_adapter(checker, iterator):
         return any(holds_owned_storage(checker, source, params)
                    for source in adapter_inputs(iterator, callee))
@@ -238,7 +230,7 @@ def _held_iterators(checker: 'BorrowChecker', value: e.ShirExpr) -> tuple[e.Shir
     """The iterators that the lent iterator of a call can hold: the inputs of an adapter and
     of a payload, and the source iterators of a call with a `peek` return. A producer over a
     place holds none."""
-    callee = _builtin_of(checker, value)
+    callee = builtin_of(checker, value)
     if callee is not None and _is_lazy_adapter(checker, value):
         return adapter_inputs(value, callee)
     if callee is not None and answers_a_payload(checker, value):
@@ -301,7 +293,7 @@ def lend_to_the_caller(checker: 'BorrowChecker', value: Optional[e.ShirExpr]) ->
         if state is not None and state.lent_value is not None:
             lend_to_the_caller(checker, state.lent_value)
         return
-    callee = _builtin_of(checker, value)
+    callee = builtin_of(checker, value)
     if callee is None or not loans.is_lent(checker, value):
         return
     if is_producer(checker, value):
@@ -365,7 +357,7 @@ def hold_owners_for_the_call(checker: 'BorrowChecker', source: e.ShirExpr,
     takes it whole. An owner that the iterator reads through a clone is free (`loans.clone_copies`). An owner that an argument moved is in the change log of the call. The
     borrow is of `call`, so a `poke` receiver of the same call conflicts with it."""
     from .borrows import acquire_borrow
-    callee = _builtin_of(checker, source) if is_producer(checker, source) else None
+    callee = builtin_of(checker, source) if is_producer(checker, source) else None
     container = None if callee is None else callee.recv
     found = loans.loans_of(checker, source) if loans.is_lent(checker, source) else ()
     owners = owners_of(found)

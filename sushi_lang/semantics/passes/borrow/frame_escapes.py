@@ -22,6 +22,7 @@ from sushi_lang.semantics.shir.callee import Builtin
 from sushi_lang.semantics.shir.walk import walk
 
 from .bindings import bare_binders
+from .callees import builtin_of
 from .frame_storage import binder_place, frame_element, frame_place
 from .state import TemporaryOwner
 
@@ -140,6 +141,5 @@ def _takes_a_mode(item: p.ShirPattern | p.PatBinding, local: LocalId,
 def _item(checker: 'BorrowChecker', node: s.Loop, source: s.Items) -> _Reached:
     if not walks_places(checker.answers().loop_kind_of(node.shir_id), source.iterable):
         return None
-    resolved = checker.answers().callee_of(source.iterable.shir_id)
-    container = cast(Builtin, resolved.callee if resolved is not None else None).recv
+    container = cast(Builtin, builtin_of(checker, source.iterable)).recv
     return (frame_element(checker, container, by_reference=True),)

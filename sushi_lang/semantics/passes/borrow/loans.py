@@ -37,8 +37,9 @@ from sushi_lang.semantics.shir.callee import Builtin
 from sushi_lang.semantics.shir.ownership import Loan
 from sushi_lang.semantics.typesys import IteratorType, deref_type
 
+from .callees import builtin_of
 from .iterators import (
-    _builtin_of, _is_clone, _is_lazy_adapter, _over_text, _split_delimiter,
+    _is_clone, _is_lazy_adapter, _over_text, _split_delimiter,
     adapter_inputs, answers_a_payload, holds_an_iterator, is_producer, item_borrows_iterator,
     binds_a_type_parameter, payload_inputs)
 from .kinds import IteratorBorrows, row_of
@@ -222,11 +223,8 @@ def place_of(checker: 'BorrowChecker', node: object) -> Place:
 
 
 def _reads_a_slot(checker: 'BorrowChecker', step: e.ShirExpr) -> bool:
-    if not isinstance(step, e.Call):
-        return False
-    resolved = checker.answers().callee_of(step.shir_id)
-    callee = resolved.callee if resolved is not None else None
-    return isinstance(callee, Builtin) and (gets_a_slot(callee.method) or is_place_call(step))
+    callee = builtin_of(checker, step)
+    return callee is not None and (gets_a_slot(callee.method) or is_place_call(step))
 
 
 def names_an_owner(checker: 'BorrowChecker', node: object) -> bool:
@@ -340,7 +338,7 @@ def _call_owners(checker: 'BorrowChecker', call: e.Call) -> tuple['Owner', ...]:
         inner = borrowed_call(checker, source)
         found: tuple['Owner', ...] = ()
         walked = (_lent_owners(checker, source) if position == RECEIVER_POSITION
-                  and is_builtin_call(checker, call) else None)
+                  and builtin_of(checker, call) is not None else None)
         if position in lent_positions:
             found = _lent_owners(checker, source) or ()
         elif walked is not None:
@@ -359,11 +357,6 @@ def _call_owners(checker: 'BorrowChecker', call: e.Call) -> tuple['Owner', ...]:
             found = (TemporaryOwner(source.shir_id, source),)
         owners += tuple(owner for owner in found if owner not in owners)
     return owners
-
-
-def is_builtin_call(checker: 'BorrowChecker', call: e.Call) -> bool:
-    resolved = checker.answers().callee_of(call.shir_id)
-    return resolved is not None and isinstance(resolved.callee, Builtin)
 
 
 def fresh_temporary_of(checker: 'BorrowChecker', loans: Loans) -> Optional[e.ShirExpr]:
@@ -392,7 +385,7 @@ def _lent_owners(checker: 'BorrowChecker', value: object) -> Optional[tuple['Own
                 if state is not None and row_of(state).owns_value_and_borrows else None)
     if isinstance(value, e.Try):
         return _lent_owners(checker, value.inner)
-    callee = _builtin_of(checker, value)
+    callee = builtin_of(checker, value)
     if callee is None:
         return None
     if is_producer(checker, value):
@@ -578,7 +571,7 @@ def can_be_lent(checker: 'BorrowChecker', local: 'Owner') -> bool:
 def adapts_a_view(checker: 'BorrowChecker', value: object) -> bool:
     """Is `value` a lazy adapter over a view of an iterator that can be lent? The adapter
     takes its input, so the view has its CE2411 there."""
-    callee = _builtin_of(checker, value)
+    callee = builtin_of(checker, value)
     if callee is None or not _is_lazy_adapter(checker, value):
         return False
     return any(adapts_a_view(checker, source)
@@ -662,7 +655,7 @@ def _reads_the_storage_of(checker: 'BorrowChecker', value: e.ShirExpr, owner: 'O
         if isinstance(root, e.LocalRef) and is_a_name_for(checker, root.local, {owner}):
             return False
         return _reads_the_storage_of(checker, root, owner)
-    callee = _builtin_of(checker, value)
+    callee = builtin_of(checker, value)
     if callee is not None and _is_lazy_adapter(checker, value):
         return any(_reads_the_storage_of(checker, source, owner)
                    for source in adapter_inputs(value, callee))

@@ -31,11 +31,12 @@ from sushi_lang.semantics.borrowed_return import (
 from sushi_lang.semantics.method_effects import can_answer_the_payload
 from sushi_lang.semantics.places import Step, is_place_call, slot_receiver, walk_place
 from sushi_lang.semantics.shir import exprs as e
-from sushi_lang.semantics.shir.callee import Builtin, Method
+from sushi_lang.semantics.shir.callee import Method
 from sushi_lang.semantics.typesys import (
     ArrayType, DynamicArrayType, ReferenceType, Type, deref_type)
 
 from .borrows import BY_ADDRESS
+from .callees import builtin_of, callee_of
 from .iterators import is_producer, iterator_inputs
 from .reads import read_type
 from .state import TemporaryOwner
@@ -65,7 +66,7 @@ def frame_place(checker: 'BorrowChecker', place: e.ShirExpr, *,
             return None
         return state.frame_place if isinstance(state.var_type, ReferenceType) else root.local
     if isinstance(root, (e.StorageRef, e.ConstRef)) or (
-            by_reference and is_place_call(root) and _builtin(checker, root) is not None):
+            by_reference and is_place_call(root) and builtin_of(checker, root) is not None):
         return None
     return TemporaryOwner(root.shir_id, root)
 
@@ -105,7 +106,7 @@ def frame_view(checker: 'BorrowChecker', value: e.ShirExpr, *,
         return None
     if checker.answers().sources_of(value.shir_id) is not None:
         return _view_of_a_borrowed_call(checker, value)
-    callee = _builtin(checker, value)
+    callee = builtin_of(checker, value)
     if callee is None:
         return None
     if is_producer(checker, value):
@@ -136,8 +137,7 @@ def _by_address(checker: 'BorrowChecker', call: e.Call, position: int) -> bool:
     """Does the source at `position` of `call` go to the callee by its address?"""
     if position != RECEIVER_POSITION:
         return call.args[position].marker in BY_ADDRESS
-    resolved = checker.answers().callee_of(call.shir_id)
-    callee = resolved.callee if resolved is not None else None
+    callee = callee_of(checker, call)
     return isinstance(callee, Method) and callee.receiver in BY_ADDRESS
 
 
@@ -156,12 +156,6 @@ def _unmarked(value: e.ShirExpr) -> e.ShirExpr:
 
 def _type_of(checker: 'BorrowChecker', value: e.ShirExpr) -> Optional[Type]:
     return checker.types.resolve_named(deref_type(read_type(checker, value)))
-
-
-def _builtin(checker: 'BorrowChecker', call: e.ShirExpr) -> Optional[Builtin]:
-    resolved = checker.answers().callee_of(call.shir_id)
-    callee = resolved.callee if resolved is not None else None
-    return callee if isinstance(callee, Builtin) else None
 
 
 def _first(found: Iterable[Optional[Owner]]) -> Optional[Owner]:

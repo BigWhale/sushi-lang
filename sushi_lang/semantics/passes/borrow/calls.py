@@ -36,6 +36,7 @@ from .iterators import (
     settle_iterator_call, take_lent_iterator)
 from .loans import (
     borrowed_call, is_lent, owner_of, owns_itself_and_borrows, read_walk)
+from .callees import callee_of
 from .consume import (
     consume, consume_argument, decide, read_through_receiver)
 from .diagnostics import (
@@ -75,8 +76,7 @@ def check_call(checker: 'BorrowChecker', node: e.Call) -> None:
     makes reaches a live view is the check of a view on SLIR. The typecheck pass stops at every other
     callee, so one in this pass is an internal error.
     """
-    resolved = checker.answers().callee_of(node.shir_id)
-    callee = resolved.callee if resolved is not None else None
+    callee = callee_of(checker, node)
     if not isinstance(callee, (Builtin, Indirect, Free, Intrinsic, Method, Static, Extern,
                                BuiltinStatic)):
         er.raise_internal_error(

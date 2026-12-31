@@ -27,11 +27,11 @@ from sushi_lang.semantics.places import (
     Step, is_a_place, is_place_call, slot_receiver, walk_place)
 from sushi_lang.semantics.shir import exprs as e
 from sushi_lang.semantics.shir import stmts as s
-from sushi_lang.semantics.shir.callee import Builtin
 from sushi_lang.semantics.typesys import BorrowMode, BuiltinType, ReferenceType
 
 from . import arms, frame_storage
 from .borrows import borrow_of_constant
+from .callees import builtin_of
 from .diagnostics import spelled
 from .pattern_takes import owns_scrutinee
 from .loans import keep_view, loans_of, owner_of, record_let, seen_through
@@ -188,10 +188,9 @@ def _reads_a_name(checker: 'BorrowChecker', expr: e.ShirExpr) -> bool:
     each `or_err` of a plain payload too: a copy of such a payload is no storage of the
     match."""
     def crosses(call: e.ShirExpr) -> bool:
-        resolved = checker.answers().callee_of(call.shir_id)
-        callee = resolved.callee if resolved is not None else None
+        callee = builtin_of(checker, call)
         return view_receiver(checker, call) is not None or (
-            isinstance(callee, Builtin) and callee.method.name == "or_err")
+            callee is not None and callee.method.name == "or_err")
 
     walked = walk_place(expr, Step.MEMBER | Step.INDEX | Step.TRY | Step.CALL,
                         crosses_call=crosses)

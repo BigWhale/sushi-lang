@@ -28,9 +28,10 @@ from sushi_lang.semantics.shir.ownership_check import views_a_taken_iterator
 from sushi_lang.semantics.typesys import IteratorType, Type, deref_type
 
 from . import arms
+from .callees import builtin_of
 from .diagnostics import read_spelled, spelled
 from .loans import (
-    adapts_a_view, borrowed_call, fresh_temporary_of, is_builtin_call, is_lent, loans_of,
+    adapts_a_view, borrowed_call, fresh_temporary_of, is_lent, loans_of,
     name_behind, names_an_owner, owner_of)
 from .reads import read_type, view_receiver
 from .kinds import row_of
@@ -202,7 +203,7 @@ def reject_view_of_temporary(checker: 'BorrowChecker', value: e.ShirExpr) -> boo
     from .iterators import holds_an_iterator
     call = binds_the_answer(checker, value)
     if call is not None:
-        if is_builtin_call(checker, call):
+        if builtin_of(checker, call) is not None:
             return False
         if _views_a_freed_answer(checker, call):
             return True

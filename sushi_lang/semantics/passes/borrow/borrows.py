@@ -24,6 +24,7 @@ from sushi_lang.semantics.shir import exprs as e
 from sushi_lang.semantics.shir.callee import Method
 from sushi_lang.semantics.typesys import BorrowMode
 from . import arms
+from .callees import callee_of
 from .diagnostics import temporary_spelled
 from .iterators import is_lent_name, iterator_inputs
 from .loans import borrowed_call, owner_of, place_of
@@ -281,8 +282,7 @@ def _viewed_places(checker: 'BorrowChecker', value: e.ShirExpr) -> tuple[e.ShirE
     other value is itself."""
     call = borrowed_call(checker, value)
     while call is not None:
-        resolved = checker.answers().callee_of(call.shir_id)
-        callee = resolved.callee if resolved is not None else None
+        callee = callee_of(checker, call)
         if (not isinstance(callee, Method) or not callee.receiver.read_only
                 or RECEIVER_POSITION not in (checker.answers().sources_of(call.shir_id) or ())):
             return ()
