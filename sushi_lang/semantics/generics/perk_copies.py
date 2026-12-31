@@ -142,11 +142,8 @@ class PerkCopies:
         if type_name is None:
             return False
         cut = False
-        base, type_args = template_base(target)
-
         perk_impls = self.tables.perk_impls
-        templates = ([] if base is None else answering_templates(
-            perk_impls, self.tables.generic_perk_impls, base, perk=perk, method=method))
+        templates, type_args = self._templates_for(target, perk=perk, method=method)
         for template in templates:
             pair = (type_name, template.impl.perk_name)
             if pair not in self._asked:
@@ -162,6 +159,15 @@ class PerkCopies:
         if method is not None and self._cut_defaults(target, type_name, method):
             cut = True
         return cut
+
+    def _templates_for(self, target: Type, *, perk: Optional[str] = None,
+                       method: Optional[str] = None) -> Tuple[List[Any], tuple]:
+        """The templates that answer a question about `target`, and its type arguments."""
+        base, type_args = template_base(target)
+        if base is None:
+            return [], type_args
+        return answering_templates(self.tables.perk_impls, self.tables.generic_perk_impls,
+                                   base, perk=perk, method=method), type_args
 
     def register_drops(self) -> None:
         """Register the `Drop` of each instance that the type tables gained since the last
@@ -193,17 +199,13 @@ class PerkCopies:
         """Register the `Drop` of one instance. An instance over an opaque type parameter,
         which only an overlay holds, gets the header alone: each copy of the template
         under check has the `Drop`, so the check reads it too, and no `drop()` is cut."""
-        from sushi_lang.semantics.generics.extensions import perk_copy_header
         from sushi_lang.semantics.generics.opaque import holds_opaque
         if not holds_opaque(ty):
             self(ty, perk="Drop")
             return
-        perk_impls, templates = self.tables.perk_impls, self.tables.generic_perk_impls
-        base, _args = template_base(ty)
-        for template in ([] if base is None else answering_templates(
-                perk_impls, templates, base, perk="Drop")):
-            perk_impls.register(perk_copy_header(template, ty), ty.name,
-                                unit_name=template.unit_name, filename=template.filename)
+        templates, type_args = self._templates_for(ty, perk="Drop")
+        for template in templates:
+            self.register_header(template, ty, type_args, header_only=True)
 
     def _gained_instances(self) -> List[Any]:
         """The generic instances that the type tables gained since the last call, last name
@@ -223,10 +225,12 @@ class PerkCopies:
         """Where the program names the instance `ty`, else where `asker` asks."""
         return self.monomorphizer.sites.get(ty.name) or (asker[0] if asker else None)
 
-    def register_header(self, template: Any, target: Type, type_args: tuple) -> bool:
+    def register_header(self, template: Any, target: Type, type_args: tuple, *,
+                        header_only: bool = False) -> bool:
         """Register the header of the copy of `template` for `target`
         (`perk_copy_header`), and cut the method of a predefined perk that the backend
-        calls (`IMPLICIT_METHODS`). False when the pair has an implementation already."""
+        calls (`IMPLICIT_METHODS`), but not with `header_only`. False when the pair has an
+        implementation already."""
         from sushi_lang.semantics.generics.extensions import perk_copy_header
         from sushi_lang.semantics.passes.collect.perks import perk_type_name
         if not self.tables.perk_impls.register(perk_copy_header(template, target),
@@ -235,7 +239,7 @@ class PerkCopies:
                                                filename=template.filename):
             return False
         implicit = IMPLICIT_METHODS.get(template.impl.perk_name)
-        if implicit is not None:
+        if implicit is not None and not header_only:
             self._cut_method(template, target, type_args, implicit)
         return True
 
