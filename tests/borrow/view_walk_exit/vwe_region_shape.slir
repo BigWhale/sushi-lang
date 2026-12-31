@@ -35,11 +35,12 @@ fn main() -> i32 {
 
   bb2:
     StorageLive(_6)
-    BeginBorrow(b0, _2, peek, for _6)
+    BeginBorrow(b0, [_2], peek, for _6)
     _6 = copy (_2[const 0_i64])
     StorageDead(_3)
     StorageLive(_7)
     _7 = len(_6)
+    BeginBorrow(b1, [_2], peek spine, for _7)
     StorageLive(_8)
     _8 = const 0_i64
     goto -> bb3
@@ -63,7 +64,6 @@ fn main() -> i32 {
 
   bb6:
     StorageDead(_9)
-    EndBorrow(b0)
     goto -> bb7
 
   bb7:
@@ -83,7 +83,6 @@ fn main() -> i32 {
 
   bb8:
     StorageDead(_11)
-    EndBorrow(b0)
     StorageLive(_12)
     _12 = [copy _10]
     StorageLive(_13)

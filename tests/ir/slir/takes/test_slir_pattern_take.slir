@@ -133,13 +133,12 @@ fn main() -> i32 {
 
   bb8:
     StorageLive(_23)
-    BeginBorrow(b0, _21, peek, for _23)
+    BeginBorrow(b0, [((_21 as Named).0)], peek, for _23)
     _23 = copy ((_21 as Named).0)
     StorageLive(_24)
     _24 = call builtin interp@(string, string)(const "kept " @guaranteed, copy _23 @guaranteed)
     StorageLive(_25)
     _25 = call builtin println@(string)(copy _24 @guaranteed)
-    EndBorrow(b0)
     StorageDead(_25)
     Drop(_24)
     StorageDead(_24)

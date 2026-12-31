@@ -8,7 +8,8 @@ the statement, that names the function and the rule.
 The structure comes first, statement by statement: a span on each statement and terminator,
 one terminator for each block, blocks that exist, a type for each local and for each
 projection of a place, a `Move` out of no `Global`, no write, `poke` reference, `Move`,
-`Inout` argument or drop of a part of a `Static`, a `Drop` of an owning type, a `bool`
+`Inout` argument or drop of a part of a `Static`, a `Drop` of an owning type (of a type
+parameter only in a check-only function), a `Choice` only in a check-only function, a `bool`
 flag for a `DropIfSet`, no `and` or `or` in a `Binary`, a `Cast` between two numeric types
 or of one type, an `Int` constant in the range of its type, a `SwitchInt` on an integer or a
 `bool` whose cases its type holds, each one time, a tag of its enum for each case of a switch
@@ -29,8 +30,9 @@ other than a `string` into an `Owned` argument, and a registered `RExxxx` for a 
 one operand of the type that each printf conversion of its text takes. The type of a place
 also gives its root local, so a `Move` of a projection is a `Move` of its root.
 
-Then `verify_regions.py` checks the view locals and the borrow regions, and the dataflow of
-`verify_flow.py` checks the moves and the drops of each local on each path. A view local
+Then `verify_regions.py` checks the view locals and the address locals, and the dataflow of
+`verify_flow.py` refuses a second owner by a copy and checks the moves and the drops of
+each local on each path. A view local
 owns nothing, so the rule of the drops does not read it. The checks of a call are in
 `verify_calls.py`, the checks of an array value, a length and a slice in `verify_arrays.py`,
 the drop of a `Global` in `verify_globals.py`, and the names of the rules in `verify_rules.py`.
@@ -53,6 +55,7 @@ from sushi_lang.internals.errors.runtime import printf_conversions
 from sushi_lang.internals.report import Span
 from sushi_lang.semantics.receiver import contains_receiver
 from sushi_lang.semantics.generics.list import TypeTables, instance_type_arguments
+from sushi_lang.semantics.generics.opaque import holds_opaque
 from sushi_lang.semantics.generics.type_display import display_type
 from sushi_lang.semantics.chars import is_char_cast
 from sushi_lang.semantics.integer_patterns import pattern_domain
@@ -75,12 +78,13 @@ from sushi_lang.semantics.slir.verify_arrays import (
 from sushi_lang.semantics.slir.verify_flow import Flow, successors
 from sushi_lang.semantics.slir.verify_globals import drops_a_global, global_drops
 from sushi_lang.semantics.slir.verify_quarantine import check_ptr_quarantine, is_public_function
-from sushi_lang.semantics.slir.verify_regions import changes, check_regions
+from sushi_lang.semantics.slir.borrowck.touches import touches
+from sushi_lang.semantics.slir.verify_regions import check_regions
 from sushi_lang.semantics.slir.verify_values import (
     capture_places, closure_value, copies_with_no_transfer, iterator_value, stack_iterators)
 from sushi_lang.semantics.slir.verify_rules import CONVENTIONS as CONVENTIONS
 from sushi_lang.semantics.slir.verify_rules import (
-    ARRAY_VALUE, BOOL_FLAG, CONSTANT_RANGE, ELEMENT_MOVE, ENUM_VALUE, GLOBAL_MOVE,
+    ARRAY_VALUE, BOOL_FLAG, CHECK_ONLY, CONSTANT_RANGE, ELEMENT_MOVE, ENUM_VALUE, GLOBAL_MOVE,
     INTEGER_SWITCH, KNOWN_BLOCKS, NUMERIC_CAST, ONE_TERMINATOR, OWNING_DROP, PEEK_RETURN,
     READ_ONLY, SHORT_CIRCUIT, SPANS, STRUCT_VALUE, TAG_SWITCH, TRAP, TYPED_LOCALS,
     TYPED_PLACES, VIEW,
@@ -271,6 +275,9 @@ class Check:
             self.tag_switch(term, block)
         if isinstance(term, tm.Trap):
             self.trap(term)
+        if isinstance(term, tm.Choice) and not self.function.check_only:
+            self.fail(CHECK_ONLY, f"{where} ends in a choice, and the function is not "
+                                  f"check-only", term.span)
 
     def trap(self, term: tm.Trap) -> None:
         """One operand for each printf conversion of the registry text, of the type that
@@ -467,7 +474,9 @@ class Check:
     def read_only(self, stmt: st.SlirStatement) -> None:
         """A `Static` is the one home of a constant: no statement writes, moves, drops or
         gives a part of it to an `Inout` argument, and no `poke` reference points into it."""
-        changed = list(changes(stmt))
+        changed = [(touch.place, "moves" if touch.is_move else "frees" if touch.frees
+                    else "writes")
+                   for touch in touches(stmt, addresses={}, var_changes=lambda _call: ())]
         if isinstance(stmt, st.Assign) and isinstance(stmt.rvalue, r.Ref) \
                 and stmt.rvalue.mode is BorrowMode.POKE:
             changed.append((stmt.rvalue.place, "lends with poke"))
@@ -521,9 +530,21 @@ class Check:
         self.local_place(stmt.place, stmt.span)
         return stmt.place.id
 
+    def unknown_drop(self, stmt: st.Drop | st.DropIfSet) -> None:
+        """A value of a type parameter has an unknown drop: only a check-only function
+        drops it."""
+        if self.function.check_only:
+            return
+        for ty in self.held_types(self.place(stmt.place, stmt.span).ty):
+            if holds_opaque(ty):
+                self.fail(OWNING_DROP, f"{show(stmt.place)} has the type {display_type(ty)}, "
+                                       f"whose drop is unknown outside a check-only function",
+                          stmt.span)
+
     def drop(self, stmt: st.Drop | st.DropIfSet) -> None:
         if drops_a_global(stmt):
             return
+        self.unknown_drop(stmt)
         if isinstance(stmt, st.Drop) and not isinstance(stmt.place, p.Local):
             if self.place(stmt.place, stmt.span).through_reference:
                 self.fail(OWNING_DROP, f"{show(stmt.place)} is read through a reference, "
@@ -548,9 +569,16 @@ class Check:
             self.fail(BOOL_FLAG, f"{show(stmt.place)} has two flags, _{kept.index} and "
                                  f"_{flag.index}", stmt.span)
 
-    def borrow_region(self, stmt: st.BeginBorrow | st.EndBorrow) -> None:
-        if isinstance(stmt, st.BeginBorrow):
-            self.place(stmt.place, stmt.span)
+    def borrow_region(self, stmt: st.BeginBorrow) -> None:
+        """A loan of any slot or any key of a container (`places.ANY_SLOT`, `KEY_SLOT`) is
+        typed as its container: no code reads it."""
+        for loan in stmt.loans:
+            if isinstance(loan, p.Index) and loan.index in (p.ANY_SLOT, p.KEY_SLOT):
+                loan = loan.base
+            self.place(loan, stmt.span)
+        if not self.has_local(stmt.view):
+            self.fail(TYPED_PLACES, f"_{stmt.view.index} is no local of the function",
+                      stmt.span)
 
     def storage(self, stmt: st.StorageLive | st.StorageDead) -> None:
         if not self.has_local(stmt.local):
@@ -628,7 +656,6 @@ _STATEMENTS: dict[type, Callable[..., None]] = {
     st.Drop: Check.drop,
     st.DropIfSet: Check.drop_if_set,
     st.BeginBorrow: Check.borrow_region,
-    st.EndBorrow: Check.borrow_region,
     st.StorageLive: Check.storage,
     st.StorageDead: Check.storage,
 }

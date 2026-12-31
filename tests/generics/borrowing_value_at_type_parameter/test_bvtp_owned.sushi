@@ -1,0 +1,67 @@
+# A value that owns all that it holds binds a type parameter in each mode: an iterator that
+# owns its storage, and a string. A lent iterator goes to a parameter written as
+# `Iterator@(...)`.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_NO_LEAKS: true
+# EXPECT_STDOUT_EXACT: "1\n0 1 2\n0 1 2\n3\n4 5\n1\nab\nab\nab\nyz\n2\n"
+use <collections/iter>
+
+fn look@(T)(T x) i32:
+    let i32 n = 0
+    match (x, 1):
+        (_, k) -> n := k
+    return n
+
+fn keep@(T)(nom T x) T:
+    return x
+
+fn dup@(T: Clone)(T x) T:
+    return x.clone()
+
+fn same@(T)(peek T x) peek T:
+    return x
+
+fn seen@(T)(peek T x) i32:
+    let i32 n = 0
+    match (x, 3):
+        (_, k) -> n := k
+    return n
+
+fn set@(T)(poke T x, nom T y) ~:
+    x := y
+
+fn look2(Iterator@(peek string) x) i32:
+    let i32 n = 0
+    foreach(_ in x.clone()):
+        n := n + 1
+    return n
+
+fn show(nom Iterator@(i32) items) ~:
+    let string line = ""
+    foreach(i in items):
+        if (line.len() > 0):
+            line := line.concat(" ")
+        line := line.concat("{i}")
+    println(line)
+
+fn main() i32:
+    let Iterator@(i32) r = 0..3
+    println(look(r))
+    show(nom dup(r))
+    show(nom keep(nom r))
+    let Iterator@(i32) q = 0..3
+    println(seen(peek q))
+    let Iterator@(i32) p = 4..6
+    set(poke q, nom p)
+    show(nom q)
+    let string s = "ab".concat("")
+    println(look(s))
+    println(dup(s))
+    println(same(peek s))
+    println(keep(nom s))
+    let string t = "x".concat("")
+    set(poke t, nom "yz".concat(""))
+    println(t)
+    let string[] names = from(["a", "b"])
+    println(look2(names.iter()))
+    return 0

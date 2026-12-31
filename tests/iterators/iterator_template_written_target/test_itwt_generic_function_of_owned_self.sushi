@@ -1,0 +1,19 @@
+# A call of a generic function with an `Iterator@(U)` parameter that gives it `self` is legal
+# in the copy for a receiver with owned items.
+# EXPECT_STDOUT_EXACT: "3\n"
+# EXPECT_NO_LEAKS: true
+use <collections/iter>
+
+fn count@(U)(nom Iterator@(U) it) i32:
+    let i32 k = 0
+    foreach(_ in it):
+        k := k + 1
+    return k
+
+extend@(T) Iterator@(T) n(nom self) i32:
+    return count(nom self)
+
+fn main() i32:
+    let Iterator@(i32) r = 0..3
+    println(r.n())
+    return 0

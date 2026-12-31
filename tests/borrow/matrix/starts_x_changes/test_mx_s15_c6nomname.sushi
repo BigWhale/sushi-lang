@@ -1,0 +1,50 @@
+# Matrix cell S15xC6nomname. Start: a parameter of a lambda. Change: a move of the owner by a `nom` name of a `match`.
+# The owner is an enum that holds an array; the start reads the payload.
+# No use of the view follows a change of its storage, so the program is legal.
+# EXPECT_STDOUT_EXACT: "ann 0\n"
+# EXPECT_NO_LEAKS: true
+
+struct P:
+    string n
+    string m
+
+fn eat(nom string[] xs) i32:
+    return xs.len() as i32
+
+fn grow(poke string[] xs) ~:
+    xs.push("eve".concat(""))
+
+fn two(string a, i32 b) ~:
+    assert(b >= 0)
+    println(a)
+
+fn two2(i32 b, string a) ~:
+    assert(b >= 0)
+    println(a)
+
+fn fresh() string[]:
+    return from(["zed".concat("")])
+
+fn pick(peek string[] xs) peek string:
+    return xs[0]
+
+fn grow_n(poke string[] xs) i32:
+    xs.push("eve".concat(""))
+    return 0
+
+enum V:
+    A(string[])
+    B
+
+fn main() i32:
+    let fn(peek string[], i32) -> ~ f = |peek string[] s, i32 c|:
+        println("{s[0]} {c}")
+    let V names = V.A(from(["ann".concat(""), "bob".concat("")]))
+    match names:
+        V.A(arr) ->
+            f(peek arr, 0)
+        V.B -> ~
+    match nom names:
+        V.A(nom y2) -> eat(nom y2)
+        V.B -> ~
+    return 0

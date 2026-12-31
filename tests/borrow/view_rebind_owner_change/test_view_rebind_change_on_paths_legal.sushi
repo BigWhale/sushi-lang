@@ -1,0 +1,92 @@
+# The new value changes an owner of the old view, also when the change goes round the back
+# edge of a loop or when two paths use the view after it. The old view is not read after the change, and the
+# rebound view reads only its new place, so no read gets storage that the change freed
+# (#1616).
+# EXPECT_STDOUT_EXACT: "ef\nabcdabcdabcdabcdabcdabcdabcdabcd\nef\nef\n0\n1\n2\nef\n0\nef\n1\nef\n2\nef\nef\nef\nef\nef\n"
+# EXPECT_NO_LEAKS: true
+struct Guide:
+    string a
+    string b
+
+fn chs(poke string s) i64:
+    s := "zz".clone()
+    return 2
+
+fn in_a_while() ~:
+    let Guide g = Guide("abcd".repeat(8), "efgh".repeat(8))
+    let string v = g.a.trim()
+    let i32 i = 0
+    while (i < 3):
+        v := g.b.sleft(chs(poke g.a))
+        i := i + 1
+    println(v)
+
+fn next_round_rebinds() ~:
+    let Guide g = Guide("abcd".repeat(8), "efgh".repeat(8))
+    let string v = g.a.trim()
+    let i32 i = 0
+    while (i < 3):
+        v := g.b.sleft(chs(poke g.a))
+        i := i + 1
+
+fn next_round_reads() ~:
+    let Guide g = Guide("abcd".repeat(8), "efgh".repeat(8))
+    let string v = g.a.trim()
+    let i32 i = 0
+    while (i < 3):
+        println(v)
+        v := g.b.sleft(chs(poke g.a))
+        i := i + 1
+
+fn in_a_foreach() ~:
+    let Guide g = Guide("abcd".repeat(8), "efgh".repeat(8))
+    let string v = g.a.trim()
+    foreach(i in 0..3):
+        println(i)
+        v := g.b.sleft(chs(poke g.a))
+    println(v)
+
+fn let_in_the_round() ~:
+    let Guide g = Guide("abcd".repeat(8), "efgh".repeat(8))
+    foreach(i in 0..3):
+        println(i)
+        let string v = g.a.trim()
+        v := g.b.sleft(chs(poke g.a))
+        println(v)
+
+fn in_one_arm() ~:
+    let Guide g = Guide("abcd".repeat(8), "efgh".repeat(8))
+    let string v = g.a.trim()
+    if (g.b.size() > 3):
+        v := g.b.sleft(chs(poke g.a))
+    println(v)
+
+fn read_in_one_arm() ~:
+    let Guide g = Guide("abcd".repeat(8), "efgh".repeat(8))
+    let string v = g.a.trim()
+    v := g.b.sleft(chs(poke g.a))
+    if (g.b.size() > 3):
+        println(v)
+    else:
+        println("x")
+    println(v)
+
+fn in_a_match_arm() ~:
+    let Guide g = Guide("abcd".repeat(8), "efgh".repeat(8))
+    let string v = g.a.trim()
+    match g.b.find("e"):
+        Maybe.Some(_) ->
+            v := g.b.sleft(chs(poke g.a))
+        Maybe.None -> println("none")
+    println(v)
+
+fn main() i32:
+    in_a_while()
+    next_round_rebinds()
+    next_round_reads()
+    in_a_foreach()
+    let_in_the_round()
+    in_one_arm()
+    read_in_one_arm()
+    in_a_match_arm()
+    return 0

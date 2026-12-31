@@ -15,7 +15,6 @@ ShirBody make
 ShirBody refill
   params : [(_0 "n": i32, Guaranteed)]
   locals : [_1 "s": string]
-  cond_moved : [_1]
   block  :
     Assign(LocalRef(_1), adopt Call(Free(@make), [(LocalRef(_0), Guaranteed)]), is_init: true)
     If(Binary(>, LocalRef(_0), Lit(0)), then: [ExprStmt(Call(Free(@eat), [(move LocalRef(_1), Owned)]))])

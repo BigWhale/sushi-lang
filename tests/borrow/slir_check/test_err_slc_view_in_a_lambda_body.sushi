@@ -1,0 +1,15 @@
+# The check of a view on SLIR runs on the function that the lowering cuts from a lambda: a
+# view of a captured owner, a change of that owner and a later read in the lambda body.
+# EXPECT_ERROR_CODES_EXACT: CE2412
+# EXPECT_STDERR_CONTAINS: "test_err_slc_view_in_a_lambda_body.sushi:11:9: error [CE2412]"
+# EXPECT_STDERR_CONTAINS: "test_err_slc_view_in_a_lambda_body.sushi:12:9"
+
+fn main() i32:
+    let string[] names = from(["ann".concat(""), "bob".concat("")])
+    let fn() -> i32 f = |~| -> i32:
+        let string x = names[0]
+        names.push("eve".concat(""))
+        println(x)
+        return 0
+    println(f())
+    return 0

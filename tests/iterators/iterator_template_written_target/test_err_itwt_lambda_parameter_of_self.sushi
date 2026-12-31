@@ -1,0 +1,17 @@
+# A lambda parameter written `Iterator@(T)` in a method of `extend@(T) Iterator@(T)` has owned
+# items. A call that gives it `self` fails in the copy for a receiver that lends its items,
+# and only there: CE2136, a user error and no internal error.
+# EXPECT_ERROR_CODES_EXACT: CE2136
+use <collections/iter>
+
+extend@(T) Iterator@(T) apply(poke self) bool:
+    let fn(poke Iterator@(T)) -> bool f = |poke Iterator@(T) it| it.next().is_some()
+    return f(poke self)
+
+fn main() i32:
+    let Iterator@(i32) r = 0..3
+    println(r.apply())
+    let string text = "a b".concat("")
+    let Iterator@(peek string) w = text.split_whitespace()
+    println(w.apply())
+    return 0

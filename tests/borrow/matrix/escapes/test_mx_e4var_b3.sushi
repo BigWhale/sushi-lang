@@ -1,0 +1,38 @@
+# Matrix cell E4varxB3. Escape: the view goes into a unit `var`. Base: B3 (the item of a `foreach`, a method that writes the owner).
+# The value that goes there is a clone, so the program is legal.
+# EXPECT_STDOUT_EXACT: "ann\nbob\n"
+# EXPECT_NO_LEAKS: true
+
+struct P:
+    string n
+    string m
+
+fn eat(nom string[] xs) i32:
+    return xs.len() as i32
+
+fn grow(poke string[] xs) ~:
+    xs.push("eve".concat(""))
+
+fn two(string a, i32 b) ~:
+    assert(b >= 0)
+    println(a)
+
+fn two2(i32 b, string a) ~:
+    assert(b >= 0)
+    println(a)
+
+fn fresh() string[]:
+    return from(["zed".concat("")])
+
+fn pick(peek string[] xs) peek string:
+    return xs[0]
+
+var string keep = ""
+
+fn main() i32:
+    let string[] names = from(["ann".concat(""), "bob".concat("")])
+    foreach(x in names.iter()):
+        keep := x.clone()
+        println(keep)
+    keep := ""
+    return 0

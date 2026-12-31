@@ -1,8 +1,7 @@
-"""Expression shape probes, and the readers of what reads out of a live owner.
+"""Expression shape probes of the borrow pass.
 
-`read_type`, `borrow_owner` and `view_receiver` read a SHIR node: the type of the value of
-a node, the owner (a local or a `var`) that a borrow of a place is counted on and that a
-binding into the place freezes, and the receiver of a container get-out.
+`read_type` and `view_receiver` read a SHIR node: the type of the value of a node, and the
+receiver of a container get-out. What a view of a value reads is `loans.loans_of`.
 """
 
 from __future__ import annotations
@@ -11,9 +10,9 @@ from typing import Optional, TYPE_CHECKING
 from sushi_lang.internals import errors as er
 from sushi_lang.internals.report import Span
 from sushi_lang.semantics.borrowed_return import call_sources
-from sushi_lang.semantics.places import Step, Walked, is_place_call, walk_place
+from sushi_lang.semantics.places import Step, walk_place
 from sushi_lang.semantics.method_effects import (
-    STRING_FAMILY, answers_view, gets_a_slot, is_string_byte_view, receiver_convention)
+    STRING_FAMILY, answers_view, is_string_byte_view, receiver_convention)
 from sushi_lang.semantics.generics.builtin_signatures import builtin_signature_of
 from sushi_lang.semantics.ownership import TypeClass
 from sushi_lang.semantics.param_modes import Convention
@@ -22,92 +21,13 @@ from sushi_lang.semantics.shir.callee import Builtin, Method
 from sushi_lang.semantics.shir.nodes import ShirNode
 from sushi_lang.semantics.shir.typeck_check import misses_an_answer
 from sushi_lang.semantics.typesys import Type, deref_type
-from .state import ANY_SLOT, BorrowState, Place
+from .state import BorrowState
 
 if TYPE_CHECKING:
     from . import BorrowChecker
-    from .state import Owner
 
 # A read through an owner crosses every step: a field, an element, a call's receiver, a `??`.
 OWNER_STEPS = Step.MEMBER | Step.INDEX | Step.CALL | Step.TRY
-
-
-def borrow_owner(checker: 'BorrowChecker', node: object) -> Optional[Owner]:
-    """The owner that a borrow of the SHIR place `node` is counted on, and that a binding
-    into `node` freezes: the root local, or the symbol of the global of the root `var`,
-    under each field step, each element and slice step, each `??` that reads it, and each
-    call whose answer is a view of its receiver (`view_receiver`) or that reads a borrowed
-    receiver through (`owner_walk`). None for a temporary.
-    The pass tracks whole owners, not the places in them. A `Take` that is no field take
-    is its place."""
-    walked = owner_walk(checker, node)
-    if isinstance(walked.node, e.StorageRef):
-        return storage_state(checker, walked.node).local
-    return walked.local
-
-
-def field_path(checker: 'BorrowChecker', node: object) -> tuple[str, ...]:
-    """The names of the fields under the owner of `node` (`borrow_owner`), from the owner
-    out, to the first step that is no field: an element, a slice or a view call reads as
-    any part of its base. The place of a change and of a view under one owner
-    (`OwnerChange.reaches`); SLIR keeps the same place in a region (`slir.places.root_of`)."""
-    walked = owner_walk(checker, node)
-    if not isinstance(walked.node, (e.LocalRef, e.StorageRef)):
-        return ()
-    names: list[str] = []
-    for step in reversed(walked.path):
-        if not isinstance(step, e.Field):
-            break
-        names.append(step.name)
-    return tuple(names)
-
-
-def place_under_owner(checker: 'BorrowChecker', node: object) -> Place:
-    """The place of `node` under its owner (`borrow_owner`), with its element steps. A slice
-    reads the storage of its base, so it is no step. A call of a slot (`m.get(k)`,
-    `o.get()`) is any part of an element, and any other call any part of its receiver."""
-    walked = owner_walk(checker, node)
-    if not isinstance(walked.node, (e.LocalRef, e.StorageRef)):
-        return Place()
-    steps: list[str] = []
-    for step in reversed(walked.path):
-        if isinstance(step, e.Field):
-            steps.append(step.name)
-        elif isinstance(step, e.Index):
-            steps.append(ANY_SLOT)
-        elif not isinstance(step, e.Slice):
-            return Place((*steps, ANY_SLOT) if _reads_a_slot(checker, step) else tuple(steps))
-    return Place(tuple(steps), exact=True)
-
-
-def _reads_a_slot(checker: 'BorrowChecker', step: e.ShirExpr) -> bool:
-    if not isinstance(step, e.Call):
-        return False
-    resolved = checker.answers().callee_of(step.shir_id)
-    callee = resolved.callee if resolved is not None else None
-    return isinstance(callee, Builtin) and (gets_a_slot(callee.method) or is_place_call(step))
-
-
-def names_an_owner(checker: 'BorrowChecker', node: object) -> bool:
-    """Whether the walk of `borrow_owner` ends at a name: a local, a constant or a `var`."""
-    return isinstance(owner_walk(checker, node).node, (e.LocalRef, e.ConstRef, e.StorageRef))
-
-
-def owner_walk(checker: 'BorrowChecker', node: object) -> Walked:
-    """The one walk from a value to what it reads out of. It crosses each field, element
-    and slice step, each `??`, each call whose answer is a view of its receiver
-    (`view_receiver`: a container get-out, a string view method) and each read-through
-    `or_err` (`consume.read_through_receiver`: an owned receiver goes into the call). It
-    ends at a name, at a call with a `peek` return (`it.next()` included, whose owners
-    `call_owners` gives), or at a temporary. SLIR walks the same steps
-    (`slir/lower_views._root_of_view`)."""
-    from .consume import read_through_receiver
-    if isinstance(node, e.Take):
-        node = node.place
-    return walk_place(node, OWNER_STEPS, crosses_call=lambda call: (
-        checker.answers().sources_of(call.shir_id) is None
-        and (view_receiver(checker, call) is not None
-             or read_through_receiver(checker, call) is not None)))
 
 
 def changes_what_it_reads(checker: 'BorrowChecker', node: object) -> bool:
@@ -116,7 +36,8 @@ def changes_what_it_reads(checker: 'BorrowChecker', node: object) -> bool:
     with a `peek` return that ends the path, and the same for each source of that call.
     Another argument, as a bound of a slice, is not read here: it can change a local that the
     view does not read, and the freeze of the owner refuses a change of it (CE2412)."""
-    walked = owner_walk(checker, node)
+    from .loans import read_walk
+    walked = read_walk(checker, node)
     if any(_writes_an_operand(checker, step) for step in (*walked.path, walked.node)
            if isinstance(step, e.Call)):
         return True
@@ -139,8 +60,9 @@ def _writes_an_operand(checker: 'BorrowChecker', call: e.Call) -> bool:
 def reads_a_refused_write(checker: 'BorrowChecker', node: object) -> bool:
     """Whether the place `node` goes through a call that writes its receiver and that the
     write gate refused (`m.get_or_insert(k, v)` on a read-only map)."""
+    from .loans import read_walk
     return any(step.shir_id in checker.refused_writes
-               for step in owner_walk(checker, node).path)
+               for step in read_walk(checker, node).path)
 
 
 def view_receiver(checker: 'BorrowChecker', node: object) -> Optional[e.ShirExpr]:
@@ -201,8 +123,9 @@ def read_through_call(checker: 'BorrowChecker', node: object) -> Optional[e.Shir
 
 
 def owner_state(checker: 'BorrowChecker', node: object) -> Optional[BorrowState]:
-    """The state of the owner that a borrow of `node` is counted on (`borrow_owner`)."""
-    owner = borrow_owner(checker, node)
+    """The state of the owner that a borrow of `node` is counted on (`loans.owner_of`)."""
+    from .loans import owner_of
+    owner = owner_of(checker, node)
     return checker.borrow_state.get(owner) if owner is not None else None
 
 

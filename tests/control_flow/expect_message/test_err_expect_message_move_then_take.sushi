@@ -1,0 +1,16 @@
+# The message of an `expect` takes `s` with `nom`. A later `let` that takes the whole
+# local with `nom` is CE2405: the local was moved. The path holds it taken, so the `nom` of
+# the `let` gives no second error (CE2446), as after a move in an `assert` message.
+# EXPECT_ERROR_CODES_EXACT: CE2405
+
+fn msg(nom string[] s) string:
+    return s[0].concat("")
+
+fn main() i32:
+    let string[] s = from(["no".concat("")])
+    let Maybe@(i32) m = Maybe.Some(7)
+    let i32 x = m.expect(msg(nom s))
+    println(x)
+    let string[] t = nom s
+    println(t[0])
+    return 0

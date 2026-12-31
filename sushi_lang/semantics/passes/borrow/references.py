@@ -3,9 +3,8 @@
 A reference `let` (`let peek T x = <place>`, `let poke T x = <place>`, #409) and a `peek` or
 `poke` binder of a pattern (#300, #788) point INTO a place. The state of each keeps its
 reference type, so a write through a `peek` reference is CE2408 and a consuming use of a
-reference is CE2411. Each freezes the root of its place, its owner, to its last use: a
-change of the owner before a later use is CE2412, and the reference has a region row
-(`regions.py`). One `poke` reference of an owner at a time (CE2403), and no `peek` reference
+reference is CE2411. Each records the root of its place, its owner, as a loan: a change
+of the owner before a later use is CE2412, by the check of a view on SLIR (`slir/borrowck/`). One `poke` reference of an owner at a time (CE2403), and no `peek` reference
 beside a `poke` one (CE2407); the binders of one pattern that point into disjoint slots
 share. A `poke` reference into a place that a `peek` reference roots is CE2408.
 
@@ -33,20 +32,17 @@ from sushi_lang.semantics.typesys import BorrowMode, BuiltinType, ReferenceType
 
 from . import arms, frame_storage
 from .borrows import borrow_of_constant
-from .consume import owners_of_owner, owners_of_root, places_through, view_owners
 from .diagnostics import spelled
 from .pattern_takes import owns_scrutinee
-from .reads import (
-    borrow_owner, field_path, place_under_owner, read_type, reads_a_refused_write,
-    view_receiver)
-from .regions import note_binder, note_part_view
+from .loans import keep_view, loans_of, owner_of, seen_through
+from .reads import read_type, reads_a_refused_write, view_receiver
+from .kinds import BindingKind, row_of
 from .state import (
-    ANY_SLOT, BorrowState, HeldPlace, Place, TemporaryOwner, places_overlap, record_owners)
-from .writes import check_owner_not_borrowed, check_place_not_borrowed, reject_readonly_write
+    ANY_SLOT, BorrowState, HeldPlace, Place, TemporaryOwner, owners_of, record_loans)
+from .writes import reject_readonly_write
 
 if TYPE_CHECKING:
     from sushi_lang.semantics.shir.ids import LocalId
-    from sushi_lang.semantics.shir.nodes import ShirBlock
 
     from . import BorrowChecker
     from .state import Owner
@@ -62,37 +58,32 @@ def check_let_reference(checker: 'BorrowChecker', node: s.Assign, local: LocalId
     state = BorrowState(name=checker.name_of(local), local=local,
                         var_type=None if ty is None else ReferenceType(ty, mode),
                         bound_at_span=node.loc, declared_at_span=node.loc,
-                        is_let_reference=True)
+                        kind=BindingKind.LET_REFERENCE)
     if isinstance(value, e.Borrow):
         arms.check(checker, value.place)
         frame_storage.note_reference(checker, state, value.place)
     checker.declare(state)
-    checker.block_locals[-1].append(local)
     if not isinstance(value, e.Borrow) or borrow_of_constant(checker, value.place, mode):
-        note_part_view(checker, state)
+        keep_view(checker, state)
         return
     freeze_reference(checker, state, value.place, node.loc, writes=True)
-    note_part_view(checker, state)
+    keep_view(checker, state)
 
 
 def freeze_reference(checker: 'BorrowChecker', state: BorrowState, place: e.ShirExpr,
-            span: Optional[Span], *, writes: bool,
-            siblings: frozenset[Owner] = frozenset(), rebind: bool = False,
-            frame: Optional[list[tuple[Owner, Owner]]] = None,
-                     bound_at: Optional[Span] = None, is_item: bool = False,
+                     span: Optional[Span], *, writes: bool,
+                     rebind: bool = False, is_item: bool = False,
                      parts: Sequence[Place] = (Place(exact=True),)) -> bool:
-    """Freeze the owner of `place` and its own owners (`view_owners`) for the reference
-    `state`, after the gates of the second reference and, for a `poke`, of the read-only
-    root. `writes`: a `poke` changes the owner for each view of it, but not for the
-    `siblings`; a `poke` into a `let`-borrow always passes the write gate. `rebind`: the
-    `poke` can only rebind the name of its owner (`reject_readonly_write`). `bound_at` is
-    where the owner records the binding, when that is not `span`. `is_item`: the reference is
-    an item of the walk of `place`, which passed the write gate, and it writes an element.
+    """Freeze the owner of `place` and what a view of it reads (`loans_of`) for the reference
+    `state`, after the gate of a `poke` of the read-only root. `writes`: a `poke` writes the
+    owner; a `poke` into a `let`-borrow always passes the write gate. `rebind`: the
+    `poke` can only rebind the name of its owner (`reject_readonly_write`). `is_item`: the
+    reference is an item of the walk of `place`, which passed the write gate, and it writes an element.
     `parts` are the places of a binder under `place` (`bindings.binder_parts`). False when a
     gate refuses the reference, which then freezes nothing."""
     if reads_a_refused_write(checker, place):
         return False
-    owner = borrow_owner(checker, place)
+    owner = owner_of(checker, place)
     owner_state = checker.borrow_state.get(owner) if owner is not None else None
     if owner is None or owner_state is None:
         return True
@@ -101,45 +92,22 @@ def freeze_reference(checker: 'BorrowChecker', state: BorrowState, place: e.Shir
         if pokes_through_a_peek(state, owner_state):
             reject_poke_through_peek(checker, owner_state, span)
             return False
-        if (writes or owner_state.is_let_borrow) and not is_item and reject_readonly_write(
+        gated = writes or row_of(owner_state).views_owner_storage
+        if gated and not is_item and reject_readonly_write(
                 checker, owner, span, "take a `poke` binding",
                 receiver=_owner_place(checker, place), rebind=rebind):
             return False
-    if reject_a_second_writer(checker, owner_state, is_poke, span, siblings):
-        return False
     if is_poke:
         owner_state.lend_for_write()
-    target = _target_place(checker, place, is_item)
-    if is_poke and writes and is_item:
-        check_place_not_borrowed(checker, HeldPlace(owner, target), span, "take `poke`",
-                                 spared=siblings)
-    elif is_poke and writes:
-        # A writer invalidates every value binding read out of the owner, as `f(poke x)`
-        # does (#242). A `poke` into a slot that a get-out reads moves no storage of the
-        # container; `get_or_insert` can move the buckets.
-        check_owner_not_borrowed(checker, owner, span, "take `poke`",
-                                 place=_owner_place(checker, place),
-                                 moves_storage=slot_receiver(checker.answers(), place) is None,
-                                 spared=siblings)
-    record_owners(checker.borrow_state, state, view_owners(checker, owner), bound_at or span,
-                  checker._scope_binding_borrows[-1] if frame is None else frame,
-                  [held for part in parts
-                   for held in places_through(checker, owner, target.then(part))])
-    state.spares |= siblings
-    state.extra_owners = tuple(dict.fromkeys(
-        (*state.extra_owners, *(extra for extra in owners_of_owner(checker, owner)
-                                if extra in state.borrows_from))))
-    return True
-
-
-def _target_place(checker: 'BorrowChecker', place: e.ShirExpr, is_item: bool) -> Place:
-    """The place that a reference into `place` points at: an element of the container of a
-    walk, the payload of an `Own`, the slot of a container, or the place itself."""
     reached = _owner_place(checker, place)
-    target = place_under_owner(checker, reached)
-    if is_item or reached is not place:
-        return target.then(Place((ANY_SLOT,), exact=True))
-    return target
+    step = Place((ANY_SLOT,), exact=True) if is_item or reached is not place else Place(exact=True)
+    loans = tuple(HeldPlace(held.owner, held.place.then(step).then(part)) for part in parts
+                  for held in seen_through(checker, reached, loans_of(checker, reached)))
+    record_loans(checker.borrow_state, state, loans)
+    state.extra_owners = tuple(dict.fromkeys(
+        (*state.extra_owners, *(extra for extra in owners_of(loans)
+                                if extra != owner and extra in state.borrows_from))))
+    return True
 
 
 def _owner_place(checker: 'BorrowChecker', place: e.ShirExpr) -> e.ShirExpr:
@@ -156,13 +124,11 @@ def _owner_place(checker: 'BorrowChecker', place: e.ShirExpr) -> e.ShirExpr:
 
 def declare_reference_binders(checker: 'BorrowChecker', node: s.Match,
                               references: Iterable[tuple[LocalId, BorrowMode, Optional[Span]]],
-                              roots: dict[LocalId, tuple[e.ShirExpr, ...]], body: ShirBlock,
-                              frame: list[tuple[Owner, Owner]],
+                              roots: dict[LocalId, tuple[e.ShirExpr, ...]],
                               parts: dict[tuple[LocalId, int], tuple[Place, ...]]) -> None:
     """Declare each `peek` or `poke` binder of an arm: a reference into its payload, which
-    freezes the owner of each of its roots (the scrutinee, or the part of an in-place tuple
-    literal, one for each alternative of `|`) to its last use in the arm `body`, whatever
-    the type of the payload. A match that only borrows its root needs a place there
+    records the owner of each of its roots (the scrutinee, or the part of an in-place tuple
+    literal, one for each alternative of `|`), whatever the type of the payload. A match that only borrows its root needs a place there
     (CE2404): a name, a field or an element chain off one, or a get-out of a slot on one
     that is the whole scrutinee (`slot_receiver`); and a `poke` binder writes it. A match
     that owns its root freezes a local that it takes, and records a temporary. An owner
@@ -175,7 +141,8 @@ def declare_reference_binders(checker: 'BorrowChecker', node: s.Match,
         ty = checker.local_type(local)
         state = BorrowState(name=checker.name_of(local), local=local,
                             var_type=ReferenceType(ty, mode) if ty is not None else None,
-                            is_borrow_param=True, declared_at_span=at, bound_at_span=at)
+                            kind=BindingKind.REFERENCE_BINDER, declared_at_span=at,
+                            bound_at_span=at)
         checker.declare(state)
         for root in roots.get(local, (node.scrutinee,)):
             borrowed = not node.consumes and (not owns_scrutinee(checker, node, root)
@@ -184,18 +151,17 @@ def declare_reference_binders(checker: 'BorrowChecker', node: s.Match,
                     root is node.scrutinee and slot_receiver(checker.answers(), root)):
                 checker.err.emit(er.ERR.CE2404, at, expr=spelled(checker, root))
             elif borrowed or isinstance(root, e.LocalRef):
-                owner = borrow_owner(checker, root)
+                owner = owner_of(checker, root)
                 if owner not in refused and not freeze_reference(
                         checker, state, root, at, writes=not node.consumes,
-                        siblings=_siblings(checker, local, root, roots),
-                        rebind=_is_a_primitive_name(checker, root), frame=frame,
+                        rebind=_is_a_primitive_name(checker, root),
                         parts=_parts_in_the_slot(checker, root, parts[local, id(root)])):
                     refused.add(owner)
             else:
-                record_owners(checker.borrow_state, state,
-                              (owner for owner in owners_of_root(checker, root)
-                               if isinstance(owner, TemporaryOwner)), at, frame)
-        note_binder(checker, state, body)
+                record_loans(checker.borrow_state, state,
+                             tuple(held for held in loans_of(checker, root)
+                                   if isinstance(held.owner, TemporaryOwner)))
+        keep_view(checker, state)
 
 
 def _parts_in_the_slot(checker: 'BorrowChecker', root: e.ShirExpr,
@@ -215,21 +181,6 @@ def _is_a_primitive_name(checker: 'BorrowChecker', root: e.ShirExpr) -> bool:
             and checker.types.type_class(ty) is not TypeClass.MOVE)
 
 
-def _siblings(checker: 'BorrowChecker', local: LocalId, root: e.ShirExpr,
-              roots: dict[LocalId, tuple[e.ShirExpr, ...]]) -> frozenset[Owner]:
-    """The binders of the pattern that point into no storage of `local` at `root`: the slots
-    of one root are disjoint, and two roots of a tuple literal can name one storage
-    (`match (m, m):`)."""
-    owner, path = borrow_owner(checker, root), field_path(checker, root)
-
-    def apart(other: e.ShirExpr) -> bool:
-        return (other is root or borrow_owner(checker, other) != owner
-                or not places_overlap(field_path(checker, other), path))
-
-    return frozenset((local, *(binder for binder, held in roots.items()
-                               if all(apart(other) for other in held))))
-
-
 def _reads_a_name(checker: 'BorrowChecker', expr: e.ShirExpr) -> bool:
     """Whether `expr` reads storage that a name keeps, through each `??`, each get-out and
     each `or_err` of a plain payload too: a copy of such a payload is no storage of the
@@ -243,33 +194,6 @@ def _reads_a_name(checker: 'BorrowChecker', expr: e.ShirExpr) -> bool:
     walked = walk_place(expr, Step.MEMBER | Step.INDEX | Step.TRY | Step.CALL,
                         crosses_call=crosses)
     return isinstance(walked.node, (e.LocalRef, e.StorageRef, e.ConstRef))
-
-
-def reject_a_second_writer(checker: 'BorrowChecker', owner_state: BorrowState, is_poke: bool,
-                           span: Optional[Span],
-                           siblings: frozenset[Owner] = frozenset()) -> bool:
-    """Report a reference beside a live one of the same owner that excludes it; True when
-    reported. `poke` beside `poke` is CE2403, a mix is CE2407, and two `peek` references
-    share. `siblings` are the binders of the same pattern that point into disjoint
-    storage (`_siblings`)."""
-    for bound_local, bound_span in list(owner_state.binding_borrows):
-        bound = checker.borrow_state.get(bound_local)
-        if bound_local in siblings or bound is None \
-                or bound.invalidated_at is not None \
-                or not isinstance(bound.var_type, ReferenceType):
-            continue
-        if bound.var_type.is_poke():
-            code = er.ERR.CE2403 if is_poke else er.ERR.CE2407
-        elif is_poke:
-            code = er.ERR.CE2407
-        else:
-            continue
-        diag = checker.err.emit_with(code, span, name=owner_state.name)
-        if bound_span is not None:
-            diag.note_at(f"'{bound.name}' binds it here", bound_span)
-        diag.emit()
-        return True
-    return False
 
 
 def pokes_through_a_peek(state: BorrowState, owner_state: BorrowState) -> bool:

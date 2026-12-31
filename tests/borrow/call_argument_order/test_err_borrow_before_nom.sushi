@@ -5,7 +5,7 @@
 use <collections/strings>
 
 fn keep(string v, nom string[] dst) i32:
-    return v.len() + dst.len()
+    return (v.len() + dst.len()) as i32
 
 fn main() i32:
     let string s = "abc"

@@ -852,15 +852,7 @@ The check of a generic template builds its instances over an opaque type paramet
 
 **Message:** `the check of the template '{template}' did not report a fault that a copy of it reports: [{original}] {message}`
 
-A generic template is checked one time, where it is written. Its copies then report only what each instance decides: an error type for a type argument in an error position, a lambda parameter that owns for this type argument, a call that gives an iterator to a `peek T` return ([CE2447](#ce2447)), and a call that gives a borrowed iterator to a parameter with `T: Clone` ([CE2448](#ce2448)). Every other rule ran on the template. A copy that reports another error has found a fault that the template check did not find. This is a fault in the compiler. The text holds the code and the message that the copy reported, so you can still see the fault. Please report the program.
-
-### CE0150 {#ce0150}
-
-**Error** · internal
-
-**Message:** `the borrow pass has no move location for the moved variable '{name}'`
-
-A use-after-move error ([CE2405](#ce2405), [CE2435](#ce2435)) is relational: it shows the use, and a note shows where the value moved. The borrow pass records the location with the moved flag, and every branch join and loop join keeps the two together. A moved variable with no location means that a path set the flag and lost the location. This is a fault in the compiler, not in the program; please report the program.
+A generic template is checked one time, where it is written. Its copies then report only what each instance decides: an error type for a type argument in an error position, a lambda parameter that owns for this type argument, a call that gives an iterator to a `peek T` return ([CE2447](#ce2447)), and a function value that leaves the copy at an iterator type ([CE2093](#ce2093)). Every other rule ran on the template. A value that owns itself and borrows never binds a type parameter ([CE2449](#ce2449)), so no call gives a copy one. A copy that reports another error has found a fault that the template check did not find. This is a fault in the compiler. The text holds the code and the message that the copy reported, so you can still see the fault. Please report the program.
 
 ### CE0151 {#ce0151}
 
@@ -1666,6 +1658,8 @@ A first-class function value must match the expected function type exactly: same
 
 A top-level function is a function value. A generic function is a function value only where the position states a function type that solves its type arguments: a typed `let` (`let fn(i32) -> i32 g = identity`), a parameter of a function type, or a typed field. A position that states no function type (a `print` argument, a parameter of an unsolved generic callee), or a function type that does not solve the type arguments, is this error. An extension method, a perk method, an FFI external and a variadic function are not function values; a variadic function has no function type.
 
+A call of a function value can give a lent iterator to each parameter of an iterator type, and no call can refuse it at a type parameter of the function ([CE2449](#ce2449)). So a generic function whose parameter is written as `T`, in each mode, is no value at a function type that makes that parameter an iterator: `let fn(peek Iterator@(i32)) -> i32 f = look` with `fn look@(T)(peek T x) i32` is this error, also when the program only gives it an owned iterator. Write the parameter as `Iterator@(...)`. In a copy of a template, the error applies only to a value that leaves the copy: a value that the copy returns, stores in a field or in a unit variable, gives to a call, binds to a second name or captures. A value that the copy binds to one name and only calls is legal.
+
 ### CE2094 {#ce2094}
 
 **Error** · type
@@ -2068,6 +2062,24 @@ A `List@(T)` lends its elements as a `T[]` at a receiver that no method of the `
 - ``call the function with `(...)` ``
 
 A statement that is only a name or a place reads a value that nothing uses: a local, a parameter, a constant, a `var`, a function name with no call (`f`), a field (`p.n`), an element (`b[0]`), a tuple element (`t.0`) and a slice (`b[0..1]`), with or without parentheses, and a `peek` or a `poke` of one. The inline body of a `match` arm is a statement too, so `1 -> b` is this error. The line is a mistake each time: a call without its `(...)`, or a value that the writer forgot to use. The owner keeps the value, so a statement that also dropped it freed it two times; before this code the program compiled and stopped at run time (#1652). A statement that makes a new value stays legal, and frees it: a call, a `??`, an operator and a literal (`_ -> 0`). A name or a field that does not exist has its own error only. A part of a new value (`make().n`) is this error too, although the call has an effect: write the call alone to keep it. Use the value, or remove the name or the place.
+
+### CE2136 {#ce2136}
+
+**Error** · type
+
+**Message:** `the copy of '{method}' for the receiver '{receiver}' fails, because the receiver lends its items: {message}`
+
+In a method of `extend@(T) Iterator@(T)`, `T` is the value type of the item in each item mode. So a written `Iterator@(T)` has owned items: it can hold `self.clone_each()` in each copy. The template is checked one time, with a `self` whose items are owned. A receiver that lends its items (`Iterator@(peek string)`) is another type, so a place where the body gives `self` to a written `Iterator@(T)` fails only in the copy for that receiver: an argument of a generic function with an `Iterator@(U)` parameter, of a function value, or of a method parameter. The text gives the fault of the copy.
+
+```sushi
+fn count@(U)(nom Iterator@(U) it) i32:
+    ...
+
+extend@(T) Iterator@(T) n(nom self) i32:
+    return count(nom self)    # CE2136 in the copy for Iterator@(peek string)
+```
+
+A binding of `self` has the type of `self` in each copy, so `let peek Iterator@(T) c = self` is legal (#1657). Until #1657 this fault was the internal error [CE0149](#ce0149). Call the method on an iterator with owned items (`.clone_each()`).
 
 ## CE24xx: Borrow and reference errors {#ce24xx}
 
@@ -2535,32 +2547,34 @@ A `let` initializer, the value of a destructuring `let` and a `return` take a wh
 
 **Help:** `use the iterator in place, or give the function the container that the iterator walks`
 
-A `peek T` return gives a view of a value that the caller keeps. An iterator has a position that changes, so an answer that is an iterator owns its state, and a body cannot return a borrowed one ([CE2411](#ce2411) in a concrete function; see [the borrow model](design/borrow-model.md), S10h). The type argument is judged from the signature at each call, with a note at the return type of the template. `T` is no iterator and no `Result` of one, in `peek T`, `peek T | E` and `peek (Result@(T, E))`. A struct, a tuple, a `Maybe` or an array that holds an iterator is legal: the answer is a view. A clone in the body does not help, because a clone is an owned value and no borrow of a source ([CE2443](#ce2443)).
+A `peek T` return gives a view of a value that the caller keeps. An iterator has a position that changes, so an answer that is an iterator owns its state, and a body cannot return a borrowed one ([CE2411](#ce2411) in a concrete function; see [the borrow model](design/borrow-model.md), S10h). The type argument is judged from the signature at each call, with a note at the return type of the template. `T` is no iterator and no `Result` of one, in `peek T`, `peek T | E` and `peek (Result@(T, E))`. A struct, a tuple, a `Maybe` or an array that holds an iterator is legal: the answer is a view. A clone in the body does not help, because a clone is an owned value and no borrow of a source ([CE2443](#ce2443)). The rule is not that of [CE2449](#ce2449): it refuses an iterator that owns its storage too.
 
-### CE2448 {#ce2448}
+### CE2449 {#ce2449}
 
 **Error** · borrow
 
-**Message:** `'{name}' is a borrowed iterator, and the parameter '{param}' can keep a clone of it`
+**Message:** `'{name}' owns itself and borrows, so it cannot bind the type parameter '{type_param}'`
 
-**Help:** `` clone the container first, so that the iterator owns the copy it walks; a callee that only walks its clone can write `Iterator@(...)` as the type of the parameter ``
+**Help:** `` write the parameter as `Iterator@(...)`, or clone the container first, so that the iterator owns the copy it walks ``
 
-A clone of an iterator has its own position, but it borrows what the iterator borrows (see [iteration](design/iteration.md), ruling 10). A generic function with `T: Clone` can keep or return a clone of its parameter `T a`, so the call refuses a borrowed iterator there: the clone could live longer than the storage that it reads. The error is at the argument, with a note at the parameter of the template. The rule is for a parameter that is not `nom`, with the written type `T` or `Result@(T, E)`, `peek` and `poke` included, also when the body only walks the clone. An iterator that owns its storage is legal there, and its clone is an independent value.
+A lent iterator (`names.iter()`) owns its cursor, and it borrows the storage that it walks. Its type does not say that it borrows: `Iterator@(peek string)` is also the type of an iterator that owns all that it walks. A template is checked one time, with each type parameter as a type that the check knows nothing about, so its body can keep, clone, store and return a `T`. That is correct for an owner, and a memory fault for a value that borrows. So such a value cannot bind a type parameter: a parameter written as `T`, in each mode (plain, `peek`, `poke`, `nom`), or as `Result@(T, E)`, of a function, a method, a static and the target of a method. The error is at the argument, with a note at the parameter of the callee. An iterator that owns its storage and a `string` are legal there.
 
 ```sushi
 use <collections/iter>
 
-fn dup@(T: Clone)(T a) T:
-    return a.clone()
+fn count_items(Iterator@(peek string) items) i32:
+    let i32 n = 0
+    foreach(_ in items.clone()):
+        n := n + 1
+    return n
 
 fn main() i32:
-    let string text = "a b c".concat("")
-    foreach(w in dup(text.clone().split_whitespace())):    # owns its text: legal
-        println(w)
+    let string[] names = from(["a", "b"])
+    println(count_items(names.iter()))    # the parameter knows that it borrows: legal
     return 0
 ```
 
-`dup(text.split_whitespace())` borrows `text`, so it is CE2448. A function value of such a function at an iterator type is [CE2093](#ce2093).
+With `fn count@(T)(T items) i32`, `count(names.iter())` is CE2449. A construction of a generic struct or enum refuses a lent iterator with [CE2411](#ce2411): a field is a place that does not know that its value borrows. A function value whose parameter is written as `T` at an iterator type is [CE2093](#ce2093): a call of the value can give it a lent iterator. A copy of a template can take such a value only when the value stays in the copy.
 
 ## CE25xx: Result, Maybe and conversion errors {#ce25xx}
 

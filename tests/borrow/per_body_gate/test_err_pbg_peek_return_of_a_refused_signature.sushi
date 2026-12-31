@@ -1,0 +1,30 @@
+# EXPECT_ERROR_CODES_EXACT: CE2001, CW1001, CE2405
+#
+# The signature of `first`, a function with a `peek` return, names an unknown type. `user`
+# calls it, so `user` does not lower and gives no internal error. The use after a move in
+# `spend` is reported.
+
+struct Pair:
+    string a
+    string b
+
+fn first(peek Pair p, Missing m) peek string:
+    return p.a
+
+fn eat(nom string text) ~:
+    println(text)
+
+fn spend() ~:
+    let string text = "{1} towels"
+    eat(nom text)
+    println(text)
+
+fn user() ~:
+    let Pair p = Pair(a: "x".clone(), b: "y".clone())
+    let string s = first(peek p, 1)
+    println(s)
+
+fn main() i32:
+    user()
+    spend()
+    return 0

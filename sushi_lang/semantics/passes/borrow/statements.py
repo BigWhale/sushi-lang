@@ -1,8 +1,8 @@
 """The statement arms of the borrow pass over SHIR (docs/design/ir.md 7.5, 7.9).
 
 `check_block` checks the statements of one block in the written order, each through the
-table of the pass (`arms.ARMS`), and releases the `let`-borrows that the block opened. The
-borrows of a statement end with the statement (`clear_borrows`).
+table of the pass (`arms.ARMS`). The borrows of a statement end with the statement
+(`clear_borrows`).
 
 An `Assign` of a local is a `let` (`is_init`) or a rebind. A `let` BINDS: it declares the
 local, then takes its value by the decision of a consuming use (`bind`). A rebind
@@ -22,10 +22,7 @@ condition and then its body in each of two rounds (`check_loop_body`): the paths
 `continue` and of the end of the body go round the back edge, and the paths of a `break`
 leave the loop. A counted loop reads the bounds of its range once, and declares its binder
 as a read-only view before its body. A direct walk has its own arm (`walks.py`). A loop over
-an `IteratorValue` or a `Protocol` too. The end of a block that the path
-reaches, a `return`, a `break` and a `continue` are exits of the blocks that they leave
-(`flow.record_exit`), and a rebind is an exit of the old value of its local
-(`flow.record_rebind`).
+an `IteratorValue` or a `Protocol` too.
 """
 
 from __future__ import annotations
@@ -45,44 +42,35 @@ from sushi_lang.semantics.shir.nodes import ShirBlock
 from sushi_lang.semantics.shir.ownership_check import views_a_taken_iterator
 from sushi_lang.semantics.shir.paths import reached_statements, terminates
 from sushi_lang.semantics.shir.tuple_scrutinee import (
-    Part, in_place_parts, leaf_items, leaves, whole_binders, written_leaves)
-from sushi_lang.semantics.shir.walk import walk
+    Part, in_place_parts, leaf_items, leaves, whole_binders)
 from sushi_lang.semantics.typesys import ReferenceType
 
 from . import arms, frame_storage
 from .bindings import (
-    bare_binders, binder_parts, declare_bare_binders, reference_binders, release_binding_borrow)
+    bare_binders, binder_parts, declare_bare_binders, reference_binders)
 from .pattern_takes import (
     declare_taken_binders, hold_lent_payload, owns_scrutinee, reject_partial_take,
     reject_take_from_a_borrow, taken_binders)
-from .borrowed_returns import (
-    borrowed_call, call_owners, check_borrowed_return, reject_view_of_temporary)
+from .borrowed_returns import check_borrowed_return, reject_view_of_temporary
 from .borrows import clear_borrows
-from .calls import read_in_order
 from .consume import (
-    bind, binds_a_bare_literal_string, consume, consume_named, decide, held_places,
-    owners_of_root, reject_part_of_temporary, settle_function_value, settle_rebound_function_value,
-    source_provenance, value_owners)
+    bind, binds_a_bare_literal_string, consume, consume_named, decide, reject_part_of_temporary,
+    settle_function_value, settle_rebound_function_value, source_provenance)
 from .diagnostics import emit_consume_of_borrow, emit_owned_store, spelled
-from .expressions import reject_a_use_after_the_change
-from .flow import (
-    FlowFacts,
-    LoopFrame,
-    record_exit,
-    record_rebind,
-    reinitialize,
-    restore_flow,
-    snapshot_flow,
-)
-from .iterators import adds_owned_storage, can_be_lent, is_lent_name, lent_owners
-from .reads import borrow_owner, changes_what_it_reads, owner_walk, read_type, view_receiver
+from .flow import FlowFacts, LoopFrame, restore_flow, snapshot_flow
+from .iterators import adds_owned_storage, is_lent_name
+from .loans import (
+    keep_view, note_view,
+    borrowed_call, can_be_lent, fresh_temporary_of, is_lent, loans_of, owner_of, read_walk,
+    seen_through)
+from .reads import changes_what_it_reads, read_type, view_receiver
 from .references import check_let_reference, declare_reference_binders
-from .regions import note_part_view, note_view
-from .state import BorrowState, ChangeCause, HeldPlace, Place, is_poke_reference, record_owners
+from .kinds import BindingKind, row_of
+from .state import (
+    BorrowState, HeldPlace, Place, owners_of, record_loans)
 from .takes import reject_marked_local
-from .var_calls import change_by_a_drop, change_by_the_end_of_blocks
 from .walks import check_direct_walk, check_value_walk
-from .writes import check_owner_not_borrowed, reject_readonly_write
+from .writes import reject_readonly_write
 
 if TYPE_CHECKING:
     from sushi_lang.semantics.shir.ids import LocalId
@@ -91,38 +79,16 @@ if TYPE_CHECKING:
     from .state import Owner
 
 
-def check_block(checker: 'BorrowChecker', block: ShirBlock,
-                declared: Sequence[LocalId] = (),
-                frozen: Sequence[tuple[Owner, Owner]] = ()) -> None:
-    """Check a block, releasing the `let`-borrows it opened on the way out. `declared` are
-    the locals of the block that come before its statements: the `nom` binders of an arm.
-    `frozen` are the owners that the binders of an arm froze, which the end of the arm
-    releases.
-
-    The walk reads each statement that a path reaches (`reached_statements`).
-    """
+def check_block(checker: 'BorrowChecker', block: ShirBlock) -> None:
+    """Check each statement of a block that a path reaches (`reached_statements`)."""
     if checker.body is None:
         er.raise_internal_error("CE0000", span=block.loc,
                                 detail="the borrow pass walks a block of no body")
-    checker._scope_binding_borrows.append(list(frozen))
-    checker.block_locals.append(list(declared))
-    checker.statement_at.append((block, 0))
-    try:
-        for index, statement in reached_statements(block, checker.body, checker.typeck):
-            checker.statement_at[-1] = (block, index)
-            errors = checker.err.errors
-            arms.check(checker, statement)
-            reject_marked_local(checker, statement, errors)
-        if not terminates(block, leaves_round=True, calls=checker.typeck):
-            record_exit(checker, len(checker.block_locals) - 1)
-            change_by_the_end_of_blocks(checker, len(checker.block_locals) - 1,
-                                        block.statements[-1].loc if block.statements
-                                        else block.loc)
-    finally:
-        checker.block_locals.pop()
-        checker.statement_at.pop()
-        for owner, binding in checker._scope_binding_borrows.pop():
-            release_binding_borrow(checker.borrow_state.get(owner), binding)
+    for _index, statement in reached_statements(block, checker.body, checker.typeck):
+        errors = checker.err.errors
+        moved = frozenset(n for n, st_ in checker.borrow_state.items() if st_.taken)
+        arms.check(checker, statement)
+        reject_marked_local(checker, statement, errors, moved)
 
 
 def check_assign(checker: 'BorrowChecker', node: s.Assign) -> None:
@@ -158,8 +124,6 @@ def _check_let(checker: 'BorrowChecker', node: s.Assign, local: LocalId) -> None
     frame_storage.note_value(checker, state, node.value)
     settle_function_value(checker, state, node.value)
     note_view(checker, node, state)
-    # The local is in its scope from here: an exit in its value comes before it.
-    checker.block_locals[-1].append(local)
 
 
 def _check_rebind(checker: 'BorrowChecker', node: s.Assign, local: LocalId) -> None:
@@ -171,28 +135,27 @@ def _check_rebind(checker: 'BorrowChecker', node: s.Assign, local: LocalId) -> N
     smaller = takes_a_smaller_view(checker, local, node.value)
     if _reject_readonly_rebind(checker, node.target, node.loc, node.value, smaller=smaller):
         return
-    errors = checker.err.errors
-    if smaller:
-        checker.borrow_state[local].named_change = None
     arms.check(checker, node.value)
-    _reject_a_write_after_the_change(checker, node.target)
-    # Replacing what the owner holds invalidates every binding reading out of it (#242).
-    check_owner_not_borrowed(checker, local, node.loc, "assign", place=node.target)
     if smaller:
         decide(checker, node.value, Provenance.BORROWED, TypeClass.MOVE)
-        checker.borrow_state[local].places += held_places(checker, node.value)
+        checker.borrow_state[local].places += loans_of(checker, node.value)
     else:
         consume(checker, node.value)
         _reject_owned_store(checker, node.target, node.loc, node.value, offered)
-    _drop_the_old_value(checker, node, local)
-    _reinitialize(checker, local)
-    state = checker.borrow_state.get(local)
+    state = _holds_a_new_value(checker, local)
     if state is not None:
         settle_rebound_function_value(checker, state, node.value)
         if not isinstance(state.var_type, ReferenceType):
             frame_storage.note_value(checker, state, node.value)
-    if smaller and checker.err.errors == errors:
-        _keep_the_change_of_the_value(checker, node, local)
+
+
+def _holds_a_new_value(checker: 'BorrowChecker', local: LocalId) -> Optional[BorrowState]:
+    """A rebind of the whole local, in an assignment or in a destructure, gives it a new value:
+    no path to here holds it taken (`BorrowState.taken`). The state of the local."""
+    state = checker.borrow_state.get(local)
+    if state is not None:
+        state.taken = False
+    return state
 
 
 def _reject_owned_store(checker: 'BorrowChecker', target: e.LocalRef, span: Optional[Span],
@@ -207,37 +170,12 @@ def _reject_owned_store(checker: 'BorrowChecker', target: e.LocalRef, span: Opti
         emit_owned_store(checker, target.local, span, value)
 
 
-def _keep_the_change_of_the_value(checker: 'BorrowChecker', node: s.Assign,
-                                  local: LocalId) -> None:
-    """A change that the new value of a view makes to an owner that it names is a change
-    while the view borrows: the region of the view has one owner set, from its `let` to its
-    last use (rule S9). So it ends the view again after the rebind, and the next use of the
-    view is CE2412 (#1616). A write through a live reference, and a call that writes a `var`
-    in its body, do not name the owner: the view takes its new value after them."""
-    state = checker.borrow_state[local]
-    change = state.named_change
-    if change is not None and not state.change_is_reported:
-        state.invalidated_at = change.span
-        state.invalidated_by = ChangeCause(change.owner, change.what, node.target.loc)
-
-
-def _drop_the_old_value(checker: 'BorrowChecker', node: s.Assign, local: LocalId) -> None:
-    """A rebind drops the old value of a local that still holds one of its own."""
-    state = checker.borrow_state.get(local)
-    if state is None or state.is_moved_on_every_path or state.holds_caller_value_on_every_path:
-        return
-    change_by_a_drop(checker, state.var_type, node.loc, f"assign to '{state.name}'")
-
-
 def _check_storage_rebind(checker: 'BorrowChecker', node: s.Assign) -> None:
     """`v := x` of a `var`: storage with an address of its own, so the rebind is legal in
     every body, and the value is a consuming use. The rebind drops the old value of a
-    `var` that owns, so it changes each `let`-borrow out of it (CE2412 at a later use)."""
+    `var` that owns: a later use of a view of it is the check of a view on SLIR (CE2412)."""
     arms.check(checker, node.value)
-    check_owner_not_borrowed(checker, checker.answers().global_of(node.target.shir_id),
-                             node.loc, "assign", place=node.target)
     consume(checker, node.value)
-    change_by_a_drop(checker, read_type(checker, node.target), node.loc, "assign")
 
 
 def takes_a_smaller_view(checker: 'BorrowChecker', local: LocalId,
@@ -250,7 +188,8 @@ def takes_a_smaller_view(checker: 'BorrowChecker', local: LocalId,
     change. A call that the view reads through and that writes an operand first
     (`m.get_or_insert(k, v)`, `f(poke s)`) answers no part of what the local views."""
     state = checker.borrow_state.get(local)
-    if (state is None or not state.is_let_borrow or state.is_lent_iterator
+    if (state is None or not row_of(state).views_owner_storage
+            or row_of(state).owns_value_and_borrows
             or isinstance(state.var_type, ReferenceType)):
         return False
     call = borrowed_call(checker, value)
@@ -260,7 +199,7 @@ def takes_a_smaller_view(checker: 'BorrowChecker', local: LocalId,
         return False
     if call is not None and not _answers_a_part(checker, value, call):
         return False
-    owners = set(value_owners(checker, value))
+    owners = set(owners_of(loans_of(checker, value)))
     return bool(owners) and owners - {local} <= {*state.borrows_from, *state.temporaries}
 
 
@@ -270,8 +209,8 @@ def _answers_a_part(checker: 'BorrowChecker', value: e.ShirExpr, call: e.Call) -
     it takes no iterator with `nom`: SLIR sees no read of the local in a taken iterator."""
     return (not views_a_taken_iterator(call, checker.answers())
             and all(isinstance(step, e.Slice) or view_receiver(checker, step) is not None
-                    for step in owner_walk(checker, value).path)
-            and call_owners(checker, call)[1] is None)
+                    for step in read_walk(checker, value).path)
+            and fresh_temporary_of(checker, loans_of(checker, call)) is None)
 
 
 def _reject_readonly_rebind(checker: 'BorrowChecker', target: e.LocalRef,
@@ -280,13 +219,9 @@ def _reject_readonly_rebind(checker: 'BorrowChecker', target: e.LocalRef,
     """The gates of a rebind of a local, before its value. `value` is None for a place of a
     destructure, which takes an element and never a literal. True when the rebind of a lent
     iterator is refused: that is the one fault, and the pass does not judge its value.
-    `smaller` is a rebind of a view local to a view of a part of its owners: it is legal,
-    and the write of the local is a use of it."""
+    `smaller` is a rebind of a view local to a view of a part of its owners: it is legal."""
     state = checker.borrow_state.get(target.local)
-    if state is None:
-        return False
-    if smaller:
-        reject_a_use_after_the_change(checker, target.local, target.loc)
+    if state is None or smaller:
         return False
     # THE gate, in the rebind position: a name that is a view of another value's storage
     # cannot be rebound, a name with storage of its own can. A `poke` reference is the
@@ -294,27 +229,12 @@ def _reject_readonly_rebind(checker: 'BorrowChecker', target: e.LocalRef,
     # the mode is for.
     refused = reject_readonly_write(checker, target.local, span, "rebind the name",
                                     rebind=True)
-    if refused and state.is_lent_iterator:
+    if refused and row_of(state).owns_value_and_borrows:
         return True
-    # The store goes through the pointer, so it is a USE of the reference: after a change
-    # of its owner it writes into storage the owner no longer holds.
-    if not refused and isinstance(state.var_type, ReferenceType):
-        reject_a_use_after_the_change(checker, target.local, target.loc)
     # Option B: RE-DERIVE, never inherit. A rebind can only CLEAR this flag, never set it
     # on a value that owns heap.
     state.owns_no_heap = binds_a_bare_literal_string(state.var_type, value)
     return False
-
-
-def _reinitialize(checker: 'BorrowChecker', local: LocalId) -> None:
-    """The rebind drops the old value, so it is an exit of that value: one moved on some
-    paths only needs the drop flag (`flow.record_rebind`). A rebind RE-INITIALIZES, so a
-    previous move no longer holds. The value was checked before, so `s := "{s}-x"` still
-    reports the moved `s`."""
-    record_rebind(checker, local)
-    state = checker.borrow_state.get(local)
-    if state is not None:
-        reinitialize(state)
 
 
 def _check_place_write(checker: 'BorrowChecker', node: s.Assign,
@@ -323,12 +243,8 @@ def _check_place_write(checker: 'BorrowChecker', node: s.Assign,
     place, and takes the value as a consuming use. The value is evaluated before the place."""
     _reject_readonly_place_write(checker, target, node.loc)
     arms.check(checker, node.value)
-    _read_written_place(checker, target)
-    # Replacing what the owner holds invalidates every binding reading out of it (#242).
-    check_owner_not_borrowed(checker, borrow_owner(checker, target), node.loc, "assign",
-                             place=target)
+    arms.check(checker, target)
     consume(checker, node.value)
-    change_by_a_drop(checker, read_type(checker, target), node.loc, "assign")
 
 
 def _reject_readonly_place_write(checker: 'BorrowChecker', target: e.Field | e.Index,
@@ -340,21 +256,7 @@ def _reject_readonly_place_write(checker: 'BorrowChecker', target: e.Field | e.I
         what = "assign to a field"
     else:
         what = "assign to an array element"
-    reject_readonly_write(checker, borrow_owner(checker, target), span, what, receiver=target.base)
-
-
-def _read_written_place(checker: 'BorrowChecker', target: e.Field | e.Index) -> None:
-    """The read of the place of a write, with its indexes, before the store."""
-    arms.check(checker, target)
-    _reject_a_write_after_the_change(checker, target)
-
-
-def _reject_a_write_after_the_change(checker: 'BorrowChecker', target: e.ShirExpr) -> None:
-    """CE2412 for a store through a `poke` reference when a part of the assignment changed
-    the owner of the reference: the store comes after the value and after each index."""
-    owner = borrow_owner(checker, target)
-    if is_poke_reference(checker.borrow_state.get(owner)):
-        reject_a_use_after_the_change(checker, owner, target.loc)
+    reject_readonly_write(checker, owner_of(checker, target), span, what, receiver=target.base)
 
 
 def check_destructure(checker: 'BorrowChecker', node: s.Destructure) -> None:
@@ -382,7 +284,7 @@ def check_destructure(checker: 'BorrowChecker', node: s.Destructure) -> None:
                  or reject_view_of_temporary(checker, node.value))):
         for _path, target in targets:
             if not isinstance(target, s.Place):
-                _declare_binder(checker, target, node, None)
+                _declare_binder(checker, target)
         clear_borrows(checker)
         return
     if borrowed:
@@ -397,16 +299,19 @@ def check_destructure(checker: 'BorrowChecker', node: s.Destructure) -> None:
             if isinstance(target.target, e.LocalRef):
                 _reject_owned_store(checker, target.target, target.target.loc,
                                     _written_part(node.value, path), offered)
-    owners = view_owners_of_value(checker, node.value) if borrowed else None
-    places = held_places(checker, node.value) if borrowed else ()
     for path, target in targets:
-        if not isinstance(target, s.Place):
+        if isinstance(target, s.Place):
+            continue
+        state = _declare_binder(checker, target)
+        if borrowed:
             part = Place(tuple(map(str, path)), exact=True)
-            _declare_binder(checker, target, node, owners,
-                            [HeldPlace(held.owner, held.place.then(part)) for held in places])
-    if not borrowed and _holds_a_discard(node.targets):
-        change_by_a_drop(checker, read_type(checker, node.value), node.loc,
-                         "drop the part that `_` stands for")
+            state.kind = BindingKind.LET_VIEW
+            state.bound_at_span = node.loc
+            record_loans(checker.borrow_state, state,
+                         tuple(HeldPlace(held.owner, held.place.then(part))
+                               for held in loans_of(checker, node.value)))
+            if checker.types.type_class(state.var_type) is TypeClass.MOVE:
+                keep_view(checker, state)
     clear_borrows(checker)
 
 
@@ -417,12 +322,6 @@ def _written_part(value: e.ShirExpr, path: tuple[int, ...]) -> e.ShirExpr:
             break
         value = value.parts[index]
     return value
-
-
-def _holds_a_discard(targets: Sequence[s.DestructureTarget]) -> bool:
-    return any(isinstance(target, s.Discard)
-               or isinstance(target, s.Nested) and _holds_a_discard(target.targets)
-               for target in targets)
 
 
 def _targets(targets: Sequence[s.DestructureTarget], prefix: tuple[int, ...] = ()
@@ -436,11 +335,6 @@ def _targets(targets: Sequence[s.DestructureTarget], prefix: tuple[int, ...] = (
         elif not isinstance(target, s.Discard):
             found.append(((*prefix, index), target))
     return found
-
-
-def view_owners_of_value(checker: 'BorrowChecker', value: e.ShirExpr) -> tuple:
-    """The owners that each binder of a borrowed value freezes."""
-    return value_owners(checker, value)
 
 
 def _reject_take_of_a_part(checker: 'BorrowChecker', node: s.Destructure,
@@ -460,29 +354,19 @@ def declare_binders(checker: 'BorrowChecker', node: s.Destructure) -> None:
     destructure is unknown in a body with an error of typecheck (docs/design/ir.md 7.9)."""
     for _path, target in _targets(node.targets):
         if not isinstance(target, s.Place) and checker.local_type(target) is not None:
-            _declare_binder(checker, target, node, None)
+            _declare_binder(checker, target)
 
 
-def _declare_binder(checker: 'BorrowChecker', local: LocalId, node: s.Destructure,
-                    owners: Optional[tuple], places: Sequence[HeldPlace] = ()) -> None:
-    """A binder of a destructure: a local of its own, or with `owners` a borrowed view of
-    its element, which freezes those owners; a view of an owning element has a borrow
-    region from the destructure on."""
+def _declare_binder(checker: 'BorrowChecker', local: LocalId) -> BorrowState:
+    """A binder of a destructure, as a local of its own. The destructure of a borrowed value
+    makes it a view of its element, which freezes what the element reads; a view of an owning
+    element has a borrow region from the destructure on."""
     shir_local = checker.locals.get(local)
     ty = checker.local_type(local)
     state = BorrowState(name=checker.name_of(local), local=local, var_type=ty,
                         declared_at_span=shir_local.loc if shir_local else None)
     checker.declare(state)
-    checker.block_locals[-1].append(local)
-    if owners is None:
-        return
-    state.is_borrowed_binding = True
-    state.is_let_borrow = True
-    state.bound_at_span = node.loc
-    record_owners(checker.borrow_state, state, owners, node.loc,
-                  checker._scope_binding_borrows[-1], places)
-    if checker.types.type_class(ty) is TypeClass.MOVE:
-        note_part_view(checker, state)
+    return state
 
 
 def _rebind_place(checker: 'BorrowChecker', place: e.ShirExpr) -> None:
@@ -491,17 +375,14 @@ def _rebind_place(checker: 'BorrowChecker', place: e.ShirExpr) -> None:
     first."""
     if isinstance(place, (e.Field, e.Index)):
         _reject_readonly_place_write(checker, place, place.loc)
-        _read_written_place(checker, place)
-        check_owner_not_borrowed(checker, borrow_owner(checker, place), place.loc, "assign",
-                                 place=place)
+        arms.check(checker, place)
         return
     if isinstance(place, e.StorageRef):
         return
     if not isinstance(place, e.LocalRef):
         arms.unhandled(checker, place)
     _reject_readonly_rebind(checker, place, place.loc, None)
-    check_owner_not_borrowed(checker, place.local, place.loc, "assign", place=place)
-    _reinitialize(checker, place.local)
+    _holds_a_new_value(checker, place.local)
 
 
 def check_return(checker: 'BorrowChecker', node: s.Return) -> None:
@@ -513,19 +394,12 @@ def check_return(checker: 'BorrowChecker', node: s.Return) -> None:
         arms.check(checker, node.value)
         consume(checker, node.value)
     clear_borrows(checker)
-    record_exit(checker)
 
 
 def check_expr_stmt(checker: 'BorrowChecker', node: s.ExprStmt) -> None:
-    """A value that the statement reads and drops. `x.destroy()` releases what the local
-    `x` holds, so every later use of `x` is CE2406."""
+    """A value that the statement reads and drops. A use after a `destroy` of a local is
+    the check of a move on SLIR (CE2406)."""
     arms.check(checker, node.value)
-    value = node.value
-    if (isinstance(value, e.Call) and isinstance(value.target, e.Dotted)
-            and value.target.name == "destroy" and isinstance(value.target.recv, e.LocalRef)):
-        state = checker.borrow_state.get(value.target.recv.local)
-        if state is not None:
-            state.is_destroyed = True
     clear_borrows(checker)
 
 
@@ -544,19 +418,16 @@ def check_assert(checker: 'BorrowChecker', node: s.Assert) -> None:
 
 def join_exclusive_paths(
         checker: 'BorrowChecker', blocks: Sequence[ShirBlock | None],
-        enter: Optional[Callable[[int], tuple[Sequence[LocalId],
-                                              Sequence[tuple[Owner, Owner]]]]] = None,
+        enter: Optional[Callable[[int], None]] = None,
 ) -> None:
     """Check exclusive blocks, each from the state before them; the paths that reach the
     code after them JOIN. `None` is a path that skips every block. `enter` runs at the
     start of each path, with the index of its block: an arm of a match declares its
-    binders there, and answers the binders that are locals of its block and the owners
-    that its binders froze.
+    binders there.
 
-    A local is moved after the join when it is moved on ANY path, and moved on every path
-    when it is moved on each one. Only the paths that reach the code after the blocks
-    contribute: a block that ends in a `return`, a `break` or a `continue` leaves by its
-    own exit, so its move reaches no other block and no statement below (#287).
+    Only the paths that reach the code after the blocks contribute: a block that ends in a
+    `return`, a `break` or a `continue` leaves by its own exit, so its facts reach no other
+    block and no statement below (#287).
     """
     entry = snapshot_flow(checker)
     paths: list[FlowFacts] = []
@@ -565,8 +436,9 @@ def join_exclusive_paths(
         if block is None:
             paths.append(entry)
             continue
-        declared, frozen = enter(index) if enter is not None else ((), ())
-        check_block(checker, block, declared, frozen)
+        if enter is not None:
+            enter(index)
+        check_block(checker, block)
         if not terminates(block, leaves_round=True, calls=checker.typeck):
             paths.append(snapshot_flow(checker))
     restore_flow(checker, FlowFacts.join(paths))
@@ -586,8 +458,7 @@ def check_match(checker: 'BorrowChecker', node: s.Match) -> None:
     each value (the typecheck pass), so no path skips them. Each arm declares its binders
     before its body: the bare binders, the `peek` and `poke` binders (`references.py`), and
     the `nom` binders, which take their payload out of a scrutinee that the match owns
-    (`pattern_takes.py`). The owners that the binders of an arm freeze are released at the
-    end of the arm. A tuple literal as the scrutinee builds no tuple, at each depth, and
+    (`pattern_takes.py`). A tuple literal as the scrutinee builds no tuple, at each depth, and
     each leaf is a root of its own (`in_place_parts`). A binder of a whole nested literal
     is CE2445 of the typecheck pass, so this pass never reads such a match."""
     binders = [bare_binders(arm.pattern) for arm in node.arms]
@@ -596,57 +467,52 @@ def check_match(checker: 'BorrowChecker', node: s.Match) -> None:
     references = [reference_binders(arm.pattern) for arm in node.arms]
     roots = in_place_parts(node)
     _read_the_roots(checker, node, leaves(roots) or [node.scrutinee])
-    owners: dict[LocalId, tuple] = {}
-    places: dict[LocalId, tuple[HeldPlace, ...]] = {}
+    binder_loans: dict[LocalId, tuple[HeldPlace, ...]] = {}
     for arm in node.arms:
         for local, root, part in _binder_roots(node, arm.pattern, roots):
-            owners[local] = tuple(dict.fromkeys(
-                (*owners.get(local, ()), *_view_owners_of(checker, node, root))))
-            places[local] = (*places.get(local, ()), *(
+            if node.consumes and _lent_in_match(checker, node, root) is None:
+                continue
+            binder_loans[local] = (*binder_loans.get(local, ()), *(
                 HeldPlace(held.owner, held.place.then(part))
-                for held in held_places(checker, root)))
+                for held in (loans_of(checker, root) if node.consumes
+                             else seen_through(checker, root, loans_of(checker, root)))))
     clear_borrows(checker)
 
-    def enter(index: int) -> tuple[Sequence[LocalId], Sequence[tuple[Owner, Owner]]]:
+    def enter(index: int) -> None:
         arm = node.arms[index]
         for root, item in _positions(node, arm.pattern, roots):
             reject_partial_take(checker, item, read_type(checker, root))
             if not owns_scrutinee(checker, node, root):
                 for local in taken_binders(item):
                     reject_take_from_a_borrow(checker, local, root)
-        frame: list[tuple[Owner, Owner]] = []
-        declare_bare_binders(checker, binders[index] or (), owners, arm.body, frame, places)
+        for state in declare_bare_binders(checker, binders[index] or (), arm.body):
+            record_loans(checker.borrow_state, state, binder_loans.get(state.local, ()))
+            keep_view(checker, state)
         _note_lent_roots(checker, node, arm.pattern, roots)
         roots_of, parts = _roots_by_binder(node, arm.pattern, roots)
-        declare_reference_binders(checker, node, references[index], roots_of, arm.body, frame,
-                                  parts)
-        taken = declare_taken_binders(checker, taken_binders(arm.pattern))
+        declare_reference_binders(checker, node, references[index], roots_of, parts)
+        declare_taken_binders(checker, taken_binders(arm.pattern))
         for local, root, _part in _binder_roots(node, arm.pattern, roots):
             frame_storage.note_binder(checker, local, root)
         for root, item in _positions(node, arm.pattern, roots):
             for local in taken_binders(item):
                 frame_storage.note_binder(checker, local, root)
-            lent = _lent_in_match(checker, node, root)
-            if lent is not None and owns_scrutinee(checker, node, root):
-                hold_lent_payload(checker, taken_binders(item), root, lent, frame)
-        return taken, frame
+            if (_lent_in_match(checker, node, root) is not None
+                    and owns_scrutinee(checker, node, root)):
+                hold_lent_payload(checker, taken_binders(item), root)
     join_exclusive_paths(checker, [arm.body for arm in node.arms], enter=enter)
-    if node.consumes:
-        change_by_a_drop(checker, read_type(checker, node.scrutinee), node.loc,
-                         "end the `match` that takes the value")
 
 
 def _read_the_roots(checker: 'BorrowChecker', node: s.Match,
                     roots: Sequence[e.ShirExpr]) -> None:
     """Read each root of a scrutinee in the written order. `match nom r:` takes each one at
-    its position. Any other match reads each leaf after the last one ran (`read_in_order`),
+    its position. Any other match reads each leaf after the last one ran,
     a plain part of the answer of a call with a `peek` return too. A plain leaf that a `poke`
     binder writes stays where it is (`written_leaves`)."""
-    if not node.consumes:
-        read_in_order(checker, roots, lambda: "match (...)", written=written_leaves(node))
-        return
     for root in roots:
         arms.check(checker, root)
+        if not node.consumes:
+            continue
         if is_lent_name(checker, root):
             # The `let` owns the iterator in its `Result`, so the match takes it.
             consume_named(checker, root, Provenance.OWNED, root.loc)
@@ -704,15 +570,16 @@ def _note_lent_roots(checker: 'BorrowChecker', node: s.Match, pattern: p.ShirPat
         state = checker.borrow_state.get(local)
         if (state is not None and (node.consumes or not isinstance(root, e.LocalRef))
                 and _lent_in_match(checker, node, root) is not None):
-            state.views_lent = True
+            state.kind = BindingKind.LENT_BINDER
 
 
 def _lent_in_match(checker: 'BorrowChecker', node: s.Match,
                    root: e.ShirExpr) -> Optional[tuple[Owner, ...]]:
     """The owners of the lent iterator in `root`, or None with no such iterator. A `match nom`
     takes it from a `let` only, and refuses any other one (CE2411)."""
-    return (None if node.consumes and not is_lent_name(checker, root)
-            else lent_owners(checker, root))
+    if node.consumes and not is_lent_name(checker, root) or not is_lent(checker, root):
+        return None
+    return owners_of(loans_of(checker, root))
 
 
 def _roots_by_binder(node: s.Match, pattern: p.ShirPattern, roots: tuple[Part, ...]
@@ -727,14 +594,6 @@ def _roots_by_binder(node: s.Match, pattern: p.ShirPattern, roots: tuple[Part, .
             found[local] = (*found.get(local, ()), root)
         parts[local, id(root)] = (*parts.get((local, id(root)), ()), part)
     return found, parts
-
-
-def _view_owners_of(checker: 'BorrowChecker', node: s.Match, root: e.ShirExpr) -> tuple:
-    """The owners that a binder freezes: when the match takes its root, only those of a lent
-    iterator in it."""
-    if node.consumes:
-        return _lent_in_match(checker, node, root) or ()
-    return owners_of_root(checker, root)
 
 
 def check_loop(checker: 'BorrowChecker', node: s.Loop) -> None:
@@ -786,41 +645,27 @@ def check_expand(checker: 'BorrowChecker', node: s.Expand) -> None:
     checker.declare(BorrowState(name=binder.name, local=node.binder,
                                 var_type=checker.local_type(node.binder),
                                 declared_at_span=binder.loc or node.loc,
-                                is_borrow_param=True))
+                                kind=BindingKind.BORROW_PARAM))
     check_loop_body(checker, node.body, per_round=frozenset({node.binder}), leaves_to_outer=True)
 
 
-def read_views_again(checker: 'BorrowChecker', cond: e.ShirExpr) -> None:
-    """The place of a walk in place, at the back edge: each local that it reads is a use
-    again, so a view whose owner the body changed is CE2412, one time for each view."""
-    seen: set[LocalId] = set()
-    for _path, value in walk(cond, ""):
-        if isinstance(value, e.LocalRef) and value.local not in seen:
-            seen.add(value.local)
-            reject_a_use_after_the_change(checker, value.local, value.loc)
-
-
 def check_loop_body(checker: 'BorrowChecker', body: ShirBlock,
-                    again: Optional[Callable[[], None]] = None,
                     *, per_round: frozenset[LocalId] = frozenset(),
-                    walk: Optional[BorrowState] = None,
                     leaves_to_outer: bool = False,
                     head: Optional[Callable[[], None]] = None) -> None:
     """Check a loop body to a fixed point, so that the back edge is honoured.
 
     The discovery rounds find the facts that come round the back edge: they report no
-    error, write no row and record no exit. One discovery round is enough for the facts
+    error and write no row. One discovery round is enough for the facts
     that only grow. `owns_no_heap` only shrinks, and a binding that loses it at the back
     edge makes a move in the next round, so discovery runs again until `owns_no_heap`
     holds (#1479). The reporting round starts from the entry joined with the back edges,
     and reports. The code after the loop sees the fixed point
     (the condition is false) joined with each `break` path of the reporting round (#993).
     `head` is the condition of a `while` loop: it is the first step of each round, and the
-    code after the loop sees the facts after it. `again` runs at the back edge of the reporting
-    round.
+    code after the loop sees the facts after it.
     `per_round` holds the locals that each round makes again, so their facts do not go round
-    the back edge. `walk` is the state of a direct walk (`walks.py`): when a move of its
-    owner comes round the back edge, the walk reports it, one time. With `leaves_to_outer`
+    the back edge. With `leaves_to_outer`
     (the body of an `expand`) a `break` and a `continue` belong to the enclosing loop.
     """
     outer = checker.loop_frames[-1] if leaves_to_outer and checker.loop_frames else None
@@ -843,55 +688,12 @@ def check_loop_body(checker: 'BorrowChecker', body: ShirBlock,
         checker.discovery_rounds -= 1
         checker.err.suppressed = suppressed
     restore_flow(checker, fixed_point)
-    _leave_to_the_items(checker, walk, first_back, per_round)
-    reported = _move_reported_by_walk(checker, walk, entry, first_back)
-    if reported is not None and walk is not None:
-        reported.move_reported_by = walk.local
     leaves = fixed_point
     if head is not None:
         head()
         leaves = snapshot_flow(checker)
-    try:
-        back, breaks = _check_round(checker, body, per_round, leaves_to_outer, outer)
-    finally:
-        if reported is not None:
-            reported.move_reported_by = None
-    if again is not None and back is not None:
-        restore_flow(checker, back)
-        again()
+    _back, breaks = _check_round(checker, body, per_round, leaves_to_outer, outer)
     restore_flow(checker, leaves if breaks is None else leaves | breaks)
-
-
-def _leave_to_the_items(checker: 'BorrowChecker', walk: Optional[BorrowState],
-                        first_back: FlowFacts | None, items: frozenset[LocalId]) -> None:
-    """A change that does not reach the next round does not meet the walk again, so the walk
-    covers no item for it: a use of the item after the change is CE2412 at that use. The
-    container can be a view whose owner changed: the next round reads it, so the view then
-    covers the items, and the change is one error."""
-    if walk is None or (first_back is not None
-                        and first_back.invalidation_of(walk.local) is not None):
-        return
-    view = (None if walk.views_storage_of is None
-            else borrow_owner(checker, walk.views_storage_of))
-    reaches = (view is not None and first_back is not None
-               and first_back.invalidation_of(view) is not None)
-    for local in items:
-        checker.borrow_state[local].covered_by = view if reaches else None
-
-
-def _move_reported_by_walk(checker: 'BorrowChecker', walk: Optional[BorrowState],
-                           entry: FlowFacts, first_back: FlowFacts | None
-                           ) -> Optional[BorrowState]:
-    """The owner whose move came round the back edge and changed under `walk`, or None."""
-    if walk is None or first_back is None:
-        return None
-    change = first_back.invalidation_of(walk.local)
-    if change is None:
-        return None
-    _span, (owner, *_cause) = change
-    if owner not in first_back.moved or owner in entry.moved:
-        return None
-    return checker.borrow_state.get(owner)
 
 
 def _check_round(checker: 'BorrowChecker', body: ShirBlock,
@@ -903,17 +705,17 @@ def _check_round(checker: 'BorrowChecker', body: ShirBlock,
     that kind exists, because `FlowFacts.join` of no path is no identity. With
     `leaves_to_outer`, the `break` and `continue` paths go to `outer` (none in a discovery
     round), and the round has only the path to its end."""
-    frame = LoopFrame(len(checker.block_locals))
+    frame = LoopFrame()
     checker.loop_frames.append(frame)
     try:
-        check_block(checker, body, declared=tuple(per_round))
+        check_block(checker, body)
     finally:
         checker.loop_frames.pop()
     if leaves_to_outer:
         if outer is not None:
             outer.breaks.extend(path.without(per_round) for path in frame.breaks)
             outer.continues.extend(path.without(per_round) for path in frame.continues)
-        frame = LoopFrame(frame.blocks)
+        frame = LoopFrame()
     back = list(frame.continues)
     if not terminates(body, leaves_round=True, calls=checker.typeck):
         back.append(snapshot_flow(checker))
@@ -923,20 +725,12 @@ def _check_round(checker: 'BorrowChecker', body: ShirBlock,
 
 def check_break(checker: 'BorrowChecker', node: s.Break) -> None:
     """A `break` path leaves the loop: it joins the code after the loop."""
-    _innermost_loop(checker, node).breaks.append(_leave_round(checker, node))
+    _innermost_loop(checker, node).breaks.append(snapshot_flow(checker))
 
 
 def check_continue(checker: 'BorrowChecker', node: s.Continue) -> None:
     """A `continue` path goes round the back edge to the next round."""
-    _innermost_loop(checker, node).continues.append(_leave_round(checker, node))
-
-
-def _leave_round(checker: 'BorrowChecker', node: s.Break | s.Continue) -> FlowFacts:
-    """The exit of each block of the loop body, and the facts of the path."""
-    blocks = _innermost_loop(checker, node).blocks
-    record_exit(checker, blocks)
-    change_by_the_end_of_blocks(checker, blocks, node.loc)
-    return snapshot_flow(checker)
+    _innermost_loop(checker, node).continues.append(snapshot_flow(checker))
 
 
 def _innermost_loop(checker: 'BorrowChecker', node: s.Break | s.Continue) -> LoopFrame:

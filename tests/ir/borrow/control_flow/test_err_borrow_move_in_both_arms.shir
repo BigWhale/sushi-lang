@@ -23,7 +23,6 @@ ShirBody both
 ShirBody early
   params : [(_0 "give": bool, Guaranteed)]
   locals : [_1 "msg": string]
-  cond_moved : [_1]
   block  :
     Assign(LocalRef(_1), adopt Interp(["", Lit(2), " towels"]), is_init: true)
     If(LocalRef(_0), then: [ExprStmt(Call(Free(@eat), [(move LocalRef(_1), Owned)])), Return(adopt Lit(1))])

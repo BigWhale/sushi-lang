@@ -1,0 +1,16 @@
+# A template uses a value after it moves it. Three calls reach the template at three types.
+# The check of the template reports the fault one time, and no copy reports it again.
+# EXPECT_ERROR_CODES_EXACT: CE2405
+fn take@(T)(nom T x) T:
+    return x
+
+fn twice@(T)(nom T x) ~:
+    take(nom x)
+    take(nom x)
+    return ~
+
+fn main() i32:
+    twice(nom 1)
+    twice(nom "Mostly Harmless")
+    twice(nom true)
+    return 0

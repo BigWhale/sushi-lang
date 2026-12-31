@@ -1,0 +1,41 @@
+# A value that owns itself and borrows cannot bind a type parameter of a function, in each
+# mode of the parameter: plain, `nom`, `peek` and `poke`, with a bound or with none.
+# EXPECT_ERROR_CODES_EXACT: CE2449, CE2449, CE2449, CE2449, CE2449, CE2449, CE2449
+use <collections/iter>
+
+fn look@(T)(T x) i32:
+    let i32 n = 0
+    match (x, 1):
+        (_, k) -> n := k
+    return n
+
+fn keep@(T)(nom T x) T:
+    return x
+
+fn dup@(T: Clone)(T x) T:
+    return x.clone()
+
+fn seen@(T)(peek T x) i32:
+    let i32 n = 0
+    match (x, 1):
+        (_, k) -> n := k
+    return n
+
+fn set@(T)(poke T x, nom T y) ~:
+    x := y
+
+fn owned() Iterator@(peek string):
+    return "a b".concat("").split_whitespace()
+
+fn main() i32:
+    let string[] names = from(["a", "b"])
+    let Iterator@(peek string) a = names.iter()
+    println(look(names.iter()))
+    keep(nom names.iter())
+    dup(names.iter())
+    seen(peek a)
+    set(poke a, nom owned())
+    println(look(a))
+    let peek Iterator@(peek string) view = a
+    println(look(view))
+    return 0

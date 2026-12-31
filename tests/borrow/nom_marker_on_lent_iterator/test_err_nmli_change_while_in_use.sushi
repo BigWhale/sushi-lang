@@ -1,0 +1,12 @@
+# A change of `t` while the borrowed iterator `b` is in use is CE2412, with the `nom` marker
+# as with no marker.
+# EXPECT_ERROR_CODES_EXACT: CE2412
+use <collections/iter>
+
+fn main() i32:
+    let string t = "a b".concat("")
+    let Iterator@(peek string) b = nom t.split_whitespace()
+    t := "c d".concat("")
+    foreach(w in b):
+        println(w)
+    return 0

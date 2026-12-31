@@ -1,0 +1,30 @@
+# EXPECT_ERROR_CODES_EXACT: CW1001, CE2002, CE2405
+#
+# The body of `first` has a type error, and its signature has none. `user` depends only on
+# the signature, so it lowers and is checked. The use after a move in `spend` is reported.
+
+struct Pair:
+    string a
+    string b
+
+fn first(peek Pair p) peek string:
+    let i32 count = "x"
+    return p.a
+
+fn eat(nom string text) ~:
+    println(text)
+
+fn spend() ~:
+    let string text = "{1} towels"
+    eat(nom text)
+    println(text)
+
+fn user() ~:
+    let Pair p = Pair(a: "x".clone(), b: "y".clone())
+    let string s = first(peek p)
+    println(s)
+
+fn main() i32:
+    user()
+    spend()
+    return 0

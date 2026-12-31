@@ -3,7 +3,7 @@ unit test_borrow_view_regions
 ShirBody measure
   params : [(_0 "s": string, Guaranteed)]
   locals : [_1 "v": string]
-  regions : [_1: {_0} until #4]
+  loans  : [_1: {_0}]
   block  :
     Assign(LocalRef(_1), reject LocalRef(_0), is_init: true)
     Return(adopt Cast(adopt Call(Builtin(LocalRef(_1), "len"), []), i32))
@@ -11,7 +11,7 @@ ShirBody measure
 ShirBody pick
   params : [(_0 "first": bool, Guaranteed)]
   locals : [_1 "xs": List@(string), _2 "m": Maybe@(string), _3 "l": Maybe@(string), _4 "i": i32]
-  regions : [_2: {_1} until #17, _3: {_1} until #34]
+  loans  : [_2: {_1[]..}, _3: {_1[]..}]
   block  :
     Assign(LocalRef(_1), adopt Call(BuiltinStatic(List@(string), "new"), []), is_init: true)
     ExprStmt(Call(Builtin(LocalRef(_1), "push"), [(adopt Interp(["a", Lit(1), ""]), Owned)]))

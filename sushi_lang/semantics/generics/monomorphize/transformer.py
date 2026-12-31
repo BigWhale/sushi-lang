@@ -258,9 +258,11 @@ class TypeSubstitutor:
         )
 
         if isinstance(stmt, Let):
+            from sushi_lang.semantics.generics.iterators import written_receiver
             let_copy = copy.copy(stmt)
-            let_copy.ty = self._substitute_written_type(stmt.ty, substitution,
-                                                        stmt.type_span)
+            let_copy.ty = (written_receiver(stmt.ty, stmt.value, substitution)
+                           or self._substitute_written_type(stmt.ty, substitution,
+                                                            stmt.type_span))
             if stmt.value:
                 let_copy.value = self.substitute_expr(stmt.value, substitution)
             if stmt.targets is not None:
@@ -394,7 +396,9 @@ class TypeSubstitutor:
     def _substitute_lambda(
         self, lam: 'Lambda', substitution: Dict[str, "Type | TypePack"]
     ) -> 'Lambda':
-        """A lambda carries annotations of its own: each parameter, the return, the channel."""
+        """A lambda carries annotations of its own: each parameter, the return, the channel.
+        A parameter whose type the copy substitutes keeps the type that the template writes
+        in `written_ty`."""
         from sushi_lang.semantics.ast import Block
 
         result = copy.copy(lam)
@@ -403,6 +407,8 @@ class TypeSubstitutor:
             new_param = copy.copy(param)
             new_param.ty = self._substitute_written_type(param.ty, substitution,
                                                          param.type_span)
+            if new_param.ty != param.ty:
+                new_param.written_ty = written_type_of(param)
             new_params.append(new_param)
         result.params = new_params
         result.ret = self._substitute_optional_type(lam.ret, substitution)

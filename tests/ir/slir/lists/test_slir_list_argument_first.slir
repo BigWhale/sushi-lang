@@ -10,19 +10,20 @@ fn main() -> i32 {
     let _6: i32
     let _7: i32
     let _8: ~
-    let _9: i64
-    let _10: i32
+    let _9: List@(i32) view
+    let _10: i64
     let _11: i32
-    let _12: bool                          // found
-    let _13: i64
+    let _12: i32
+    let _13: bool                          // found
     let _14: i64
-    let _15: Maybe@(i32)
-    let _16: i32
+    let _15: i64
+    let _16: Maybe@(i32)
     let _17: i32
     let _18: i32
     let _19: i32
-    let _20: string
-    let _21: ~
+    let _20: i32
+    let _21: string
+    let _22: ~
 
   bb0:
     StorageLive(_1)
@@ -57,54 +58,58 @@ fn main() -> i32 {
     StorageDead(_4)
     StorageDead(_3)
     StorageLive(_9)
-    _9 = call builtin list.len(copy _1 @guaranteed)
+    BeginBorrow(b0, [_1], peek, for _9)
+    _9 = copy _1
     StorageLive(_10)
-    _10 = move _9 as i32
+    _10 = call builtin list.len(copy _1 @guaranteed)
     StorageLive(_11)
-    _11 = user copy _10 + const 1_i32
+    _11 = move _10 as i32
     StorageLive(_12)
-    _12 = call builtin list.contains(copy _1 @guaranteed, copy _11 @guaranteed)
+    _12 = user copy _11 + const 1_i32
+    StorageLive(_13)
+    _13 = call builtin list.contains(copy _9 @guaranteed, copy _12 @guaranteed)
+    StorageDead(_12)
     StorageDead(_11)
     StorageDead(_10)
     StorageDead(_9)
-    StorageLive(_13)
-    _13 = call builtin list.len(copy _1 @guaranteed)
     StorageLive(_14)
-    _14 = user copy _13 + const 1_i64
+    _14 = call builtin list.len(copy _1 @guaranteed)
     StorageLive(_15)
-    _15 = call builtin list.last(copy _1 @guaranteed)
+    _15 = user copy _14 + const 1_i64
     StorageLive(_16)
-    _16 = const -1_i32
+    _16 = call builtin list.last(copy _1 @guaranteed)
     StorageLive(_17)
-    _18 = discriminant(_15)
-    switchInt(copy _18) -> [0: bb4, otherwise: bb5]
+    _17 = const -1_i32
+    StorageLive(_18)
+    _19 = discriminant(_16)
+    switchInt(copy _19) -> [0: bb4, otherwise: bb5]
 
   bb4:
-    _17 = copy ((_15 as Some).0)
+    _18 = copy ((_16 as Some).0)
     goto -> bb6
 
   bb5:
-    _17 = copy _16
+    _18 = copy _17
     goto -> bb6
 
   bb6:
-    StorageLive(_19)
-    _19 = copy _17
     StorageLive(_20)
-    _20 = call builtin interp@(i64, string, i32, string, bool)(copy _14 @guaranteed, const " " @guaranteed, copy _19 @guaranteed, const " " @guaranteed, copy _12 @guaranteed)
+    _20 = copy _18
     StorageLive(_21)
-    _21 = call builtin println@(string)(copy _20 @guaranteed)
+    _21 = call builtin interp@(i64, string, i32, string, bool)(copy _15 @guaranteed, const " " @guaranteed, copy _20 @guaranteed, const " " @guaranteed, copy _13 @guaranteed)
+    StorageLive(_22)
+    _22 = call builtin println@(string)(copy _21 @guaranteed)
+    StorageDead(_22)
+    Drop(_21)
     StorageDead(_21)
-    Drop(_20)
     StorageDead(_20)
-    StorageDead(_19)
+    StorageDead(_18)
     StorageDead(_17)
     StorageDead(_16)
     StorageDead(_15)
     StorageDead(_14)
-    StorageDead(_13)
     _0 = const 0_i32
-    StorageDead(_12)
+    StorageDead(_13)
     Drop(_1)
     StorageDead(_1)
     return

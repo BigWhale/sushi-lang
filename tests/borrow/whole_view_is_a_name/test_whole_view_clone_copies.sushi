@@ -1,0 +1,34 @@
+# A view of the whole of a clone is another name for the clone (ruling R1), so a clone of
+# the view copies what the first clone copies. A change of the parameter does not touch the
+# storage of the clone (issue #1658). The clone of a `Result` that holds an iterator clones
+# the iterator too.
+# EXPECT_STDOUT_EXACT: "a\nb\na\nb\n2\n"
+# EXPECT_NO_LEAKS: true
+use <collections/iter>
+
+fn through_a_view(poke Iterator@(peek string) it) ~:
+    let Iterator@(peek string) c = it.clone()
+    let peek Iterator@(peek string) d = c
+    let peek Iterator@(peek string) e = d
+    foreach(w in e.clone()):
+        it := "q".split_whitespace()
+        println(w)
+
+fn owned() Iterator@(peek string):
+    return "a b".concat("").split_whitespace()
+
+fn through_a_result(poke Result@(Iterator@(peek string), StdError) r) i32 | StdError:
+    let i32 n = 0
+    foreach(w in r.clone()??):
+        r := Result.Err(StdError.Error)
+        println(w)
+        n := n + 1
+    return Result.Ok(n)
+
+fn main() i32:
+    let string text = "a b".concat("")
+    let Iterator@(peek string) a = text.split_whitespace()
+    through_a_view(poke a)
+    let Result@(Iterator@(peek string), StdError) r = Result.Ok(owned())
+    println(through_a_result(poke r).realise(0))
+    return 0

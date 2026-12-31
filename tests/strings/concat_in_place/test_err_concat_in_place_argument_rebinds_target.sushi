@@ -1,7 +1,7 @@
 # `s.concat(x)` reads its receiver where it is, after its argument. An argument that
 # rebinds the receiver through a `poke` is refused (#1408).
 # EXPECT_ERROR_CODES_EXACT: CE2412
-# EXPECT_STDERR_CONTAINS: test_err_concat_in_place_argument_rebinds_target.sushi:14:27: error [CE2412]
+# EXPECT_STDERR_CONTAINS: test_err_concat_in_place_argument_rebinds_target.sushi:14:19: error [CE2412]
 # EXPECT_STDERR_CONTAINS: is read here, by `s.concat(...)`, after the change
 # EXPECT_STDERR_CONTAINS: test_err_concat_in_place_argument_rebinds_target.sushi:14:10
 

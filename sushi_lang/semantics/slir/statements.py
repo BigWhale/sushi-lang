@@ -9,14 +9,16 @@ A `Builtin` callee names an emitter family: a row of `METHOD_TYPE_REGISTRY` (the
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
-from typing import Optional, TypeAlias
+import enum
+from dataclasses import dataclass, field
+from typing import Callable, Mapping, Optional, TypeAlias
 
 from sushi_lang.internals.report import Span
 from sushi_lang.semantics.param_modes import Convention
 from sushi_lang.semantics.shir.callee import BuiltinMethod, Intrinsic
 from sushi_lang.semantics.slir.ids import BorrowId, LocalId
 from sushi_lang.semantics.slir.places import Operand, Place
+from sushi_lang.semantics.slir.rows import nothing, row_of
 from sushi_lang.semantics.slir.rvalues import Rvalue
 from sushi_lang.semantics.slir.rvalues import operands_of as rvalue_operands
 from sushi_lang.semantics.typesys import BorrowMode, Type
@@ -51,11 +53,29 @@ class Indirect:
 SlirCallee: TypeAlias = Direct | Builtin | Indirect
 
 
+class ChangeOrigin(enum.Enum):
+    """The source form of a statement that can change an owner, for the text of a
+    diagnostic only (docs/design/ir.md 8.6). The lowering writes it; no rule reads it, and
+    only the report of the check of a view (`borrowck/report.py`) does. It takes no part in
+    the identity of a statement."""
+    REBIND = "rebind"
+    PLACE_WRITE = "place write"
+    METHOD = "method"
+    POKE_ARGUMENT = "poke argument"
+    MOVE = "move"
+    DESTROY = "destroy"
+    SCOPE_END = "scope end"
+    STATEMENT_END = "statement end"
+    VAR_BY_CALL = "var by call"
+    VAR_BY_DROP = "var by drop"
+
+
 @dataclass(frozen=True, slots=True)
 class Assign:
     place: Place
     rvalue: Rvalue
     span: Span
+    origin: Optional[ChangeOrigin] = field(default=None, compare=False)
 
 
 @dataclass(frozen=True, slots=True)
@@ -64,6 +84,11 @@ class Call:
     callee: SlirCallee
     args: tuple[tuple[Operand, Convention], ...]
     span: Span
+    origin: Optional[ChangeOrigin] = field(default=None, compare=False)
+    vars_changed: tuple[tuple[Place, bool], ...] = field(default=(), compare=False)
+    #: A `destroy` method that the program declares, on a whole local: the receiver holds no
+    #: value after the call (CE2406 at a later use).
+    destroys_receiver: bool = field(default=False, compare=False)
 
 
 @dataclass(frozen=True, slots=True)
@@ -71,6 +96,7 @@ class Drop:
     """An unconditional drop (RAII)."""
     place: Place
     span: Span
+    origin: Optional[ChangeOrigin] = field(default=None, compare=False)
 
 
 @dataclass(frozen=True, slots=True)
@@ -79,23 +105,23 @@ class DropIfSet:
     place: Place
     flag: LocalId
     span: Span
+    origin: Optional[ChangeOrigin] = field(default=None, compare=False)
 
 
 @dataclass(frozen=True, slots=True)
 class BeginBorrow:
-    """The begin of the region `id` over `place`. `view` is the view local that the region
-    lends to, and `None` for a region with no view local (ir.md 8.6)."""
+    """The begin of the region `id` of the local `view`, over `loans`: each place that the
+    value of `view` reads (ir.md 8.6). `view` is a view local, an address local or a local
+    that holds a lent iterator. No statement ends the region: it is open while a later read
+    of `view` can come (`borrowck/liveness.py`). A `spine` region reads the length of its
+    loans only (the length local of a walk): a change of a part under them, which moves no
+    storage, does not reach it."""
     id: BorrowId
-    place: Place
+    loans: tuple[Place, ...]
     mode: BorrowMode
-    view: Optional[LocalId]
+    view: LocalId
     span: Span
-
-
-@dataclass(frozen=True, slots=True)
-class EndBorrow:
-    id: BorrowId
-    span: Span
+    spine: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -111,7 +137,7 @@ class StorageDead:
 
 
 SlirStatement: TypeAlias = (
-    Assign | Call | Drop | DropIfSet | BeginBorrow | EndBorrow | StorageLive | StorageDead
+    Assign | Call | Drop | DropIfSet | BeginBorrow | StorageLive | StorageDead
 )
 
 
@@ -119,11 +145,16 @@ def operands_of(stmt: SlirStatement) -> tuple[Operand | Place, ...]:
     """The operands and the places that `stmt` reads as values, in order: the rvalue of an
     `Assign`, and the arguments and the indirect callee of a `Call`. Any other statement
     reads none."""
-    if isinstance(stmt, Assign):
-        return rvalue_operands(stmt.rvalue)
-    if isinstance(stmt, Call):
-        return call_operands(stmt.callee, stmt.args)
-    return ()
+    return row_of(OPERANDS, stmt, "operands_of")(stmt)
+
+
+#: The row of each statement class in `operands_of`.
+OPERANDS: Mapping[type, Callable[..., tuple[Operand | Place, ...]]] = {
+    Assign: lambda stmt: rvalue_operands(stmt.rvalue),
+    Call: lambda stmt: call_operands(stmt.callee, stmt.args),
+    Drop: nothing, DropIfSet: nothing, BeginBorrow: nothing, StorageLive: nothing,
+    StorageDead: nothing,
+}
 
 
 def call_operands(callee: SlirCallee,

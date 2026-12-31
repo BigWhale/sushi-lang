@@ -1,0 +1,32 @@
+# EXPECT_ERROR_CODES_EXACT: CE2001, CW1001, CE2073, CE2001, CE2405
+#
+# The unit `helpers/pbg_shelf` has a refused signature, a constant with an error and a struct
+# with an unknown field type. Each body of this unit that names one of them does not lower and
+# gives no internal error. The use after a move in `spend` is reported.
+
+use "helpers/pbg_shelf"
+
+fn eat(nom string text) ~:
+    println(text)
+
+fn spend() ~:
+    let string text = "{1} towels"
+    eat(nom text)
+    println(text)
+
+fn a() i32:
+    return show(1)
+
+fn b() ~:
+    println(Y)
+
+fn c() i32:
+    let Crate k = Crate(inner: 1, n: 2)
+    return k.n
+
+fn main() i32:
+    println(a())
+    b()
+    println(c())
+    spend()
+    return 0

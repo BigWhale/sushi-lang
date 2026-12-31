@@ -1,0 +1,40 @@
+# Matrix cell P7xB1. Path: the view reads the owner through `??` or the payload of a `Result`. Base: B1 (a `let` of a part, a rebind of the owner).
+# The view is used after the change, so the program is refused.
+# EXPECT_ERROR_CODES_EXACT: CE2412
+
+struct P:
+    string n
+    string m
+
+fn eat(nom string[] xs) i32:
+    return xs.len() as i32
+
+fn grow(poke string[] xs) ~:
+    xs.push("eve".concat(""))
+
+fn two(string a, i32 b) ~:
+    assert(b >= 0)
+    println(a)
+
+fn two2(i32 b, string a) ~:
+    assert(b >= 0)
+    println(a)
+
+fn fresh() string[]:
+    return from(["zed".concat("")])
+
+fn pick(peek string[] xs) peek string:
+    return xs[0]
+
+error E:
+    Fail
+
+fn run() i32 | E:
+    let string[] names = from(["ann".concat(""), "bob".concat("")])
+    let string x = names.get(0).or_err(nom E.Fail)??
+    names := fresh()
+    println(x)
+    return Result.Ok(0)
+
+fn main() i32:
+    return run().realise(1)

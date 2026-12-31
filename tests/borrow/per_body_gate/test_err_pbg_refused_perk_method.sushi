@@ -1,0 +1,32 @@
+# EXPECT_ERROR_CODES_EXACT: CE4004, CE2405
+#
+# The method of the perk implementation has the wrong return type. `user` calls the method,
+# so it does not lower and gives no internal error. The use after a move in `spend` is
+# reported.
+
+perk Named:
+    fn name() string
+
+struct P:
+    i32 n
+
+extend P with Named:
+    fn name() i32:
+        return self.n
+
+fn eat(nom string text) ~:
+    println(text)
+
+fn spend() ~:
+    let string text = "{1} towels"
+    eat(nom text)
+    println(text)
+
+fn user() ~:
+    let P p = P(n: 1)
+    println(p.name())
+
+fn main() i32:
+    user()
+    spend()
+    return 0

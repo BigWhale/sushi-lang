@@ -1,0 +1,23 @@
+# EXPECT_ERROR_CODES_EXACT: CE2002, CE2405
+# EXPECT_STDERR_CONTAINS: "cannot borrow moved variable 'text'"
+#
+# The template `wrong` has a type error, so its copy for `i32` does not lower. The use after
+# a move in `spend` is reported, and no internal error comes from the copy.
+
+fn wrong@(T)(nom T value) T:
+    let i32 count = "forty-two"
+    println("{count}")
+    return value
+
+fn eat(nom string text) ~:
+    println(text)
+
+fn spend() ~:
+    let string text = "{1} towels"
+    eat(nom text)
+    println(text)
+
+fn main() i32:
+    println(wrong(nom 7))
+    spend()
+    return 0

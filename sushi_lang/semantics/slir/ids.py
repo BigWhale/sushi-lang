@@ -23,5 +23,6 @@ class BlockId:
 
 @dataclass(frozen=True, slots=True, order=True)
 class BorrowId:
-    """A borrow region of one function: a `BeginBorrow` and its `EndBorrow`."""
+    """A borrow region of one function: a `BeginBorrow`. No statement ends it: the check of a
+    view reads its end from the liveness of the view (docs/design/ir.md 8.6)."""
     index: int

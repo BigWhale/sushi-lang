@@ -1,0 +1,8241 @@
+# The matrix of the borrow check: one [[cell]] for each cell. See README.
+
+[[cell]]
+id = "S1xC1"
+lists = ["S1", "C1"]
+error = "starts_x_changes/test_err_mx_s1_c1.sushi"
+success = "starts_x_changes/test_mx_s1_c1.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S1xC2"
+lists = ["S1", "C2"]
+error = "starts_x_changes/test_err_mx_s1_c2.sushi"
+success = "starts_x_changes/test_mx_s1_c2.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S1xC3"
+lists = ["S1", "C3"]
+error = "starts_x_changes/test_err_mx_s1_c3.sushi"
+success = "starts_x_changes/test_mx_s1_c3.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S1xC4"
+lists = ["S1", "C4"]
+error = "starts_x_changes/test_err_mx_s1_c4.sushi"
+success = "starts_x_changes/test_mx_s1_c4.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S1xC5"
+lists = ["S1", "C5"]
+error = "starts_x_changes/test_err_mx_s1_c5.sushi"
+success = "starts_x_changes/test_mx_s1_c5.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S1xC6"
+lists = ["S1", "C6"]
+error = "starts_x_changes/test_err_mx_s1_c6.sushi"
+success = "starts_x_changes/test_mx_s1_c6.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S1xC6self"
+lists = ["S1", "C6"]
+error = "starts_x_changes/test_err_mx_s1_c6self.sushi"
+success = "starts_x_changes/test_mx_s1_c6self.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S1xC6struct"
+lists = ["S1", "C6"]
+error = "starts_x_changes/test_err_mx_s1_c6struct.sushi"
+success = "starts_x_changes/test_mx_s1_c6struct.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S1xC6tuple"
+lists = ["S1", "C6"]
+error = "starts_x_changes/test_err_mx_s1_c6tuple.sushi"
+success = "starts_x_changes/test_mx_s1_c6tuple.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S1xC6cap"
+lists = ["S1", "C6"]
+error = "starts_x_changes/test_err_mx_s1_c6cap.sushi"
+success = "starts_x_changes/test_mx_s1_c6cap.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S1xC6ret"
+lists = ["S1", "C6"]
+error = ""
+success = "starts_x_changes/test_mx_s1_c6ret.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: a `return` ends the function, so no use of the view follows the move on that path"
+
+[[cell]]
+id = "S1xC6nomname"
+lists = ["S1", "C6"]
+error = "starts_x_changes/test_err_mx_s1_c6nomname.sushi"
+success = "starts_x_changes/test_mx_s1_c6nomname.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S1xC6matchnom"
+lists = ["S1", "C6"]
+error = "starts_x_changes/test_err_mx_s1_c6matchnom.sushi"
+success = "starts_x_changes/test_mx_s1_c6matchnom.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S1xC7"
+lists = ["S1", "C7"]
+error = "starts_x_changes/test_err_mx_s1_c7.sushi"
+success = "starts_x_changes/test_mx_s1_c7.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S1xC8"
+lists = ["S1", "C8"]
+error = "starts_x_changes/test_err_mx_s1_c8.sushi"
+success = "starts_x_changes/test_mx_s1_c8.sushi"
+main = "green"
+expect = "CE2437"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S1xC9"
+lists = ["S1", "C9"]
+error = "starts_x_changes/test_err_mx_s1_c9.sushi"
+success = "starts_x_changes/test_mx_s1_c9.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S1xC10"
+lists = ["S1", "C10"]
+error = "starts_x_changes/test_err_mx_s1_c10.sushi"
+success = "starts_x_changes/test_mx_s1_c10.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S1xC11"
+lists = ["S1", "C11"]
+error = "starts_x_changes/test_err_mx_s1_c11.sushi"
+success = "starts_x_changes/test_mx_s1_c11.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S2xC1"
+lists = ["S2", "C1"]
+error = "starts_x_changes/test_err_mx_s2_c1.sushi"
+success = "starts_x_changes/test_mx_s2_c1.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S2xC2"
+lists = ["S2", "C2"]
+error = "starts_x_changes/test_err_mx_s2_c2.sushi"
+success = "starts_x_changes/test_mx_s2_c2.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S2xC3"
+lists = ["S2", "C3"]
+error = "starts_x_changes/test_err_mx_s2_c3.sushi"
+success = ""
+main = "green"
+expect = "CE2407"
+main_result = ""
+reason = ""
+ruling = ""
+also = ["starts_x_changes/test_err_mx_s2_c3_after_the_last_use.sushi", "starts_x_changes/test_err_mx_s2_c3_with_no_use.sushi"]
+note = "success: a reference binding is block-scoped, so a `let poke` of the owner in the scope of the `let peek` / `let poke` is refused by the rule of one exclusive borrow (CE2407 / CE2403), also after the last use; the programs of also refuse it"
+
+[[cell]]
+id = "S2xC4"
+lists = ["S2", "C4"]
+error = "starts_x_changes/test_err_mx_s2_c4.sushi"
+success = "starts_x_changes/test_mx_s2_c4.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S2xC5"
+lists = ["S2", "C5"]
+error = "starts_x_changes/test_err_mx_s2_c5.sushi"
+success = "starts_x_changes/test_mx_s2_c5.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S2xC6"
+lists = ["S2", "C6"]
+error = "starts_x_changes/test_err_mx_s2_c6.sushi"
+success = "starts_x_changes/test_mx_s2_c6.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S2xC6self"
+lists = ["S2", "C6"]
+error = "starts_x_changes/test_err_mx_s2_c6self.sushi"
+success = "starts_x_changes/test_mx_s2_c6self.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S2xC6struct"
+lists = ["S2", "C6"]
+error = "starts_x_changes/test_err_mx_s2_c6struct.sushi"
+success = "starts_x_changes/test_mx_s2_c6struct.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S2xC6tuple"
+lists = ["S2", "C6"]
+error = "starts_x_changes/test_err_mx_s2_c6tuple.sushi"
+success = "starts_x_changes/test_mx_s2_c6tuple.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S2xC6cap"
+lists = ["S2", "C6"]
+error = "starts_x_changes/test_err_mx_s2_c6cap.sushi"
+success = "starts_x_changes/test_mx_s2_c6cap.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S2xC6ret"
+lists = ["S2", "C6"]
+error = ""
+success = "starts_x_changes/test_mx_s2_c6ret.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: a `return` ends the function, so no use of the view follows the move on that path"
+
+[[cell]]
+id = "S2xC6nomname"
+lists = ["S2", "C6"]
+error = "starts_x_changes/test_err_mx_s2_c6nomname.sushi"
+success = "starts_x_changes/test_mx_s2_c6nomname.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S2xC6matchnom"
+lists = ["S2", "C6"]
+error = "starts_x_changes/test_err_mx_s2_c6matchnom.sushi"
+success = "starts_x_changes/test_mx_s2_c6matchnom.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S2xC7"
+lists = ["S2", "C7"]
+error = "starts_x_changes/test_err_mx_s2_c7.sushi"
+success = "starts_x_changes/test_mx_s2_c7.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S2xC8"
+lists = ["S2", "C8"]
+error = "starts_x_changes/test_err_mx_s2_c8.sushi"
+success = ""
+main = "green"
+expect = "CE2404"
+main_result = ""
+reason = ""
+ruling = ""
+note = "success: a `let peek` / `let poke` needs a place; a temporary has no address"
+
+[[cell]]
+id = "S2xC9"
+lists = ["S2", "C9"]
+error = "starts_x_changes/test_err_mx_s2_c9.sushi"
+success = "starts_x_changes/test_mx_s2_c9.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S2xC10"
+lists = ["S2", "C10"]
+error = ""
+success = ""
+main = "none"
+expect = ""
+main_result = ""
+reason = "error: the start form takes no item of an iterator; success: the start form takes no item of an iterator"
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S2xC11"
+lists = ["S2", "C11"]
+error = "starts_x_changes/test_err_mx_s2_c11.sushi"
+success = "starts_x_changes/test_mx_s2_c11.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S2pokexC1"
+lists = ["S2", "C1"]
+error = "starts_x_changes/test_err_mx_s2poke_c1.sushi"
+success = "starts_x_changes/test_mx_s2poke_c1.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S2pokexC2"
+lists = ["S2", "C2"]
+error = "starts_x_changes/test_err_mx_s2poke_c2.sushi"
+success = "starts_x_changes/test_mx_s2poke_c2.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S2pokexC3"
+lists = ["S2", "C3"]
+error = "starts_x_changes/test_err_mx_s2poke_c3.sushi"
+success = ""
+main = "green"
+expect = "CE2403"
+main_result = ""
+reason = ""
+ruling = ""
+also = ["starts_x_changes/test_err_mx_s2poke_c3_after_the_last_use.sushi"]
+note = "success: a reference binding is block-scoped, so a `let poke` of the owner in the scope of the `let peek` / `let poke` is refused by the rule of one exclusive borrow (CE2407 / CE2403), also after the last use; the programs of also refuse it"
+
+[[cell]]
+id = "S2pokexC4"
+lists = ["S2", "C4"]
+error = "starts_x_changes/test_err_mx_s2poke_c4.sushi"
+success = "starts_x_changes/test_mx_s2poke_c4.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S2pokexC5"
+lists = ["S2", "C5"]
+error = "starts_x_changes/test_err_mx_s2poke_c5.sushi"
+success = "starts_x_changes/test_mx_s2poke_c5.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S2pokexC6"
+lists = ["S2", "C6"]
+error = "starts_x_changes/test_err_mx_s2poke_c6.sushi"
+success = "starts_x_changes/test_mx_s2poke_c6.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S2pokexC6self"
+lists = ["S2", "C6"]
+error = "starts_x_changes/test_err_mx_s2poke_c6self.sushi"
+success = "starts_x_changes/test_mx_s2poke_c6self.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S2pokexC6struct"
+lists = ["S2", "C6"]
+error = "starts_x_changes/test_err_mx_s2poke_c6struct.sushi"
+success = "starts_x_changes/test_mx_s2poke_c6struct.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S2pokexC6tuple"
+lists = ["S2", "C6"]
+error = "starts_x_changes/test_err_mx_s2poke_c6tuple.sushi"
+success = "starts_x_changes/test_mx_s2poke_c6tuple.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S2pokexC6cap"
+lists = ["S2", "C6"]
+error = "starts_x_changes/test_err_mx_s2poke_c6cap.sushi"
+success = "starts_x_changes/test_mx_s2poke_c6cap.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S2pokexC6ret"
+lists = ["S2", "C6"]
+error = ""
+success = "starts_x_changes/test_mx_s2poke_c6ret.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: a `return` ends the function, so no use of the view follows the move on that path"
+
+[[cell]]
+id = "S2pokexC6nomname"
+lists = ["S2", "C6"]
+error = "starts_x_changes/test_err_mx_s2poke_c6nomname.sushi"
+success = "starts_x_changes/test_mx_s2poke_c6nomname.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S2pokexC6matchnom"
+lists = ["S2", "C6"]
+error = "starts_x_changes/test_err_mx_s2poke_c6matchnom.sushi"
+success = "starts_x_changes/test_mx_s2poke_c6matchnom.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S2pokexC7"
+lists = ["S2", "C7"]
+error = "starts_x_changes/test_err_mx_s2poke_c7.sushi"
+success = "starts_x_changes/test_mx_s2poke_c7.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S2pokexC8"
+lists = ["S2", "C8"]
+error = "starts_x_changes/test_err_mx_s2poke_c8.sushi"
+success = ""
+main = "green"
+expect = "CE2404"
+main_result = ""
+reason = ""
+ruling = ""
+note = "success: a `let peek` / `let poke` needs a place; a temporary has no address"
+
+[[cell]]
+id = "S2pokexC9"
+lists = ["S2", "C9"]
+error = "starts_x_changes/test_err_mx_s2poke_c9.sushi"
+success = "starts_x_changes/test_mx_s2poke_c9.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S2pokexC10"
+lists = ["S2", "C10"]
+error = ""
+success = ""
+main = "none"
+expect = ""
+main_result = ""
+reason = "error: the start form takes no item of an iterator; success: the start form takes no item of an iterator"
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S2pokexC11"
+lists = ["S2", "C11"]
+error = "starts_x_changes/test_err_mx_s2poke_c11.sushi"
+success = "starts_x_changes/test_mx_s2poke_c11.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S3xC1"
+lists = ["S3", "C1"]
+error = "starts_x_changes/test_err_mx_s3_c1.sushi"
+success = "starts_x_changes/test_mx_s3_c1.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S3xC2"
+lists = ["S3", "C2"]
+error = "starts_x_changes/test_err_mx_s3_c2.sushi"
+success = "starts_x_changes/test_mx_s3_c2.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S3xC3"
+lists = ["S3", "C3"]
+error = "starts_x_changes/test_err_mx_s3_c3.sushi"
+success = "starts_x_changes/test_mx_s3_c3.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S3xC4"
+lists = ["S3", "C4"]
+error = "starts_x_changes/test_err_mx_s3_c4.sushi"
+success = "starts_x_changes/test_mx_s3_c4.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S3xC5"
+lists = ["S3", "C5"]
+error = "starts_x_changes/test_err_mx_s3_c5.sushi"
+success = "starts_x_changes/test_mx_s3_c5.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S3xC6"
+lists = ["S3", "C6"]
+error = "starts_x_changes/test_err_mx_s3_c6.sushi"
+success = "starts_x_changes/test_mx_s3_c6.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S3xC6self"
+lists = ["S3", "C6"]
+error = "starts_x_changes/test_err_mx_s3_c6self.sushi"
+success = "starts_x_changes/test_mx_s3_c6self.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S3xC6struct"
+lists = ["S3", "C6"]
+error = "starts_x_changes/test_err_mx_s3_c6struct.sushi"
+success = "starts_x_changes/test_mx_s3_c6struct.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S3xC6tuple"
+lists = ["S3", "C6"]
+error = "starts_x_changes/test_err_mx_s3_c6tuple.sushi"
+success = "starts_x_changes/test_mx_s3_c6tuple.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S3xC6cap"
+lists = ["S3", "C6"]
+error = "starts_x_changes/test_err_mx_s3_c6cap.sushi"
+success = "starts_x_changes/test_mx_s3_c6cap.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S3xC6ret"
+lists = ["S3", "C6"]
+error = ""
+success = "starts_x_changes/test_mx_s3_c6ret.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: a `return` ends the function, so no use of the view follows the move on that path"
+
+[[cell]]
+id = "S3xC6nomname"
+lists = ["S3", "C6"]
+error = "starts_x_changes/test_err_mx_s3_c6nomname.sushi"
+success = "starts_x_changes/test_mx_s3_c6nomname.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S3xC6matchnom"
+lists = ["S3", "C6"]
+error = "starts_x_changes/test_err_mx_s3_c6matchnom.sushi"
+success = "starts_x_changes/test_mx_s3_c6matchnom.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S3xC7"
+lists = ["S3", "C7"]
+error = "starts_x_changes/test_err_mx_s3_c7.sushi"
+success = "starts_x_changes/test_mx_s3_c7.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S3xC8"
+lists = ["S3", "C8"]
+error = ""
+success = "starts_x_changes/test_mx_s3_c8.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: S3 rebinds a view to a smaller view of itself; a view of a temporary is S1 with C8"
+
+[[cell]]
+id = "S3xC9"
+lists = ["S3", "C9"]
+error = "starts_x_changes/test_err_mx_s3_c9.sushi"
+success = "starts_x_changes/test_mx_s3_c9.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S3xC10"
+lists = ["S3", "C10"]
+error = ""
+success = ""
+main = "none"
+expect = ""
+main_result = ""
+reason = "error: the start form takes no item of an iterator; success: the start form takes no item of an iterator"
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S3xC11"
+lists = ["S3", "C11"]
+error = "starts_x_changes/test_err_mx_s3_c11.sushi"
+success = "starts_x_changes/test_mx_s3_c11.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S4xC1"
+lists = ["S4", "C1"]
+error = "starts_x_changes/test_err_mx_s4_c1.sushi"
+success = "starts_x_changes/test_mx_s4_c1.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S4xC2"
+lists = ["S4", "C2"]
+error = "starts_x_changes/test_err_mx_s4_c2.sushi"
+success = "starts_x_changes/test_mx_s4_c2.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S4xC3"
+lists = ["S4", "C3"]
+error = "starts_x_changes/test_err_mx_s4_c3.sushi"
+success = "starts_x_changes/test_mx_s4_c3.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S4xC4"
+lists = ["S4", "C4"]
+error = "starts_x_changes/test_err_mx_s4_c4.sushi"
+success = "starts_x_changes/test_mx_s4_c4.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S4xC5"
+lists = ["S4", "C5"]
+error = "starts_x_changes/test_err_mx_s4_c5.sushi"
+success = "starts_x_changes/test_mx_s4_c5.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S4xC6"
+lists = ["S4", "C6"]
+error = "starts_x_changes/test_err_mx_s4_c6.sushi"
+success = "starts_x_changes/test_mx_s4_c6.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S4xC6self"
+lists = ["S4", "C6"]
+error = "starts_x_changes/test_err_mx_s4_c6self.sushi"
+success = "starts_x_changes/test_mx_s4_c6self.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S4xC6struct"
+lists = ["S4", "C6"]
+error = "starts_x_changes/test_err_mx_s4_c6struct.sushi"
+success = "starts_x_changes/test_mx_s4_c6struct.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S4xC6tuple"
+lists = ["S4", "C6"]
+error = "starts_x_changes/test_err_mx_s4_c6tuple.sushi"
+success = "starts_x_changes/test_mx_s4_c6tuple.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S4xC6cap"
+lists = ["S4", "C6"]
+error = "starts_x_changes/test_err_mx_s4_c6cap.sushi"
+success = "starts_x_changes/test_mx_s4_c6cap.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S4xC6ret"
+lists = ["S4", "C6"]
+error = ""
+success = "starts_x_changes/test_mx_s4_c6ret.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: a `return` ends the function, so no use of the view follows the move on that path"
+
+[[cell]]
+id = "S4xC6nomname"
+lists = ["S4", "C6"]
+error = "starts_x_changes/test_err_mx_s4_c6nomname.sushi"
+success = "starts_x_changes/test_mx_s4_c6nomname.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S4xC6matchnom"
+lists = ["S4", "C6"]
+error = "starts_x_changes/test_err_mx_s4_c6matchnom.sushi"
+success = "starts_x_changes/test_mx_s4_c6matchnom.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S4xC7"
+lists = ["S4", "C7"]
+error = "starts_x_changes/test_err_mx_s4_c7.sushi"
+success = "starts_x_changes/test_mx_s4_c7.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S4xC8"
+lists = ["S4", "C8"]
+error = ""
+success = "starts_x_changes/test_mx_s4_c8.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: an element of a temporary is a value of its own, and a destructure has no slice form"
+
+[[cell]]
+id = "S4xC9"
+lists = ["S4", "C9"]
+error = "starts_x_changes/test_err_mx_s4_c9.sushi"
+success = "starts_x_changes/test_mx_s4_c9.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S4xC10"
+lists = ["S4", "C10"]
+error = ""
+success = ""
+main = "none"
+expect = ""
+main_result = ""
+reason = "error: the start form takes no item of an iterator; success: the start form takes no item of an iterator"
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S4xC11"
+lists = ["S4", "C11"]
+error = "starts_x_changes/test_err_mx_s4_c11.sushi"
+success = "starts_x_changes/test_mx_s4_c11.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S5xC1"
+lists = ["S5", "C1"]
+error = "starts_x_changes/test_err_mx_s5_c1.sushi"
+success = "starts_x_changes/test_mx_s5_c1.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S5xC2"
+lists = ["S5", "C2"]
+error = "starts_x_changes/test_err_mx_s5_c2.sushi"
+success = "starts_x_changes/test_mx_s5_c2.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S5xC3"
+lists = ["S5", "C3"]
+error = "starts_x_changes/test_err_mx_s5_c3.sushi"
+success = "starts_x_changes/test_mx_s5_c3.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S5xC4"
+lists = ["S5", "C4"]
+error = "starts_x_changes/test_err_mx_s5_c4.sushi"
+success = "starts_x_changes/test_mx_s5_c4.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S5xC5"
+lists = ["S5", "C5"]
+error = "starts_x_changes/test_err_mx_s5_c5.sushi"
+success = "starts_x_changes/test_mx_s5_c5.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S5xC6"
+lists = ["S5", "C6"]
+error = "starts_x_changes/test_err_mx_s5_c6.sushi"
+success = "starts_x_changes/test_mx_s5_c6.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S5xC6self"
+lists = ["S5", "C6"]
+error = "starts_x_changes/test_err_mx_s5_c6self.sushi"
+success = "starts_x_changes/test_mx_s5_c6self.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S5xC6struct"
+lists = ["S5", "C6"]
+error = "starts_x_changes/test_err_mx_s5_c6struct.sushi"
+success = "starts_x_changes/test_mx_s5_c6struct.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S5xC6tuple"
+lists = ["S5", "C6"]
+error = "starts_x_changes/test_err_mx_s5_c6tuple.sushi"
+success = "starts_x_changes/test_mx_s5_c6tuple.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S5xC6cap"
+lists = ["S5", "C6"]
+error = "starts_x_changes/test_err_mx_s5_c6cap.sushi"
+success = "starts_x_changes/test_mx_s5_c6cap.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S5xC6ret"
+lists = ["S5", "C6"]
+error = ""
+success = "starts_x_changes/test_mx_s5_c6ret.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: a `return` ends the function, so no use of the view follows the move on that path"
+
+[[cell]]
+id = "S5xC6nomname"
+lists = ["S5", "C6"]
+error = "starts_x_changes/test_err_mx_s5_c6nomname.sushi"
+success = "starts_x_changes/test_mx_s5_c6nomname.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S5xC6matchnom"
+lists = ["S5", "C6"]
+error = "starts_x_changes/test_err_mx_s5_c6matchnom.sushi"
+success = "starts_x_changes/test_mx_s5_c6matchnom.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S5xC7"
+lists = ["S5", "C7"]
+error = "starts_x_changes/test_err_mx_s5_c7.sushi"
+success = "starts_x_changes/test_mx_s5_c7.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S5xC8"
+lists = ["S5", "C8"]
+error = ""
+success = "starts_x_changes/test_mx_s5_c8.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: the statement that holds the temporary is the whole `match`; no name of it is visible after its end"
+
+[[cell]]
+id = "S5xC9"
+lists = ["S5", "C9"]
+error = "starts_x_changes/test_err_mx_s5_c9.sushi"
+success = "starts_x_changes/test_mx_s5_c9.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S5xC10"
+lists = ["S5", "C10"]
+error = "starts_x_changes/test_err_mx_s5_c10.sushi"
+success = "starts_x_changes/test_mx_s5_c10.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S5xC11"
+lists = ["S5", "C11"]
+error = "starts_x_changes/test_err_mx_s5_c11.sushi"
+success = "starts_x_changes/test_mx_s5_c11.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S5peekxC1"
+lists = ["S5", "C1"]
+error = "starts_x_changes/test_err_mx_s5peek_c1.sushi"
+success = "starts_x_changes/test_mx_s5peek_c1.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S5peekxC2"
+lists = ["S5", "C2"]
+error = "starts_x_changes/test_err_mx_s5peek_c2.sushi"
+success = "starts_x_changes/test_mx_s5peek_c2.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S5peekxC3"
+lists = ["S5", "C3"]
+error = "starts_x_changes/test_err_mx_s5peek_c3.sushi"
+success = "starts_x_changes/test_mx_s5peek_c3.sushi"
+main = "green"
+expect = "CE2407"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S5peekxC4"
+lists = ["S5", "C4"]
+error = "starts_x_changes/test_err_mx_s5peek_c4.sushi"
+success = "starts_x_changes/test_mx_s5peek_c4.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S5peekxC5"
+lists = ["S5", "C5"]
+error = "starts_x_changes/test_err_mx_s5peek_c5.sushi"
+success = "starts_x_changes/test_mx_s5peek_c5.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S5peekxC6"
+lists = ["S5", "C6"]
+error = "starts_x_changes/test_err_mx_s5peek_c6.sushi"
+success = "starts_x_changes/test_mx_s5peek_c6.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S5peekxC6self"
+lists = ["S5", "C6"]
+error = "starts_x_changes/test_err_mx_s5peek_c6self.sushi"
+success = "starts_x_changes/test_mx_s5peek_c6self.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S5peekxC6struct"
+lists = ["S5", "C6"]
+error = "starts_x_changes/test_err_mx_s5peek_c6struct.sushi"
+success = "starts_x_changes/test_mx_s5peek_c6struct.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S5peekxC6tuple"
+lists = ["S5", "C6"]
+error = "starts_x_changes/test_err_mx_s5peek_c6tuple.sushi"
+success = "starts_x_changes/test_mx_s5peek_c6tuple.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S5peekxC6cap"
+lists = ["S5", "C6"]
+error = "starts_x_changes/test_err_mx_s5peek_c6cap.sushi"
+success = "starts_x_changes/test_mx_s5peek_c6cap.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S5peekxC6ret"
+lists = ["S5", "C6"]
+error = ""
+success = "starts_x_changes/test_mx_s5peek_c6ret.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: a `return` ends the function, so no use of the view follows the move on that path"
+
+[[cell]]
+id = "S5peekxC6nomname"
+lists = ["S5", "C6"]
+error = "starts_x_changes/test_err_mx_s5peek_c6nomname.sushi"
+success = "starts_x_changes/test_mx_s5peek_c6nomname.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S5peekxC6matchnom"
+lists = ["S5", "C6"]
+error = "starts_x_changes/test_err_mx_s5peek_c6matchnom.sushi"
+success = "starts_x_changes/test_mx_s5peek_c6matchnom.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S5peekxC7"
+lists = ["S5", "C7"]
+error = "starts_x_changes/test_err_mx_s5peek_c7.sushi"
+success = "starts_x_changes/test_mx_s5peek_c7.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S5peekxC8"
+lists = ["S5", "C8"]
+error = "starts_x_changes/test_err_mx_s5peek_c8.sushi"
+success = ""
+main = "green"
+expect = "CE2404"
+main_result = ""
+reason = ""
+ruling = ""
+note = "success: a `peek` / `poke` name needs a place under the scrutinee; `get` of a temporary has no address"
+
+[[cell]]
+id = "S5peekxC9"
+lists = ["S5", "C9"]
+error = "starts_x_changes/test_err_mx_s5peek_c9.sushi"
+success = "starts_x_changes/test_mx_s5peek_c9.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S5peekxC10"
+lists = ["S5", "C10"]
+error = ""
+success = ""
+main = "none"
+expect = ""
+main_result = ""
+reason = "error: the start form takes no item of an iterator; success: the start form takes no item of an iterator"
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S5peekxC11"
+lists = ["S5", "C11"]
+error = "starts_x_changes/test_err_mx_s5peek_c11.sushi"
+success = "starts_x_changes/test_mx_s5peek_c11.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S5pokexC1"
+lists = ["S5", "C1"]
+error = "starts_x_changes/test_err_mx_s5poke_c1.sushi"
+success = "starts_x_changes/test_mx_s5poke_c1.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S5pokexC2"
+lists = ["S5", "C2"]
+error = "starts_x_changes/test_err_mx_s5poke_c2.sushi"
+success = "starts_x_changes/test_mx_s5poke_c2.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S5pokexC3"
+lists = ["S5", "C3"]
+error = "starts_x_changes/test_err_mx_s5poke_c3.sushi"
+success = "starts_x_changes/test_mx_s5poke_c3.sushi"
+main = "green"
+expect = "CE2403"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S5pokexC4"
+lists = ["S5", "C4"]
+error = "starts_x_changes/test_err_mx_s5poke_c4.sushi"
+success = "starts_x_changes/test_mx_s5poke_c4.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S5pokexC5"
+lists = ["S5", "C5"]
+error = "starts_x_changes/test_err_mx_s5poke_c5.sushi"
+success = "starts_x_changes/test_mx_s5poke_c5.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S5pokexC6"
+lists = ["S5", "C6"]
+error = "starts_x_changes/test_err_mx_s5poke_c6.sushi"
+success = "starts_x_changes/test_mx_s5poke_c6.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S5pokexC6self"
+lists = ["S5", "C6"]
+error = "starts_x_changes/test_err_mx_s5poke_c6self.sushi"
+success = "starts_x_changes/test_mx_s5poke_c6self.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S5pokexC6struct"
+lists = ["S5", "C6"]
+error = "starts_x_changes/test_err_mx_s5poke_c6struct.sushi"
+success = "starts_x_changes/test_mx_s5poke_c6struct.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S5pokexC6tuple"
+lists = ["S5", "C6"]
+error = "starts_x_changes/test_err_mx_s5poke_c6tuple.sushi"
+success = "starts_x_changes/test_mx_s5poke_c6tuple.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S5pokexC6cap"
+lists = ["S5", "C6"]
+error = "starts_x_changes/test_err_mx_s5poke_c6cap.sushi"
+success = "starts_x_changes/test_mx_s5poke_c6cap.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S5pokexC6ret"
+lists = ["S5", "C6"]
+error = ""
+success = "starts_x_changes/test_mx_s5poke_c6ret.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: a `return` ends the function, so no use of the view follows the move on that path"
+
+[[cell]]
+id = "S5pokexC6nomname"
+lists = ["S5", "C6"]
+error = "starts_x_changes/test_err_mx_s5poke_c6nomname.sushi"
+success = "starts_x_changes/test_mx_s5poke_c6nomname.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S5pokexC6matchnom"
+lists = ["S5", "C6"]
+error = "starts_x_changes/test_err_mx_s5poke_c6matchnom.sushi"
+success = "starts_x_changes/test_mx_s5poke_c6matchnom.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S5pokexC7"
+lists = ["S5", "C7"]
+error = "starts_x_changes/test_err_mx_s5poke_c7.sushi"
+success = "starts_x_changes/test_mx_s5poke_c7.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S5pokexC8"
+lists = ["S5", "C8"]
+error = "starts_x_changes/test_err_mx_s5poke_c8.sushi"
+success = ""
+main = "green"
+expect = "CE2404"
+main_result = ""
+reason = ""
+ruling = ""
+note = "success: a `peek` / `poke` name needs a place under the scrutinee; `get` of a temporary has no address"
+
+[[cell]]
+id = "S5pokexC9"
+lists = ["S5", "C9"]
+error = "starts_x_changes/test_err_mx_s5poke_c9.sushi"
+success = "starts_x_changes/test_mx_s5poke_c9.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S5pokexC10"
+lists = ["S5", "C10"]
+error = ""
+success = ""
+main = "none"
+expect = ""
+main_result = ""
+reason = "error: the start form takes no item of an iterator; success: the start form takes no item of an iterator"
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S5pokexC11"
+lists = ["S5", "C11"]
+error = "starts_x_changes/test_err_mx_s5poke_c11.sushi"
+success = "starts_x_changes/test_mx_s5poke_c11.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S6xC1"
+lists = ["S6", "C1"]
+error = "starts_x_changes/test_err_mx_s6_c1.sushi"
+success = "starts_x_changes/test_mx_s6_c1.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S6xC2"
+lists = ["S6", "C2"]
+error = "starts_x_changes/test_err_mx_s6_c2.sushi"
+success = "starts_x_changes/test_mx_s6_c2.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S6xC3"
+lists = ["S6", "C3"]
+error = "starts_x_changes/test_err_mx_s6_c3.sushi"
+success = "starts_x_changes/test_mx_s6_c3.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S6xC4"
+lists = ["S6", "C4"]
+error = "starts_x_changes/test_err_mx_s6_c4.sushi"
+success = "starts_x_changes/test_mx_s6_c4.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S6xC5"
+lists = ["S6", "C5"]
+error = "starts_x_changes/test_err_mx_s6_c5.sushi"
+success = "starts_x_changes/test_mx_s6_c5.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S6xC6"
+lists = ["S6", "C6"]
+error = "starts_x_changes/test_err_mx_s6_c6.sushi"
+success = "starts_x_changes/test_mx_s6_c6.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S6xC6self"
+lists = ["S6", "C6"]
+error = "starts_x_changes/test_err_mx_s6_c6self.sushi"
+success = "starts_x_changes/test_mx_s6_c6self.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S6xC6struct"
+lists = ["S6", "C6"]
+error = "starts_x_changes/test_err_mx_s6_c6struct.sushi"
+success = "starts_x_changes/test_mx_s6_c6struct.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S6xC6tuple"
+lists = ["S6", "C6"]
+error = "starts_x_changes/test_err_mx_s6_c6tuple.sushi"
+success = "starts_x_changes/test_mx_s6_c6tuple.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S6xC6cap"
+lists = ["S6", "C6"]
+error = "starts_x_changes/test_err_mx_s6_c6cap.sushi"
+success = "starts_x_changes/test_mx_s6_c6cap.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S6xC6ret"
+lists = ["S6", "C6"]
+error = ""
+success = "starts_x_changes/test_mx_s6_c6ret.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: a `return` ends the function, so no use of the view follows the move on that path"
+
+[[cell]]
+id = "S6xC6nomname"
+lists = ["S6", "C6"]
+error = "starts_x_changes/test_err_mx_s6_c6nomname.sushi"
+success = "starts_x_changes/test_mx_s6_c6nomname.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S6xC6matchnom"
+lists = ["S6", "C6"]
+error = "starts_x_changes/test_err_mx_s6_c6matchnom.sushi"
+success = "starts_x_changes/test_mx_s6_c6matchnom.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S6xC7"
+lists = ["S6", "C7"]
+error = "starts_x_changes/test_err_mx_s6_c7.sushi"
+success = "starts_x_changes/test_mx_s6_c7.sushi"
+main = "green"
+expect = "CE2406 CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S6xC8"
+lists = ["S6", "C8"]
+error = ""
+success = "starts_x_changes/test_mx_s6_c8.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: the statement that holds the temporary is the whole `foreach`; no name of it is visible after its end"
+
+[[cell]]
+id = "S6xC9"
+lists = ["S6", "C9"]
+error = "starts_x_changes/test_err_mx_s6_c9.sushi"
+success = "starts_x_changes/test_mx_s6_c9.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S6xC10"
+lists = ["S6", "C10"]
+error = ""
+success = ""
+main = "none"
+expect = ""
+main_result = ""
+reason = "error: the start form takes no item of an iterator; success: the start form takes no item of an iterator"
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S6xC11"
+lists = ["S6", "C11"]
+error = "starts_x_changes/test_err_mx_s6_c11.sushi"
+success = "starts_x_changes/test_mx_s6_c11.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S6peekxC1"
+lists = ["S6", "C1"]
+error = "starts_x_changes/test_err_mx_s6peek_c1.sushi"
+success = "starts_x_changes/test_mx_s6peek_c1.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S6peekxC2"
+lists = ["S6", "C2"]
+error = "starts_x_changes/test_err_mx_s6peek_c2.sushi"
+success = "starts_x_changes/test_mx_s6peek_c2.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S6peekxC3"
+lists = ["S6", "C3"]
+error = "starts_x_changes/test_err_mx_s6peek_c3.sushi"
+success = "starts_x_changes/test_mx_s6peek_c3.sushi"
+main = "green"
+expect = "CE2407"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S6peekxC4"
+lists = ["S6", "C4"]
+error = "starts_x_changes/test_err_mx_s6peek_c4.sushi"
+success = "starts_x_changes/test_mx_s6peek_c4.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S6peekxC5"
+lists = ["S6", "C5"]
+error = "starts_x_changes/test_err_mx_s6peek_c5.sushi"
+success = "starts_x_changes/test_mx_s6peek_c5.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S6peekxC6"
+lists = ["S6", "C6"]
+error = "starts_x_changes/test_err_mx_s6peek_c6.sushi"
+success = "starts_x_changes/test_mx_s6peek_c6.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S6peekxC6self"
+lists = ["S6", "C6"]
+error = "starts_x_changes/test_err_mx_s6peek_c6self.sushi"
+success = "starts_x_changes/test_mx_s6peek_c6self.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S6peekxC6struct"
+lists = ["S6", "C6"]
+error = "starts_x_changes/test_err_mx_s6peek_c6struct.sushi"
+success = "starts_x_changes/test_mx_s6peek_c6struct.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S6peekxC6tuple"
+lists = ["S6", "C6"]
+error = "starts_x_changes/test_err_mx_s6peek_c6tuple.sushi"
+success = "starts_x_changes/test_mx_s6peek_c6tuple.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S6peekxC6cap"
+lists = ["S6", "C6"]
+error = "starts_x_changes/test_err_mx_s6peek_c6cap.sushi"
+success = "starts_x_changes/test_mx_s6peek_c6cap.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S6peekxC6ret"
+lists = ["S6", "C6"]
+error = ""
+success = "starts_x_changes/test_mx_s6peek_c6ret.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: a `return` ends the function, so no use of the view follows the move on that path"
+
+[[cell]]
+id = "S6peekxC6nomname"
+lists = ["S6", "C6"]
+error = "starts_x_changes/test_err_mx_s6peek_c6nomname.sushi"
+success = "starts_x_changes/test_mx_s6peek_c6nomname.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S6peekxC6matchnom"
+lists = ["S6", "C6"]
+error = "starts_x_changes/test_err_mx_s6peek_c6matchnom.sushi"
+success = "starts_x_changes/test_mx_s6peek_c6matchnom.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S6peekxC7"
+lists = ["S6", "C7"]
+error = "starts_x_changes/test_err_mx_s6peek_c7.sushi"
+success = "starts_x_changes/test_mx_s6peek_c7.sushi"
+main = "green"
+expect = "CE2406 CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S6peekxC8"
+lists = ["S6", "C8"]
+error = ""
+success = "starts_x_changes/test_mx_s6peek_c8.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: the statement that holds the temporary is the whole `foreach`; no name of it is visible after its end"
+
+[[cell]]
+id = "S6peekxC9"
+lists = ["S6", "C9"]
+error = "starts_x_changes/test_err_mx_s6peek_c9.sushi"
+success = "starts_x_changes/test_mx_s6peek_c9.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S6peekxC10"
+lists = ["S6", "C10"]
+error = ""
+success = ""
+main = "none"
+expect = ""
+main_result = ""
+reason = "error: the start form takes no item of an iterator; success: the start form takes no item of an iterator"
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S6peekxC11"
+lists = ["S6", "C11"]
+error = "starts_x_changes/test_err_mx_s6peek_c11.sushi"
+success = "starts_x_changes/test_mx_s6peek_c11.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S6pokexC1"
+lists = ["S6", "C1"]
+error = "starts_x_changes/test_err_mx_s6poke_c1.sushi"
+success = "starts_x_changes/test_mx_s6poke_c1.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S6pokexC2"
+lists = ["S6", "C2"]
+error = "starts_x_changes/test_err_mx_s6poke_c2.sushi"
+success = "starts_x_changes/test_mx_s6poke_c2.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S6pokexC3"
+lists = ["S6", "C3"]
+error = "starts_x_changes/test_err_mx_s6poke_c3.sushi"
+success = "starts_x_changes/test_mx_s6poke_c3.sushi"
+main = "green"
+expect = "CE2403"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S6pokexC4"
+lists = ["S6", "C4"]
+error = "starts_x_changes/test_err_mx_s6poke_c4.sushi"
+success = "starts_x_changes/test_mx_s6poke_c4.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S6pokexC5"
+lists = ["S6", "C5"]
+error = "starts_x_changes/test_err_mx_s6poke_c5.sushi"
+success = "starts_x_changes/test_mx_s6poke_c5.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S6pokexC6"
+lists = ["S6", "C6"]
+error = "starts_x_changes/test_err_mx_s6poke_c6.sushi"
+success = "starts_x_changes/test_mx_s6poke_c6.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S6pokexC6self"
+lists = ["S6", "C6"]
+error = "starts_x_changes/test_err_mx_s6poke_c6self.sushi"
+success = "starts_x_changes/test_mx_s6poke_c6self.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S6pokexC6struct"
+lists = ["S6", "C6"]
+error = "starts_x_changes/test_err_mx_s6poke_c6struct.sushi"
+success = "starts_x_changes/test_mx_s6poke_c6struct.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S6pokexC6tuple"
+lists = ["S6", "C6"]
+error = "starts_x_changes/test_err_mx_s6poke_c6tuple.sushi"
+success = "starts_x_changes/test_mx_s6poke_c6tuple.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S6pokexC6cap"
+lists = ["S6", "C6"]
+error = "starts_x_changes/test_err_mx_s6poke_c6cap.sushi"
+success = "starts_x_changes/test_mx_s6poke_c6cap.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S6pokexC6ret"
+lists = ["S6", "C6"]
+error = ""
+success = "starts_x_changes/test_mx_s6poke_c6ret.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: a `return` ends the function, so no use of the view follows the move on that path"
+
+[[cell]]
+id = "S6pokexC6nomname"
+lists = ["S6", "C6"]
+error = "starts_x_changes/test_err_mx_s6poke_c6nomname.sushi"
+success = "starts_x_changes/test_mx_s6poke_c6nomname.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S6pokexC6matchnom"
+lists = ["S6", "C6"]
+error = "starts_x_changes/test_err_mx_s6poke_c6matchnom.sushi"
+success = "starts_x_changes/test_mx_s6poke_c6matchnom.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S6pokexC7"
+lists = ["S6", "C7"]
+error = "starts_x_changes/test_err_mx_s6poke_c7.sushi"
+success = "starts_x_changes/test_mx_s6poke_c7.sushi"
+main = "green"
+expect = "CE2406 CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S6pokexC8"
+lists = ["S6", "C8"]
+error = ""
+success = "starts_x_changes/test_mx_s6poke_c8.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: the statement that holds the temporary is the whole `foreach`; no name of it is visible after its end"
+
+[[cell]]
+id = "S6pokexC9"
+lists = ["S6", "C9"]
+error = "starts_x_changes/test_err_mx_s6poke_c9.sushi"
+success = "starts_x_changes/test_mx_s6poke_c9.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S6pokexC10"
+lists = ["S6", "C10"]
+error = ""
+success = ""
+main = "none"
+expect = ""
+main_result = ""
+reason = "error: the start form takes no item of an iterator; success: the start form takes no item of an iterator"
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S6pokexC11"
+lists = ["S6", "C11"]
+error = "starts_x_changes/test_err_mx_s6poke_c11.sushi"
+success = "starts_x_changes/test_mx_s6poke_c11.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S6mapxC1"
+lists = ["S6", "C1"]
+error = "starts_x_changes/test_err_mx_s6map_c1.sushi"
+success = "starts_x_changes/test_mx_s6map_c1.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S6mapxC2"
+lists = ["S6", "C2"]
+error = ""
+success = ""
+main = "none"
+expect = ""
+main_result = ""
+reason = "error: a HashMap has no write of a part by index; an insert is C4; success: a HashMap has no write of a part by index; an insert is C4"
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S6mapxC3"
+lists = ["S6", "C3"]
+error = "starts_x_changes/test_err_mx_s6map_c3.sushi"
+success = "starts_x_changes/test_mx_s6map_c3.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S6mapxC4"
+lists = ["S6", "C4"]
+error = "starts_x_changes/test_err_mx_s6map_c4.sushi"
+success = "starts_x_changes/test_mx_s6map_c4.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S6mapxC5"
+lists = ["S6", "C5"]
+error = "starts_x_changes/test_err_mx_s6map_c5.sushi"
+success = "starts_x_changes/test_mx_s6map_c5.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S6mapxC6"
+lists = ["S6", "C6"]
+error = "starts_x_changes/test_err_mx_s6map_c6.sushi"
+success = "starts_x_changes/test_mx_s6map_c6.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S6mapxC6self"
+lists = ["S6", "C6"]
+error = "starts_x_changes/test_err_mx_s6map_c6self.sushi"
+success = "starts_x_changes/test_mx_s6map_c6self.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S6mapxC6struct"
+lists = ["S6", "C6"]
+error = "starts_x_changes/test_err_mx_s6map_c6struct.sushi"
+success = "starts_x_changes/test_mx_s6map_c6struct.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S6mapxC6tuple"
+lists = ["S6", "C6"]
+error = "starts_x_changes/test_err_mx_s6map_c6tuple.sushi"
+success = "starts_x_changes/test_mx_s6map_c6tuple.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S6mapxC6cap"
+lists = ["S6", "C6"]
+error = "starts_x_changes/test_err_mx_s6map_c6cap.sushi"
+success = "starts_x_changes/test_mx_s6map_c6cap.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S6mapxC6ret"
+lists = ["S6", "C6"]
+error = ""
+success = "starts_x_changes/test_mx_s6map_c6ret.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: a `return` ends the function, so no use of the view follows the move on that path"
+
+[[cell]]
+id = "S6mapxC6nomname"
+lists = ["S6", "C6"]
+error = "starts_x_changes/test_err_mx_s6map_c6nomname.sushi"
+success = "starts_x_changes/test_mx_s6map_c6nomname.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S6mapxC6matchnom"
+lists = ["S6", "C6"]
+error = "starts_x_changes/test_err_mx_s6map_c6matchnom.sushi"
+success = "starts_x_changes/test_mx_s6map_c6matchnom.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S6mapxC7"
+lists = ["S6", "C7"]
+error = "starts_x_changes/test_err_mx_s6map_c7.sushi"
+success = "starts_x_changes/test_mx_s6map_c7.sushi"
+main = "green"
+expect = "CE2406 CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S6mapxC8"
+lists = ["S6", "C8"]
+error = ""
+success = "starts_x_changes/test_mx_s6map_c8.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: the statement that holds the temporary is the whole `foreach`; no name of it is visible after its end"
+
+[[cell]]
+id = "S6mapxC9"
+lists = ["S6", "C9"]
+error = ""
+success = ""
+main = "none"
+expect = ""
+main_result = ""
+reason = "error: a unit `var` of a HashMap cannot be initialized: `HashMap.new()` is not a constant initializer; success: a unit `var` of a HashMap cannot be initialized: `HashMap.new()` is not a constant initializer"
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S6mapxC10"
+lists = ["S6", "C10"]
+error = ""
+success = ""
+main = "none"
+expect = ""
+main_result = ""
+reason = "error: the start form takes no item of an iterator; success: the start form takes no item of an iterator"
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S6mapxC11"
+lists = ["S6", "C11"]
+error = "starts_x_changes/test_err_mx_s6map_c11.sushi"
+success = "starts_x_changes/test_mx_s6map_c11.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S6nextxC1"
+lists = ["S6", "C1"]
+error = ""
+success = "starts_x_changes/test_mx_s6next_c1.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: a user `next()` returns an owned item: the item views no storage, so no change can end it"
+
+[[cell]]
+id = "S6nextxC2"
+lists = ["S6", "C2"]
+error = ""
+success = "starts_x_changes/test_mx_s6next_c2.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: a user `next()` returns an owned item: the item views no storage, so no change can end it"
+
+[[cell]]
+id = "S6nextxC3"
+lists = ["S6", "C3"]
+error = ""
+success = "starts_x_changes/test_mx_s6next_c3.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: a user `next()` returns an owned item: the item views no storage, so no change can end it"
+
+[[cell]]
+id = "S6nextxC4"
+lists = ["S6", "C4"]
+error = ""
+success = "starts_x_changes/test_mx_s6next_c4.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: a user `next()` returns an owned item: the item views no storage, so no change can end it"
+
+[[cell]]
+id = "S6nextxC5"
+lists = ["S6", "C5"]
+error = ""
+success = "starts_x_changes/test_mx_s6next_c5.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: a user `next()` returns an owned item: the item views no storage, so no change can end it"
+
+[[cell]]
+id = "S6nextxC6"
+lists = ["S6", "C6"]
+error = ""
+success = "starts_x_changes/test_mx_s6next_c6.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: a user `next()` returns an owned item: the item views no storage, so no change can end it"
+
+[[cell]]
+id = "S6nextxC6self"
+lists = ["S6", "C6"]
+error = ""
+success = "starts_x_changes/test_mx_s6next_c6self.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: a user `next()` returns an owned item: the item views no storage, so no change can end it"
+
+[[cell]]
+id = "S6nextxC6struct"
+lists = ["S6", "C6"]
+error = ""
+success = "starts_x_changes/test_mx_s6next_c6struct.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: a user `next()` returns an owned item: the item views no storage, so no change can end it"
+
+[[cell]]
+id = "S6nextxC6tuple"
+lists = ["S6", "C6"]
+error = ""
+success = "starts_x_changes/test_mx_s6next_c6tuple.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: a user `next()` returns an owned item: the item views no storage, so no change can end it"
+
+[[cell]]
+id = "S6nextxC6cap"
+lists = ["S6", "C6"]
+error = ""
+success = "starts_x_changes/test_mx_s6next_c6cap.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: a user `next()` returns an owned item: the item views no storage, so no change can end it"
+
+[[cell]]
+id = "S6nextxC6ret"
+lists = ["S6", "C6"]
+error = ""
+success = "starts_x_changes/test_mx_s6next_c6ret.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: a user `next()` returns an owned item: the item views no storage, so no change can end it"
+
+[[cell]]
+id = "S6nextxC6nomname"
+lists = ["S6", "C6"]
+error = ""
+success = "starts_x_changes/test_mx_s6next_c6nomname.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: a user `next()` returns an owned item: the item views no storage, so no change can end it"
+
+[[cell]]
+id = "S6nextxC6matchnom"
+lists = ["S6", "C6"]
+error = ""
+success = "starts_x_changes/test_mx_s6next_c6matchnom.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: a user `next()` returns an owned item: the item views no storage, so no change can end it"
+
+[[cell]]
+id = "S6nextxC7"
+lists = ["S6", "C7"]
+error = ""
+success = "starts_x_changes/test_mx_s6next_c7.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: a user `next()` returns an owned item: the item views no storage, so no change can end it"
+
+[[cell]]
+id = "S6nextxC8"
+lists = ["S6", "C8"]
+error = ""
+success = "starts_x_changes/test_mx_s6next_c8.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: a user `next()` returns an owned item: the item views no storage, so no change can end it"
+
+[[cell]]
+id = "S6nextxC9"
+lists = ["S6", "C9"]
+error = ""
+success = "starts_x_changes/test_mx_s6next_c9.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: a user `next()` returns an owned item: the item views no storage, so no change can end it"
+
+[[cell]]
+id = "S6nextxC10"
+lists = ["S6", "C10"]
+error = ""
+success = ""
+main = "none"
+expect = ""
+main_result = ""
+reason = "error: the start form takes no item of an iterator; success: the start form takes no item of an iterator"
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S6nextxC11"
+lists = ["S6", "C11"]
+error = ""
+success = "starts_x_changes/test_mx_s6next_c11.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: a user `next()` returns an owned item: the item views no storage, so no change can end it"
+
+[[cell]]
+id = "S6itvalxC1"
+lists = ["S6", "C1"]
+error = "starts_x_changes/test_err_mx_s6itval_c1.sushi"
+success = "starts_x_changes/test_mx_s6itval_c1.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S6itvalxC2"
+lists = ["S6", "C2"]
+error = "starts_x_changes/test_err_mx_s6itval_c2.sushi"
+success = "starts_x_changes/test_mx_s6itval_c2.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S6itvalxC3"
+lists = ["S6", "C3"]
+error = "starts_x_changes/test_err_mx_s6itval_c3.sushi"
+success = "starts_x_changes/test_mx_s6itval_c3.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S6itvalxC4"
+lists = ["S6", "C4"]
+error = "starts_x_changes/test_err_mx_s6itval_c4.sushi"
+success = "starts_x_changes/test_mx_s6itval_c4.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S6itvalxC5"
+lists = ["S6", "C5"]
+error = "starts_x_changes/test_err_mx_s6itval_c5.sushi"
+success = "starts_x_changes/test_mx_s6itval_c5.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S6itvalxC6"
+lists = ["S6", "C6"]
+error = "starts_x_changes/test_err_mx_s6itval_c6.sushi"
+success = "starts_x_changes/test_mx_s6itval_c6.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S6itvalxC6self"
+lists = ["S6", "C6"]
+error = "starts_x_changes/test_err_mx_s6itval_c6self.sushi"
+success = "starts_x_changes/test_mx_s6itval_c6self.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S6itvalxC6struct"
+lists = ["S6", "C6"]
+error = "starts_x_changes/test_err_mx_s6itval_c6struct.sushi"
+success = "starts_x_changes/test_mx_s6itval_c6struct.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S6itvalxC6tuple"
+lists = ["S6", "C6"]
+error = "starts_x_changes/test_err_mx_s6itval_c6tuple.sushi"
+success = "starts_x_changes/test_mx_s6itval_c6tuple.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S6itvalxC6cap"
+lists = ["S6", "C6"]
+error = "starts_x_changes/test_err_mx_s6itval_c6cap.sushi"
+success = "starts_x_changes/test_mx_s6itval_c6cap.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S6itvalxC6ret"
+lists = ["S6", "C6"]
+error = ""
+success = "starts_x_changes/test_mx_s6itval_c6ret.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: a `return` ends the function, so no use of the view follows the move on that path"
+
+[[cell]]
+id = "S6itvalxC6nomname"
+lists = ["S6", "C6"]
+error = "starts_x_changes/test_err_mx_s6itval_c6nomname.sushi"
+success = "starts_x_changes/test_mx_s6itval_c6nomname.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S6itvalxC6matchnom"
+lists = ["S6", "C6"]
+error = "starts_x_changes/test_err_mx_s6itval_c6matchnom.sushi"
+success = "starts_x_changes/test_mx_s6itval_c6matchnom.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S6itvalxC7"
+lists = ["S6", "C7"]
+error = "starts_x_changes/test_err_mx_s6itval_c7.sushi"
+success = "starts_x_changes/test_mx_s6itval_c7.sushi"
+main = "green"
+expect = "CE2406 CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S6itvalxC8"
+lists = ["S6", "C8"]
+error = ""
+success = "starts_x_changes/test_mx_s6itval_c8.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: the statement that holds the temporary is the whole `foreach`; no name of it is visible after its end"
+
+[[cell]]
+id = "S6itvalxC9"
+lists = ["S6", "C9"]
+error = "starts_x_changes/test_err_mx_s6itval_c9.sushi"
+success = "starts_x_changes/test_mx_s6itval_c9.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S6itvalxC10"
+lists = ["S6", "C10"]
+error = "starts_x_changes/test_err_mx_s6itval_c10.sushi"
+success = ""
+main = "green"
+expect = "CE2405"
+main_result = ""
+reason = ""
+ruling = ""
+note = "success: the walk of the iterator holds it to the end of the loop; a `next()` after the loop has no item to view"
+
+[[cell]]
+id = "S6itvalxC11"
+lists = ["S6", "C11"]
+error = "starts_x_changes/test_err_mx_s6itval_c11.sushi"
+success = "starts_x_changes/test_mx_s6itval_c11.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S7xC1"
+lists = ["S7", "C1"]
+error = ""
+success = "starts_x_changes/test_mx_s7_c1.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: the change is a statement with no value; it cannot be a later part of the call"
+
+[[cell]]
+id = "S7xC2"
+lists = ["S7", "C2"]
+error = ""
+success = "starts_x_changes/test_mx_s7_c2.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: the change is a statement with no value; it cannot be a later part of the call"
+
+[[cell]]
+id = "S7xC3"
+lists = ["S7", "C3"]
+error = ""
+success = "starts_x_changes/test_mx_s7_c3.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: the change is a statement with no value; it cannot be a later part of the call"
+
+[[cell]]
+id = "S7xC4"
+lists = ["S7", "C4"]
+error = "starts_x_changes/test_err_mx_s7_c4.sushi"
+success = "starts_x_changes/test_mx_s7_c4.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S7xC5"
+lists = ["S7", "C5"]
+error = "starts_x_changes/test_err_mx_s7_c5.sushi"
+success = "starts_x_changes/test_mx_s7_c5.sushi"
+main = "green"
+expect = "CE2407"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S7xC6"
+lists = ["S7", "C6"]
+error = "starts_x_changes/test_err_mx_s7_c6.sushi"
+success = "starts_x_changes/test_mx_s7_c6.sushi"
+main = "green"
+expect = "CE2401"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S7xC6self"
+lists = ["S7", "C6"]
+error = ""
+success = "starts_x_changes/test_mx_s7_c6self.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: a parameter seen from the call needs the change as a mode argument of the same call (`poke` or `nom` of the owner)"
+
+[[cell]]
+id = "S7xC6struct"
+lists = ["S7", "C6"]
+error = ""
+success = "starts_x_changes/test_mx_s7_c6struct.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: a parameter seen from the call needs the change as a mode argument of the same call (`poke` or `nom` of the owner)"
+
+[[cell]]
+id = "S7xC6tuple"
+lists = ["S7", "C6"]
+error = ""
+success = "starts_x_changes/test_mx_s7_c6tuple.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: a parameter seen from the call needs the change as a mode argument of the same call (`poke` or `nom` of the owner)"
+
+[[cell]]
+id = "S7xC6cap"
+lists = ["S7", "C6"]
+error = ""
+success = "starts_x_changes/test_mx_s7_c6cap.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: the change is a statement with no value; it cannot be a later part of the call"
+
+[[cell]]
+id = "S7xC6ret"
+lists = ["S7", "C6"]
+error = ""
+success = "starts_x_changes/test_mx_s7_c6ret.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: the change is a statement with no value; it cannot be a later part of the call"
+
+[[cell]]
+id = "S7xC6nomname"
+lists = ["S7", "C6"]
+error = ""
+success = "starts_x_changes/test_mx_s7_c6nomname.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: the start holds the view only inside one call expression, and `match` is a statement, so no `match nom` of the owner can run there; the form with the `match nom` in a callee is the C6 cell"
+
+[[cell]]
+id = "S7xC6matchnom"
+lists = ["S7", "C6"]
+error = ""
+success = "starts_x_changes/test_mx_s7_c6matchnom.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: the start holds the view only inside one call expression, and `match` is a statement, so no `match nom` of the owner can run there; the form with the `match nom` in a callee is the C6 cell"
+
+[[cell]]
+id = "S7xC7"
+lists = ["S7", "C7"]
+error = ""
+success = "starts_x_changes/test_mx_s7_c7.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: the change is a statement with no value; it cannot be a later part of the call"
+
+[[cell]]
+id = "S7xC8"
+lists = ["S7", "C8"]
+error = ""
+success = "starts_x_changes/test_mx_s7_c8.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: the temporary lives to the end of its statement, and the call ends in that statement"
+
+[[cell]]
+id = "S7xC9"
+lists = ["S7", "C9"]
+error = "starts_x_changes/test_err_mx_s7_c9.sushi"
+success = "starts_x_changes/test_mx_s7_c9.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S7xC10"
+lists = ["S7", "C10"]
+error = ""
+success = ""
+main = "none"
+expect = ""
+main_result = ""
+reason = "error: the start form takes no item of an iterator; success: the start form takes no item of an iterator"
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S7xC11"
+lists = ["S7", "C11"]
+error = "starts_x_changes/test_err_mx_s7_c11.sushi"
+success = "starts_x_changes/test_mx_s7_c11.sushi"
+main = "green"
+expect = "CE2401"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S8xC1"
+lists = ["S8", "C1"]
+error = ""
+success = "starts_x_changes/test_mx_s8_c1.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: the change is a statement with no value; it cannot be a later part of the call"
+
+[[cell]]
+id = "S8xC2"
+lists = ["S8", "C2"]
+error = ""
+success = "starts_x_changes/test_mx_s8_c2.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: the change is a statement with no value; it cannot be a later part of the call"
+
+[[cell]]
+id = "S8xC3"
+lists = ["S8", "C3"]
+error = ""
+success = "starts_x_changes/test_mx_s8_c3.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: the change is a statement with no value; it cannot be a later part of the call"
+
+[[cell]]
+id = "S8xC4"
+lists = ["S8", "C4"]
+error = "starts_x_changes/test_err_mx_s8_c4.sushi"
+success = "starts_x_changes/test_mx_s8_c4.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S8xC5"
+lists = ["S8", "C5"]
+error = "starts_x_changes/test_err_mx_s8_c5.sushi"
+success = "starts_x_changes/test_mx_s8_c5.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S8xC6"
+lists = ["S8", "C6"]
+error = "starts_x_changes/test_err_mx_s8_c6.sushi"
+success = "starts_x_changes/test_mx_s8_c6.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S8xC6self"
+lists = ["S8", "C6"]
+error = "starts_x_changes/test_err_mx_s8_c6self.sushi"
+success = "starts_x_changes/test_mx_s8_c6self.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S8xC6struct"
+lists = ["S8", "C6"]
+error = "starts_x_changes/test_err_mx_s8_c6struct.sushi"
+success = "starts_x_changes/test_mx_s8_c6struct.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S8xC6tuple"
+lists = ["S8", "C6"]
+error = "starts_x_changes/test_err_mx_s8_c6tuple.sushi"
+success = "starts_x_changes/test_mx_s8_c6tuple.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S8xC6cap"
+lists = ["S8", "C6"]
+error = ""
+success = "starts_x_changes/test_mx_s8_c6cap.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: the change is a statement with no value; it cannot be a later part of the call"
+
+[[cell]]
+id = "S8xC6ret"
+lists = ["S8", "C6"]
+error = ""
+success = "starts_x_changes/test_mx_s8_c6ret.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: the change is a statement with no value; it cannot be a later part of the call"
+
+[[cell]]
+id = "S8xC6nomname"
+lists = ["S8", "C6"]
+error = ""
+success = "starts_x_changes/test_mx_s8_c6nomname.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: the start holds the view only inside one call expression, and `match` is a statement, so no `match nom` of the owner can run there; the form with the `match nom` in a callee is the C6 cell"
+
+[[cell]]
+id = "S8xC6matchnom"
+lists = ["S8", "C6"]
+error = ""
+success = "starts_x_changes/test_mx_s8_c6matchnom.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: the start holds the view only inside one call expression, and `match` is a statement, so no `match nom` of the owner can run there; the form with the `match nom` in a callee is the C6 cell"
+
+[[cell]]
+id = "S8xC7"
+lists = ["S8", "C7"]
+error = ""
+success = "starts_x_changes/test_mx_s8_c7.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: the change is a statement with no value; it cannot be a later part of the call"
+
+[[cell]]
+id = "S8xC8"
+lists = ["S8", "C8"]
+error = ""
+success = "starts_x_changes/test_mx_s8_c8.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: the temporary lives to the end of its statement, and the call ends in that statement"
+
+[[cell]]
+id = "S8xC9"
+lists = ["S8", "C9"]
+error = "starts_x_changes/test_err_mx_s8_c9.sushi"
+success = "starts_x_changes/test_mx_s8_c9.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S8xC10"
+lists = ["S8", "C10"]
+error = ""
+success = ""
+main = "none"
+expect = ""
+main_result = ""
+reason = "error: the start form takes no item of an iterator; success: the start form takes no item of an iterator"
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S8xC11"
+lists = ["S8", "C11"]
+error = "starts_x_changes/test_err_mx_s8_c11.sushi"
+success = "starts_x_changes/test_mx_s8_c11.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S9xC1"
+lists = ["S9", "C1"]
+error = "starts_x_changes/test_err_mx_s9_c1.sushi"
+success = "starts_x_changes/test_mx_s9_c1.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S9xC2"
+lists = ["S9", "C2"]
+error = "starts_x_changes/test_err_mx_s9_c2.sushi"
+success = "starts_x_changes/test_mx_s9_c2.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S9xC3"
+lists = ["S9", "C3"]
+error = "starts_x_changes/test_err_mx_s9_c3.sushi"
+success = "starts_x_changes/test_mx_s9_c3.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S9xC4"
+lists = ["S9", "C4"]
+error = "starts_x_changes/test_err_mx_s9_c4.sushi"
+success = "starts_x_changes/test_mx_s9_c4.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S9xC5"
+lists = ["S9", "C5"]
+error = "starts_x_changes/test_err_mx_s9_c5.sushi"
+success = "starts_x_changes/test_mx_s9_c5.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S9xC6"
+lists = ["S9", "C6"]
+error = "starts_x_changes/test_err_mx_s9_c6.sushi"
+success = "starts_x_changes/test_mx_s9_c6.sushi"
+main = "green"
+expect = "CE2405 CE2405 CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S9xC6self"
+lists = ["S9", "C6"]
+error = "starts_x_changes/test_err_mx_s9_c6self.sushi"
+success = "starts_x_changes/test_mx_s9_c6self.sushi"
+main = "green"
+expect = "CE2435 CE2435 CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S9xC6struct"
+lists = ["S9", "C6"]
+error = "starts_x_changes/test_err_mx_s9_c6struct.sushi"
+success = "starts_x_changes/test_mx_s9_c6struct.sushi"
+main = "green"
+expect = "CE2405 CE2405 CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S9xC6tuple"
+lists = ["S9", "C6"]
+error = "starts_x_changes/test_err_mx_s9_c6tuple.sushi"
+success = "starts_x_changes/test_mx_s9_c6tuple.sushi"
+main = "green"
+expect = "CE2405 CE2405 CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S9xC6cap"
+lists = ["S9", "C6"]
+error = "starts_x_changes/test_err_mx_s9_c6cap.sushi"
+success = "starts_x_changes/test_mx_s9_c6cap.sushi"
+main = "green"
+expect = "CE2405 CE2405 CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S9xC6ret"
+lists = ["S9", "C6"]
+error = ""
+success = "starts_x_changes/test_mx_s9_c6ret.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: a `return` ends the function, so no use of the view follows the move on that path"
+
+[[cell]]
+id = "S9xC6nomname"
+lists = ["S9", "C6"]
+error = "starts_x_changes/test_err_mx_s9_c6nomname.sushi"
+success = "starts_x_changes/test_mx_s9_c6nomname.sushi"
+main = "green"
+expect = "CE2412 CE2405"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S9xC6matchnom"
+lists = ["S9", "C6"]
+error = "starts_x_changes/test_err_mx_s9_c6matchnom.sushi"
+success = "starts_x_changes/test_mx_s9_c6matchnom.sushi"
+main = "green"
+expect = "CE2412 CE2405"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S9xC7"
+lists = ["S9", "C7"]
+error = "starts_x_changes/test_err_mx_s9_c7.sushi"
+success = "starts_x_changes/test_mx_s9_c7.sushi"
+main = "green"
+expect = "CE2406 CE2406 CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S9xC8"
+lists = ["S9", "C8"]
+error = "starts_x_changes/test_err_mx_s9_c8.sushi"
+success = "starts_x_changes/test_mx_s9_c8.sushi"
+main = "green"
+expect = "CE2437"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S9xC9"
+lists = ["S9", "C9"]
+error = "starts_x_changes/test_err_mx_s9_c9.sushi"
+success = "starts_x_changes/test_mx_s9_c9.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S9xC10"
+lists = ["S9", "C10"]
+error = ""
+success = ""
+main = "none"
+expect = ""
+main_result = ""
+reason = "error: the start form takes no item of an iterator; success: the start form takes no item of an iterator"
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S9xC11"
+lists = ["S9", "C11"]
+error = "starts_x_changes/test_err_mx_s9_c11.sushi"
+success = "starts_x_changes/test_mx_s9_c11.sushi"
+main = "green"
+expect = "CE2405 CE2405 CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S10xC1"
+lists = ["S10", "C1"]
+error = "starts_x_changes/test_err_mx_s10_c1.sushi"
+success = "starts_x_changes/test_mx_s10_c1.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S10xC2"
+lists = ["S10", "C2"]
+error = ""
+success = ""
+main = "none"
+expect = ""
+main_result = ""
+reason = "error: a HashMap has no write of a part by index; an insert is C4; success: a HashMap has no write of a part by index; an insert is C4"
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S10xC3"
+lists = ["S10", "C3"]
+error = "starts_x_changes/test_err_mx_s10_c3.sushi"
+success = "starts_x_changes/test_mx_s10_c3.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S10xC4"
+lists = ["S10", "C4"]
+error = "starts_x_changes/test_err_mx_s10_c4.sushi"
+success = "starts_x_changes/test_mx_s10_c4.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S10xC5"
+lists = ["S10", "C5"]
+error = "starts_x_changes/test_err_mx_s10_c5.sushi"
+success = "starts_x_changes/test_mx_s10_c5.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S10xC6"
+lists = ["S10", "C6"]
+error = "starts_x_changes/test_err_mx_s10_c6.sushi"
+success = "starts_x_changes/test_mx_s10_c6.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S10xC6self"
+lists = ["S10", "C6"]
+error = "starts_x_changes/test_err_mx_s10_c6self.sushi"
+success = "starts_x_changes/test_mx_s10_c6self.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S10xC6struct"
+lists = ["S10", "C6"]
+error = "starts_x_changes/test_err_mx_s10_c6struct.sushi"
+success = "starts_x_changes/test_mx_s10_c6struct.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S10xC6tuple"
+lists = ["S10", "C6"]
+error = "starts_x_changes/test_err_mx_s10_c6tuple.sushi"
+success = "starts_x_changes/test_mx_s10_c6tuple.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S10xC6cap"
+lists = ["S10", "C6"]
+error = "starts_x_changes/test_err_mx_s10_c6cap.sushi"
+success = "starts_x_changes/test_mx_s10_c6cap.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S10xC6ret"
+lists = ["S10", "C6"]
+error = ""
+success = "starts_x_changes/test_mx_s10_c6ret.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: a `return` ends the function, so no use of the view follows the move on that path"
+
+[[cell]]
+id = "S10xC6nomname"
+lists = ["S10", "C6"]
+error = "starts_x_changes/test_err_mx_s10_c6nomname.sushi"
+success = "starts_x_changes/test_mx_s10_c6nomname.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S10xC6matchnom"
+lists = ["S10", "C6"]
+error = "starts_x_changes/test_err_mx_s10_c6matchnom.sushi"
+success = "starts_x_changes/test_mx_s10_c6matchnom.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S10xC7"
+lists = ["S10", "C7"]
+error = "starts_x_changes/test_err_mx_s10_c7.sushi"
+success = "starts_x_changes/test_mx_s10_c7.sushi"
+main = "green"
+expect = "CE2406 CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S10xC8"
+lists = ["S10", "C8"]
+error = ""
+success = "starts_x_changes/test_mx_s10_c8.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: the statement that holds the temporary is the whole `foreach`; no name of it is visible after its end"
+
+[[cell]]
+id = "S10xC9"
+lists = ["S10", "C9"]
+error = ""
+success = ""
+main = "none"
+expect = ""
+main_result = ""
+reason = "error: a unit `var` of a HashMap cannot be initialized: `HashMap.new()` is not a constant initializer; success: a unit `var` of a HashMap cannot be initialized: `HashMap.new()` is not a constant initializer"
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S10xC10"
+lists = ["S10", "C10"]
+error = ""
+success = ""
+main = "none"
+expect = ""
+main_result = ""
+reason = "error: the start form takes no item of an iterator; success: the start form takes no item of an iterator"
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S10xC11"
+lists = ["S10", "C11"]
+error = "starts_x_changes/test_err_mx_s10_c11.sushi"
+success = "starts_x_changes/test_mx_s10_c11.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S11xC1"
+lists = ["S11", "C1"]
+error = "starts_x_changes/test_err_mx_s11_c1.sushi"
+success = "starts_x_changes/test_mx_s11_c1.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S11xC2"
+lists = ["S11", "C2"]
+error = "starts_x_changes/test_err_mx_s11_c2.sushi"
+success = "starts_x_changes/test_mx_s11_c2.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S11xC3"
+lists = ["S11", "C3"]
+error = "starts_x_changes/test_err_mx_s11_c3.sushi"
+success = "starts_x_changes/test_mx_s11_c3.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S11xC4"
+lists = ["S11", "C4"]
+error = "starts_x_changes/test_err_mx_s11_c4.sushi"
+success = "starts_x_changes/test_mx_s11_c4.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S11xC5"
+lists = ["S11", "C5"]
+error = "starts_x_changes/test_err_mx_s11_c5.sushi"
+success = "starts_x_changes/test_mx_s11_c5.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S11xC6"
+lists = ["S11", "C6"]
+error = "starts_x_changes/test_err_mx_s11_c6.sushi"
+success = "starts_x_changes/test_mx_s11_c6.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S11xC6self"
+lists = ["S11", "C6"]
+error = "starts_x_changes/test_err_mx_s11_c6self.sushi"
+success = "starts_x_changes/test_mx_s11_c6self.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S11xC6struct"
+lists = ["S11", "C6"]
+error = "starts_x_changes/test_err_mx_s11_c6struct.sushi"
+success = "starts_x_changes/test_mx_s11_c6struct.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S11xC6tuple"
+lists = ["S11", "C6"]
+error = "starts_x_changes/test_err_mx_s11_c6tuple.sushi"
+success = "starts_x_changes/test_mx_s11_c6tuple.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S11xC6cap"
+lists = ["S11", "C6"]
+error = "starts_x_changes/test_err_mx_s11_c6cap.sushi"
+success = "starts_x_changes/test_mx_s11_c6cap.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S11xC6ret"
+lists = ["S11", "C6"]
+error = ""
+success = "starts_x_changes/test_mx_s11_c6ret.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: a `return` ends the function, so no use of the view follows the move on that path"
+
+[[cell]]
+id = "S11xC6nomname"
+lists = ["S11", "C6"]
+error = "starts_x_changes/test_err_mx_s11_c6nomname.sushi"
+success = "starts_x_changes/test_mx_s11_c6nomname.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S11xC6matchnom"
+lists = ["S11", "C6"]
+error = "starts_x_changes/test_err_mx_s11_c6matchnom.sushi"
+success = "starts_x_changes/test_mx_s11_c6matchnom.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S11xC7"
+lists = ["S11", "C7"]
+error = "starts_x_changes/test_err_mx_s11_c7.sushi"
+success = "starts_x_changes/test_mx_s11_c7.sushi"
+main = "green"
+expect = "CE2406 CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S11xC8"
+lists = ["S11", "C8"]
+error = ""
+success = "starts_x_changes/test_mx_s11_c8.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: the statement that holds the temporary is the whole `foreach`; no name of it is visible after its end"
+
+[[cell]]
+id = "S11xC9"
+lists = ["S11", "C9"]
+error = "starts_x_changes/test_err_mx_s11_c9.sushi"
+success = "starts_x_changes/test_mx_s11_c9.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S11xC10"
+lists = ["S11", "C10"]
+error = ""
+success = ""
+main = "none"
+expect = ""
+main_result = ""
+reason = "error: the start form takes no item of an iterator; success: the start form takes no item of an iterator"
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S11xC11"
+lists = ["S11", "C11"]
+error = "starts_x_changes/test_err_mx_s11_c11.sushi"
+success = "starts_x_changes/test_mx_s11_c11.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S12xC1"
+lists = ["S12", "C1"]
+error = "starts_x_changes/test_err_mx_s12_c1.sushi"
+success = "starts_x_changes/test_mx_s12_c1.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S12xC2"
+lists = ["S12", "C2"]
+error = "starts_x_changes/test_err_mx_s12_c2.sushi"
+success = ""
+main = "green"
+expect = "CE2422"
+main_result = ""
+now = "CE2422"
+reason = "the body has a pass error (CE2422), so it does not lower to SLIR, and the check of a view does not give the CE2412 of the same body"
+ruling = ""
+note = "success: the change itself is refused: a variadic parameter is a borrow (CE2422 for a write, CE2411 for a move)"
+
+[[cell]]
+id = "S12xC3"
+lists = ["S12", "C3"]
+error = ""
+success = ""
+main = "none"
+expect = ""
+main_result = ""
+reason = "a variadic parameter is a borrow, so the change is refused by its own rule (CE2422/CE2411) before a view can end"
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S12xC4"
+lists = ["S12", "C4"]
+error = ""
+success = ""
+main = "none"
+expect = ""
+main_result = ""
+reason = "a variadic parameter is a borrow, so the change is refused by its own rule (CE2422/CE2411) before a view can end"
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S12xC5"
+lists = ["S12", "C5"]
+error = "starts_x_changes/test_err_mx_s12_c5.sushi"
+success = "starts_x_changes/test_mx_s12_c5.sushi"
+main = "green"
+expect = "CE2407"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S12xC6"
+lists = ["S12", "C6"]
+error = "starts_x_changes/test_err_mx_s12_c6.sushi"
+success = "starts_x_changes/test_mx_s12_c6.sushi"
+main = "green"
+expect = "CE2401"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S12xC6self"
+lists = ["S12", "C6"]
+error = ""
+success = ""
+main = "none"
+expect = ""
+main_result = ""
+reason = "a variadic parameter is a borrow, so the change is refused by its own rule (CE2422/CE2411) before a view can end"
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S12xC6struct"
+lists = ["S12", "C6"]
+error = ""
+success = ""
+main = "none"
+expect = ""
+main_result = ""
+reason = "a variadic parameter is a borrow, so the change is refused by its own rule (CE2422/CE2411) before a view can end"
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S12xC6tuple"
+lists = ["S12", "C6"]
+error = ""
+success = ""
+main = "none"
+expect = ""
+main_result = ""
+reason = "a variadic parameter is a borrow, so the change is refused by its own rule (CE2422/CE2411) before a view can end"
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S12xC6cap"
+lists = ["S12", "C6"]
+error = ""
+success = ""
+main = "none"
+expect = ""
+main_result = ""
+reason = "a variadic parameter is a borrow, so the change is refused by its own rule (CE2422/CE2411) before a view can end"
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S12xC6ret"
+lists = ["S12", "C6"]
+error = ""
+success = "starts_x_changes/test_mx_s12_c6ret.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: a `return` ends the function, so no use of the view follows the move on that path"
+
+[[cell]]
+id = "S12xC6nomname"
+lists = ["S12", "C6"]
+error = ""
+success = "starts_x_changes/test_mx_s12_c6nomname.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: the start holds the view only inside one call expression, and `match` is a statement, so no `match nom` of the owner can run there; the form with the `match nom` in a callee is the C6 cell"
+
+[[cell]]
+id = "S12xC6matchnom"
+lists = ["S12", "C6"]
+error = ""
+success = "starts_x_changes/test_mx_s12_c6matchnom.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: the start holds the view only inside one call expression, and `match` is a statement, so no `match nom` of the owner can run there; the form with the `match nom` in a callee is the C6 cell"
+
+[[cell]]
+id = "S12xC7"
+lists = ["S12", "C7"]
+error = ""
+success = ""
+main = "none"
+expect = ""
+main_result = ""
+reason = "a variadic parameter is a borrow, so the change is refused by its own rule (CE2422/CE2411) before a view can end"
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S12xC8"
+lists = ["S12", "C8"]
+error = ""
+success = ""
+main = "none"
+expect = ""
+main_result = ""
+reason = "error: a bloom needs a bare array variable; a temporary cannot be bloomed; success: a bloom needs a bare array variable; a temporary cannot be bloomed"
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S12xC9"
+lists = ["S12", "C9"]
+error = "starts_x_changes/test_err_mx_s12_c9.sushi"
+success = "starts_x_changes/test_mx_s12_c9.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S12xC10"
+lists = ["S12", "C10"]
+error = ""
+success = ""
+main = "none"
+expect = ""
+main_result = ""
+reason = "error: the start form takes no item of an iterator; success: the start form takes no item of an iterator"
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S12xC11"
+lists = ["S12", "C11"]
+error = ""
+success = ""
+main = "none"
+expect = ""
+main_result = ""
+reason = "error: a bloom needs a bare array variable; `q.xs...` is refused (CE0120); success: a bloom needs a bare array variable; `q.xs...` is refused (CE0120)"
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S12gxC1"
+lists = ["S12", "C1"]
+error = ""
+success = "starts_x_changes/test_mx_s12g_c1.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: the change is a statement with no value; it cannot be a later part of the call"
+
+[[cell]]
+id = "S12gxC2"
+lists = ["S12", "C2"]
+error = ""
+success = "starts_x_changes/test_mx_s12g_c2.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: the change is a statement with no value; it cannot be a later part of the call"
+
+[[cell]]
+id = "S12gxC3"
+lists = ["S12", "C3"]
+error = ""
+success = "starts_x_changes/test_mx_s12g_c3.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: the change is a statement with no value; it cannot be a later part of the call"
+
+[[cell]]
+id = "S12gxC4"
+lists = ["S12", "C4"]
+error = "starts_x_changes/test_err_mx_s12g_c4.sushi"
+success = "starts_x_changes/test_mx_s12g_c4.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S12gxC5"
+lists = ["S12", "C5"]
+error = "starts_x_changes/test_err_mx_s12g_c5.sushi"
+success = "starts_x_changes/test_mx_s12g_c5.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S12gxC6"
+lists = ["S12", "C6"]
+error = "starts_x_changes/test_err_mx_s12g_c6.sushi"
+success = "starts_x_changes/test_mx_s12g_c6.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S12gxC6self"
+lists = ["S12", "C6"]
+error = "starts_x_changes/test_err_mx_s12g_c6self.sushi"
+success = "starts_x_changes/test_mx_s12g_c6self.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S12gxC6struct"
+lists = ["S12", "C6"]
+error = "starts_x_changes/test_err_mx_s12g_c6struct.sushi"
+success = "starts_x_changes/test_mx_s12g_c6struct.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S12gxC6tuple"
+lists = ["S12", "C6"]
+error = "starts_x_changes/test_err_mx_s12g_c6tuple.sushi"
+success = "starts_x_changes/test_mx_s12g_c6tuple.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S12gxC6cap"
+lists = ["S12", "C6"]
+error = ""
+success = "starts_x_changes/test_mx_s12g_c6cap.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: the change is a statement with no value; it cannot be a later part of the call"
+
+[[cell]]
+id = "S12gxC6ret"
+lists = ["S12", "C6"]
+error = ""
+success = "starts_x_changes/test_mx_s12g_c6ret.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: the change is a statement with no value; it cannot be a later part of the call"
+
+[[cell]]
+id = "S12gxC6nomname"
+lists = ["S12", "C6"]
+error = ""
+success = "starts_x_changes/test_mx_s12g_c6nomname.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: the start holds the view only inside one call expression, and `match` is a statement, so no `match nom` of the owner can run there; the form with the `match nom` in a callee is the C6 cell"
+
+[[cell]]
+id = "S12gxC6matchnom"
+lists = ["S12", "C6"]
+error = ""
+success = "starts_x_changes/test_mx_s12g_c6matchnom.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: the start holds the view only inside one call expression, and `match` is a statement, so no `match nom` of the owner can run there; the form with the `match nom` in a callee is the C6 cell"
+
+[[cell]]
+id = "S12gxC7"
+lists = ["S12", "C7"]
+error = ""
+success = "starts_x_changes/test_mx_s12g_c7.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: the change is a statement with no value; it cannot be a later part of the call"
+
+[[cell]]
+id = "S12gxC8"
+lists = ["S12", "C8"]
+error = ""
+success = "starts_x_changes/test_mx_s12g_c8.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: the temporary lives to the end of its statement, and the call ends in that statement"
+
+[[cell]]
+id = "S12gxC9"
+lists = ["S12", "C9"]
+error = "starts_x_changes/test_err_mx_s12g_c9.sushi"
+success = "starts_x_changes/test_mx_s12g_c9.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S12gxC10"
+lists = ["S12", "C10"]
+error = ""
+success = ""
+main = "none"
+expect = ""
+main_result = ""
+reason = "error: the start form takes no item of an iterator; success: the start form takes no item of an iterator"
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S12gxC11"
+lists = ["S12", "C11"]
+error = "starts_x_changes/test_err_mx_s12g_c11.sushi"
+success = "starts_x_changes/test_mx_s12g_c11.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S13xC1"
+lists = ["S13", "C1"]
+error = "starts_x_changes/test_err_mx_s13_c1.sushi"
+success = "starts_x_changes/test_mx_s13_c1.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S13xC2"
+lists = ["S13", "C2"]
+error = "starts_x_changes/test_err_mx_s13_c2.sushi"
+success = "starts_x_changes/test_mx_s13_c2.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S13xC3"
+lists = ["S13", "C3"]
+error = "starts_x_changes/test_err_mx_s13_c3.sushi"
+success = "starts_x_changes/test_mx_s13_c3.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S13xC4"
+lists = ["S13", "C4"]
+error = "starts_x_changes/test_err_mx_s13_c4.sushi"
+success = "starts_x_changes/test_mx_s13_c4.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S13xC5"
+lists = ["S13", "C5"]
+error = "starts_x_changes/test_err_mx_s13_c5.sushi"
+success = "starts_x_changes/test_mx_s13_c5.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S13xC6"
+lists = ["S13", "C6"]
+error = "starts_x_changes/test_err_mx_s13_c6.sushi"
+success = "starts_x_changes/test_mx_s13_c6.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S13xC6self"
+lists = ["S13", "C6"]
+error = "starts_x_changes/test_err_mx_s13_c6self.sushi"
+success = "starts_x_changes/test_mx_s13_c6self.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S13xC6struct"
+lists = ["S13", "C6"]
+error = "starts_x_changes/test_err_mx_s13_c6struct.sushi"
+success = "starts_x_changes/test_mx_s13_c6struct.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S13xC6tuple"
+lists = ["S13", "C6"]
+error = "starts_x_changes/test_err_mx_s13_c6tuple.sushi"
+success = "starts_x_changes/test_mx_s13_c6tuple.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S13xC6cap"
+lists = ["S13", "C6"]
+error = "starts_x_changes/test_err_mx_s13_c6cap.sushi"
+success = "starts_x_changes/test_mx_s13_c6cap.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S13xC6ret"
+lists = ["S13", "C6"]
+error = ""
+success = "starts_x_changes/test_mx_s13_c6ret.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: a `return` ends the function, so no use of the view follows the move on that path"
+
+[[cell]]
+id = "S13xC6nomname"
+lists = ["S13", "C6"]
+error = "starts_x_changes/test_err_mx_s13_c6nomname.sushi"
+success = "starts_x_changes/test_mx_s13_c6nomname.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S13xC6matchnom"
+lists = ["S13", "C6"]
+error = "starts_x_changes/test_err_mx_s13_c6matchnom.sushi"
+success = "starts_x_changes/test_mx_s13_c6matchnom.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S13xC7"
+lists = ["S13", "C7"]
+error = "starts_x_changes/test_err_mx_s13_c7.sushi"
+success = "starts_x_changes/test_mx_s13_c7.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S13xC8"
+lists = ["S13", "C8"]
+error = ""
+success = "starts_x_changes/test_mx_s13_c8.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: the statement that holds the temporary is the whole `match`; no name of it is visible after its end"
+
+[[cell]]
+id = "S13xC9"
+lists = ["S13", "C9"]
+error = "starts_x_changes/test_err_mx_s13_c9.sushi"
+success = "starts_x_changes/test_mx_s13_c9.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S13xC10"
+lists = ["S13", "C10"]
+error = ""
+success = ""
+main = "none"
+expect = ""
+main_result = ""
+reason = "error: the start form takes no item of an iterator; success: the start form takes no item of an iterator"
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S13xC11"
+lists = ["S13", "C11"]
+error = "starts_x_changes/test_err_mx_s13_c11.sushi"
+success = "starts_x_changes/test_mx_s13_c11.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S14xC1"
+lists = ["S14", "C1"]
+error = ""
+success = "starts_x_changes/test_mx_s14_c1.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: a constant has no owner; no change can touch it"
+
+[[cell]]
+id = "S14xC2"
+lists = ["S14", "C2"]
+error = ""
+success = "starts_x_changes/test_mx_s14_c2.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: a constant has no owner; no change can touch it"
+
+[[cell]]
+id = "S14xC3"
+lists = ["S14", "C3"]
+error = ""
+success = "starts_x_changes/test_mx_s14_c3.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: a constant has no owner; no change can touch it"
+
+[[cell]]
+id = "S14xC4"
+lists = ["S14", "C4"]
+error = ""
+success = "starts_x_changes/test_mx_s14_c4.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: a constant has no owner; no change can touch it"
+
+[[cell]]
+id = "S14xC5"
+lists = ["S14", "C5"]
+error = ""
+success = "starts_x_changes/test_mx_s14_c5.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: a constant has no owner; no change can touch it"
+
+[[cell]]
+id = "S14xC6"
+lists = ["S14", "C6"]
+error = ""
+success = "starts_x_changes/test_mx_s14_c6.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: a constant has no owner; no change can touch it"
+
+[[cell]]
+id = "S14xC6self"
+lists = ["S14", "C6"]
+error = ""
+success = "starts_x_changes/test_mx_s14_c6self.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: a constant has no owner; no change can touch it"
+
+[[cell]]
+id = "S14xC6struct"
+lists = ["S14", "C6"]
+error = ""
+success = "starts_x_changes/test_mx_s14_c6struct.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: a constant has no owner; no change can touch it"
+
+[[cell]]
+id = "S14xC6tuple"
+lists = ["S14", "C6"]
+error = ""
+success = "starts_x_changes/test_mx_s14_c6tuple.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: a constant has no owner; no change can touch it"
+
+[[cell]]
+id = "S14xC6cap"
+lists = ["S14", "C6"]
+error = ""
+success = "starts_x_changes/test_mx_s14_c6cap.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: a constant has no owner; no change can touch it"
+
+[[cell]]
+id = "S14xC6ret"
+lists = ["S14", "C6"]
+error = ""
+success = "starts_x_changes/test_mx_s14_c6ret.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: a constant has no owner; no change can touch it"
+
+[[cell]]
+id = "S14xC6nomname"
+lists = ["S14", "C6"]
+error = ""
+success = ""
+main = "none"
+expect = ""
+main_result = ""
+reason = "error: a constant has no owner; no change can touch it; success: a constant has no owner; no change can touch it"
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S14xC6matchnom"
+lists = ["S14", "C6"]
+error = ""
+success = ""
+main = "none"
+expect = ""
+main_result = ""
+reason = "error: a constant has no owner; no change can touch it; success: a constant has no owner; no change can touch it"
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S14xC7"
+lists = ["S14", "C7"]
+error = ""
+success = "starts_x_changes/test_mx_s14_c7.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: a constant has no owner; no change can touch it"
+
+[[cell]]
+id = "S14xC8"
+lists = ["S14", "C8"]
+error = ""
+success = ""
+main = "none"
+expect = ""
+main_result = ""
+reason = "error: a constant has no owner; a temporary cannot be one; success: a constant has no owner; a temporary cannot be one"
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S14xC9"
+lists = ["S14", "C9"]
+error = ""
+success = "starts_x_changes/test_mx_s14_c9.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: a constant has no owner; no change can touch it"
+
+[[cell]]
+id = "S14xC10"
+lists = ["S14", "C10"]
+error = ""
+success = ""
+main = "none"
+expect = ""
+main_result = ""
+reason = "error: the start form takes no item of an iterator; success: the start form takes no item of an iterator"
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S14xC11"
+lists = ["S14", "C11"]
+error = ""
+success = "starts_x_changes/test_mx_s14_c11.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: a constant has no owner; no change can touch it"
+
+[[cell]]
+id = "S15xC1"
+lists = ["S15", "C1"]
+error = ""
+success = "starts_x_changes/test_mx_s15_c1.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: the change is a statement with no value; it cannot be a later part of the call"
+
+[[cell]]
+id = "S15xC2"
+lists = ["S15", "C2"]
+error = ""
+success = "starts_x_changes/test_mx_s15_c2.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: the change is a statement with no value; it cannot be a later part of the call"
+
+[[cell]]
+id = "S15xC3"
+lists = ["S15", "C3"]
+error = ""
+success = "starts_x_changes/test_mx_s15_c3.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: the change is a statement with no value; it cannot be a later part of the call"
+
+[[cell]]
+id = "S15xC4"
+lists = ["S15", "C4"]
+error = "starts_x_changes/test_err_mx_s15_c4.sushi"
+success = "starts_x_changes/test_mx_s15_c4.sushi"
+main = "red"
+expect = "CE2412"
+main_result = "the error program compiles and runs (it prints 'ann true\\n')"
+reason = ""
+ruling = "liveness on SLIR"
+note = "the first error program of this cell, f(peek names, names.pop().is_some()), is legal: the peek reference of the whole local is taken at the call, after the call of pop() returned (a read in a later call beside a poke receiver whose call returned is legal); the error program now views a part, f(names[0], ...), as S7xC4, and the code is CE2412 as in S7xC4"
+now = "green"
+
+[[cell]]
+id = "S15xC5"
+lists = ["S15", "C5"]
+error = "starts_x_changes/test_err_mx_s15_c5.sushi"
+success = "starts_x_changes/test_mx_s15_c5.sushi"
+main = "green"
+expect = "CE2407"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S15xC6"
+lists = ["S15", "C6"]
+error = "starts_x_changes/test_err_mx_s15_c6.sushi"
+success = "starts_x_changes/test_mx_s15_c6.sushi"
+main = "green"
+expect = "CE2401"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S15xC6self"
+lists = ["S15", "C6"]
+error = "starts_x_changes/test_err_mx_s15_c6self.sushi"
+success = "starts_x_changes/test_mx_s15_c6self.sushi"
+main = "green"
+expect = "CE2401"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S15xC6struct"
+lists = ["S15", "C6"]
+error = "starts_x_changes/test_err_mx_s15_c6struct.sushi"
+success = "starts_x_changes/test_mx_s15_c6struct.sushi"
+main = "green"
+expect = "CE2401"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S15xC6tuple"
+lists = ["S15", "C6"]
+error = "starts_x_changes/test_err_mx_s15_c6tuple.sushi"
+success = "starts_x_changes/test_mx_s15_c6tuple.sushi"
+main = "green"
+expect = "CE2401"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S15xC6cap"
+lists = ["S15", "C6"]
+error = ""
+success = "starts_x_changes/test_mx_s15_c6cap.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: the change is a statement with no value; it cannot be a later part of the call"
+
+[[cell]]
+id = "S15xC6ret"
+lists = ["S15", "C6"]
+error = ""
+success = "starts_x_changes/test_mx_s15_c6ret.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: the change is a statement with no value; it cannot be a later part of the call"
+
+[[cell]]
+id = "S15xC6nomname"
+lists = ["S15", "C6"]
+error = ""
+success = "starts_x_changes/test_mx_s15_c6nomname.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: the start holds the view only inside one call expression, and `match` is a statement, so no `match nom` of the owner can run there; the form with the `match nom` in a callee is the C6 cell"
+
+[[cell]]
+id = "S15xC6matchnom"
+lists = ["S15", "C6"]
+error = ""
+success = "starts_x_changes/test_mx_s15_c6matchnom.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: the start holds the view only inside one call expression, and `match` is a statement, so no `match nom` of the owner can run there; the form with the `match nom` in a callee is the C6 cell"
+
+[[cell]]
+id = "S15xC7"
+lists = ["S15", "C7"]
+error = ""
+success = "starts_x_changes/test_mx_s15_c7.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: the change is a statement with no value; it cannot be a later part of the call"
+
+[[cell]]
+id = "S15xC8"
+lists = ["S15", "C8"]
+error = ""
+success = ""
+main = "none"
+expect = ""
+main_result = ""
+reason = "error: a `peek` argument needs a place; a temporary has no address; success: a `peek` argument needs a place; a temporary has no address"
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S15xC9"
+lists = ["S15", "C9"]
+error = "starts_x_changes/test_err_mx_s15_c9.sushi"
+success = "starts_x_changes/test_mx_s15_c9.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S15xC10"
+lists = ["S15", "C10"]
+error = ""
+success = ""
+main = "none"
+expect = ""
+main_result = ""
+reason = "error: the start form takes no item of an iterator; success: the start form takes no item of an iterator"
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S15xC11"
+lists = ["S15", "C11"]
+error = "starts_x_changes/test_err_mx_s15_c11.sushi"
+success = "starts_x_changes/test_mx_s15_c11.sushi"
+main = "green"
+expect = "CE2401"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "P1xB1"
+lists = ["P1", "B1"]
+error = "paths/test_err_mx_p1_b1.sushi"
+success = "paths/test_mx_p1_b1.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "P1xB2"
+lists = ["P1", "B2"]
+error = "paths/test_err_mx_p1_b2.sushi"
+success = "paths/test_mx_p1_b2.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "P1xB3"
+lists = ["P1", "B3"]
+error = "paths/test_err_mx_p1_b3.sushi"
+success = "paths/test_mx_p1_b3.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "P2xB1"
+lists = ["P2", "B1"]
+error = "paths/test_err_mx_p2_b1.sushi"
+success = "paths/test_mx_p2_b1.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "P2xB2"
+lists = ["P2", "B2"]
+error = "paths/test_err_mx_p2_b2.sushi"
+success = "paths/test_mx_p2_b2.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "P2xB3"
+lists = ["P2", "B3"]
+error = "paths/test_err_mx_p2_b3.sushi"
+success = "paths/test_mx_p2_b3.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "P3xB1"
+lists = ["P3", "B1"]
+error = "paths/test_err_mx_p3_b1.sushi"
+success = "paths/test_mx_p3_b1.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "P3xB2"
+lists = ["P3", "B2"]
+error = "paths/test_err_mx_p3_b2.sushi"
+success = "paths/test_mx_p3_b2.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "P3xB3"
+lists = ["P3", "B3"]
+error = "paths/test_err_mx_p3_b3.sushi"
+success = "paths/test_mx_p3_b3.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "P4xB1"
+lists = ["P4", "B1"]
+error = "paths/test_err_mx_p4_b1.sushi"
+success = "paths/test_mx_p4_b1.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "P4xB2"
+lists = ["P4", "B2"]
+error = "paths/test_err_mx_p4_b2.sushi"
+success = "paths/test_mx_p4_b2.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "P4xB3"
+lists = ["P4", "B3"]
+error = "paths/test_err_mx_p4_b3.sushi"
+success = "paths/test_mx_p4_b3.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "P5xB1"
+lists = ["P5", "B1"]
+error = "paths/test_err_mx_p5_b1.sushi"
+success = "paths/test_mx_p5_b1.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "P5xB2"
+lists = ["P5", "B2"]
+error = "paths/test_err_mx_p5_b2.sushi"
+success = "paths/test_mx_p5_b2.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "P5xB3"
+lists = ["P5", "B3"]
+error = "paths/test_err_mx_p5_b3.sushi"
+success = "paths/test_mx_p5_b3.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "P6xB1"
+lists = ["P6", "B1"]
+error = "paths/test_err_mx_p6_b1.sushi"
+success = "paths/test_mx_p6_b1.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "P6xB2"
+lists = ["P6", "B2"]
+error = "paths/test_err_mx_p6_b2.sushi"
+success = "paths/test_mx_p6_b2.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "P6xB3"
+lists = ["P6", "B3"]
+error = "paths/test_err_mx_p6_b3.sushi"
+success = "paths/test_mx_p6_b3.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "P7xB1"
+lists = ["P7", "B1"]
+error = "paths/test_err_mx_p7_b1.sushi"
+success = "paths/test_mx_p7_b1.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "P7xB2"
+lists = ["P7", "B2"]
+error = "paths/test_err_mx_p7_b2.sushi"
+success = "paths/test_mx_p7_b2.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "P7xB3"
+lists = ["P7", "B3"]
+error = "paths/test_err_mx_p7_b3.sushi"
+success = "paths/test_mx_p7_b3.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "T1xB1"
+lists = ["T1", "B1"]
+error = "timing/test_err_mx_t1_b1.sushi"
+success = ""
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = "success: the use is after the change; T6 of this base is the program with the use before the change"
+
+[[cell]]
+id = "T1xB2"
+lists = ["T1", "B2"]
+error = "timing/test_err_mx_t1_b2.sushi"
+success = ""
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = "success: the use is after the change; T6 of this base is the program with the use before the change"
+
+[[cell]]
+id = "T1xB3"
+lists = ["T1", "B3"]
+error = "timing/test_err_mx_t1_b3.sushi"
+success = ""
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = "success: the use is after the change; T6 of this base is the program with the use before the change"
+
+[[cell]]
+id = "T2xB1"
+lists = ["T2", "B1"]
+error = "timing/test_err_mx_t2_b1.sushi"
+success = ""
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = "success: the use and the change are in one call"
+
+[[cell]]
+id = "T2xB2"
+lists = ["T2", "B2"]
+error = "timing/test_err_mx_t2_b2.sushi"
+success = ""
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = "success: the use and the change are in one call"
+
+[[cell]]
+id = "T2xB3"
+lists = ["T2", "B3"]
+error = "timing/test_err_mx_t2_b3.sushi"
+success = ""
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = "success: the use and the change are in one call"
+
+[[cell]]
+id = "T3xB1"
+lists = ["T3", "B1"]
+error = "timing/test_err_mx_t3_b1.sushi"
+success = ""
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = "success: the use and the change are in one call"
+
+[[cell]]
+id = "T3xB2"
+lists = ["T3", "B2"]
+error = "timing/test_err_mx_t3_b2.sushi"
+success = ""
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = "success: the use and the change are in one call"
+
+[[cell]]
+id = "T3xB3"
+lists = ["T3", "B3"]
+error = "timing/test_err_mx_t3_b3.sushi"
+success = ""
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = "success: the use and the change are in one call"
+
+[[cell]]
+id = "T4xB1"
+lists = ["T4", "B1"]
+error = "timing/test_err_mx_t4_b1.sushi"
+success = ""
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = "success: the next round uses the view after the change"
+
+[[cell]]
+id = "T4xB2"
+lists = ["T4", "B2"]
+error = "timing/test_err_mx_t4_b2.sushi"
+success = ""
+main = "green"
+expect = "CE2412 CE2405"
+main_result = ""
+reason = ""
+ruling = ""
+note = "success: the next round uses the view after the change"
+
+[[cell]]
+id = "T4xB3"
+lists = ["T4", "B3"]
+error = "timing/test_err_mx_t4_b3.sushi"
+success = ""
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = "success: the next round uses the view after the change"
+
+[[cell]]
+id = "T5xB1"
+lists = ["T5", "B1"]
+error = ""
+success = "timing/test_mx_t5_b1.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: the change and the use are on two paths, so no form is an error"
+
+[[cell]]
+id = "T5xB2"
+lists = ["T5", "B2"]
+error = ""
+success = "timing/test_mx_t5_b2.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: the change and the use are on two paths, so no form is an error"
+
+[[cell]]
+id = "T5xB3"
+lists = ["T5", "B3"]
+error = "timing/test_err_mx_t5_b3.sushi"
+success = ""
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = "success: the change in the loop body is before the next round of the walk, so each form is an error"
+
+[[cell]]
+id = "T6xB1"
+lists = ["T6", "B1"]
+error = ""
+success = "timing/test_mx_t6_b1.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: the change is after the last use, so no form is an error"
+
+[[cell]]
+id = "T6xB2"
+lists = ["T6", "B2"]
+error = ""
+success = "timing/test_mx_t6_b2.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: the change is after the last use, so no form is an error"
+
+[[cell]]
+id = "T6xB3"
+lists = ["T6", "B3"]
+error = "timing/test_err_mx_t6_b3.sushi"
+success = "timing/test_mx_t6_b3.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "T7xB1"
+lists = ["T7", "B1"]
+error = "timing/test_err_mx_t7_b1.sushi"
+success = "timing/test_mx_t7_b1.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "T7xB2"
+lists = ["T7", "B2"]
+error = "timing/test_err_mx_t7_b2.sushi"
+success = "timing/test_mx_t7_b2.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "T7xB3"
+lists = ["T7", "B3"]
+error = "timing/test_err_mx_t7_b3.sushi"
+success = "timing/test_mx_t7_b3.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "C8scope"
+lists = ["C8"]
+error = ""
+success = "timing/test_mx_c8scope.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: a name of the scope is not visible after the end of the scope"
+
+[[cell]]
+id = "C8break"
+lists = ["C8"]
+error = ""
+success = "timing/test_mx_c8break.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: a name of the loop is not visible after the loop"
+
+[[cell]]
+id = "C8continue"
+lists = ["C8"]
+error = ""
+success = "timing/test_mx_c8continue.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: a name of the loop is not visible after the loop"
+
+[[cell]]
+id = "C8return"
+lists = ["C8"]
+error = "timing/test_err_mx_c8return.sushi"
+success = "timing/test_mx_c8return.sushi"
+main = "green"
+expect = "CE2443"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "C8try"
+lists = ["C8"]
+error = ""
+success = "timing/test_mx_c8try.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: a name of the loop is not visible after the exit of `??`"
+
+[[cell]]
+id = "L1xB1"
+lists = ["L1", "B1"]
+error = "parts/test_err_mx_l1_b1.sushi"
+success = "parts/test_mx_l1_b1.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "L1xB2"
+lists = ["L1", "B2"]
+error = "parts/test_err_mx_l1_b2.sushi"
+success = "parts/test_mx_l1_b2.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "L1xB3"
+lists = ["L1", "B3"]
+error = "parts/test_err_mx_l1_b3.sushi"
+success = "parts/test_mx_l1_b3.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "L2xB1"
+lists = ["L2", "B1"]
+error = "parts/test_err_mx_l2_b1.sushi"
+success = "parts/test_mx_l2_b1.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "L2xB2"
+lists = ["L2", "B2"]
+error = "parts/test_err_mx_l2_b2.sushi"
+success = "parts/test_mx_l2_b2.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "L2xB3"
+lists = ["L2", "B3"]
+error = "parts/test_err_mx_l2_b3.sushi"
+success = "parts/test_mx_l2_b3.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "L3xB1"
+lists = ["L3", "B1"]
+error = ""
+success = "parts/test_mx_l3_b1.sushi"
+main = "red"
+expect = ""
+main_result = "the success program is refused with CE2412: cannot mutate 'p' while 'x' borrows from it"
+reason = ""
+ruling = "borrow-model R5"
+note = "error: the change does not touch the part that the view reads"
+now = "green"
+
+[[cell]]
+id = "L3xB2"
+lists = ["L3", "B2"]
+error = "parts/test_err_mx_l3_b2.sushi"
+success = "parts/test_mx_l3_b2.sushi"
+main = "red"
+expect = "CE2412"
+main_result = "the success program is refused with CE2412: cannot mutate 'r' while 'x' borrows from it"
+reason = ""
+ruling = "borrow-model section 10c"
+note = "the first expectation of this cell (legal) was wrong under section 10c of borrow-model.md: a take of one field spends the whole receiver, and the other fields drop at the take, so the view of a sibling field ends; main refused the program correctly"
+now = "green"
+
+[[cell]]
+id = "L3xB3"
+lists = ["L3", "B3"]
+error = ""
+success = "parts/test_mx_l3_b3.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = "borrow-model R5"
+note = "error: the change does not touch the part that the view reads"
+
+[[cell]]
+id = "L4xB1"
+lists = ["L4", "B1"]
+error = ""
+success = "parts/test_mx_l4_b1.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = "borrow-model R5"
+note = "error: the change does not touch the part that the view reads"
+
+[[cell]]
+id = "L4xB2"
+lists = ["L4", "B2"]
+error = "parts/test_err_mx_l4_b2.sushi"
+success = "parts/test_mx_l4_b2.sushi"
+main = "red"
+expect = "CE2412"
+main_result = "the success program is refused with CE2412: cannot mutate 'r' while 'x' borrows from it"
+reason = ""
+ruling = "borrow-model section 10c"
+note = "the first expectation of this cell (legal) was wrong under section 10c of borrow-model.md: a take of one field spends the whole receiver, and the other fields drop at the take, so the view of a sibling field ends; main refused the program correctly"
+now = "green"
+
+[[cell]]
+id = "L4xB3"
+lists = ["L4", "B3"]
+error = "parts/test_err_mx_l4_b3.sushi"
+success = "parts/test_mx_l4_b3.sushi"
+main = "red"
+expect = "CE2407"
+main_result = "the success program is refused with CE2412: cannot mutate 'r' while 'q' borrows from it"
+reason = ""
+ruling = "borrow-model R5"
+note = "the first expectation of this cell (legal) was wrong under borrow-model R5: the part of the reference q is the whole owner, and the walk reads q in each round, so the poke receiver of r.b is a second reference beside the live peek q (CE2407, the exclusivity rule); main refused the program correctly"
+now = "green"
+
+[[cell]]
+id = "L3xS2"
+lists = ["L3", "S2"]
+error = ""
+success = "parts/test_mx_l3_s2.sushi"
+main = "red"
+expect = ""
+main_result = "the success program is refused with CE2412: cannot mutate 'p' while 'x' borrows from it"
+reason = ""
+ruling = "borrow-model R5"
+note = "error: the change does not touch the part that the view reads"
+now = "green"
+
+[[cell]]
+id = "L3xS5"
+lists = ["L3", "S5"]
+error = ""
+success = "parts/test_mx_l3_s5.sushi"
+main = "red"
+expect = ""
+main_result = "the success program is refused with CE2412: cannot mutate 'r' while 'x' borrows from it"
+reason = ""
+ruling = "borrow-model R5"
+note = "error: the change does not touch the part that the view reads"
+now = "green"
+
+[[cell]]
+id = "E1xB1"
+lists = ["E1", "B1"]
+error = "escapes/test_err_mx_e1_b1.sushi"
+success = "escapes/test_mx_e1_b1.sushi"
+main = "green"
+expect = "CE2443"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "E1xB2"
+lists = ["E1", "B2"]
+error = "escapes/test_err_mx_e1_b2.sushi"
+success = "escapes/test_mx_e1_b2.sushi"
+main = "green"
+expect = "CE2443"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "E1xB3"
+lists = ["E1", "B3"]
+error = "escapes/test_err_mx_e1_b3.sushi"
+success = "escapes/test_mx_e1_b3.sushi"
+main = "green"
+expect = "CE2443"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "E2xB1"
+lists = ["E2", "B1"]
+error = "escapes/test_err_mx_e2_b1.sushi"
+success = "escapes/test_mx_e2_b1.sushi"
+main = "green"
+expect = "CE2411"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "E2xB2"
+lists = ["E2", "B2"]
+error = "escapes/test_err_mx_e2_b2.sushi"
+success = "escapes/test_mx_e2_b2.sushi"
+main = "green"
+expect = "CE2411"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "E2xB3"
+lists = ["E2", "B3"]
+error = "escapes/test_err_mx_e2_b3.sushi"
+success = "escapes/test_mx_e2_b3.sushi"
+main = "green"
+expect = "CE2411"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "E3xB1"
+lists = ["E3", "B1"]
+error = "escapes/test_err_mx_e3_b1.sushi"
+success = "escapes/test_mx_e3_b1.sushi"
+main = "green"
+expect = "CE2411"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "E3xB2"
+lists = ["E3", "B2"]
+error = "escapes/test_err_mx_e3_b2.sushi"
+success = "escapes/test_mx_e3_b2.sushi"
+main = "green"
+expect = "CE2411"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "E3xB3"
+lists = ["E3", "B3"]
+error = "escapes/test_err_mx_e3_b3.sushi"
+success = "escapes/test_mx_e3_b3.sushi"
+main = "green"
+expect = "CE2411"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "E4lamxB1"
+lists = ["E4", "B1"]
+error = "escapes/test_err_mx_e4lam_b1.sushi"
+success = "escapes/test_mx_e4lam_b1.sushi"
+main = "green"
+expect = "CE2411"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "E4lamxB2"
+lists = ["E4", "B2"]
+error = "escapes/test_err_mx_e4lam_b2.sushi"
+success = "escapes/test_mx_e4lam_b2.sushi"
+main = "green"
+expect = "CE2411"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "E4lamxB3"
+lists = ["E4", "B3"]
+error = "escapes/test_err_mx_e4lam_b3.sushi"
+success = "escapes/test_mx_e4lam_b3.sushi"
+main = "green"
+expect = "CE2411"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "E4varxB1"
+lists = ["E4", "B1"]
+error = "escapes/test_err_mx_e4var_b1.sushi"
+success = "escapes/test_mx_e4var_b1.sushi"
+main = "green"
+expect = "CE2411"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "E4varxB2"
+lists = ["E4", "B2"]
+error = "escapes/test_err_mx_e4var_b2.sushi"
+success = "escapes/test_mx_e4var_b2.sushi"
+main = "green"
+expect = "CE2411"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "E4varxB3"
+lists = ["E4", "B3"]
+error = "escapes/test_err_mx_e4var_b3.sushi"
+success = "escapes/test_mx_e4var_b3.sushi"
+main = "green"
+expect = "CE2411"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "E4nomxB1"
+lists = ["E4", "B1"]
+error = "escapes/test_err_mx_e4nom_b1.sushi"
+success = "escapes/test_mx_e4nom_b1.sushi"
+main = "green"
+expect = "CE2411"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "E4nomxB2"
+lists = ["E4", "B2"]
+error = "escapes/test_err_mx_e4nom_b2.sushi"
+success = "escapes/test_mx_e4nom_b2.sushi"
+main = "green"
+expect = "CE2411"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "E4nomxB3"
+lists = ["E4", "B3"]
+error = "escapes/test_err_mx_e4nom_b3.sushi"
+success = "escapes/test_mx_e4nom_b3.sushi"
+main = "green"
+expect = "CE2411"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "E1xS2"
+lists = ["E1", "S2"]
+error = ""
+success = "escapes/test_mx_e1_s2.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: the storage belongs to the caller, so no form is an error"
+
+[[cell]]
+id = "E1xS1xP2"
+lists = ["E1", "S1", "P2"]
+error = ""
+success = "escapes/test_mx_e1_s1_p2.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: the storage belongs to the caller, so no form is an error"
+
+[[cell]]
+id = "E1xS2xL4"
+lists = ["E1", "S2", "L4"]
+error = ""
+success = "escapes/test_mx_e1_s2_l4.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: the storage belongs to the caller, so no form is an error"
+
+[[cell]]
+id = "E1xS5"
+lists = ["E1", "S5"]
+error = ""
+success = "escapes/test_mx_e1_s5.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: the storage belongs to the caller, so no form is an error"
+
+[[cell]]
+id = "E1xS5xP5"
+lists = ["E1", "S5", "P5"]
+error = ""
+success = "escapes/test_mx_e1_s5_p5.sushi"
+main = "red"
+expect = ""
+main_result = "the success program is refused with CE2443: cannot return 's' from a borrowed return: it borrows the local 'x', which the function frees"
+reason = ""
+ruling = "borrow-model R1"
+note = "error: the storage belongs to the caller, so no form is an error"
+now = "green"
+
+[[cell]]
+id = "E1xS6"
+lists = ["E1", "S6"]
+error = ""
+success = "escapes/test_mx_e1_s6.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: the storage belongs to the caller, so no form is an error"
+
+[[cell]]
+id = "E1xS6xP5"
+lists = ["E1", "S6", "P5"]
+error = ""
+success = "escapes/test_mx_e1_s6_p5.sushi"
+main = "red"
+expect = ""
+main_result = "the success program is refused with CE2443: cannot return 's' from a borrowed return: it borrows the local 'w', which the function frees"
+reason = ""
+ruling = "borrow-model R1"
+note = "error: the storage belongs to the caller, so no form is an error"
+now = "green"
+
+[[cell]]
+id = "P6xS6xC1"
+lists = ["P6", "S6", "C1"]
+error = ""
+success = "paths/test_mx_p6_s6_c1.sushi"
+main = "red"
+expect = ""
+main_result = "the success program is refused with CE2412: cannot mutate 'it' while 'd.clone()' borrows from it"
+reason = ""
+ruling = ""
+note = "error: the change does not touch the storage that the item reads; issue #1658"
+now = "green"
+
+[[cell]]
+id = "P6xP7xC1"
+lists = ["P6", "P7", "C1"]
+error = ""
+success = "paths/test_mx_p6_p7_c1.sushi"
+main = "red"
+expect = ""
+main_result = "the success program is refused with CE2412: cannot mutate 'r' while 'r.clone()??' borrows from it"
+reason = ""
+ruling = ""
+note = "error: the change does not touch the storage that the item reads; issue #1658"
+now = "green"
+
+[[cell]]
+id = "P7xS6"
+lists = ["P7", "S6"]
+error = ""
+success = "paths/test_mx_p7_s6.sushi"
+main = "red"
+expect = ""
+main_result = "the success program is refused with CE0158: the SLIR of the function 'g' breaks the verifier rule 'an iterator value': the iterator value takes Copy(place=Field(base=Local(id=LocalId(index=6)), index=0)), which is no Move"
+reason = ""
+ruling = ""
+note = "error: the program makes no change; issue #1655"
+now = "green"
+
+[[cell]]
+id = "S14xE1"
+lists = ["S14", "E1"]
+error = ""
+success = "escapes/test_mx_s14_e1.sushi"
+main = "red"
+expect = ""
+main_result = "the success program is refused with CE2443: cannot return 'K.iter()' from a borrowed return: it borrows a temporary, which is freed at the end of the statement"
+reason = ""
+ruling = ""
+note = "error: a constant lives for the whole run; issue #1659"
+now = "green"
+
+[[cell]]
+id = "P6xE1"
+lists = ["P6", "E1"]
+error = ""
+success = "escapes/test_mx_p6_e1.sushi"
+main = "red"
+expect = ""
+main_result = "the success program is refused with CE2443: cannot return 'j.clone()' from a borrowed return: an iterator in its adapter tree owns storage, which is not a source"
+reason = ""
+ruling = ""
+note = "error: the clone owns its storage; issue #1659"
+now = "green"
+
+[[cell]]
+id = "S1xT1"
+lists = ["S1", "T1"]
+error = "starts_x_timing/test_err_mx_s1_t1.sushi"
+success = ""
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = "success: the use is after the change"
+
+[[cell]]
+id = "S1xT2"
+lists = ["S1", "T2"]
+error = "starts_x_timing/test_err_mx_s1_t2.sushi"
+success = ""
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = "success: the use is in the same call as the change"
+
+[[cell]]
+id = "S1xT3"
+lists = ["S1", "T3"]
+error = "starts_x_timing/test_err_mx_s1_t3.sushi"
+success = ""
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = "success: the use is in the same call as the change"
+
+[[cell]]
+id = "S1xT4"
+lists = ["S1", "T4"]
+error = "starts_x_timing/test_err_mx_s1_t4.sushi"
+success = ""
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = "success: the next round uses the view after the change"
+
+[[cell]]
+id = "S1xT5"
+lists = ["S1", "T5"]
+error = ""
+success = "starts_x_timing/test_mx_s1_t5.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: the change and the use are on two paths"
+
+[[cell]]
+id = "S1xT6"
+lists = ["S1", "T6"]
+error = ""
+success = "starts_x_timing/test_mx_s1_t6.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: the change is after the last use"
+
+[[cell]]
+id = "S1xT7"
+lists = ["S1", "T7"]
+error = "starts_x_timing/test_err_mx_s1_t7.sushi"
+success = "starts_x_timing/test_mx_s1_t7.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S2xT1"
+lists = ["S2", "T1"]
+error = "starts_x_timing/test_err_mx_s2_t1.sushi"
+success = ""
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = "success: the use is after the change"
+
+[[cell]]
+id = "S2xT2"
+lists = ["S2", "T2"]
+error = "starts_x_timing/test_err_mx_s2_t2.sushi"
+success = ""
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = "success: the use is in the same call as the change"
+
+[[cell]]
+id = "S2xT3"
+lists = ["S2", "T3"]
+error = "starts_x_timing/test_err_mx_s2_t3.sushi"
+success = ""
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = "success: the use is in the same call as the change"
+
+[[cell]]
+id = "S2xT4"
+lists = ["S2", "T4"]
+error = "starts_x_timing/test_err_mx_s2_t4.sushi"
+success = ""
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = "success: the next round uses the view after the change"
+
+[[cell]]
+id = "S2xT5"
+lists = ["S2", "T5"]
+error = ""
+success = "starts_x_timing/test_mx_s2_t5.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: the change and the use are on two paths"
+
+[[cell]]
+id = "S2xT6"
+lists = ["S2", "T6"]
+error = ""
+success = "starts_x_timing/test_mx_s2_t6.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: the change is after the last use"
+
+[[cell]]
+id = "S2xT7"
+lists = ["S2", "T7"]
+error = "starts_x_timing/test_err_mx_s2_t7.sushi"
+success = "starts_x_timing/test_mx_s2_t7.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S3xT1"
+lists = ["S3", "T1"]
+error = "starts_x_timing/test_err_mx_s3_t1.sushi"
+success = ""
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = "success: the use is after the change"
+
+[[cell]]
+id = "S3xT2"
+lists = ["S3", "T2"]
+error = "starts_x_timing/test_err_mx_s3_t2.sushi"
+success = ""
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = "success: the use is in the same call as the change"
+
+[[cell]]
+id = "S3xT3"
+lists = ["S3", "T3"]
+error = "starts_x_timing/test_err_mx_s3_t3.sushi"
+success = ""
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = "success: the use is in the same call as the change"
+
+[[cell]]
+id = "S3xT4"
+lists = ["S3", "T4"]
+error = "starts_x_timing/test_err_mx_s3_t4.sushi"
+success = ""
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = "success: the next round uses the view after the change"
+
+[[cell]]
+id = "S3xT5"
+lists = ["S3", "T5"]
+error = ""
+success = "starts_x_timing/test_mx_s3_t5.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: the change and the use are on two paths"
+
+[[cell]]
+id = "S3xT6"
+lists = ["S3", "T6"]
+error = ""
+success = "starts_x_timing/test_mx_s3_t6.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: the change is after the last use"
+
+[[cell]]
+id = "S3xT7"
+lists = ["S3", "T7"]
+error = "starts_x_timing/test_err_mx_s3_t7.sushi"
+success = "starts_x_timing/test_mx_s3_t7.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S4xT1"
+lists = ["S4", "T1"]
+error = "starts_x_timing/test_err_mx_s4_t1.sushi"
+success = ""
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = "success: the use is after the change"
+
+[[cell]]
+id = "S4xT2"
+lists = ["S4", "T2"]
+error = "starts_x_timing/test_err_mx_s4_t2.sushi"
+success = ""
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = "success: the use is in the same call as the change"
+
+[[cell]]
+id = "S4xT3"
+lists = ["S4", "T3"]
+error = "starts_x_timing/test_err_mx_s4_t3.sushi"
+success = ""
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = "success: the use is in the same call as the change"
+
+[[cell]]
+id = "S4xT4"
+lists = ["S4", "T4"]
+error = "starts_x_timing/test_err_mx_s4_t4.sushi"
+success = ""
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = "success: the next round uses the view after the change"
+
+[[cell]]
+id = "S4xT5"
+lists = ["S4", "T5"]
+error = ""
+success = "starts_x_timing/test_mx_s4_t5.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: the change and the use are on two paths"
+
+[[cell]]
+id = "S4xT6"
+lists = ["S4", "T6"]
+error = ""
+success = "starts_x_timing/test_mx_s4_t6.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: the change is after the last use"
+
+[[cell]]
+id = "S4xT7"
+lists = ["S4", "T7"]
+error = "starts_x_timing/test_err_mx_s4_t7.sushi"
+success = "starts_x_timing/test_mx_s4_t7.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S5xT1"
+lists = ["S5", "T1"]
+error = "starts_x_timing/test_err_mx_s5_t1.sushi"
+success = ""
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = "success: the use is after the change"
+
+[[cell]]
+id = "S5xT2"
+lists = ["S5", "T2"]
+error = "starts_x_timing/test_err_mx_s5_t2.sushi"
+success = ""
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = "success: the use is in the same call as the change"
+
+[[cell]]
+id = "S5xT3"
+lists = ["S5", "T3"]
+error = "starts_x_timing/test_err_mx_s5_t3.sushi"
+success = ""
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = "success: the use is in the same call as the change"
+
+[[cell]]
+id = "S5xT4"
+lists = ["S5", "T4"]
+error = "starts_x_timing/test_err_mx_s5_t4.sushi"
+success = ""
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = "success: the next round uses the view after the change"
+
+[[cell]]
+id = "S5xT5"
+lists = ["S5", "T5"]
+error = ""
+success = "starts_x_timing/test_mx_s5_t5.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: the change and the use are on two paths"
+
+[[cell]]
+id = "S5xT6"
+lists = ["S5", "T6"]
+error = ""
+success = "starts_x_timing/test_mx_s5_t6.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: the change is after the last use"
+
+[[cell]]
+id = "S5xT7"
+lists = ["S5", "T7"]
+error = "starts_x_timing/test_err_mx_s5_t7.sushi"
+success = "starts_x_timing/test_mx_s5_t7.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S6xT1"
+lists = ["S6", "T1"]
+error = "starts_x_timing/test_err_mx_s6_t1.sushi"
+success = ""
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = "success: the use is after the change"
+
+[[cell]]
+id = "S6xT2"
+lists = ["S6", "T2"]
+error = "starts_x_timing/test_err_mx_s6_t2.sushi"
+success = ""
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = "success: the use is in the same call as the change"
+
+[[cell]]
+id = "S6xT3"
+lists = ["S6", "T3"]
+error = "starts_x_timing/test_err_mx_s6_t3.sushi"
+success = ""
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = "success: the use is in the same call as the change"
+
+[[cell]]
+id = "S6xT4"
+lists = ["S6", "T4"]
+error = "starts_x_timing/test_err_mx_s6_t4.sushi"
+success = ""
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = "success: the next round uses the view after the change"
+
+[[cell]]
+id = "S6xT5"
+lists = ["S6", "T5"]
+error = "starts_x_timing/test_err_mx_s6_t5.sushi"
+success = ""
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = "success: the change in the loop body is before the next round of the walk"
+
+[[cell]]
+id = "S6xT6"
+lists = ["S6", "T6"]
+error = "starts_x_timing/test_err_mx_s6_t6.sushi"
+success = "starts_x_timing/test_mx_s6_t6.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S6xT7"
+lists = ["S6", "T7"]
+error = "starts_x_timing/test_err_mx_s6_t7.sushi"
+success = "starts_x_timing/test_mx_s6_t7.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S7xT1"
+lists = ["S7", "T1"]
+error = ""
+success = "starts_x_timing/test_mx_s7_t1.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: the view ends with the call, before the change"
+
+[[cell]]
+id = "S7xT2"
+lists = ["S7", "T2"]
+error = "starts_x_timing/test_err_mx_s7_t2.sushi"
+success = ""
+main = "green"
+expect = "CE2407"
+main_result = ""
+reason = ""
+ruling = ""
+note = "success: the change is in the same call as the view"
+
+[[cell]]
+id = "S7xT3"
+lists = ["S7", "T3"]
+error = "starts_x_timing/test_err_mx_s7_t3.sushi"
+success = ""
+main = "green"
+expect = "CE2407"
+main_result = ""
+reason = ""
+ruling = ""
+note = "success: the `poke` argument and the view are in the same call"
+
+[[cell]]
+id = "S7xT4"
+lists = ["S7", "T4"]
+error = ""
+success = "starts_x_timing/test_mx_s7_t4.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: each round starts a new view before the change"
+
+[[cell]]
+id = "S7xT5"
+lists = ["S7", "T5"]
+error = ""
+success = "starts_x_timing/test_mx_s7_t5.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: the change and the view are on two paths"
+
+[[cell]]
+id = "S7xT6"
+lists = ["S7", "T6"]
+error = ""
+success = "starts_x_timing/test_mx_s7_t6.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: the view ends with the call, before the change"
+
+[[cell]]
+id = "S7xT7"
+lists = ["S7", "T7"]
+error = ""
+success = "starts_x_timing/test_mx_s7_t7.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: the view starts after the exit of the path that changes the owner"
+
+[[cell]]
+id = "S8xT1"
+lists = ["S8", "T1"]
+error = ""
+success = "starts_x_timing/test_mx_s8_t1.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: the view ends with the call, before the change"
+
+[[cell]]
+id = "S8xT2"
+lists = ["S8", "T2"]
+error = "starts_x_timing/test_err_mx_s8_t2.sushi"
+success = ""
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = "success: the change is in the same call as the view"
+
+[[cell]]
+id = "S8xT3"
+lists = ["S8", "T3"]
+error = ""
+success = "starts_x_timing/test_mx_s8_t3.sushi"
+main = "red"
+expect = ""
+main_result = "the success program is refused with CE2407: cannot have peek and poke borrows of 'names' simultaneously"
+reason = "`rebind` answers an `i32`, which holds no loan of `names`: the `poke` of a call argument ends when the call returns, unless the answer holds a loan of that place (#1443)"
+ruling = "#1443"
+note = "error: the `poke` of the argument ends when the call returns, so no later read in the same statement is a fault"
+now = "green"
+
+[[cell]]
+id = "S8xT4"
+lists = ["S8", "T4"]
+error = ""
+success = "starts_x_timing/test_mx_s8_t4.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: each round starts a new view before the change"
+
+[[cell]]
+id = "S8xT5"
+lists = ["S8", "T5"]
+error = ""
+success = "starts_x_timing/test_mx_s8_t5.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: the change and the view are on two paths"
+
+[[cell]]
+id = "S8xT6"
+lists = ["S8", "T6"]
+error = ""
+success = "starts_x_timing/test_mx_s8_t6.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: the view ends with the call, before the change"
+
+[[cell]]
+id = "S8xT7"
+lists = ["S8", "T7"]
+error = ""
+success = "starts_x_timing/test_mx_s8_t7.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: the view starts after the exit of the path that changes the owner"
+
+[[cell]]
+id = "S9xT1"
+lists = ["S9", "T1"]
+error = "starts_x_timing/test_err_mx_s9_t1.sushi"
+success = ""
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = "success: the use is after the change"
+
+[[cell]]
+id = "S9xT2"
+lists = ["S9", "T2"]
+error = "starts_x_timing/test_err_mx_s9_t2.sushi"
+success = ""
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = "success: the use is in the same call as the change"
+
+[[cell]]
+id = "S9xT3"
+lists = ["S9", "T3"]
+error = "starts_x_timing/test_err_mx_s9_t3.sushi"
+success = ""
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = "success: the use is in the same call as the change"
+
+[[cell]]
+id = "S9xT4"
+lists = ["S9", "T4"]
+error = "starts_x_timing/test_err_mx_s9_t4.sushi"
+success = ""
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = "success: the next round uses the view after the change"
+
+[[cell]]
+id = "S9xT5"
+lists = ["S9", "T5"]
+error = ""
+success = "starts_x_timing/test_mx_s9_t5.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: the change and the use are on two paths"
+
+[[cell]]
+id = "S9xT6"
+lists = ["S9", "T6"]
+error = ""
+success = "starts_x_timing/test_mx_s9_t6.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: the change is after the last use"
+
+[[cell]]
+id = "S9xT7"
+lists = ["S9", "T7"]
+error = "starts_x_timing/test_err_mx_s9_t7.sushi"
+success = "starts_x_timing/test_mx_s9_t7.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S10xT1"
+lists = ["S10", "T1"]
+error = "starts_x_timing/test_err_mx_s10_t1.sushi"
+success = ""
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = "success: the use is after the change"
+
+[[cell]]
+id = "S10xT2"
+lists = ["S10", "T2"]
+error = "starts_x_timing/test_err_mx_s10_t2.sushi"
+success = ""
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = "success: the use is in the same call as the change"
+
+[[cell]]
+id = "S10xT3"
+lists = ["S10", "T3"]
+error = "starts_x_timing/test_err_mx_s10_t3.sushi"
+success = ""
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = "success: the use is in the same call as the change"
+
+[[cell]]
+id = "S10xT4"
+lists = ["S10", "T4"]
+error = "starts_x_timing/test_err_mx_s10_t4.sushi"
+success = ""
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = "success: the next round uses the view after the change"
+
+[[cell]]
+id = "S10xT5"
+lists = ["S10", "T5"]
+error = "starts_x_timing/test_err_mx_s10_t5.sushi"
+success = ""
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = "success: the change in the loop body is before the next round of the walk"
+
+[[cell]]
+id = "S10xT6"
+lists = ["S10", "T6"]
+error = "starts_x_timing/test_err_mx_s10_t6.sushi"
+success = "starts_x_timing/test_mx_s10_t6.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S10xT7"
+lists = ["S10", "T7"]
+error = "starts_x_timing/test_err_mx_s10_t7.sushi"
+success = "starts_x_timing/test_mx_s10_t7.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S11xT1"
+lists = ["S11", "T1"]
+error = "starts_x_timing/test_err_mx_s11_t1.sushi"
+success = ""
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = "success: the use is after the change"
+
+[[cell]]
+id = "S11xT2"
+lists = ["S11", "T2"]
+error = "starts_x_timing/test_err_mx_s11_t2.sushi"
+success = ""
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = "success: the use is in the same call as the change"
+
+[[cell]]
+id = "S11xT3"
+lists = ["S11", "T3"]
+error = "starts_x_timing/test_err_mx_s11_t3.sushi"
+success = ""
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = "success: the use is in the same call as the change"
+
+[[cell]]
+id = "S11xT4"
+lists = ["S11", "T4"]
+error = "starts_x_timing/test_err_mx_s11_t4.sushi"
+success = ""
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = "success: the next round uses the view after the change"
+
+[[cell]]
+id = "S11xT5"
+lists = ["S11", "T5"]
+error = "starts_x_timing/test_err_mx_s11_t5.sushi"
+success = ""
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = "success: the change in the loop body is before the next round of the walk"
+
+[[cell]]
+id = "S11xT6"
+lists = ["S11", "T6"]
+error = "starts_x_timing/test_err_mx_s11_t6.sushi"
+success = "starts_x_timing/test_mx_s11_t6.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S11xT7"
+lists = ["S11", "T7"]
+error = "starts_x_timing/test_err_mx_s11_t7.sushi"
+success = "starts_x_timing/test_mx_s11_t7.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S12xT1"
+lists = ["S12", "T1"]
+error = "starts_x_timing/test_err_mx_s12_t1.sushi"
+success = ""
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = "success: the use is after the change"
+
+[[cell]]
+id = "S12xT2"
+lists = ["S12", "T2"]
+error = ""
+success = ""
+main = "none"
+expect = ""
+main_result = ""
+reason = "a variadic parameter is a borrow, so the change is refused by its own rule (CE2422/CE2411) before a view can end"
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S12xT3"
+lists = ["S12", "T3"]
+error = ""
+success = ""
+main = "none"
+expect = ""
+main_result = ""
+reason = "a variadic parameter is a borrow, so the change is refused by its own rule (CE2422/CE2411) before a view can end"
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S12xT4"
+lists = ["S12", "T4"]
+error = "starts_x_timing/test_err_mx_s12_t4.sushi"
+success = ""
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = "success: the next round uses the view after the change"
+
+[[cell]]
+id = "S12xT5"
+lists = ["S12", "T5"]
+error = ""
+success = "starts_x_timing/test_mx_s12_t5.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: the change and the use are on two paths"
+
+[[cell]]
+id = "S12xT6"
+lists = ["S12", "T6"]
+error = ""
+success = "starts_x_timing/test_mx_s12_t6.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: the change is after the last use"
+
+[[cell]]
+id = "S12xT7"
+lists = ["S12", "T7"]
+error = "starts_x_timing/test_err_mx_s12_t7.sushi"
+success = "starts_x_timing/test_mx_s12_t7.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S12gxT1"
+lists = ["S12", "T1"]
+error = ""
+success = "starts_x_timing/test_mx_s12g_t1.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: the view ends with the call, before the change"
+
+[[cell]]
+id = "S12gxT2"
+lists = ["S12", "T2"]
+error = "starts_x_timing/test_err_mx_s12g_t2.sushi"
+success = ""
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = "success: the change is in the same call as the view"
+
+[[cell]]
+id = "S12gxT3"
+lists = ["S12", "T3"]
+error = ""
+success = "starts_x_timing/test_mx_s12g_t3.sushi"
+main = "red"
+expect = ""
+main_result = "the success program is refused with CE2407: cannot have peek and poke borrows of 'names' simultaneously"
+reason = "`rebind` answers an `i32`, which holds no loan of `names`: the `poke` of a call argument ends when the call returns, unless the answer holds a loan of that place (#1443)"
+ruling = "#1443"
+note = "error: the `poke` of the argument ends when the call returns, so no later read in the same statement is a fault"
+now = "green"
+
+[[cell]]
+id = "S12gxT4"
+lists = ["S12", "T4"]
+error = ""
+success = "starts_x_timing/test_mx_s12g_t4.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: each round starts a new view before the change"
+
+[[cell]]
+id = "S12gxT5"
+lists = ["S12", "T5"]
+error = ""
+success = "starts_x_timing/test_mx_s12g_t5.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: the change and the view are on two paths"
+
+[[cell]]
+id = "S12gxT6"
+lists = ["S12", "T6"]
+error = ""
+success = "starts_x_timing/test_mx_s12g_t6.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: the view ends with the call, before the change"
+
+[[cell]]
+id = "S12gxT7"
+lists = ["S12", "T7"]
+error = ""
+success = "starts_x_timing/test_mx_s12g_t7.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: the view starts after the exit of the path that changes the owner"
+
+[[cell]]
+id = "S13xT1"
+lists = ["S13", "T1"]
+error = "starts_x_timing/test_err_mx_s13_t1.sushi"
+success = ""
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = "success: the use is after the change"
+
+[[cell]]
+id = "S13xT2"
+lists = ["S13", "T2"]
+error = "starts_x_timing/test_err_mx_s13_t2.sushi"
+success = ""
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = "success: the use is in the same call as the change"
+
+[[cell]]
+id = "S13xT3"
+lists = ["S13", "T3"]
+error = "starts_x_timing/test_err_mx_s13_t3.sushi"
+success = ""
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = "success: the use is in the same call as the change"
+
+[[cell]]
+id = "S13xT4"
+lists = ["S13", "T4"]
+error = "starts_x_timing/test_err_mx_s13_t4.sushi"
+success = ""
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = "success: the next round uses the view after the change"
+
+[[cell]]
+id = "S13xT5"
+lists = ["S13", "T5"]
+error = ""
+success = "starts_x_timing/test_mx_s13_t5.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: the change and the use are on two paths"
+
+[[cell]]
+id = "S13xT6"
+lists = ["S13", "T6"]
+error = ""
+success = "starts_x_timing/test_mx_s13_t6.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: the change is after the last use"
+
+[[cell]]
+id = "S13xT7"
+lists = ["S13", "T7"]
+error = "starts_x_timing/test_err_mx_s13_t7.sushi"
+success = "starts_x_timing/test_mx_s13_t7.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S14xT1"
+lists = ["S14", "T1"]
+error = ""
+success = "starts_x_timing/test_mx_s14_t1.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: a constant has no owner; no change can touch it"
+
+[[cell]]
+id = "S14xT2"
+lists = ["S14", "T2"]
+error = ""
+success = "starts_x_timing/test_mx_s14_t2.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: a constant has no owner; no change can touch it"
+
+[[cell]]
+id = "S14xT3"
+lists = ["S14", "T3"]
+error = ""
+success = "starts_x_timing/test_mx_s14_t3.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: a constant has no owner; no change can touch it"
+
+[[cell]]
+id = "S14xT4"
+lists = ["S14", "T4"]
+error = ""
+success = "starts_x_timing/test_mx_s14_t4.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: a constant has no owner; no change can touch it"
+
+[[cell]]
+id = "S14xT5"
+lists = ["S14", "T5"]
+error = ""
+success = "starts_x_timing/test_mx_s14_t5.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: a constant has no owner; no change can touch it"
+
+[[cell]]
+id = "S14xT6"
+lists = ["S14", "T6"]
+error = ""
+success = "starts_x_timing/test_mx_s14_t6.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: a constant has no owner; no change can touch it"
+
+[[cell]]
+id = "S14xT7"
+lists = ["S14", "T7"]
+error = ""
+success = "starts_x_timing/test_mx_s14_t7.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: a constant has no owner; no change can touch it"
+
+[[cell]]
+id = "S15xT1"
+lists = ["S15", "T1"]
+error = ""
+success = "starts_x_timing/test_mx_s15_t1.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: the view ends with the call, before the change"
+
+[[cell]]
+id = "S15xT2"
+lists = ["S15", "T2"]
+error = "starts_x_timing/test_err_mx_s15_t2.sushi"
+success = ""
+main = "green"
+expect = "CE2407"
+main_result = ""
+reason = ""
+ruling = ""
+note = "success: the change is in the same call as the view"
+
+[[cell]]
+id = "S15xT3"
+lists = ["S15", "T3"]
+error = ""
+success = "starts_x_timing/test_mx_s15_t3.sushi"
+main = "red"
+expect = ""
+main_result = "the success program is refused with CE2407: cannot have peek and poke borrows of 'names' simultaneously"
+reason = "`rebind` answers an `i32`, which holds no loan of `names`: the `poke` of a call argument ends when the call returns, unless the answer holds a loan of that place (#1443)"
+ruling = "#1443"
+note = "error: the `poke` of the argument ends when the call returns, so no later read in the same statement is a fault"
+now = "green"
+
+[[cell]]
+id = "S15xT4"
+lists = ["S15", "T4"]
+error = ""
+success = "starts_x_timing/test_mx_s15_t4.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: each round starts a new view before the change"
+
+[[cell]]
+id = "S15xT5"
+lists = ["S15", "T5"]
+error = ""
+success = "starts_x_timing/test_mx_s15_t5.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: the change and the view are on two paths"
+
+[[cell]]
+id = "S15xT6"
+lists = ["S15", "T6"]
+error = ""
+success = "starts_x_timing/test_mx_s15_t6.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: the view ends with the call, before the change"
+
+[[cell]]
+id = "S15xT7"
+lists = ["S15", "T7"]
+error = ""
+success = "starts_x_timing/test_mx_s15_t7.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: the view starts after the exit of the path that changes the owner"
+
+[[cell]]
+id = "P1xT1"
+lists = ["P1", "T1"]
+error = "paths_x_timing/test_err_mx_p1_t1.sushi"
+success = ""
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = "success: the use is after the change"
+
+[[cell]]
+id = "P1xT2"
+lists = ["P1", "T2"]
+error = "paths_x_timing/test_err_mx_p1_t2.sushi"
+success = ""
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = "success: the use is in the same call as the change"
+
+[[cell]]
+id = "P1xT3"
+lists = ["P1", "T3"]
+error = "paths_x_timing/test_err_mx_p1_t3.sushi"
+success = ""
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = "success: the use is in the same call as the change"
+
+[[cell]]
+id = "P1xT4"
+lists = ["P1", "T4"]
+error = "paths_x_timing/test_err_mx_p1_t4.sushi"
+success = ""
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = "success: the next round uses the view after the change"
+
+[[cell]]
+id = "P1xT5"
+lists = ["P1", "T5"]
+error = ""
+success = "paths_x_timing/test_mx_p1_t5.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: the change and the use are on two paths"
+
+[[cell]]
+id = "P1xT6"
+lists = ["P1", "T6"]
+error = ""
+success = "paths_x_timing/test_mx_p1_t6.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: the change is after the last use"
+
+[[cell]]
+id = "P1xT7"
+lists = ["P1", "T7"]
+error = "paths_x_timing/test_err_mx_p1_t7.sushi"
+success = "paths_x_timing/test_mx_p1_t7.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "P2xT1"
+lists = ["P2", "T1"]
+error = "paths_x_timing/test_err_mx_p2_t1.sushi"
+success = ""
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = "success: the use is after the change"
+
+[[cell]]
+id = "P2xT2"
+lists = ["P2", "T2"]
+error = "paths_x_timing/test_err_mx_p2_t2.sushi"
+success = ""
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = "success: the use is in the same call as the change"
+
+[[cell]]
+id = "P2xT3"
+lists = ["P2", "T3"]
+error = "paths_x_timing/test_err_mx_p2_t3.sushi"
+success = ""
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = "success: the use is in the same call as the change"
+
+[[cell]]
+id = "P2xT4"
+lists = ["P2", "T4"]
+error = "paths_x_timing/test_err_mx_p2_t4.sushi"
+success = ""
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = "success: the next round uses the view after the change"
+
+[[cell]]
+id = "P2xT5"
+lists = ["P2", "T5"]
+error = ""
+success = "paths_x_timing/test_mx_p2_t5.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: the change and the use are on two paths"
+
+[[cell]]
+id = "P2xT6"
+lists = ["P2", "T6"]
+error = ""
+success = "paths_x_timing/test_mx_p2_t6.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: the change is after the last use"
+
+[[cell]]
+id = "P2xT7"
+lists = ["P2", "T7"]
+error = "paths_x_timing/test_err_mx_p2_t7.sushi"
+success = "paths_x_timing/test_mx_p2_t7.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "P3xT1"
+lists = ["P3", "T1"]
+error = "paths_x_timing/test_err_mx_p3_t1.sushi"
+success = ""
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = "success: the use is after the change"
+
+[[cell]]
+id = "P3xT2"
+lists = ["P3", "T2"]
+error = "paths_x_timing/test_err_mx_p3_t2.sushi"
+success = ""
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = "success: the use is in the same call as the change"
+
+[[cell]]
+id = "P3xT3"
+lists = ["P3", "T3"]
+error = "paths_x_timing/test_err_mx_p3_t3.sushi"
+success = ""
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = "success: the use is in the same call as the change"
+
+[[cell]]
+id = "P3xT4"
+lists = ["P3", "T4"]
+error = "paths_x_timing/test_err_mx_p3_t4.sushi"
+success = ""
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = "success: the next round uses the view after the change"
+
+[[cell]]
+id = "P3xT5"
+lists = ["P3", "T5"]
+error = "paths_x_timing/test_err_mx_p3_t5.sushi"
+success = ""
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = "success: the change in the loop body is before the next round of the walk"
+
+[[cell]]
+id = "P3xT6"
+lists = ["P3", "T6"]
+error = "paths_x_timing/test_err_mx_p3_t6.sushi"
+success = "paths_x_timing/test_mx_p3_t6.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "P3xT7"
+lists = ["P3", "T7"]
+error = "paths_x_timing/test_err_mx_p3_t7.sushi"
+success = "paths_x_timing/test_mx_p3_t7.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "P4xT1"
+lists = ["P4", "T1"]
+error = "paths_x_timing/test_err_mx_p4_t1.sushi"
+success = ""
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = "success: the use is after the change"
+
+[[cell]]
+id = "P4xT2"
+lists = ["P4", "T2"]
+error = "paths_x_timing/test_err_mx_p4_t2.sushi"
+success = ""
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = "success: the use is in the same call as the change"
+
+[[cell]]
+id = "P4xT3"
+lists = ["P4", "T3"]
+error = "paths_x_timing/test_err_mx_p4_t3.sushi"
+success = ""
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = "success: the use is in the same call as the change"
+
+[[cell]]
+id = "P4xT4"
+lists = ["P4", "T4"]
+error = "paths_x_timing/test_err_mx_p4_t4.sushi"
+success = ""
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = "success: the next round uses the view after the change"
+
+[[cell]]
+id = "P4xT5"
+lists = ["P4", "T5"]
+error = ""
+success = "paths_x_timing/test_mx_p4_t5.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: the change and the use are on two paths"
+
+[[cell]]
+id = "P4xT6"
+lists = ["P4", "T6"]
+error = ""
+success = "paths_x_timing/test_mx_p4_t6.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: the change is after the last use"
+
+[[cell]]
+id = "P4xT7"
+lists = ["P4", "T7"]
+error = "paths_x_timing/test_err_mx_p4_t7.sushi"
+success = "paths_x_timing/test_mx_p4_t7.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "P5xT1"
+lists = ["P5", "T1"]
+error = "paths_x_timing/test_err_mx_p5_t1.sushi"
+success = ""
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = "success: the use is after the change"
+
+[[cell]]
+id = "P5xT2"
+lists = ["P5", "T2"]
+error = "paths_x_timing/test_err_mx_p5_t2.sushi"
+success = ""
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = "success: the use is in the same call as the change"
+
+[[cell]]
+id = "P5xT3"
+lists = ["P5", "T3"]
+error = "paths_x_timing/test_err_mx_p5_t3.sushi"
+success = ""
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = "success: the use is in the same call as the change"
+
+[[cell]]
+id = "P5xT4"
+lists = ["P5", "T4"]
+error = "paths_x_timing/test_err_mx_p5_t4.sushi"
+success = ""
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = "success: the next round uses the view after the change"
+
+[[cell]]
+id = "P5xT5"
+lists = ["P5", "T5"]
+error = ""
+success = "paths_x_timing/test_mx_p5_t5.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: the change and the use are on two paths"
+
+[[cell]]
+id = "P5xT6"
+lists = ["P5", "T6"]
+error = ""
+success = "paths_x_timing/test_mx_p5_t6.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: the change is after the last use"
+
+[[cell]]
+id = "P5xT7"
+lists = ["P5", "T7"]
+error = "paths_x_timing/test_err_mx_p5_t7.sushi"
+success = "paths_x_timing/test_mx_p5_t7.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "P6xT1"
+lists = ["P6", "T1"]
+error = "paths_x_timing/test_err_mx_p6_t1.sushi"
+success = ""
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = "success: the use is after the change"
+
+[[cell]]
+id = "P6xT2"
+lists = ["P6", "T2"]
+error = "paths_x_timing/test_err_mx_p6_t2.sushi"
+success = ""
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = "success: the use is in the same call as the change"
+
+[[cell]]
+id = "P6xT3"
+lists = ["P6", "T3"]
+error = "paths_x_timing/test_err_mx_p6_t3.sushi"
+success = ""
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = "success: the use is in the same call as the change"
+
+[[cell]]
+id = "P6xT4"
+lists = ["P6", "T4"]
+error = "paths_x_timing/test_err_mx_p6_t4.sushi"
+success = ""
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = "success: the next round uses the view after the change"
+
+[[cell]]
+id = "P6xT5"
+lists = ["P6", "T5"]
+error = "paths_x_timing/test_err_mx_p6_t5.sushi"
+success = ""
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = "success: the change in the loop body is before the next round of the walk"
+
+[[cell]]
+id = "P6xT6"
+lists = ["P6", "T6"]
+error = "paths_x_timing/test_err_mx_p6_t6.sushi"
+success = "paths_x_timing/test_mx_p6_t6.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "P6xT7"
+lists = ["P6", "T7"]
+error = "paths_x_timing/test_err_mx_p6_t7.sushi"
+success = "paths_x_timing/test_mx_p6_t7.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "P7xT1"
+lists = ["P7", "T1"]
+error = "paths_x_timing/test_err_mx_p7_t1.sushi"
+success = ""
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = "success: the use is after the change"
+
+[[cell]]
+id = "P7xT2"
+lists = ["P7", "T2"]
+error = "paths_x_timing/test_err_mx_p7_t2.sushi"
+success = ""
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = "success: the use is in the same call as the change"
+
+[[cell]]
+id = "P7xT3"
+lists = ["P7", "T3"]
+error = "paths_x_timing/test_err_mx_p7_t3.sushi"
+success = ""
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = "success: the use is in the same call as the change"
+
+[[cell]]
+id = "P7xT4"
+lists = ["P7", "T4"]
+error = "paths_x_timing/test_err_mx_p7_t4.sushi"
+success = ""
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = "success: the next round uses the view after the change"
+
+[[cell]]
+id = "P7xT5"
+lists = ["P7", "T5"]
+error = ""
+success = "paths_x_timing/test_mx_p7_t5.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: the change and the use are on two paths"
+
+[[cell]]
+id = "P7xT6"
+lists = ["P7", "T6"]
+error = ""
+success = "paths_x_timing/test_mx_p7_t6.sushi"
+main = "green"
+expect = ""
+main_result = ""
+reason = ""
+ruling = ""
+note = "error: the change is after the last use"
+
+[[cell]]
+id = "P7xT7"
+lists = ["P7", "T7"]
+error = "paths_x_timing/test_err_mx_p7_t7.sushi"
+success = "paths_x_timing/test_mx_p7_t7.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""
+
+[[cell]]
+id = "S1xS5xS6xP6xT2"
+lists = ["S1", "S5", "S6", "P6", "T2"]
+error = "paths_x_timing/test_err_mx_s1_s5_s6_p6_t2.sushi"
+success = "paths_x_timing/test_mx_s1_s5_s6_p6_t2.sushi"
+main = "green"
+expect = "CE2412"
+main_result = ""
+reason = ""
+ruling = ""
+note = ""

@@ -1,0 +1,44 @@
+# Matrix cell L4xB2. Part: the change takes another field, and the view goes through a reference. Base: B2 (a name in a `match` arm, a move of the owner).
+# A take of one field spends the whole receiver (section 10c of borrow-model.md): the other fields drop at the take, so the view of a sibling field ends, and the use after it is refused.
+# EXPECT_ERROR_CODES_EXACT: CE2412
+
+struct P:
+    string n
+    string m
+
+fn eat(nom string[] xs) i32:
+    return xs.len() as i32
+
+fn grow(poke string[] xs) ~:
+    xs.push("eve".concat(""))
+
+fn two(string a, i32 b) ~:
+    assert(b >= 0)
+    println(a)
+
+fn two2(i32 b, string a) ~:
+    assert(b >= 0)
+    println(a)
+
+fn fresh() string[]:
+    return from(["zed".concat("")])
+
+fn pick(peek string[] xs) peek string:
+    return xs[0]
+
+struct R:
+    string[] a
+    string[] b
+
+fn eat_r(nom R r) i32:
+    return r.a.len() as i32
+
+fn main() i32:
+    let R r = R(from(["ann".concat(""), "bob".concat("")]), from(["cid".concat("")]))
+    let peek R q = r
+    match q.a.get(0):
+        Maybe.Some(x) ->
+            eat(nom r.b)
+            println(x)
+        Maybe.None -> ~
+    return 0

@@ -1,0 +1,12 @@
+# A binder into a slot has the rules of a reference: no write through a `peek`, and no take
+# of the payload.
+# EXPECT_ERROR_CODES_EXACT: CE2408, CE2411
+fn main() i32:
+    let i32[][] g = from([from([1])])
+    match g.get(0):
+        Maybe.Some(peek r) -> r.push(1)
+        Maybe.None -> println("none")
+    match g.get(0):
+        Maybe.Some(poke r) -> g := from([r])
+        Maybe.None -> println("none")
+    return 0

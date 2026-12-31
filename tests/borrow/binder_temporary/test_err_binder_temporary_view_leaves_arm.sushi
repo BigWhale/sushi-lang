@@ -1,0 +1,39 @@
+# A name of a `match` over a value that reads a temporary (`pick(w, make())`) records the
+# temporary. A view of the name that leaves the arm in a `peek` return reads freed storage.
+# EXPECT_ERROR_CODES_EXACT: CE2443, CE2443, CE2443
+# EXPECT_STDERR_CONTAINS: "cannot return 's' from a borrowed return: it borrows a temporary"
+# EXPECT_STDERR_CONTAINS: "cannot return 'k.trim()' from a borrowed return: it borrows a temporary"
+# EXPECT_STDERR_CONTAINS: "cannot return 'k[0..2]' from a borrowed return: it borrows a temporary"
+
+fn pick(string[] a, string[] b) peek string:
+    if (a.len() > 5):
+        return a[0]
+    return b[0]
+
+fn make() string[]:
+    return from(["bob:x".concat("")])
+
+fn whole(string[] w) peek string:
+    match pick(w, make()).split_once(":"):
+        Maybe.Some((k, _)) ->
+            let string s = k
+            return s
+        Maybe.None -> println("none")
+    return w[0]
+
+fn part(string[] w) peek string:
+    match pick(w, make()).split_once(":"):
+        Maybe.Some((k, _)) -> return k.trim()
+        Maybe.None -> println("none")
+    return w[0]
+
+fn in_a_tuple(string[] w) peek string:
+    match (pick(w, make()), 1):
+        (k, _) -> return k[0..2]
+
+fn main() i32:
+    let string[] w = from(["ann:y".concat("")])
+    println(whole(w))
+    println(part(w))
+    println(in_a_tuple(w))
+    return 0

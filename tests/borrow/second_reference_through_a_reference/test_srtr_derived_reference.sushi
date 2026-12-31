@@ -1,0 +1,22 @@
+# A reference that is derived from a live reference is no second reference: `q` and `t`
+# read the storage through `r`, and `r` is not used after them.
+# EXPECT_STDOUT_EXACT: a\nb\nc\n
+# EXPECT_NO_LEAKS: true
+
+struct P:
+    string s
+
+struct W:
+    P p
+
+fn main() i32:
+    let W w = W(P("a".clone()))
+    let poke W r = w
+    let poke P q = r.p
+    println(q.s)
+    q.s := "b".clone()
+    let poke string t = q.s
+    println(t)
+    t := "c".clone()
+    println(w.p.s)
+    return 0

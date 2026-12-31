@@ -223,7 +223,7 @@ fn main() -> i32 {
     StorageDead(_47)
     StorageDead(_46)
     StorageLive(_48)
-    BeginBorrow(b0, _4, peek, for _48)
+    BeginBorrow(b0, [_4], peek, for _48)
     _48 = call builtin string.as_bytes(copy _4 @guaranteed)
     StorageLive(_49)
     _49 = len(_48)
@@ -239,7 +239,6 @@ fn main() -> i32 {
     _52 = user copy (_48[const 1_i64]) - const 107_u8
     StorageLive(_53)
     _53 = call builtin println@(u8)(copy _52 @guaranteed)
-    EndBorrow(b0)
     StorageDead(_53)
     StorageDead(_52)
     StorageDead(_49)

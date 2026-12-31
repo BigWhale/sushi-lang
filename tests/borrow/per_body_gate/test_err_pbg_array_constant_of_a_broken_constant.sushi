@@ -1,0 +1,22 @@
+# EXPECT_ERROR_CODES_EXACT: CE2073, CE2405
+# EXPECT_STDERR_LACKS: "internal compiler error"
+#
+# The array constant `A` holds the constant `B`, whose value does not fit its type. `main`
+# reads `A`, so it does not lower and gives no internal error. The use after a move in
+# `spend` is reported.
+
+const i8 B = a'\xc8'
+const i8[2] A = [B, 1]
+
+fn eat(nom string text) ~:
+    println(text)
+
+fn spend() ~:
+    let string text = "{1} towels"
+    eat(nom text)
+    println(text)
+
+fn main() i32:
+    println(A[0])
+    spend()
+    return 0

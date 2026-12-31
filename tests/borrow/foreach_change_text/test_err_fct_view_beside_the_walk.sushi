@@ -1,0 +1,16 @@
+# One change reaches the walk and a view of a `let`: one error, with the notes of each.
+# EXPECT_ERROR_CODES_EXACT: CE2412
+# EXPECT_STDERR_CONTAINS: "cannot mutate 'xs' while 'xs.iter()' borrows from it"
+# EXPECT_STDERR_CONTAINS: "the loop walks 'xs.iter()' from here"
+# EXPECT_STDERR_CONTAINS: "'y' borrows from 'xs' here"
+# EXPECT_STDERR_CONTAINS: "'y' is used here, after the change"
+# EXPECT_STDERR_LACKS: "the interpolation"
+# EXPECT_STDERR_LACKS: "'x' borrows from"
+fn main() i32:
+    let string[] xs = from(["a".concat(""), "b".concat("")])
+    let string y = xs[0]
+    foreach(x in xs.iter()):
+        xs.push("c".concat(""))
+        println(x)
+    println(y)
+    return 0

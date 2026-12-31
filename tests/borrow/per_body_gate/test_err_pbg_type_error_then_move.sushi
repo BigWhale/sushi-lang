@@ -1,0 +1,22 @@
+# EXPECT_ERROR_CODES_EXACT: CE2002, CE2405
+# EXPECT_STDERR_CONTAINS: "cannot borrow moved variable 'text'"
+#
+# The body with the type error comes first. The use after a move in the later body is still
+# reported: the decision does not depend on the order of the bodies.
+
+fn wrong() ~:
+    let i32 count = "forty-two"
+    println("{count}")
+
+fn eat(nom string text) ~:
+    println(text)
+
+fn spend() ~:
+    let string text = "{1} towels"
+    eat(nom text)
+    println(text)
+
+fn main() i32:
+    wrong()
+    spend()
+    return 0

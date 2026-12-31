@@ -20,6 +20,7 @@ if TYPE_CHECKING:
     from sushi_lang.semantics.generics.perk_copies import PerkCopies
     from sushi_lang.semantics.passes.collect.functions import FunctionCollector
 from sushi_lang.semantics.passes.scope import ScopeAnalyzer
+from sushi_lang.semantics.shir.body import TemplateCheck
 from sushi_lang.semantics.shir.lookup import DeclLookup
 from sushi_lang.semantics.shir.lowering import (
     LoweredProgram,
@@ -31,8 +32,10 @@ from sushi_lang.semantics.passes.borrow import BorrowChecker
 from sushi_lang.semantics.passes.lift import LiftPass
 from sushi_lang.semantics.passes.types import (
     TypeValidator, validate_perk_implementation_method)
+from sushi_lang.semantics.slir.gate import LoweringGate
+from sushi_lang.semantics.slir.borrowck.moves import destroyed_arguments
 from sushi_lang.semantics.slir.function import SlirProgram
-from sushi_lang.semantics.slir.lower import SlirStage
+from sushi_lang.semantics.slir.lower import SlirJob, SlirStage
 from sushi_lang.semantics.overflow_mode import OverflowMode
 from sushi_lang.semantics.units import UnitManager, Unit
 from sushi_lang.semantics.unit_reuse import UnitReuse
@@ -219,6 +222,10 @@ class SemanticAnalyzer:
         # Which unit `var`s each call can change, through its own calls too (#1608): the
         # second summary of the `effects` pass.
         self.var_changes = VarChangeSummary()
+        self.slir_told: set[tuple[object, ...]] = set()
+        # The bodies that the borrow pass finished, in the order it finished them. The SLIR
+        # stage lowers them after the body passes of the whole program (`_lower_to_slir`).
+        self.slir_queue: list[SlirJob] = []
         # Every error that a per-unit reporter offered, by code, for the error-hole check
         # at the end of the analysis (docs/design/ir.md 7.4).
         self._offered: Counter[str] = Counter()
@@ -264,19 +271,36 @@ class SemanticAnalyzer:
             typecheck     type validation and inference (SHIR)   _check_units                      passes/types/
             lift          the lambdas of a body, LiftResults     _check_units                      passes/lift.py
                           (SHIR)
-            borrow        borrow checking, OwnershipResults      _check_units                      passes/borrow/
-                          (SHIR)
-            slir          SHIR to SLIR, one SlirFunction for     _check_units                      slir/lower.py
-                          each body (not a pass)
+            borrow        the facts of each place: kinds, loans, _check_units                      passes/borrow/
+                          moves, the rights of a write,
+                          OwnershipResults (SHIR)
+            slir          SHIR to SLIR, one SlirFunction for     _lower_to_slir                    slir/lower.py
+                          each body that the gate lets lower,                                      slir/gate.py
+                          after the copies (not a pass), then
+                          the check of a move and of a view on                                     slir/borrowck/
+                          SLIR, then the verifier                                                  slir/verify.py
 
         From the switch to SHIR (docs/design/ir.md 7.9), `scope`, lowering, `typecheck`,
-        `lift`, `borrow` and the SLIR stage run per unit, in one loop. `scope` reads the
+        `lift` and `borrow` run per unit, in one loop, and `borrow` queues each body for the
+        SLIR stage. `scope` reads the
         AST, and lowering makes the SHIR body of each declaration. The three SHIR passes
         walk that body, and each gives the next stage each body that it finished with no
         error: `typecheck` gives it to `lift`, `lift` gives it to `borrow`, and `borrow`
         gives it to the SLIR stage. A body whose walk in `typecheck` reported an error goes
         to `lift` and `borrow` too, for the diagnostics of `borrow`, and never to the SLIR
-        stage, which lowers nothing while the program has an error (docs/design/ir.md 7.9).
+        stage. The SLIR stage queues each body; after the body passes of the whole program
+        (the loop and `_check_array_extensions`), `_lower_to_slir` lowers each queued body
+        that the gate lets lower (`slir/gate.py`). An error of a whole-program stage before
+        the loop, except `docs`, stops every body; any other error stops its own body and
+        each body that depends on a declaration with an error outside its bodies (a
+        constant whose initializer names such a declaration has one too). A path fault at
+        the name of a declaration (CE0107, CE0159) stops only its own body. A code of the checks on SLIR
+        (`SLIR_CHECK_CODES`) is a fault of one body, so it stops no other body. A body in
+        which `borrow` reported an error is not queued, also when the code is one of
+        these. The check
+        of a move and the check of a view on SLIR are the one check of the order of a use:
+        a use after a move, and a change of an owner while a view of it is live
+        (docs/design/ir.md 7.9, 8.6, 8.13).
         `effects` runs on the AST before the loop, because `borrow` reads its summaries.
         `refuse_mismatched_methods` (not a pass) also runs before the loop: it records each
         perk method that CE4004 or CE0133 refuses, so that no call of it in any unit adds a
@@ -449,10 +473,55 @@ class SemanticAnalyzer:
         # the first unit, so no call of it adds a diagnostic (#1511).
         from sushi_lang.semantics.passes.types.perks import refuse_mismatched_methods
         refuse_mismatched_methods(self.tables)
+        loop_start = len(self.reporter.items)
         self._check_units(compilation_order, monomorphizer)
         self._check_array_extensions(compilation_order, monomorphizer)
         self._reject_opaque_in_program_tables()
         reject_receiver_in_tables(self.tables)
+        self._lower_to_slir(compilation_order, loop_start)
+
+    def _lower_to_slir(self, compilation_order: list[Unit], loop_start: int) -> None:
+        """slir: lower each queued body that the gate lets lower, and check it
+        (`slir/gate.py`). The gate reads the diagnostics of the whole program, so the
+        answer does not depend on the order of the units or of the bodies. The diagnostics
+        of the checks go to the reporter of the unit of the body, and then into the program
+        reporter: the diagnostics of the body passes and of the checks are put in source
+        order together, one file at a time."""
+        items = self.reporter.items
+        gate = LoweringGate.of(items[:loop_start], items[loop_start:],
+                               [(str(unit.file_path), unit.ast) for unit in compilation_order
+                                if unit.ast is not None])
+        marks: dict[int, tuple[Reporter, int, Counter[str]]] = {}
+        # A template check lowers first. A fault that its check on SLIR reports refuses the
+        # template, as an error of its typecheck walk does, so its copies report nothing.
+        checks = [job for job in self.slir_queue if isinstance(job.body.origin, TemplateCheck)]
+        for job in (*checks, *(job for job in self.slir_queue
+                               if not isinstance(job.body.origin, TemplateCheck))):
+            if not gate.lowers(job.decl, job.body, self.shir.typeck_of(job.body),
+                               self.shir.decls, job.filename):
+                continue
+            reporter = job.stage.reporter
+            if reporter is not None:
+                if id(reporter) not in marks:
+                    marks[id(reporter)] = (reporter, len(reporter.items),
+                                           reporter.errors_offered.copy())
+                reporter.restore_body_state(job.state)
+            offered = sum(reporter.errors_offered.values()) if reporter is not None else 0
+            try:
+                job.stage.lower_body(job.decl, job.body, tables=job.tables,
+                                     filename=job.filename)
+            finally:
+                if reporter is not None:
+                    reporter.leave_body()
+            origin = job.body.origin
+            if (isinstance(origin, TemplateCheck) and reporter is not None
+                    and sum(reporter.errors_offered.values()) > offered):
+                self.tables.refused_templates.add(origin.template)
+        self.slir_queue = []
+        for reporter, mark, offered in marks.values():
+            items.extend(reporter.items[mark:])
+            self._offered.update(reporter.errors_offered - offered)
+        items[loop_start:] = in_source_order(items[loop_start:])
 
     def unit_references(self, units: list[Unit]) -> dict[str, frozenset[str]]:
         """Each unit of `units`, and the other units of `units` that its object refers to:
@@ -918,7 +987,7 @@ class SemanticAnalyzer:
         result goes to `self.shir`, and the body half of `typecheck` walks it; `typecheck`
         gives each body that it finished with no error to `lift`, `lift` gives each body
         that it finished to `borrow`, and `borrow` gives each body that it finished to the
-        SLIR stage, which writes `self.slir` while the program has no error. A body whose
+        SLIR stage, which queues it for `_lower_to_slir`. A body whose
         walk in `typecheck` reported an error goes to `lift` and `borrow` too. The reporter of the unit tells lowering whether
         scope reported an error: in such a unit a hole does not stop the compile under the
         strict variable.
@@ -1025,10 +1094,12 @@ class SemanticAnalyzer:
                               function_tables=(self.tables.funcs, self.tables.generic_funcs),
                               unit_namespaces=self.tables.namespaces)
         slir = SlirStage(self.shir, self.slir, unit=unit.name, overflow=self.overflow,
-                         failed=lambda: self.reporter.has_errors or reporter.has_errors)
+                         queue=self.slir_queue,
+                         reporter=reporter, var_changes=self.var_changes,
+                         told=self.slir_told,
+                         destroys=lambda call: destroyed_arguments(self.destroy_effects, call))
         borrow = BorrowChecker(reporter, tables=self.tables, shir=self.shir,
-                               next_stage=slir.lower_body,
-                               destroy_effects=self.destroy_effects,
+                               next_stage=slir.queue_body,
                                var_changes=self.var_changes, namespaces=namespaces,
                                program_failed=lambda: self.reporter.has_errors)
         lift = LiftPass(self.shir, next_stage=borrow.check_body, unit=unit.name)

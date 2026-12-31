@@ -29,9 +29,13 @@ if TYPE_CHECKING:
 
 @dataclass(frozen=True, slots=True)
 class CallValue:
-    """A call, before lowering knows the place that takes its value."""
+    """A call, before lowering knows the place that takes its value. `lent_owners` are the
+    owners that an answer walks: a lent iterator that a call with a `peek` return answers."""
     callee: st.SlirCallee
     args: tuple[tuple[p.Operand, Convention], ...]
+    vars_changed: tuple[tuple[p.Place, bool], ...] = ()
+    lent_owners: tuple[p.Place, ...] = ()
+    destroys_receiver: bool = False
 
 
 @dataclass(frozen=True, slots=True)

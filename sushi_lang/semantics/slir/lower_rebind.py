@@ -20,11 +20,13 @@ from sushi_lang.semantics.param_modes import Convention
 from sushi_lang.semantics.shir import exprs as e
 from sushi_lang.semantics.shir import stmts as s
 from sushi_lang.semantics.shir.callee import Builtin
+from sushi_lang.semantics.slir import lower_aggregate as agg
 from sushi_lang.semantics.slir import lower_calls as calls
 from sushi_lang.semantics.slir import lower_views as views
 from sushi_lang.semantics.slir import places as p
 from sushi_lang.semantics.slir import rvalues as r
 from sushi_lang.semantics.slir import statements as st
+from sushi_lang.semantics.slir.drops import with_origin
 from sushi_lang.semantics.slir.ids import LocalId
 from sushi_lang.semantics.slir.lower_values import CallValue, ShortCircuit
 from sushi_lang.semantics.typesys import BuiltinType
@@ -37,8 +39,8 @@ def rebind(low: Lowering, stmt: s.Assign, target: e.LocalRef) -> None:
     """A rebind: the new value first, then the drop of the old one, then the store, then
     the flag (rules 4 and 6). An old value that a move took, or that the caller owns,
     drops nothing. A new value that may still read the old one (a live owning value, a
-    local that a view lends, `and`, `or`) goes into a temporary first: then the region of a
-    view whose last use is the new value ends before the store."""
+    local that a view lends, `and`, `or`) goes into a temporary first, so it reads
+    the old value before the drop and the store."""
     capture = low.captures.get(target.local)
     if capture is not None:
         _rebind_capture(low, stmt, capture)
@@ -73,15 +75,20 @@ def store_over(low: Lowering, place: p.Place, store: Callable[[], None], span: S
     """Rule 6: drop the old value of `place`, then `store` the new one. A local drops a
     value that it holds and is live again (its flag), a field or an element drops its old
     part, which always holds a value."""
-    if isinstance(place, p.Local):
-        low.emit(low.placement.drop_old_value(place.id, span))
+    origin = st.ChangeOrigin.REBIND if isinstance(place, p.Local) else st.ChangeOrigin.PLACE_WRITE
+    low.store_origin = origin
+    try:
+        if isinstance(place, p.Local):
+            low.emit(with_origin(low.placement.drop_old_value(place.id, span), origin))
+            store()
+            low.emit(low.placement.flag_stored(place.id, span))
+            return
+        if not isinstance(place, (p.Field, p.Index)):
+            er.raise_internal_error("CE0000", span=span, detail="a part write of no part")
+        low.emit(with_origin(low.placement.drop_part(place, span), origin))
         store()
-        low.emit(low.placement.flag_stored(place.id, span))
-        return
-    if not isinstance(place, (p.Field, p.Index)):
-        er.raise_internal_error("CE0000", span=span, detail="a part write of no part")
-    low.emit(low.placement.drop_part(place, span))
-    store()
+    finally:
+        low.store_origin = None
 
 
 def concat_in_place(low: Lowering, stmt: s.Assign, target: e.LocalRef,
@@ -93,7 +100,10 @@ def concat_in_place(low: Lowering, stmt: s.Assign, target: e.LocalRef,
     An argument that is a view of the local (`views_local`: `s.trim()`, `s[0..4]`, the
     answer of a call with a `peek` return over `s`) opens a region over it for the
     statement, so that rebind takes the general path too: the call, then the rebind, as
-    `borrow` reads it. Answers False for any other rebind, which takes the general path."""
+    `borrow` reads it. An argument that can call takes the general path too: the call reads
+    its receiver after the argument, in a region (`lower_aggregate.held_receiver`), so the
+    check of a view sees a change of the local by the argument (#1408). Answers False for any
+    other rebind, which takes the general path."""
     node = stmt.value
     if not isinstance(node, e.Call) or len(node.args) != 1:
         return False
@@ -103,7 +113,8 @@ def concat_in_place(low: Lowering, stmt: s.Assign, target: e.LocalRef,
             and callee.method.name == "concat" and isinstance(callee.recv, e.LocalRef)
             and callee.recv.local == target.local):
         return False
-    if views.views_local(low, node.args[0].value, target.local):
+    if views.views_local(low, node.args[0].value, target.local) or agg.any_calls(
+            low, [node.args[0].value]):
         return False
     held = p.Local(ident)
     if not low.placement.holds_own_value(ident) or low.placement.is_lent(held):

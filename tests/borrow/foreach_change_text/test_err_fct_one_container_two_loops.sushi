@@ -1,0 +1,14 @@
+# Two loops walk the container that changes: one error, with a note for each loop.
+# EXPECT_ERROR_CODES_EXACT: CE2412
+# EXPECT_STDERR_CONTAINS: "cannot mutate 'xs' while 'xs.iter()' borrows from it"
+# EXPECT_STDERR_CONTAINS: "the loop walks 'xs.iter()' from here"
+# EXPECT_STDERR_LACKS: "the interpolation"
+# EXPECT_STDERR_LACKS: "'r' borrows from"
+fn main() i32:
+    let string[] xs = from(["a".concat(""), "b".concat("")])
+    foreach(r in xs.iter()):
+        foreach(x in xs.iter()):
+            xs.push("c".concat(""))
+            println(x)
+        println(r)
+    return 0

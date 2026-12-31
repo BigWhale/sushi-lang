@@ -1,0 +1,13 @@
+# The change is in a nested block of the body.
+# EXPECT_ERROR_CODES_EXACT: CE2412
+# EXPECT_STDERR_CONTAINS: "cannot mutate 'xs' while 'xs.iter()' borrows from it"
+# EXPECT_STDERR_CONTAINS: "the loop walks 'xs.iter()' from here"
+# EXPECT_STDERR_LACKS: "the interpolation"
+fn main() i32:
+    let string[] xs = from(["a".concat(""), "b".concat("")])
+    let bool go = true
+    foreach(x in xs.iter()):
+        if (go):
+            xs.push("c".concat(""))
+        println(x)
+    return 0

@@ -1,0 +1,22 @@
+# A function value that a copy of a template returns can get a lent iterator from the
+# caller, so the copy keeps CE2093. Without it, `out` reads the storage that the
+# rebind of `names` frees.
+# EXPECT_ERROR_CODES_EXACT: CE2093
+use <collections/iter>
+
+fn id@(T)(nom T a) T:
+    return a
+
+fn getter@(T)() fn(nom T) -> T:
+    let fn(nom T) -> T f = id
+    return f
+
+fn main() i32:
+    let fn(nom Iterator@(peek string)) -> Iterator@(peek string) f = getter@(Iterator@(peek string))()
+    let string[] names = from(["alpha", "beta"])
+    let Iterator@(peek string) lent = names.iter()
+    let Iterator@(peek string) out = f(nom lent)
+    names := from(["gamma"])
+    foreach(w in out):
+        println(w)
+    return 0

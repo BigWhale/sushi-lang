@@ -6,7 +6,7 @@ because the backend reads the semantic type and never the layout.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Literal, Optional, TypeAlias
 
 from sushi_lang.internals import errors as er
@@ -224,6 +224,9 @@ class Binary:
     left: Operand
     right: Operand
     user: bool = False
+    #: The place of each unit `var` that the body of a user operator can change, with
+    #: whether the change frees there (the `var` row of the borrow pass).
+    vars_changed: tuple[tuple[Place, bool], ...] = field(default=(), compare=False)
 
 
 @dataclass(frozen=True, slots=True)

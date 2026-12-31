@@ -1,6 +1,6 @@
 # The second take of a borrowed iterator has its CE2405 also when a later line of the body has
-# an error of its own, and when the second position is a generic `nom U` (#1646).
-# EXPECT_ERROR_CODES_EXACT: CE2405, CE2405, CE2405
+# an error of its own (#1646). A generic `nom U` refuses a borrowed iterator first.
+# EXPECT_ERROR_CODES_EXACT: CE2405, CE2405, CE2449
 # EXPECT_STDERR_CONTAINS: cannot borrow moved variable 'it'
 use <collections/iter>
 

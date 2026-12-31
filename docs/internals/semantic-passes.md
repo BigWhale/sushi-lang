@@ -31,7 +31,7 @@ each named for the stage it runs.
 | `scope` | scope and variable analysis; on the AST | `semantics/passes/scope.py` |
 | `typecheck` | type validation and inference; each generic template is checked one time, where it is written, with its type parameters opaque; on SHIR, into `TypeckResults` | `semantics/passes/types/` |
 | `lift` | the symbol and the environment of each lambda; on SHIR, into `LiftResults` | `semantics/passes/lift.py` |
-| `borrow` | borrow checking; on SHIR, into `OwnershipResults` | `semantics/passes/borrow/` |
+| `borrow` | the facts of the borrow rule for each place: the kind of each name, what a view reads (`loans_of`), move or copy or view, the rights of a write, where a value that borrows can go; on SHIR, into `OwnershipResults`. It checks no order of events: that is the check on SLIR (below) | `semantics/passes/borrow/` |
 
 The last four run per unit, in one loop, so the whole-program passes above them see every
 unit before any function body is walked. Lowering to SHIR runs in the loop too, after
@@ -52,8 +52,28 @@ before the loop, because `borrow` reads its two summaries. A construct that a pa
 handle is an internal error; after an error of the program, the walk of the body ends
 there, and the error is the diagnostic. `borrow` gives each body that
 it finished to the SLIR lowering (`semantics/slir/lower.py`), which is not a pass: it makes
-one `SlirFunction` for each body; a construct that it cannot lower is an internal error. The SLIR verifier (`semantics/slir/verify.py`) checks each function that the
-lowering finished; a broken rule is the internal error
+one `SlirFunction` for each body; a construct that it cannot lower is an internal error. Then
+the checks on SLIR (`semantics/slir/borrowck/`) run on each function: the check of a move
+(CE2405, CE2435, CE2406) and the check of a view (CE2412 for a change of an owner before a
+later read of a view of it; CE2403 and CE2407 for a reference beside a live reference of the
+same storage; CE2401 for a read in place after a move in the same statement). `borrow` gives
+CE2403, CE2407 and CE2401 only for the marked borrows of one statement (`acquire_borrow`,
+`consume_named`). The checks on SLIR
+are the one check of the order of events of the borrow rule ([the IR design](../design/ir.md),
+8.6, 8.13). The SLIR stage runs after the body passes of the whole program: `borrow` queues
+each body, and the gate (`semantics/slir/gate.py`) decides which bodies lower. An error of a
+whole-program stage before the per-unit loop, except `docs`, stops every body; these stages
+write the tables that every body reads. Any other error stops only the body whose
+declaration holds it and each body that depends on a declaration with an error outside its
+bodies (a called signature, a named type, a read constant, the template of a copy). A
+constant or a `var` whose initializer names a declaration with an error has an error too, to
+a fixed point, so a body that reads `A` of `const A = B` depends on `B`. The bodies of the
+callees are no dependency. A fault of a body that is reported at the name of its declaration
+(CE0107, CE0159: `BODY_FAULTS_AT_THE_HEADER` in the gate) is a fault of that body: it stops
+the body and its copies, and not the callers or the users of its type. An error with a code of the checks on SLIR
+(`SLIR_CHECK_CODES`) does not count. So a type error in one body does not hide a use after
+a move in another body, in any order of the units and of the bodies. The SLIR verifier (`semantics/slir/verify.py`) checks each function that the
+lowering finished and the checks accepted; a broken rule is the internal error
 [CE0158](../error-catalog.md#ce0158). The backend emits each function from its SLIR
 (`backend/slir/`), and a SLIR shape that the emitter does not handle is an internal error.
 After the last pass, `codegen_for` makes the `DeclTable` (`semantics/decl_table.py`): the one
@@ -146,7 +166,7 @@ of each call (`ResolvedCall.never_returns`), and the one path predicate
 (`semantics/shir/paths.py`) reads it through its `calls` argument. So a statement that is
 such a call ends the path for [`CE0107`](../error-catalog.md#ce0107),
 [`CE0140`](../error-catalog.md#ce0140) and [`CE0159`](../error-catalog.md#ce0159), for the
-joins and the regions of the `borrow` pass, and for SLIR lowering. A `return` in a `!` body
+joins of the `borrow` pass, and for SLIR lowering. A `return` in a `!` body
 is [`CE0160`](../error-catalog.md#ce0160). A `!` call that is not a statement of its own is
 [`CE0164`](../error-catalog.md#ce0164) (`check_call`, over the `statement_calls` that
 `check_expr_stmt` fills), and a `!` function as a value is
@@ -766,8 +786,7 @@ from such a copy only the per-instance remainder (`docs/design/checked-generics.
 8.2): `enter_body` sees the template in `SymbolTables.checked_templates` and marks the body
 `instance_only`, and `_record` keeps an error of E3 ([CE2084](../error-catalog.md#ce2084)), of a lambda parameter
 that owns ([CE2094](../error-catalog.md#ce2094)), of a call that gives an iterator to a `peek T` return
-([CE2447](../error-catalog.md#ce2447)) or of a call that gives a borrowed iterator to a `T: Clone` parameter
-([CE2448](../error-catalog.md#ce2448)), turns every other error into the internal [CE0149](../error-catalog.md#ce0149), and drops a
+([CE2447](../error-catalog.md#ce2447)), turns every other error into the internal [CE0149](../error-catalog.md#ce0149), and drops a
 warning that repeats a warning of the template at the same code and span. What must not
 follow is the COUNT. A fault in the shared body is reported once, at one caret, and not
 once per instantiation.
@@ -1146,8 +1165,8 @@ memory (#1608). The rule and the answer for each kind of callee are in
   owns walks no body.
 - **The reader** (`passes/borrow/var_calls.py`). It names the bodies that a call, an operator,
   an interpolation, a conversion, a walk and a drop run, from the answers of `typecheck`. It
-  reports each change through the seam of a write (`writes.check_place_not_borrowed`), as one
-  fault for each call.
+  writes the changes of each node as its `var` rows (`OwnershipResults.var_changes_of`); the
+  check of a view on SLIR reads them, and reports one fault for each call.
 - **The order.** An answer is a sorted tuple, so the hash seed changes nothing.
 
 ## Reuse of a bundled stdlib unit or a source library unit: the skip, the replay, the fall-back
@@ -1522,7 +1541,7 @@ use.
 The pass walks the SHIR body of each declaration that `typecheck` finished with no error,
 with its `TypeckResults` ([the IR design](../design/ir.md), 7.9). Each answer is a row of
 the `OwnershipResults` of the body: the `Ownership` of each consuming use, which
-`classify()` decides one time (`consume.decide`), and the conditionally moved locals. The
+`classify()` decides one time (`consume.decide`). The
 convention of each call argument is the `TypeckResults` row of the call, and the pass does
 not derive it again. When the walk of a body ends with no error, `check_ownership` finds
 each consuming use with no row ([CE0157](../error-catalog.md#ce0157)). A construct
@@ -1541,9 +1560,10 @@ r := r + 1               # x is 43
 ```
 
 `check_let_reference` (`passes/borrow/references.py`) registers the binding with its full
-`ReferenceType`, freezes the owner ([CE2412](../error-catalog.md#ce2412) on a later mutation), and refuses a second
+`ReferenceType` and its loans, and refuses a second
 `poke` of the same owner ([CE2403](../error-catalog.md#ce2403)) or a `peek`/`poke` mix ([CE2407](../error-catalog.md#ce2407)). A write through a
-`peek` binding is [CE2408](../error-catalog.md#ce2408).
+`peek` binding is [CE2408](../error-catalog.md#ce2408). A change of the owner before a later
+use of the binding is [CE2412](../error-catalog.md#ce2412), from the check of a view on SLIR.
 
 2. **A call borrow ends with the call; a `let`-borrow freezes its owner**
 
@@ -1562,8 +1582,9 @@ fn main() i32:
     return 0
 ```
 
-A `let` that reads through an owner is a borrow for the rest of its block. A change to
-the owner while that borrow lives is [CE2412](../error-catalog.md#ce2412):
+A `let` that reads through an owner is a borrow. A change of the owner before a later read
+of that borrow is [CE2412](../error-catalog.md#ce2412) (the check of a view on SLIR; a borrow
+whose last read is before the change is legal):
 
 <!-- docs-sweep: error CE2412 -->
 ```sushi
@@ -1606,8 +1627,12 @@ arr.destroy()
 println(arr.len())         # CE2406: use of destroyed variable 'arr'
 ```
 
-[CE2406](../error-catalog.md#ce2406) is the one diagnostic for a use after a destroy. The `borrow` pass reads the flow,
-and it covers a value of every type. (The `typecheck` pass gave CE2024 for an array at the
+[CE2406](../error-catalog.md#ce2406) is the one diagnostic for a use after a destroy. The `borrow` pass does not give
+these errors: the check of a move on SLIR (`slir/borrowck/moves.py`, [the IR design](../design/ir.md),
+8.13) reads the flow of the SLIR of the body and gives CE2405, CE2435 or CE2406, for a value of
+every type. It runs on the SLIR of a body, so a body with an error of its own, or a body that the gate
+stops (`slir/gate.py`), gets no such error until the other error is fixed; a fault in another
+body is reported. (The `typecheck` pass gave CE2024 for an array at the
 same position until #1137; that code is retired.)
 
 5. **A `let` reading through an owner BORROWS, and consuming or invalidating that borrow is an
@@ -1641,8 +1666,8 @@ fn main() i32:
     return 0
 ```
 
-The borrow lasts to the end of the block that declared it. Mutating, freeing, or rebinding `w`
-while `borrowed` is still live is **[CE2412](../error-catalog.md#ce2412)**; handing `borrowed` itself to a `nom`
+The borrow lives to its last read. Mutating, freeing, or rebinding `w` and then reading
+`borrowed` is **[CE2412](../error-catalog.md#ce2412)**; handing `borrowed` itself to a `nom`
 parameter or another consuming position is **[CE2411](../error-catalog.md#ce2411)**. A value binding and a reference binding (rule 1) are tracked the same way; the
 reference binding adds the WRITE path -- a store through it reaches the owner.
 
@@ -1650,39 +1675,38 @@ reference binding adds the WRITE path -- a store through it reaches the owner.
 
 `check_loop_body` (`passes/borrow/statements.py`) checks the body of a `while` loop in two
 rounds. The condition runs before the body on every iteration, so it is the first step of
-each round (#1271): a move in the condition comes round the back edge as a move in the body
-does.
+each round (#1271): a fact that the condition changes comes round the back edge as a fact
+that the body changes does.
 
 - `entry`: the facts before the loop.
-- Round 1 is a discovery round: it reports no error, writes no row of `OwnershipResults` and
-  records no exit (`discovery_rounds`).
+- Round 1 is a discovery round: it reports no error and writes no row of `OwnershipResults`
+  (`discovery_rounds`).
 - `fixed_point`: `entry` joined with the facts that reach the back edge after round 1 -- the end
-  of the body and every `continue`. Round 2, the reporting round, starts here, so a move in one
+  of the body and every `continue`. Round 2, the reporting round, starts here, so a fact of one
   round is seen by the next.
 - The exit: the facts after the condition of round 2 (the condition is false) joined with every
-  `break` path of round 2. This is the state after the loop, so a move before a `break` is still
-  seen after the loop.
+  `break` path of round 2. This is the state after the loop.
 
 A `break` or a `continue` ends its path for the joins of an `if` inside the body
 (`terminates(..., leaves_round=True)`, the one path predicate of SHIR, `semantics/shir/paths.py`).
 In a `foreach`, the item of each round is a new value, so no fact about it crosses the back
-edge (`FlowFacts.without`). A change of what the walk reads is reported at the walk, and a
-move that the walk reports is not reported a second time (`move_reported_by`).
+edge (`FlowFacts.without`). A change of what the walk reads is the check of a view on SLIR,
+with a note at the walk. The
+facts that go round are `owns_no_heap` and the views of the frame; the moves are not facts of
+the pass (rule 7).
 
-7. **A local moved on some paths is conditionally moved**
+7. **The pass gives no error for a use after a move**
 
-`FlowFacts` joins `moved` by union (moved on some path) and `moved_on_every_path` by
-intersection. At each EXIT of a scope -- the end of a block that the path reaches, a `return`,
-the error path of a `??`, and a `break` or a `continue` for the blocks of its loop body -- the
-pass records each local of the scope that is not moved on every path there
-(`flow.record_exit`). A rebind drops the old value of its local, so it is an exit of that
-value: a local moved on some paths only before a rebind is recorded too
-(`flow.record_rebind`). A local that is moved on some path and that an exit sees not moved on
-every path is a row of the conditionally moved locals: SLIR lowering gives it a drop flag. A
-local moved in each arm of an `if`, or before every exit, has no row and gets no drop.
-The right operand of `and` and of `or` runs on some paths only, so a move in it is a move on
-some paths: the path that skips it and the path through it join as the two blocks of an `if`
-do (`check_binary`, `passes/borrow/expressions.py`).
+The pass writes the `Ownership` of each consuming use (`move`, `adopt`, `reject`). SLIR lowering reads the `move` rows and tracks the state of each
+owning local; where two paths that meet at a join give a local two states, it gives the local a
+drop flag (`DropPlacement.join`, `slir/drops.py`; [the IR design](../design/ir.md), 8.10). A use
+after a move is the check of a move on SLIR (rule 4). Two facts of a move stay in the pass, for
+its own rules (`BorrowChecker`): a move in the open statement ends the borrows of the statement
+(`moved_in_statement`), and a local that a consuming use took on some path, with no rebind
+after it, is `taken` (`BorrowState.taken`, a path fact of `FlowFacts`, joined by union; a path
+that returns does not reach the join). A `nom` on a taken whole local gets no CE2446, because
+the check of a move gives its one error, and a taken `nom` iterator parameter has no loan over
+it (`went_on`).
 
 ### Borrow Tracking
 
@@ -1690,18 +1714,14 @@ do (`check_binary`, `passes/borrow/expressions.py`).
 
 - `borrow_state: Dict[LocalId, BorrowState]`: one record for each local, keyed by its
   `LocalId` (`passes/borrow/state.py`), because a hidden local has no source name. A
-  record holds the source name for a diagnostic, the `peek` and `poke` counts, `is_moved`,
-  `is_destroyed`, the owners a `let`-borrow reads out of (`borrows_from`), where the local
-  was moved or invalidated, and the kind of the local (a `let`-borrow, a borrow parameter,
-  main's `args`).
+  record holds the source name for a diagnostic, the borrows of the statement, the owners a
+  `let`-borrow reads out of (`borrows_from`), and the kind of the local (a `let`-borrow, a
+  borrow parameter, main's `args`).
 - `active_borrows: Set[LocalId]`: the locals that a call borrows in the current statement.
   It is cleared for each statement.
-- `_scope_binding_borrows`: one frame for each open block, so a `let`-borrow ends with its
-  block.
-- `block_locals`: the locals that each open block declared, the parameters in the first, for
-  the exits of rule 7; `loop_frames`: the `break` and `continue` paths of each loop that the walk
-  is in; `moved_locals` and `kept_at_an_exit`, whose intersection is the row of the
-  conditionally moved locals.
+- `loop_frames`: the `break` and `continue` paths of each loop that the walk is in.
+- `moved_in_statement`: the first fact of a move of rule 7. The second, `taken`, is on
+  `BorrowState`.
 
 The checker does not raise. Each finding goes through the reporter as a registered code
 (`self.err.emit(...)`), so one run reports every fault.
@@ -1717,7 +1737,11 @@ whole program, once:
 
 then per unit, in one loop:
 
-  scope (AST) → lowering → typecheck → lift → borrow (the three on SHIR)
+  scope (AST) → lowering → typecheck → lift → borrow (the three on SHIR; borrow queues each body)
+
+then, after the loop, for each queued body that the gate lets lower (slir/gate.py):
+
+  SLIR lowering → the check of a move and of a view (slir/borrowck/) → the verifier
 ```
 
 Each turn of that loop reports into a reporter of its own, and `_merge_unit` drains it
@@ -1768,11 +1792,14 @@ order.
 - [CE0107](../error-catalog.md#ce0107): a path with no `return`; [CE0140](../error-catalog.md#ce0140): an unreachable statement
 
 **`borrow`:**
+- [CE2411](../error-catalog.md#ce2411): cannot consume a borrow
+- [CE2404](../error-catalog.md#ce2404): a borrow of an expression with no stable address
+- [CE2449](../error-catalog.md#ce2449): a value that owns itself and borrows (a lent iterator) at a type parameter
+
+**The checks on SLIR (`slir/borrowck/`, not a pass):**
 - [CE2405](../error-catalog.md#ce2405): cannot borrow moved variable
 - [CE2406](../error-catalog.md#ce2406): use of destroyed variable
-- [CE2411](../error-catalog.md#ce2411): cannot consume a borrow
-- [CE2412](../error-catalog.md#ce2412): cannot mutate an owner while a `let`-borrow lives
-- [CE2404](../error-catalog.md#ce2404): a borrow of an expression with no stable address
+- [CE2412](../error-catalog.md#ce2412): a change of an owner before a later read of a view of it
 
 ---
 

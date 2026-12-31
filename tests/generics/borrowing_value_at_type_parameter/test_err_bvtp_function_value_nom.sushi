@@ -1,0 +1,17 @@
+# The second program of #1656 with a lent iterator: the call of `go` refuses it.
+# EXPECT_ERROR_CODES_EXACT: CE2449
+use <collections/iter>
+
+fn id@(T)(nom T a) T:
+    return a
+
+fn go@(T)(nom T a) T:
+    let fn(nom T) -> T f = id
+    return f(nom a)
+
+fn main() i32:
+    let i32[] numbers = from([0, 1, 2])
+    let Iterator@(peek i32) c = numbers.iter()
+    foreach(i in go(nom c)):
+        println(i)
+    return 0

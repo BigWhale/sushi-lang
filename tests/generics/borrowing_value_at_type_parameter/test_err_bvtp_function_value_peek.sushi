@@ -1,0 +1,22 @@
+# A function value of a template whose parameter is written as `peek T` or as `T`, taken at
+# an iterator type, is CE2093 also when the program gives it an owned iterator: a later call
+# of the value can give it a lent iterator, and no call can refuse one there.
+# EXPECT_ERROR_CODES_EXACT: CE2093, CE2093
+use <collections/iter>
+
+fn look@(T)(peek T x) i32:
+    match (x, 1):
+        (_, n) -> return n
+
+fn see@(T)(T x) i32:
+    match (x, 2):
+        (_, n) -> return n
+
+fn main() i32:
+    let fn(peek Iterator@(i32)) -> i32 f = look
+    let Iterator@(i32) r = 0..3
+    println(f(peek r))
+    let fn(Iterator@(i32)) -> i32 g = see
+    let Iterator@(i32) s = 0..3
+    println(g(s))
+    return 0

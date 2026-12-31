@@ -6,7 +6,7 @@ fn main() -> i32 {
     let _2: i32                            // got
     let _3: i64
     let _4: ~
-    let _5: i32
+    let _5: i32 view
     let _6: Result@(string, Utf8Error)
     let _7: string
     let _8: i32
@@ -26,6 +26,7 @@ fn main() -> i32 {
     StorageDead(_4)
     StorageDead(_3)
     StorageLive(_5)
+    BeginBorrow(b0, [_2], peek, for _5)
     _5 = copy _2
     StorageLive(_6)
     _6 = call builtin string.from_bytes@(u8[])(move _1 @owned)

@@ -1,0 +1,16 @@
+# The walk is an iterator that a `let` names.
+# EXPECT_ERROR_CODES_EXACT: CE2412
+# EXPECT_STDERR_CONTAINS: "cannot mutate 'xs' while 'it' borrows from it"
+# EXPECT_STDERR_CONTAINS: "the loop walks 'it' from here to the loop exit"
+# EXPECT_STDERR_CONTAINS: "call `.push()` after the loop"
+# EXPECT_STDERR_LACKS: "the interpolation"
+# EXPECT_STDERR_LACKS: "after the last use of"
+use <collections/iter>
+
+fn main() i32:
+    let string[] xs = from(["a".concat(""), "b".concat("")])
+    let Iterator@(peek string) it = xs.iter()
+    foreach(x in it):
+        xs.push("c".concat(""))
+        println(x)
+    return 0

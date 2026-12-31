@@ -1,0 +1,14 @@
+# A field of a generic struct is a place that does not know that its value borrows. The
+# construction refuses a lent iterator with the error of a consumed view.
+# EXPECT_ERROR_CODES_EXACT: CE2411
+use <collections/iter>
+
+struct Box@(T):
+    T v
+
+fn main() i32:
+    let string[] names = from(["a", "b"])
+    let Box@(Iterator@(peek string)) box = Box(names.iter())
+    foreach(w in box.v.clone()):
+        println(w)
+    return 0

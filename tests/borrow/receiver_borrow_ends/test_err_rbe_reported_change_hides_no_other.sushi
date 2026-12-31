@@ -1,6 +1,8 @@
-# A CE2412 hides the CE2407 of its own fault only. The conflict stays with no CE2412, for another
-# read of the owner, for another owner, for another `poke` of a field, and in the next statement.
-# EXPECT_ERROR_CODES_EXACT: CE2407 CE2407 CE2412 CE2407 CE2412 CE2407 CE2412 CE2407 CE2412 CE2407 CE2412 CE2407
+# A change of the owner under a view is one CE2412 and hides no other fault. A `poke` argument
+# ends when its call returns, so a later read of the owner in the same statement, for another
+# owner or another field, is no second error (#1443). A plain argument beside a `poke` argument
+# of its owner is CE2407.
+# EXPECT_ERROR_CODES_EXACT: CE2407 CE2407 CE2412 CE2412 CE2412 CE2412 CE2412
 struct Item:
     string name
     string other
@@ -33,10 +35,14 @@ fn join(string a, string b) string:
 fn two(string a, string b) ~:
     println("{a} {b}")
 
+fn plain_beside_poke() ~:
+    let string t = "Mostly {7}"
+    both(t.mix("a"), poke t)
+    both(t.mix("a"), poke t)
+
 fn main() i32:
     let string t = "Mostly {7}"
     let string u = "Harmless {7}"
-    both(t.mix("a"), poke t)
     two(change(poke t), t.mix("a"))
     two(t.mix(change(poke t)), t)
     two(t.mix(change(poke t)), t.tail())
@@ -44,5 +50,5 @@ fn main() i32:
     let Item item = Item(name: "a{1}", other: "b{2}")
     show(item.whole(join(change(poke item.name), change(poke item.other))))
     println(t.mix(change(poke t)))
-    both(t.mix("a"), poke t)
+    plain_beside_poke()
     return 0

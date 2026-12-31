@@ -19,6 +19,7 @@ from sushi_lang.semantics.generics.tuples import is_tuple_type, tuple_elements
 from sushi_lang.semantics.integer_patterns import literal_value, pattern_domain, pattern_interval
 from sushi_lang.semantics.ownership import Ownership
 from sushi_lang.semantics.param_modes import Convention
+from sushi_lang.semantics.places import Step, walk_place
 from sushi_lang.semantics.places import slot_receiver
 from sushi_lang.semantics.shir import dispatch
 from sushi_lang.semantics.shir import exprs as e
@@ -45,7 +46,8 @@ from sushi_lang.semantics.slir.function import STAGE
 from sushi_lang.semantics.slir.ids import BlockId, LocalId
 from sushi_lang.semantics.slir.lower_control import (
     Binds, arm, maybe_of, meet, taken_roots, variant_of)
-from sushi_lang.semantics.typesys import BuiltinType, EnumType, PointerType, Type
+from sushi_lang.semantics.typesys import (BuiltinType, DynamicArrayType, EnumType, PointerType,
+                                          Type, deref_type)
 
 if TYPE_CHECKING:
     from sushi_lang.semantics.slir.lower import Arrival, Block, Lowering
@@ -129,14 +131,28 @@ def _in_place(low: Lowering, stmt: s.Match, parts: tuple[Part, ...]) -> _Operand
     """The operand of each leaf of an in-place tuple literal, from left to right, in the
     shape of the literal: a nested tuple literal builds no tuple either. A plain leaf has its
     value at its position (`lower_aggregate.settled`), but a leaf that a `poke` binder writes
-    stays where it is (docs/design/tuples.md, ruling 3)."""
+    stays where it is (docs/design/tuples.md, ruling 3). A written leaf in the heap storage
+    of an array is at an address that a later leaf which can call cannot free unseen
+    (`lower_aggregate.held_receiver`)."""
     order, written = leaves(parts), written_leaves(stmt)
     operands: dict[ShirId, p.Operand] = {}
     for at, leaf in enumerate(order):
         operand = _scrutinee(low, leaf, place=True)
-        operands[leaf.shir_id] = (operand if leaf.shir_id in written else
-                                  agg.settled(low, leaf, operand, order[at + 1:]))
+        if leaf.shir_id not in written:
+            operand = agg.settled(low, leaf, operand, order[at + 1:])
+        elif _in_an_array(low, leaf):
+            operand = agg.held_receiver(low, leaf, operand, Convention.INOUT, order[at + 1:],
+                                        built_in=False)
+        operands[leaf.shir_id] = operand
     return _shaped(parts, operands)
+
+
+def _in_an_array(low: Lowering, leaf: e.ShirExpr) -> bool:
+    """Whether the place `leaf` is in the heap storage of an array: a step of it indexes an
+    array that is not fixed."""
+    return any(isinstance(step, e.Index)
+               and isinstance(deref_type(low.type_of(step.base)), DynamicArrayType)
+               for step in walk_place(leaf, Step.MEMBER | Step.INDEX).path)
 
 
 def _shaped(parts: tuple[Part, ...], operands: dict[ShirId, p.Operand]) -> _Operands:
@@ -327,8 +343,7 @@ def _one_switch(low: Lowering, stmt: s.Match, arms: list[list[_Path]], scrutinee
     for case, paths, (binds, block), dropped in zip(stmt.arms, arms, entries, drops,
                                                     strict=True):
         low.placement.restore(at_switch)
-        arrivals += arm(low, block, case.body, _binds(paths, binds), case.pattern.loc,
-                        branch=stmt, drops=dropped)
+        arrivals += arm(low, block, case.body, _binds(paths, binds), case.pattern.loc, drops=dropped)
     return arrivals
 
 
@@ -344,7 +359,7 @@ def _chain(low: Lowering, stmt: s.Match, arms: list[list[_Path]],
         if catch is not None:
             low.placement.restore(at_switch)
             return arrivals + arm(low, entry, case.body, [(None, catch.binds)],
-                                  case.pattern.loc, branch=stmt, drops=drops[index])
+                                  case.pattern.loc, drops=drops[index])
         counts = [[2 if isinstance(test.pattern, pt.IntRange) else 1 for test in path.tests]
                   for path in paths]
         steps = [entry, *(low.new_block() for _ in range(sum(map(sum, counts)) - 1))]
@@ -363,8 +378,7 @@ def _chain(low: Lowering, stmt: s.Match, arms: list[list[_Path]],
             missed.terminator = tm.Trap(
                 "RE2023", (p.Const(k.text(_spell(low, case.pattern))),), stmt.loc)
         low.placement.restore(at_switch)
-        arrivals += arm(low, body, case.body, _binds(paths, binds), case.pattern.loc,
-                        branch=stmt, drops=drops[index])
+        arrivals += arm(low, body, case.body, _binds(paths, binds), case.pattern.loc, drops=drops[index])
         entry = missed
     return arrivals
 

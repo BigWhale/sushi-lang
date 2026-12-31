@@ -1,0 +1,17 @@
+# A `peek` return of a view of a `var` of another unit is refused with the reason of the
+# unit variable.
+# EXPECT_ERROR_CODES_EXACT: CE2443
+# EXPECT_STDERR_CONTAINS: it borrows the unit variable 'TITLE', which is not a source of the answer
+# EXPECT_STDERR_LACKS: which the function frees
+
+use "helpers/vrv_names"
+
+fn f(peek string s) peek string:
+    println(s)
+    let peek string v = TITLE
+    return v
+
+fn main() i32:
+    let string z = "z".concat("")
+    println(f(peek z))
+    return 0

@@ -1,0 +1,20 @@
+# A `peek` return of a view of a field of a unit `var` is refused with the reason of the
+# unit variable.
+# EXPECT_ERROR_CODES_EXACT: CE2443
+# EXPECT_STDERR_CONTAINS: it borrows the unit variable 'H', which is not a source of the answer
+# EXPECT_STDERR_LACKS: which the function frees
+
+struct P:
+    string n
+    string m
+
+var P H = P("n", "m")
+
+fn f(peek string s) peek string:
+    println(s)
+    return H.n
+
+fn main() i32:
+    let string z = "z".concat("")
+    println(f(peek z))
+    return 0

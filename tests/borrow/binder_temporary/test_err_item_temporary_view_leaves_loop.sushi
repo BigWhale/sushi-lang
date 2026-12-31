@@ -1,0 +1,63 @@
+# An item of a `foreach` over an iterator of a temporary (`make().iter()`, and an adapter of
+# it) records the temporary, in each mode of the item. A view of the item that leaves the
+# loop in a `peek` return reads freed storage.
+# EXPECT_ERROR_CODES_EXACT: CE2443, CE2443, CE2443, CE2443, CE2443, CE2443, CE2443
+# EXPECT_STDERR_CONTAINS: "cannot return 's' from a borrowed return: it borrows a temporary"
+# EXPECT_STDERR_CONTAINS: "cannot return 'x.trim()' from a borrowed return: it borrows a temporary"
+# EXPECT_STDERR_CONTAINS: "cannot return 'x' from a borrowed return: it borrows a temporary"
+# EXPECT_STDERR_CONTAINS: "cannot return 'x[0..2]' from a borrowed return: it borrows a temporary"
+# EXPECT_STDERR_CONTAINS: "cannot return 't' from a borrowed return: it borrows a temporary"
+# EXPECT_STDERR_CONTAINS: "cannot return 'p' from a borrowed return: it borrows a temporary"
+# EXPECT_STDERR_CONTAINS: "cannot return 'q[0..2]' from a borrowed return: it borrows a temporary"
+use <collections/iter>
+
+fn make() string[]:
+    return from(["bob:x".concat("")])
+
+fn whole(string[] w) peek string:
+    foreach(x in make().iter()):
+        let string s = x
+        return s
+    return w[0]
+
+fn part(string[] w) peek string:
+    foreach(x in make().iter()):
+        return x.trim()
+    return w[0]
+
+fn item(string[] w) peek string:
+    foreach(x in make().iter()):
+        return x
+    return w[0]
+
+fn adapted(string[] w) peek string:
+    foreach(x in make().iter().skip(0)):
+        return x[0..2]
+    return w[0]
+
+fn peek_whole(string[] w) peek string:
+    foreach(peek p in make().iter()):
+        let string t = p
+        return t
+    return w[0]
+
+fn peek_item(string[] w) peek string:
+    foreach(peek p in make().iter()):
+        return p
+    return w[0]
+
+fn poke_part(string[] w) peek string:
+    foreach(poke q in make().iter()):
+        return q[0..2]
+    return w[0]
+
+fn main() i32:
+    let string[] w = from(["ann:y".concat("")])
+    println(whole(w))
+    println(part(w))
+    println(item(w))
+    println(adapted(w))
+    println(peek_whole(w))
+    println(peek_item(w))
+    println(poke_part(w))
+    return 0

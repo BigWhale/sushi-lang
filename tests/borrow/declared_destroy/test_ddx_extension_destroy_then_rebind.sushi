@@ -1,0 +1,16 @@
+# A rebind after a declared `destroy` gives the local a new value, so a use after it is
+# no error.
+# EXPECT_STDOUT_EXACT: "42\n"
+
+struct W:
+    Own@(i32) o
+
+extend W destroy(poke self) ~:
+    self.o.destroy()
+
+fn main() i32:
+    let W w = W(Own.alloc(41))
+    w.destroy()
+    w := W(Own.alloc(42))
+    println("{w.o.get()}")
+    return 0

@@ -1,0 +1,18 @@
+# EXPECT_ERROR_CODES_EXACT: CE2406, CE2002
+#
+# A use after a `destroy` (CE2406) in `release` is reported beside the type error of
+# `wrong`.
+
+fn release() ~:
+    let Own@(i32) box = Own.alloc(42)
+    box.destroy()
+    println("{box.get()}")
+
+fn wrong() ~:
+    let i32 count = "forty-two"
+    println("{count}")
+
+fn main() i32:
+    release()
+    wrong()
+    return 0

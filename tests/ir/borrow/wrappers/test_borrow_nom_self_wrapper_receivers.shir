@@ -18,7 +18,7 @@ ShirBody plain
 ShirBody through
   params : [(_0 "m": Maybe@(string), Guaranteed)]
   locals : [_1 "s": string]
-  regions : [_1: {_0} until #7]
+  loans  : [_1: {_0..}]
   block  :
     Assign(LocalRef(_1), reject Try(adopt Call(Builtin(reject LocalRef(_0), "or_err"), [(adopt EnumInit(@StdError, "Error", []), Owned)])), is_init: true)
     Return(adopt EnumInit(@Result, "Ok", [adopt Cast(adopt Call(Builtin(LocalRef(_1), "len"), []), i32)]))
@@ -26,7 +26,7 @@ ShirBody through
 ShirBody nested
   params : [(_0 "r": Result@(Result@(string, StdError), StdError), Guaranteed)]
   locals : [_1 "s": string]
-  regions : [_1: {_0} until #9]
+  loans  : [_1: {_0..}]
   block  :
     Assign(LocalRef(_1), reject Try(reject Try(reject LocalRef(_0))), is_init: true)
     ExprStmt(Call(Intrinsic("println"), [(LocalRef(_1), Guaranteed)]))

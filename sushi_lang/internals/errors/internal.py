@@ -394,22 +394,18 @@ _add(ErrorMessage("CE0149", Severity.ERROR,
     "A generic template is checked one time, where it is written (#1070). Its copies "
     "then report only what each instance decides: E3 for a type argument in an error "
     "position (R8), a lambda parameter that owns for this type argument (R7), a call "
-    "that gives an iterator to a `peek T` return (CE2447), and a call that gives a borrowed "
-    "iterator to a parameter with `T: Clone` (CE2448). Every other rule ran on the "
-    "template. A copy that reports another error has found a fault that the template check "
+    "that gives an iterator to a `peek T` return (CE2447), and a function value that "
+    "leaves the copy at an iterator type (CE2093). Every other rule ran on the "
+    "template. A value that owns itself and borrows never binds "
+    "a type parameter (CE2449, at the call in the caller), so no call gives a copy one. "
+    "A copy that reports another error has found a fault that the template check "
     "did not find. This is a fault in the compiler. The text holds the code and the "
     "message that the copy reported, so the user can still see the fault."))
 
-_add(ErrorMessage("CE0150", Severity.ERROR,
-    "the borrow pass has no move location for the moved variable '{name}'",
-    Category.INTERNAL,
-    "A use-after-move error (CE2405, CE2435) is relational: it shows the use, and a note "
-    "shows where the value moved. The borrow pass records the location with the moved "
-    "flag, and every branch join and loop join keeps the two together. A moved variable "
-    "with no location means that a path set the flag and lost the location. Before "
-    "#1200, a join kept the flag and dropped the location when a later path rebound the "
-    "name, and the error showed no note. This is a fault in the compiler, not in the "
-    "program; please report the program."))
+# CE0150 ("the borrow pass has no move location for the moved variable") is retired. The
+# borrow pass kept a moved flag with its location, and the code named a flag with no
+# location. A use after a move is now the check of a move on SLIR (`slir/borrowck/moves.py`):
+# each fault holds the span of its move, so no flag can lose it. The number is not reused.
 
 _add(ErrorMessage("CE0153", Severity.ERROR,
     "the scope pass recorded no binding for the {what} '{name}'",

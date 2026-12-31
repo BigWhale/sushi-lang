@@ -18,13 +18,12 @@ from typing import TYPE_CHECKING, Optional
 
 from sushi_lang.internals import errors as er
 from sushi_lang.internals.report import Span
-from sushi_lang.semantics.generics.iterators import lends_items
-from sushi_lang.semantics.lent_iterator_params import (
-    cloned_params, holds_lent_iterator, opaque_poke_positions, written_type_of)
+from sushi_lang.semantics.generics.iterators import answers_an_iterator
+from sushi_lang.semantics.lent_iterator_params import bound_type_parameter, written_type_of
 from sushi_lang.semantics.never_return import never_returns
 from sushi_lang.semantics.generics.builtin_methods import reject_builtin_miscount
 from sushi_lang.semantics.generics.type_display import display_type
-from sushi_lang.semantics.param_modes import CalleeKind, effective_modes, param_mode
+from sushi_lang.semantics.param_modes import CalleeKind, effective_modes
 from sushi_lang.semantics.passes.collect.functions import FuncSig, GenericFuncDef
 from sushi_lang.semantics.passes.types import visit
 from sushi_lang.semantics.passes.types.arguments import Parameters, check_arguments
@@ -45,9 +44,11 @@ from sushi_lang.semantics.passes.types.visit.generic_calls import declared_or_la
 from sushi_lang.semantics.passes.types.visit.helpers import function_type_of_sig
 from sushi_lang.semantics.passes.types.visit.user_callees import user_callee
 from sushi_lang.semantics.shir import exprs as e
+from sushi_lang.semantics.shir import stmts as s
 from sushi_lang.semantics.shir.callee import Free, Indirect
-from sushi_lang.semantics.shir.ids import DeclId
+from sushi_lang.semantics.shir.ids import DeclId, LocalId
 from sushi_lang.semantics.shir.typeck import ResolvedCall
+from sushi_lang.semantics.shir.walk import walk
 from sushi_lang.semantics.typesys import FunctionType, Type, deref_type
 from sushi_lang.semantics.visibility import VALUE_VERB
 
@@ -156,39 +157,52 @@ def _value(validator: TypeValidator, node: e.GlobalRef, sig: FuncSig, decl: Decl
 
 def _reject_unwritten_lent_param(validator: TypeValidator, node: e.GlobalRef,
                                  sig: FuncSig) -> bool:
-    """CE2093 when a parameter of the value's type takes a lent iterator and the written
-    parameter does not: a copy of `keep@(T)(nom T x)` can keep what the call lends it, a copy
-    of `set@(T)(poke T x, ...)` can store an iterator that owns its storage there, and a copy
-    of `dup@(T: Clone)(T x)` can keep a clone of it."""
+    """CE2093 when a parameter of the value's type holds an iterator and its written type binds
+    a type parameter: a call of the value can give it a value that owns itself and borrows,
+    and no call can refuse one there (CE2449). A copy of a template takes the value with no
+    error when the value stays in the copy: each call there gives it a value of a type
+    parameter, and a type parameter binds no such value."""
+    if validator.in_template_copy and _stays_in_body(validator, node):
+        return False
     for param in sig.params:
-        consumes = param_mode(param).consumes
         written = written_type_of(param)
-        if holds_lent_iterator(param.ty, consumes) and not holds_lent_iterator(written,
-                                                                               consumes):
+        if answers_an_iterator(deref_type(param.ty)) and bound_type_parameter(written) is not None:
+            here = (f" (here '{display_type(deref_type(param.ty))}')"
+                    if validator.in_template_copy else "")
             er.emit(validator.reporter, er.ERR.CE2093, node.loc,
                     name=validator.decl_name(node.decl),
-                    reason=f"the parameter '{param.name}' is not written as "
-                           f"`nom Iterator@(...)`, so it can keep the lent iterator that a "
-                           f"call of the value gives it")
+                    reason=f"the parameter '{param.name}' is written as "
+                           f"'{display_type(written)}'{here}, so a call of the value can "
+                           f"give it an iterator that borrows")
             return True
-    for index in sorted(opaque_poke_positions(
-            sig.params, [written_type_of(param) for param in sig.params])):
-        param = sig.params[index]
-        if lends_items(param.ty):
-            er.emit(validator.reporter, er.ERR.CE2093, node.loc,
-                    name=validator.decl_name(node.decl),
-                    reason=f"the parameter '{param.name}' is not written as "
-                           f"`poke Iterator@(...)`, so it can store an iterator that owns "
-                           f"its storage where a call of the value gives a lent one")
-            return True
-    for cloned in cloned_params(sig.params, sig.params, None):
-        er.emit(validator.reporter, er.ERR.CE2093, node.loc,
-                name=validator.decl_name(node.decl),
-                reason=f"the parameter '{cloned.name}' is a '{cloned.type_param}' with the "
-                       f"constraint `Clone`, so it can keep a clone of the lent iterator that a "
-                       f"call of the value gives it")
-        return True
     return False
+
+
+def _stays_in_body(validator: TypeValidator, node: e.GlobalRef) -> bool:
+    """True when `let f = node` binds the value and each other read of `f` is the target of
+    a call. A return, a field, an argument, a second name and a capture let it leave."""
+    body = validator.body
+    if body is None:
+        return False
+    bound: Optional[LocalId] = None
+    targets: set[int] = set()
+    reads: list[e.LocalRef] = []
+    captured: set[LocalId] = set()
+    for _path, value in walk(body.block, ""):
+        if (isinstance(value, s.Assign) and value.is_init and value.value is node
+                and isinstance(value.target, e.LocalRef)):
+            bound = value.target.local
+            targets.add(id(value.target))
+        elif isinstance(value, s.Assign) and isinstance(value.target, e.LocalRef):
+            targets.add(id(value.target))
+        elif isinstance(value, e.Call) and isinstance(value.target, e.Named):
+            targets.add(id(value.target.ref))
+        elif isinstance(value, e.Lambda):
+            captured.update(value.captures)
+        elif isinstance(value, e.LocalRef):
+            reads.append(value)
+    return (bound is not None and bound not in captured
+            and all(id(read) in targets for read in reads if read.local == bound))
 
 
 def function_behind_local(validator: TypeValidator, node: e.Call) -> Optional[e.GlobalRef]:

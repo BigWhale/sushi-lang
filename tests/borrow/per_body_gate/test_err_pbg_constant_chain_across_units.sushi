@@ -1,0 +1,30 @@
+# EXPECT_ERROR_CODES_EXACT: CE2073, CE2405
+# EXPECT_STDERR_LACKS: "internal compiler error"
+#
+# In the unit `helpers/pbg_constants`, the value of `HB` does not fit its type, and `HA` is
+# `HB`. This unit reads `HA`, and its constant `L` is `HB`. The bodies that read them do not
+# lower and give no internal error. The use after a move in `spend` is reported.
+
+use "helpers/pbg_constants"
+
+const i8 L = HB
+
+fn first() ~:
+    println(HA)
+
+fn second() ~:
+    println(L)
+
+fn eat(nom string text) ~:
+    println(text)
+
+fn spend() ~:
+    let string text = "{1} towels"
+    eat(nom text)
+    println(text)
+
+fn main() i32:
+    first()
+    second()
+    spend()
+    return 0

@@ -1,0 +1,32 @@
+# A `peek` argument beside a `poke` argument of the same place in one call is refused: the
+# whole place, a field of it, and a slice of it.
+# EXPECT_ERROR_CODES_EXACT: CE2407, CE2407, CE2407
+
+struct P:
+    string a
+    string b
+
+fn write_text(peek string a, poke string b) i32:
+    b := "x".clone()
+    println(a)
+    return 0
+
+fn write_pair(peek string a, poke P p) i32:
+    p.a := "x".clone()
+    println(a)
+    return 0
+
+fn whole() i32:
+    let string s = "abc".clone()
+    return write_text(peek s, poke s)
+
+fn field() i32:
+    let P q = P(a: "abc".clone(), b: "d".clone())
+    return write_pair(peek q.a, poke q)
+
+fn slice() i32:
+    let string s = "abc".clone()
+    return write_text(peek s[0..2], poke s)
+
+fn main() i32:
+    return whole() + field() + slice()

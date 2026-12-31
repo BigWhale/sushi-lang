@@ -1,0 +1,51 @@
+# A `let` of an iterator over an inline array field of a `??` answer. The `??` reads the
+# element of the list through, so the iterator borrows `x`. The near forms: `expect`,
+# `match`, a dynamic array field, a field of a field, a call argument, and the direct walk.
+# EXPECT_STDOUT_EXACT: "1\n2\n1\n2\n1\n2\n7\n8\n5\n6\n2\n1\n2\n1\n"
+# EXPECT_NO_LEAKS: true
+use <collections/iter>
+
+struct In:
+    i32[2] b
+
+struct R:
+    i32[2] a
+    string n
+    i32[] d
+    In inner
+
+fn walk(nom Iterator@(i32) it) i32:
+    let i32 n = 0
+    foreach(_ in it):
+        n := n + 1
+    return n
+
+fn g(List@(R) x) i32 | StdError:
+    let Iterator@(i32) it = x.get(0).or_err(nom StdError.Error)??.a.iter()
+    foreach(i in it):
+        println(i)
+    let Iterator@(i32) e = x.get(0).expect("none").a.iter()
+    foreach(i in e):
+        println(i)
+    match x.get(0):
+        Maybe.Some(r) ->
+            let Iterator@(i32) m = r.a.iter()
+            foreach(i in m):
+                println(i)
+        Maybe.None -> ~
+    let Iterator@(i32) d = x.get(0).or_err(nom StdError.Error)??.d.iter()
+    foreach(i in d):
+        println(i)
+    let Iterator@(i32) f = x.get(0).or_err(nom StdError.Error)??.inner.b.iter()
+    foreach(i in f):
+        println(i)
+    println(walk(nom x.get(0).or_err(nom StdError.Error)??.a.iter()))
+    foreach(i in x.get(0).or_err(nom StdError.Error)??.a.iter()):
+        println(i)
+    return Result.Ok(1)
+
+fn main() i32:
+    let List@(R) x = List.new()
+    x.push(R([1, 2], "n".concat(""), from([7, 8]), In([5, 6])))
+    println(g(x).expect("no"))
+    return 0

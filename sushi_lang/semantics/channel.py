@@ -67,7 +67,7 @@ def channel_result(struct_table: 'StructTable', enum_table: 'EnumTable',
         ensure_result_type_in_table, is_result_enum, signature_result_arms)
     from sushi_lang.semantics.type_resolution import resolve_unknown_type
 
-    if is_result_enum(declared_type):
+    if is_result_enum(declared_type) and err_type_node is None:
         return declared_type
     arms = signature_result_arms(declared_type, err_type_node)
     if arms is None:

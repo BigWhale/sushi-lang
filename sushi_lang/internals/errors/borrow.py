@@ -72,7 +72,7 @@ _add(ErrorMessage("CE2412", Severity.ERROR,
 
 _add(ErrorMessage("CE2414", Severity.ERROR,
     "cannot write to binding '{name}': a match/foreach binding is a read-only view",
-    Category.BORROW, "A BARE `match` payload binding and a BARE `foreach` loop binding borrow a value the scrutinee or the container owns. The compiled binding is a private copy, so a write through it -- a mutating method, a field assignment, or a `poke` borrow -- never reaches the owner and is silently lost (issue #253). The binding carries a MODE, and the mode is the escape (HANDLES.md ruling R11): `poke` binds a pointer into the owner's storage, so the write reaches it, and `nom` takes the value outright where the match owns its scrutinee. A copy is the third way -- `.clone()`, mutate, store back -- and a type that owns a resource has none, so for one of those the message names `.share()` instead, exactly as CE2411 does. A rebind of the binding ITSELF is refused with the same code (#590), and the escapes are the same three. It was legal while the binding was believed to be a private copy: the compiled copy is SHALLOW, so the store freed a payload the scrutinee still owned -- a double free the plain-payload case only hid. The position is a field on the `READONLY_RECEIVERS` row (`refuses_a_rebind`), not a gate of its own: a parameter and a by-value receiver own their slot and stay rebindable."))
+    Category.BORROW, "A BARE `match` payload binding and a BARE `foreach` loop binding borrow a value the scrutinee or the container owns. The compiled binding is a private copy, so a write through it -- a mutating method, a field assignment, or a `poke` borrow -- never reaches the owner and is silently lost (issue #253). The binding carries a MODE, and the mode is the escape (HANDLES.md ruling R11): `poke` binds a pointer into the owner's storage, so the write reaches it, and `nom` takes the value outright where the match owns its scrutinee. A copy is the third way -- `.clone()`, mutate, store back -- and a type that owns a resource has none, so for one of those the message names `.share()` instead, exactly as CE2411 does. A rebind of the binding ITSELF is refused with the same code (#590), and the escapes are the same three. It was legal while the binding was believed to be a private copy: the compiled copy is SHALLOW, so the store freed a payload the scrutinee still owned -- a double free the plain-payload case only hid. The position is a column of the kind table (`KindRow.rebind_through`), not a gate of its own: a parameter and a by-value receiver own their slot and stay rebindable."))
 
 _add(ErrorMessage("CE2411", Severity.ERROR,
     "cannot consume '{name}': another owner keeps this value",
@@ -121,7 +121,7 @@ _add(ErrorMessage("CE2420", Severity.ERROR,
 #
 # The third and fourth read-only receivers, after the match/foreach binding (CE2414) and
 # the `peek` reference (CE2408). All the read-only kinds share ONE gate -- the
-# `READONLY_RECEIVERS` table in `semantics/passes/borrow/writes.py` -- and each keeps
+# `READONLY_RECEIVERS` rows of `semantics/passes/borrow/kinds.py` -- and each keeps
 # its own code because each carries its own
 # rationale and its own escape -- the same reasoning as the six position codes above.
 #
@@ -453,18 +453,26 @@ _add(ErrorMessage("CE2447", Severity.ERROR,
     "in `peek T`, `peek T | E` and `peek (Result@(T, E))`. A struct, a tuple, a `Maybe` or "
     "an array that holds an iterator is legal: the answer is a view. A clone in the body "
     "does not help, because a clone is an owned value and no borrow of a source (CE2443). "
+    "The rule is not that of CE2449: it refuses an iterator that owns its storage too. "
     "Use the iterator in place, or give the function the container that the iterator walks."))
 
-_add(ErrorMessage("CE2448", Severity.ERROR,
-    "'{name}' is a borrowed iterator, and the parameter '{param}' can keep a clone of it",
+_add(ErrorMessage("CE2449", Severity.ERROR,
+    "'{name}' owns itself and borrows, so it cannot bind the type parameter '{type_param}'",
     Category.BORROW,
-    "A clone of an iterator has its own position, but it borrows what the iterator borrows "
-    "(docs/design/iteration.md, ruling 10). A generic function with `T: Clone` can keep or "
-    "return a clone of its parameter `T a`, and its template is legal for each `T`, so the "
-    "call answers for a borrowed iterator: the clone could live longer than the storage that "
-    "it reads (#1650). The rule is for a parameter that is not `nom`, with the written type `T` "
-    "or `Result@(T, E)`, `peek` and `poke` included, also when the body only walks the clone. "
-    "An iterator that owns its storage is legal there, and its clone is an independent value. "
-    "Clone the container first; a function that only walks its clone can write "
-    "`Iterator@(...)` as the type of the parameter. A function value of such a function at "
-    "an iterator type is CE2093."))
+    "A lent iterator (`names.iter()`) owns its cursor, and it borrows the storage that it "
+    "walks. Its type does not say that it borrows: `Iterator@(peek string)` is also the type "
+    "of an iterator that owns all that it walks. A template is checked one time, with each "
+    "type parameter as a type that the check knows nothing about, so its body can keep, "
+    "clone, store and return a `T`. That is correct for an owner, and a memory fault for a "
+    "value that borrows. So such a value cannot bind a type parameter: a parameter written as "
+    "`T`, in each mode (plain, `peek`, `poke`, `nom`), or as `Result@(T, E)`, of a function, "
+    "a method, a static and the target of a method. The check is at the call, in the caller, "
+    "so no call gives a copy of a template a value that borrows. An iterator that owns its "
+    "storage (`0..3`, an iterator over a temporary) and a `string` are legal there. Write "
+    "the parameter as `Iterator@(...)`: that parameter knows that its value borrows. Or "
+    "clone the container first, so that the iterator owns the copy that it walks. A "
+    "construction of a generic struct or enum refuses a lent iterator with CE2411, because "
+    "a field is a place that does not know that its value borrows. A function value whose "
+    "parameter is written as `T` at an iterator type is CE2093: a call of the value can "
+    "give it a lent iterator. A copy of a template can take such a value only when the "
+    "value stays in the copy."))

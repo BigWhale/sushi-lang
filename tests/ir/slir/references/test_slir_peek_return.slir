@@ -95,10 +95,9 @@ fn head(_1: i32[] @guaranteed, _2: i32 @guaranteed) -> Result@(i32[], Short) {
 
   bb5:
     StorageLive(_17)
-    BeginBorrow(b0, _1, peek, for _17)
+    BeginBorrow(b0, [_1], peek, for _17)
     _17 = slice(_1, const 0_i64, copy _9)
     _0 = Result::Ok(copy _17)
-    EndBorrow(b0)
     StorageDead(_17)
     StorageDead(_10)
     StorageDead(_9)
@@ -116,23 +115,21 @@ fn count(_1: i32[] @guaranteed, _2: i32 @guaranteed) -> Result@(i32, Short) {
 
   bb0:
     StorageLive(_3)
-    BeginBorrow(b0, _1, peek, for _3)
+    BeginBorrow(b0, [_1], peek, for _3)
     _3 = call @head(copy _1 @guaranteed, copy _2 @guaranteed)
     _4 = discriminant(_3)
     switchInt(copy _4) -> [0: bb1, 1: bb2, otherwise: unreachable]
 
   bb1:
     StorageLive(_5)
-    BeginBorrow(b1, _1, peek, for _5)
+    BeginBorrow(b1, [_1], peek, for _5)
     _5 = copy ((_3 as Ok).0)
-    EndBorrow(b0)
     StorageDead(_3)
     StorageLive(_6)
     _6 = call builtin array.len(copy _5 @guaranteed)
     StorageLive(_7)
     _7 = move _6 as i32
     _0 = Result::Ok(move _7)
-    EndBorrow(b1)
     StorageDead(_7)
     StorageDead(_6)
     StorageDead(_5)
@@ -140,7 +137,6 @@ fn count(_1: i32[] @guaranteed, _2: i32 @guaranteed) -> Result@(i32, Short) {
 
   bb2:
     _0 = Result::Err(copy ((_3 as Err).0))
-    EndBorrow(b0)
     StorageDead(_3)
     return
 }
@@ -191,16 +187,13 @@ fn main() -> i32 {
     StorageLive(_2)
     _2 = const "Harmless"
     StorageLive(_3)
-    BeginBorrow(b0, _1, peek, for _3)
-    BeginBorrow(b1, _2, peek, for _3)
+    BeginBorrow(b0, [_1, _2], peek, for _3)
     _3 = call @longer(copy _1 @guaranteed, copy _2 @guaranteed)
     StorageLive(_4)
     _4 = call builtin println@(string)(copy _1 @guaranteed)
     StorageDead(_4)
     StorageLive(_5)
     _5 = call builtin println@(string)(copy _3 @guaranteed)
-    EndBorrow(b0)
-    EndBorrow(b1)
     StorageDead(_5)
     Drop(_1)
     _1 = const "x"
@@ -259,28 +252,25 @@ fn main() -> i32 {
     StorageDead(_14)
     StorageDead(_13)
     StorageLive(_19)
-    BeginBorrow(b2, _6, peek, for _19)
+    BeginBorrow(b1, [_6], peek, for _19)
     _19 = call @head(copy _6 @guaranteed, const 5_i32 @guaranteed)
     _20 = discriminant(_19)
     switchInt(copy _20) -> [0: bb7, 1: bb8, otherwise: unreachable]
 
   bb7:
     StorageLive(_21)
-    BeginBorrow(b3, _6, peek, for _21)
+    BeginBorrow(b2, [_6], peek, for _21)
     _21 = copy ((_19 as Ok).0)
-    EndBorrow(b2)
     StorageLive(_22)
     _22 = call builtin array.len(copy _21 @guaranteed)
     StorageLive(_23)
     _23 = call builtin println@(i64)(copy _22 @guaranteed)
-    EndBorrow(b3)
     StorageDead(_23)
     StorageDead(_22)
     StorageDead(_21)
     goto -> bb9
 
   bb8:
-    EndBorrow(b2)
     StorageLive(_24)
     _24 = call builtin println@(string)(const "short" @guaranteed)
     StorageDead(_24)
@@ -294,13 +284,12 @@ fn main() -> i32 {
     StorageLive(_26)
     _26 = call @make()
     StorageLive(_27)
-    BeginBorrow(b4, _26, peek, for _27)
+    BeginBorrow(b3, [_26], peek, for _27)
     _27 = call @Bag.label(copy _26 @guaranteed)
     StorageLive(_28)
     _28 = call builtin string.len(copy _27 @guaranteed)
     StorageLive(_29)
     _29 = call builtin println@(i64)(copy _28 @guaranteed)
-    EndBorrow(b4)
     StorageDead(_29)
     StorageDead(_28)
     StorageDead(_27)

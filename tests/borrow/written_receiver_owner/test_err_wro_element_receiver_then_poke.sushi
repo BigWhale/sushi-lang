@@ -2,7 +2,7 @@
 # that changes the owner of the element is refused (#1406).
 # EXPECT_ERROR_CODES_EXACT: CE2412
 # EXPECT_STDERR_CONTAINS: cannot mutate 'rows' while 'rows[0].push(...)' borrows from it
-# EXPECT_STDERR_CONTAINS: test_err_wro_element_receiver_then_poke.sushi:14:23: error [CE2412]
+# EXPECT_STDERR_CONTAINS: test_err_wro_element_receiver_then_poke.sushi:14:18: error [CE2412]
 # EXPECT_STDERR_CONTAINS: is written here, by `rows[0].push(...)`, after the change
 
 fn wipe(poke string[][] rows) string:

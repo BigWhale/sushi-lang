@@ -1,0 +1,28 @@
+# A change of an owner under a view on the locals of an `expand` body names the written
+# locals in the message, in every note and in the help (#1022). CE2412 names 'xs' and
+# 'first'. The fault is told one time for the written statement.
+# EXPECT_ERROR_CODES_EXACT: CE2412
+# EXPECT_STDERR_CONTAINS: :20:9: error [CE2412]: cannot mutate 'xs' while 'first' borrows from it.
+# EXPECT_STDERR_CONTAINS: note: 'first' borrows from 'xs' here
+# EXPECT_STDERR_CONTAINS: note: 'first' is used here, after the change
+# EXPECT_STDERR_CONTAINS: help: call `.push()` after the last use of 'first', or bind an independent value with `.clone()`
+perk Render:
+    fn display() string
+
+extend i32 with Render:
+    fn display() string:
+        return "{self}"
+
+fn f@(...Ts: Render)(...Ts args) ~ | StdError:
+    expand(a in args):
+        let string[] xs = from([a.display()])
+        let string first = xs[0]
+        xs.push("z")
+        println(first)
+    return Result.Ok(~)
+
+fn main() i32:
+    match f(1, 2):
+        Result.Ok(_) -> println("ok")
+        Result.Err(_) -> println("err")
+    return 0

@@ -2,7 +2,7 @@
 # type, and a later hole that writes the owner of the field through a `poke`, is refused
 # as a hole of a local is (#1408).
 # EXPECT_ERROR_CODES_EXACT: CE2412
-# EXPECT_STDERR_CONTAINS: test_err_place_hole_before_a_poke_call.sushi:18:26: error [CE2412]
+# EXPECT_STDERR_CONTAINS: test_err_place_hole_before_a_poke_call.sushi:18:21: error [CE2412]
 # EXPECT_STDERR_CONTAINS: is read here, when the interpolation joins its holes, after the change
 # EXPECT_STDERR_CONTAINS: test_err_place_hole_before_a_poke_call.sushi:18:15
 

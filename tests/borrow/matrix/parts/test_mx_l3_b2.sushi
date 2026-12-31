@@ -1,0 +1,44 @@
+# Matrix cell L3xB2. Part: the change takes another field, and the view is direct. Base: B2 (a name in a `match` arm, a move of the owner).
+# The last use of the view is before the change, so the program is legal.
+# EXPECT_STDOUT_EXACT: "ann\n"
+# EXPECT_NO_LEAKS: true
+
+struct P:
+    string n
+    string m
+
+fn eat(nom string[] xs) i32:
+    return xs.len() as i32
+
+fn grow(poke string[] xs) ~:
+    xs.push("eve".concat(""))
+
+fn two(string a, i32 b) ~:
+    assert(b >= 0)
+    println(a)
+
+fn two2(i32 b, string a) ~:
+    assert(b >= 0)
+    println(a)
+
+fn fresh() string[]:
+    return from(["zed".concat("")])
+
+fn pick(peek string[] xs) peek string:
+    return xs[0]
+
+struct R:
+    string[] a
+    string[] b
+
+fn eat_r(nom R r) i32:
+    return r.a.len() as i32
+
+fn main() i32:
+    let R r = R(from(["ann".concat(""), "bob".concat("")]), from(["cid".concat("")]))
+    match r.a.get(0):
+        Maybe.Some(x) ->
+            println(x)
+            eat(nom r.b)
+        Maybe.None -> ~
+    return 0

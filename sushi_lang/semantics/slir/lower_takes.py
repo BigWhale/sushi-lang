@@ -44,8 +44,9 @@ _Target = tuple[tuple[int, ...], Optional[ShirLocalId | s.Place], Type]
 
 def take_value(low: Lowering, node: e.Take) -> Value:
     """`nom s.f` in a `let` or a `return`: the field take with a `move` row, else its
-    place."""
-    if low.answers.ownership.ownership_of(node.shir_id) is Ownership.MOVE:
+    place. On a whole local the marker is inert: the place is the value."""
+    if (low.answers.ownership.ownership_of(node.shir_id) is Ownership.MOVE
+            and not isinstance(node.place, e.LocalRef)):
         return r.Use(take_field(low, node.place))
     return low.value(node.place)
 
@@ -67,7 +68,7 @@ def take_field(low: Lowering, place: e.ShirExpr) -> p.Move:
     taken = p.Field(root, index)
     low.takes[taken] = tuple(p.Field(root, other) for other, (_name, ty)
                              in enumerate(receiver.fields) if other != index and low.owns(ty))
-    return p.Move(taken)
+    return p.Move(taken, place.loc, low.at_statement)
 
 
 def destructure(low: Lowering, stmt: s.Destructure) -> None:

@@ -1,0 +1,16 @@
+# The check of a view on SLIR: one change that reaches three reads of the view is ONE
+# diagnostic, with a note at each read (#1443, #1640).
+# EXPECT_ERROR_CODES_EXACT: CE2412
+# EXPECT_STDERR_CONTAINS: "test_err_slc_change_reaches_three_reads.sushi:12:5: error [CE2412]"
+# EXPECT_STDERR_CONTAINS: "test_err_slc_change_reaches_three_reads.sushi:15:5"
+# EXPECT_STDERR_CONTAINS: "test_err_slc_change_reaches_three_reads.sushi:14:13"
+# EXPECT_STDERR_CONTAINS: "test_err_slc_change_reaches_three_reads.sushi:13:5"
+
+fn main() i32:
+    let string[] names = from(["ann".concat(""), "bob".concat("")])
+    let string x = names[0]
+    names.push("eve".concat(""))
+    println(x)
+    println(x.len())
+    println(x)
+    return 0

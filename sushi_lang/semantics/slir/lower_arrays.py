@@ -88,14 +88,20 @@ def array_init(low: Lowering, node: e.ArrayInit) -> Value:
 def element(low: Lowering, base: p.Place, node: e.Index) -> p.Place:
     """`Index(base, i)`: the index into a local of the statement, then the bounds check. An
     index of a string is the `char` of the characters `i..i+1`, and its check goes to
-    RE2020 as an array index does."""
+    RE2020 as an array index does. An index that can call reads the array after it: the
+    array is then in a view local first (`agg.settled`), and the bounds check reads the length
+    through it, so the check of a view sees a change of the array by the index (#1408)."""
+    held = base
+    if deref_type(low.type_of(node.base)) != BuiltinType.STRING:
+        settled = agg.settled(low, node.base, p.Copy(base), [node.index], read_at_the_end=True)
+        held = settled.place if isinstance(settled, p.Copy) else base
     index = index_operand(low, node.index)
     if deref_type(low.type_of(node.base)) == BuiltinType.STRING:
         found = _char_range(low, base, index, _add(low, index, True, node.loc),
                             None if node.unchecked else ("RE2020", (index,)), node.loc)
         return p.Local(low.temporary(_decode(base, found), BuiltinType.CHAR, node.loc))
     if not node.unchecked:
-        length = length_of(low, base, low.type_of(node.base), node.loc)
+        length = length_of(low, held, low.type_of(node.base), node.loc)
         at, size = int_of(index), int_of(length)
         if at is None or size is None or not 0 <= at < size:
             ok = _compare(low, "<", index, length, node.loc)
@@ -109,10 +115,15 @@ def view(low: Lowering, base: p.Place, node: e.Slice) -> p.Place:
     (`_exclusive_end`). RE2028 prints the bounds as written, `a..b` or `a..=b`. The open
     slice `a[i..]` ends at the length, so its check is `0 <= start <= len`, and its message
     gives the length as the end. A string is a `_char_view`: its bounds and its length are
-    counts of characters."""
+    counts of characters. An owning base that a bound can change goes into a view local
+    first (`agg.settled`), so the check of a view sees the change."""
     span = node.loc
-    start = index_operand(low, node.start)
     ty = low.type_of(node.base)
+    if low.owns(ty):
+        written_bounds = [bound for bound in (node.start, node.end) if bound is not None]
+        settled = agg.settled(low, node.base, p.Copy(base), written_bounds)
+        base = settled.place if isinstance(settled, p.Copy) else base
+    start = index_operand(low, node.start)
     written = None if node.end is None else index_operand(low, node.end)
     dots = p.Const(k.text("..=" if node.inclusive else ".."))
     end = written
@@ -259,14 +270,12 @@ def _lent_type(low: Lowering, value: e.ShirExpr) -> DynamicArrayType:
 def _view_local(low: Lowering, base: p.Place, start: p.Operand, end: p.Operand, ty: Type,
                 span: Span) -> p.Place:
     """A view local of the type `ty` that `Slice(base, start, end)` writes, in a region over
-    the owners of `base` (`lower_views.owners_of`). The region ends with the storage of the
-    temporary, or before a change of an owner (`DropPlacement.end_before_change`)."""
+    the owners of `base` (`lower_views.owners_of`)."""
     ident = low.new_local(ty, None, None, view=True)
     low.placement.temporary(ident, False)
     low.emit([st.StorageLive(ident, span)])
     owners = views.owners_of(low, base)
-    if owners:
-        low.emit(low.placement.begin_region(ident, owners, frozenset(), span))
+    low.emit(low.placement.begin_region(ident, owners, span))
     low.emit([st.Assign(p.Local(ident), r.Slice(base, start, end), span)])
     return p.Local(ident)
 

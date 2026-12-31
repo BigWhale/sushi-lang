@@ -180,6 +180,21 @@ def missed_by_template_check(d: Diagnostic, template: object) -> Diagnostic:
                       sub=list(d.sub), show_source=d.show_source)
 
 
+# The type mismatches that a copy for a receiver that lends its items can report where its
+# template gives `self` to a written `Iterator@(T)` (#1657, CE2136).
+_RECEIVER_MISMATCHES = frozenset({"CE2002", "CE2006", "CE2092"})
+
+
+def lent_receiver_mismatch(d: Diagnostic, method: object, receiver: str) -> Diagnostic:
+    """CE2136 for a type mismatch of a copy for the lent receiver `receiver` (#1657): the
+    template check reads a `self` with owned items, so the fault is one of this copy."""
+    from sushi_lang.internals.errors import ERR, message_for
+    code = ERR.CE2136.code
+    text = message_for(code, receiver=receiver, method=method, message=d.message)
+    return Diagnostic("error", code, text, d.span, filename=d.filename,
+                      sub=list(d.sub), show_source=d.show_source)
+
+
 def in_source_order(items: List[Diagnostic]) -> List[Diagnostic]:
     """`items` ordered by where they are in the source, one file at a time.
 
@@ -326,6 +341,10 @@ class Reporter:
         # template at the template's span, and only that repeat is dropped.
         self.template_warnings: set = set()
         self._template: object = None
+        self._instance_refused = False
+        # The receiver of a copy whose items are views (#1657), as text, or None.
+        self._lent_receiver: Optional[str] = None
+        self._lent_method: Optional[str] = None
         self.items: List[Diagnostic] = []
         self._identities: set = set()
         # The note of each file whose code the user did not write, by its name: the unit
@@ -338,7 +357,7 @@ class Reporter:
         # report that fault" has one answer in every copy of an instance body.
         self.errors_offered: Counter[str] = Counter()
 
-    def enter_body(self, func) -> None:
+    def enter_body(self, func, lent_receiver: Optional[str] = None) -> None:
         """Tell the reporter whose body a pass is about to read.
 
         A body of the unit has the spans of the unit's file, so `origin` is cleared.
@@ -348,7 +367,9 @@ class Reporter:
         not recorded. A copy of a template that checked clean is `instance_only`: it
         reports only the per-instance remainder (`PER_INSTANCE_CODES`), and any other
         error is CE0149; a warning of it is kept unless it repeats a warning that the
-        template reported (`template_warnings`). Any other body reports everything.
+        template reported (`template_warnings`). After a per-instance error, such a copy
+        is refused: a later error of it that is no per-instance error (in a lifted lambda
+        of the copy too) follows from that fault and is muted. Any other body reports everything.
         """
         template = getattr(func, "template_id", None)
         self.origin = None
@@ -356,6 +377,10 @@ class Reporter:
         self.muted = template in self.refused_templates
         self.instance_only = not self.muted and template in self.checked_templates
         self._template = template
+        self._instance_refused = False
+        self._lent_receiver = lent_receiver
+        self._lent_method = (f"{getattr(func, 'template_header', None)} {getattr(func, 'name', '')}"
+                             if lent_receiver is not None else None)
 
     def leave_body(self) -> None:
         """Clear what `enter_body` set, for a walk that reads no function body."""
@@ -364,6 +389,26 @@ class Reporter:
         self.muted = False
         self.instance_only = False
         self._template = None
+        self._instance_refused = False
+        self._lent_receiver = None
+
+    def body_state(self) -> tuple:
+        """What `enter_body` set and the walk of the body changed, for a stage that reports
+        on the body later (`restore_body_state`)."""
+        return (self.origin, self.collapse_repeats, self.muted, self.instance_only,
+                self._template, self._instance_refused, self._lent_receiver,
+                self._lent_method)
+
+    def restore_body_state(self, state: tuple) -> None:
+        """Put back a state that `body_state` gave. Whether the body is muted, or reports
+        only the per-instance remainder, is read again, as `enter_body` reads it: the
+        check of its template can have been refused since."""
+        (self.origin, self.collapse_repeats, self.muted, self.instance_only,
+         self._template, self._instance_refused, self._lent_receiver,
+         self._lent_method) = state
+        if self._template is not None:
+            self.muted = self._template in self.refused_templates
+            self.instance_only = not self.muted and self._template in self.checked_templates
 
     def _record(self, d: Diagnostic) -> Diagnostic:
         # The one funnel every diagnostic passes: `error`, `warn` and the two builder
@@ -385,10 +430,15 @@ class Reporter:
             d.sub.append(SubDiagnostic("note", provenance))
         if d.kind == "warning" and not self._author_compiles():
             return d
+        if self.instance_only and self._lent_receiver is not None and d.code in _RECEIVER_MISMATCHES:
+            d = lent_receiver_mismatch(d, self._lent_method, self._lent_receiver)
         if d.kind == "error":
             self.errors_offered[d.code] += 1
-        if self.muted:
+        if self.muted or (self._instance_refused and d.kind == "error"
+                          and not _per_instance(d.code)):
             return d
+        if self.instance_only and d.kind == "error" and _per_instance(d.code):
+            self._instance_refused = True
         if self.instance_only and not _per_instance(d.code):
             # A warning at the site of a warning of the template is that warning again,
             # with a concrete type. Any other warning is decided by this instance.

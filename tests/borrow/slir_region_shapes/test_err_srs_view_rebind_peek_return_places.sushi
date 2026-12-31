@@ -1,8 +1,8 @@
 # After `v := longer(v, g.motto)` the view `v` can read the old place and the new one, so a
 # write through a reference into each of the two ends it: also when the source is in a chain,
-# and when the rebind is in a block. A direct change of another field ends a `let` view, as it
-# does with no rebind.
-# EXPECT_ERROR_CODES_EXACT: CE2412, CE2412, CE2412, CE2412, CE2412
+# and when the rebind is in a block. A direct change of another field does not end the view:
+# each view is exact to the part that it reads, so `direct_change` is legal.
+# EXPECT_ERROR_CODES_EXACT: CE2412, CE2412, CE2412, CE2412
 
 struct Guide:
     string title

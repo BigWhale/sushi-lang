@@ -5,8 +5,8 @@
 #
 # A local that is moved, rebound and moved again. On the straight line the state of the
 # local is exact: the rebind of the moved local drops nothing and writes the new value in
-# place, and the second move leaves nothing to drop at the exit. borrow writes no
-# cond_moved row for it, because no exit keeps it.
+# place, and the second move leaves nothing to drop at the exit. Each path gives it one
+# state, so it has no drop flag.
 
 fn eat(nom string text) ~:
     println(text)

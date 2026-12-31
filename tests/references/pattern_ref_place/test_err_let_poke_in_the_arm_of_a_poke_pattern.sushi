@@ -1,0 +1,17 @@
+# A `poke` pattern binding is scoped to its arm: a `let poke` of the scrutinee in the arm is
+# in the scope of the binding, also after the last use of the binding, and is CE2403.
+# EXPECT_ERROR_CODES_EXACT: CE2403
+
+enum Box:
+    Full(string)
+    Empty
+
+fn main() i32:
+    let Box b = Box.Full("q".concat(""))
+    match b:
+        Box.Full(poke s) ->
+            println(s)
+            let poke Box c = b
+            c := Box.Empty
+        Box.Empty -> println("e")
+    return 0

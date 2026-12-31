@@ -1,0 +1,13 @@
+# A `let peek` and a `let poke` of the same field of one owner overlap.
+# EXPECT_ERROR_CODES_EXACT: CE2407
+struct Q:
+    string n
+    string m
+
+fn main() i32:
+    let Q q = Q("ann".concat(""), "bob".concat(""))
+    let peek string v = q.n
+    let poke string w = q.n
+    w := "zed".concat("")
+    println(v)
+    return 0

@@ -411,6 +411,9 @@ class ExtendDef(Node):
     # The header of that template as the source wrote it (`extend@(T) Box@(T)`, #1442),
     # for a help that names the declaration. None on a written one.
     template_header: Optional[str] = None
+    # The receiver of a copy of an `extend@(T) Iterator@(T)` template whose items are
+    # views (`receiver_entry`, #1657). None on every other extension.
+    lent_receiver: Optional["Type"] = None
     # The key of a call-site copy; see `FuncDef`. None on every other extension.
     instance_key: Optional[tuple] = None
     # The `dont_panic` marker; see `FuncDef`.

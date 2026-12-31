@@ -1,0 +1,50 @@
+# A `let` of a part of the payload of `call()??`: the `??` moves the payload out of the
+# answer of the call, and the `let` holds that payload to the end of its block, as it does
+# for `r??.name` with `r` an owned local. A destructure of such a part holds it too.
+# EXPECT_STDOUT_EXACT: "nm\nt\nnm2\nr0\nt\nnm2\nv\na b\n"
+# EXPECT_NO_LEAKS: true
+
+struct P:
+    string name
+    string[] tags
+
+struct W:
+    P inner
+
+struct Q:
+    (string, string) pr
+
+fn get_w() P | StdError:
+    return Result.Ok(P(name: "nm".concat(""), tags: from(["t".concat("")])))
+
+fn get_ww() W | StdError:
+    return Result.Ok(W(inner: P(name: "nm2".concat(""), tags: from(["u".concat("")]))))
+
+fn get_r() P[] | StdError:
+    return Result.Ok(from([P(name: "r0".concat(""), tags: from(["v".concat("")]))]))
+
+fn get_q() Q | StdError:
+    return Result.Ok(Q(pr: ("a".concat(""), "b".concat(""))))
+
+fn g() i32 | StdError:
+    let string n = get_w()??.name
+    println(n)
+    let string[] t = get_w()??.tags
+    println(t[0])
+    let P q = get_ww()??.inner
+    println(q.name)
+    let string m = get_r()??[0].name
+    println(m)
+    let string e = get_w()??.tags[0]
+    println(e)
+    let string i = get_ww()??.inner.name
+    println(i)
+    let string k = get_r()??[0].tags[0]
+    println(k)
+    let (string a, string b) = get_q()??.pr
+    println("{a} {b}")
+    return Result.Ok(0)
+
+fn main() i32:
+    g().realise(1)
+    return 0

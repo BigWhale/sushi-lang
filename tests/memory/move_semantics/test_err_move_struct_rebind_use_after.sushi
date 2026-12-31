@@ -9,5 +9,5 @@ struct Buffer:
 fn main() i32:
     let Buffer a = Buffer(data: from([1, 2, 3]))
     let Buffer b = a
-    let i32 n = a.data.len()
+    let i32 n = a.data.len() as i32
     return 0

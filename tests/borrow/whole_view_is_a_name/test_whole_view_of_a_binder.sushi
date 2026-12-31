@@ -1,0 +1,41 @@
+# A `let` of the whole of a name of a `match` or of an item of a `foreach` is another name
+# for it (ruling R1): a function with a `peek` return can give it back, as it gives back
+# the name itself. The storage belongs to the caller.
+# EXPECT_STDOUT_EXACT: "ann\nann\nbob\nann\n"
+# EXPECT_NO_LEAKS: true
+
+fn first(peek string[] xs) peek string:
+    match xs.get(0):
+        Maybe.Some(x) ->
+            let string s = x
+            let string t = s
+            return t
+        Maybe.None -> return xs[1]
+
+fn by_reference(peek string[] xs) peek string:
+    match xs.get(0):
+        Maybe.Some(peek x) ->
+            let string s = x
+            return s
+        Maybe.None -> return xs[1]
+
+fn last(peek string[] xs) peek string:
+    foreach(w in xs.iter()):
+        let string s = w
+        if (s == "bob"):
+            return s
+    return xs[0]
+
+fn item(peek string[] xs) peek string:
+    foreach(w in xs.iter()):
+        let string s = w
+        return s
+    return xs[1]
+
+fn main() i32:
+    let string[] names = from(["ann".concat(""), "bob".concat("")])
+    println(first(peek names))
+    println(by_reference(peek names))
+    println(last(peek names))
+    println(item(peek names))
+    return 0

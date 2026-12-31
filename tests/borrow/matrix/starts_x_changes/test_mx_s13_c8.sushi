@@ -1,0 +1,47 @@
+# Matrix cell S13xC8. Start: a name in an `Own` pattern. Change: the free of a temporary owner at the end of its statement.
+# No use of the view follows a change of its storage, so the program is legal.
+# EXPECT_STDOUT_EXACT: "zed\n"
+# EXPECT_NO_LEAKS: true
+
+struct P:
+    string n
+    string m
+
+fn eat(nom string[] xs) i32:
+    return xs.len() as i32
+
+fn grow(poke string[] xs) ~:
+    xs.push("eve".concat(""))
+
+fn two(string a, i32 b) ~:
+    assert(b >= 0)
+    println(a)
+
+fn two2(i32 b, string a) ~:
+    assert(b >= 0)
+    println(a)
+
+fn fresh() string[]:
+    return from(["zed".concat("")])
+
+fn pick(peek string[] xs) peek string:
+    return xs[0]
+
+fn fresh_own() Own@(string)[]:
+    return from([Own.alloc("zed".concat(""))])
+
+fn eat_own(nom Own@(string)[] xs) i32:
+    return xs.len() as i32
+
+fn grow_own(poke Own@(string)[] xs) ~:
+    xs.push(Own.alloc("eve".concat("")))
+
+fn grow_n_own(poke Own@(string)[] xs) i32:
+    xs.push(Own.alloc("eve".concat("")))
+    return 0
+
+fn main() i32:
+    match fresh_own().get(0):
+        Maybe.Some(Own(x)) -> println(x)
+        Maybe.None -> ~
+    return 0

@@ -1,0 +1,22 @@
+# A `nom` lambda parameter of a type parameter is refused at an instance where `T` is an
+# iterator that borrows (CE2094). The body of the lambda gives no second error in that copy:
+# the move of `x` follows from the refused parameter, and the template checked clean.
+# EXPECT_ERROR_CODES_EXACT: CE2094, CE2094
+use <collections/iter>
+
+fn id@(T)(nom T a) T:
+    return a
+
+fn getter@(T)() fn(nom T) -> T:
+    return |nom T x| x
+
+fn caller@(T)() fn(nom T) -> T:
+    return |nom T x| id(nom x)
+
+fn main() i32:
+    let fn(nom Iterator@(peek string)) -> Iterator@(peek string) f = getter@(Iterator@(peek string))()
+    let fn(nom Iterator@(peek string)) -> Iterator@(peek string) g = caller@(Iterator@(peek string))()
+    let string[] names = from(["alpha", "beta"])
+    foreach(w in g(nom f(nom names.iter()))):
+        println(w)
+    return 0

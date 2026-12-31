@@ -1,0 +1,13 @@
+# A change of the owner in an `else` arm ends the `let peek` binding.
+# EXPECT_STDOUT_EXACT: "ann\nann\n"
+fn main() i32:
+    let string[] a = from(["ann".concat(""), "bob".concat("")])
+    let peek string v = a[0]
+    println(v)
+    if (a.len() > 5):
+        println("long")
+    else:
+        a.push("c".concat(""))
+    let poke string w = a[0]
+    println(w)
+    return 0

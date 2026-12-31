@@ -2,24 +2,19 @@
 
 A borrowed view is a shallow `Copy` of a value that an owner keeps, in a VIEW local: it
 never drops, never moves and is never an `Owned` argument. A `let` with a `REJECT` row at
-its value makes a view local, and its region is the region row of `borrow`: one
-`BeginBorrow` for each owner at the write, and one `EndBorrow` for each after the statement
-of each last use. A rebind of the local with a `REJECT` row writes it again in that region
-(`rebind_view`). An arm of an `if` or a `match` with no last use in it ends the region at
-its top, when the branch holds a last use (a last use in the condition, or in another arm);
-an `if` with no `else` ends it on its zero edge. An arm that leaves the scope of the view has
-its own ends, from the `leaving` field of the row (ir.md 7.9), and so does a path that leaves
-a loop for good. An arm of a `match` ends the region of a temporary view of its scrutinee at
-its top, after its binders: the region of each binder is over the owners of that view (`owners_of`), so it stays open in the arm. An
-exit ends each region that it crosses (`drops.py`). A view that goes into a temporary (the answer
-of a get-out or of a call with a `peek` return, the payload of a `??` over a borrowed wrapper)
-has a region over the field place of each place that it reads (`owners_of`), which ends with the storage of the temporary, or before a change of an owner that does not read
-it (`DropPlacement.end_before_change`). Each arm is a free function that takes the
+its value makes a view local, with one `BeginBorrow` over the places of its `Loan` rows at
+the write. No statement ends a region: the check of a view (`borrowck/`) reads the end from
+the liveness of the view local. A rebind of the local with a `REJECT` row writes it again,
+with a region of its own over the owners of the new value (`rebind_view`). A bare binder of
+an owning payload has a region over the owners of the place that it reads (`owners_of`). A
+view that goes into a temporary (the answer of a get-out or of a call with a `peek` return,
+the payload of a `??` over a borrowed wrapper) has a region over the field place of each
+place that it reads (`owners_of`). Each arm is a free function that takes the
 `Lowering` of `lower.py` first. This module reads `lower.py` for its types only.
 """
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Literal, Optional, TypeAlias, cast
+from typing import TYPE_CHECKING, Literal, Optional, Sequence, TypeAlias, cast
 
 from sushi_lang.internals import errors as er
 from sushi_lang.internals.report import Span
@@ -27,15 +22,15 @@ from sushi_lang.semantics.borrowed_return import RECEIVER_POSITION, call_sources
 from sushi_lang.semantics.method_effects import (
     OWN_FAMILY, address_row, answers_view, receiver_convention)
 from sushi_lang.semantics.ownership import Ownership
-from sushi_lang.semantics.places import Step, is_place_call, walk_place
+from sushi_lang.semantics.places import Step, Walked, is_place_call, walk_place
 from sushi_lang.semantics.shir import dispatch
 from sushi_lang.semantics.shir import exprs as e
 from sushi_lang.semantics.shir import stmts as s
 from sushi_lang.semantics.shir.callee import Builtin, BuiltinMethod
 from sushi_lang.semantics.shir.ids import LocalId as ShirLocalId
 from sushi_lang.semantics.shir.ids import ShirId
-from sushi_lang.semantics.shir.nodes import ShirBlock, ShirNode
-from sushi_lang.semantics.shir.walk import walk
+from sushi_lang.semantics.shir.ownership import VarRow
+from sushi_lang.semantics.shir.nodes import ShirNode
 from sushi_lang.semantics.slir import lower_aggregate as agg
 from sushi_lang.semantics.slir import lower_calls as calls
 from sushi_lang.semantics.slir import lower_globals as globals_
@@ -43,14 +38,12 @@ from sushi_lang.semantics.slir import places as p
 from sushi_lang.semantics.slir import rvalues as r
 from sushi_lang.semantics.slir import statements as st
 from sushi_lang.semantics.param_modes import Convention
-from sushi_lang.semantics.slir.drops import OpenRegion
 from sushi_lang.semantics.slir.ids import LocalId
 from sushi_lang.semantics.slir.function import STAGE
 from sushi_lang.semantics.slir.lower_values import CallValue, Value, ViewValue
-from sushi_lang.semantics.typesys import PointerType, Type
+from sushi_lang.semantics.typesys import EnumType, PointerType, ReferenceType, StructType, Type
 
 if TYPE_CHECKING:
-    from sushi_lang.semantics.shir.ownership import Region
     from sushi_lang.semantics.slir.lower import Lowering
 
 
@@ -59,40 +52,44 @@ def let_view(low: Lowering, stmt: s.Assign, target: e.LocalRef) -> None:
     whose owner is a temporary keeps it: the temporary is a hidden owner local of the block,
     and the region is over it. A view of a constant has no owner and no region: a constant
     never changes. The answer of a call with a `peek` return is in a region over the owners
-    of its region row; a source that is a literal has none. A `Take` here is no field take: it is its place."""
+    of its loan rows; a source that is a literal has none. A `Take` here is no field take: it is its place."""
     value = stmt.value.place if isinstance(stmt.value, e.Take) else stmt.value
-    region = low.answers.ownership.region_of(target.local)
-    if region is None:
+    loans = low.answers.ownership.loans_of_view(target.local)
+    if loans is None:
         er.raise_internal_error("CE0000", span=stmt.loc,
-                                detail="a borrowed let with no borrow region reached SLIR")
+                                detail="a borrowed let with no loan row reached SLIR")
     root = _root_of_view(low, value)
     constant = isinstance(root, (e.ConstRef, e.Lit))
     borrowed = isinstance(root, e.Call) and low.typeck.sources_of(root.shir_id) is not None
-    if not region.owners and not constant and not borrowed:
+    if not loans and not constant and not borrowed:
         low.holder = held_root(low, value)
     try:
         written, held = _view_of(low, value)
     finally:
         low.holder = None
-    owners = ([_owner(low, owner, stmt.loc) for owner in region.owners] if region.owners
+    owners = (loan_places(low, target.local, stmt.loc) if loans
               else [] if constant or borrowed else list(held))
     ident, _ = low.bind(target.local, stmt.loc, view=True)
     low.placement.declare(ident, False)
     low.emit([st.StorageLive(ident, stmt.loc)])
     if changes_a_source(written):
         low.write(p.Local(ident), written, stmt.loc)
-        low.emit(low.placement.begin_region(ident, owners, frozenset(region.until), stmt.loc))
+        low.emit(low.placement.begin_region(ident, owners, stmt.loc))
         return
-    low.emit(low.placement.begin_region(ident, owners, frozenset(region.until), stmt.loc))
+    low.emit(low.placement.begin_region(ident, owners, stmt.loc))
     low.write(p.Local(ident), written, stmt.loc)
 
 
 def rebind_view(low: Lowering, stmt: s.Assign, target: e.LocalRef) -> None:
     """`v := <view>` of a view local, to a view of a part of its owners (docs/design/slices.md,
     S9): a write of the local in the region that its `let` began. The old value owns
-    nothing, so nothing drops."""
-    written, _ = _view_of(low, stmt.value)
-    low.write(p.Local(low.local_of(target.local, target.loc)), written, stmt.loc)
+    nothing, so nothing drops. The new value has a region of its own, over the owners of
+    the places that it reads: the old region is over the old value."""
+    ident = low.local_of(target.local, target.loc)
+    written, held = _view_of(low, stmt.value)
+    owners = list(dict.fromkeys(owner for place in held for owner in owners_of(low, place)))
+    low.write(p.Local(ident), written, stmt.loc)
+    low.emit(low.placement.begin_region(ident, owners, stmt.loc))
 
 
 def _view_of(low: Lowering, value: e.ShirExpr) -> tuple[r.Use | CallValue, tuple[p.Place, ...]]:
@@ -119,15 +116,13 @@ def changes_a_source(written: object) -> bool:
 
 def lent_region(low: Lowering, local: ShirLocalId, ident: LocalId,
                 span: Span) -> list[st.SlirStatement]:
-    """The region of a `let` that holds a lent iterator, over the owners of its region row,
+    """The region of a `let` that holds a lent iterator, over the owners of its loan rows,
     from the write of the value on: the call that answers it may change an owner (a `poke
     self` method). It owns its value, so it is no view local. Any other `let` of a new value
     has no region."""
-    region = low.answers.ownership.region_of(local)
-    if region is None:
+    if low.answers.ownership.loans_of_view(local) is None:
         return []
-    return low.placement.begin_region(ident, [_owner(low, owner, span) for owner in region.owners],
-                                      frozenset(region.until), span, owning=True)
+    return low.placement.begin_region(ident, loan_places(low, local, span), span)
 
 
 def views_local(low: Lowering, value: e.ShirExpr, local: ShirLocalId) -> bool:
@@ -156,7 +151,7 @@ def held_root(low: Lowering, value: e.ShirExpr) -> ShirId:
     if not isinstance(node, ShirNode) or isinstance(node, (e.LocalRef, e.StorageRef)):
         er.raise_internal_error("CE0000", span=value.loc,
                                 detail="a borrowed let of a temporary with no root")
-    return node.shir_id
+    return _taker_of(low, value, node).shir_id
 
 
 def temporary_root(low: Lowering, value: e.ShirExpr) -> Optional[ShirId]:
@@ -165,12 +160,33 @@ def temporary_root(low: Lowering, value: e.ShirExpr) -> Optional[ShirId]:
     node = _root_of_view(low, value)
     if not isinstance(node, ShirNode) or isinstance(node, (e.LocalRef, e.StorageRef)):
         return None
-    return node.shir_id
+    return _taker_of(low, value, node).shir_id
+
+
+def _taker_of(low: Lowering, value: e.ShirExpr, root: ShirNode) -> ShirNode:
+    """The node that holds the storage that a view of `root` reads: the `??` over `root`
+    when `root` is the answer of a call and the `??` takes it (its payload moves into a
+    temporary of its own, as `r??` of an owned local does), else `root`."""
+    if not isinstance(root, e.Call) or low.typeck.sources_of(root.shir_id) is not None:
+        return root
+    for step in _view_walk(low, value).path:
+        if isinstance(step, e.Try) and step.inner is root:
+            return step
+    return root
 
 
 def _root_of_view(low: Lowering, value: e.ShirExpr) -> object:
-    """The end of the owner walk of the borrow pass (`passes/borrow/reads.owner_walk`) over
+    """The end of the owner walk of the borrow pass (`passes/borrow/loans.read_walk`) over
     `value`: a name, a call with a `peek` return, or a temporary."""
+    walked = _view_walk(low, value)
+    for step in walked.path:
+        if isinstance(step, e.Try) and spends_a_local(low, step):
+            return step
+    return walked.node
+
+
+def _view_walk(low: Lowering, value: e.ShirExpr) -> Walked:
+    """The owner walk of `_root_of_view`, with each node that it crosses."""
     def crosses(call: e.ShirExpr) -> bool:
         resolved = low.typeck.callee_of(call.shir_id)
         return (resolved is not None and isinstance(resolved.callee, Builtin)
@@ -180,11 +196,18 @@ def _root_of_view(low: Lowering, value: e.ShirExpr) -> object:
             is Ownership.REJECT))
 
     return walk_place(value, Step.MEMBER | Step.INDEX | Step.TRY | Step.CALL,
-                      crosses_call=crosses).node
+                      crosses_call=crosses)
+
+
+def spends_a_local(low: Lowering, node: e.Try) -> bool:
+    """Does the `??` move the payload out of an owned local (a `MOVE` row at it,
+    `passes/borrow/consume.spends_a_local`)? Its answer is a temporary, and the walk ends."""
+    return (isinstance(node.inner, e.LocalRef)
+            and low.answers.ownership.ownership_of(node.inner.shir_id) is Ownership.MOVE)
 
 
 def _owner(low: Lowering, owner: ShirLocalId | str, span: Span) -> p.Place:
-    """The place of an owner of a region row: a local, or the `Global` of a `var`."""
+    """The place of an owner that a row of `borrow` names: a local, or the `Global` of a `var`."""
     if isinstance(owner, str):
         return globals_.owner_place(low, owner, span)
     return low.local_place(owner, span)
@@ -199,50 +222,47 @@ def binds_a_view(low: Lowering, local: ShirLocalId) -> bool:
 def bind_view(low: Lowering, local: ShirLocalId, value: r.Rvalue, span: Span,
               idents: dict[ShirLocalId, LocalId]) -> list[st.SlirStatement]:
     """A bare binder of an owning payload (ir.md 8.9): a view local of the arm, written with
-    the `Copy` of its payload place, in a region over the owners of that place to the last
-    uses of the region row of `borrow`. A scrutinee that is a view local owns nothing, and
-    its region can end at the top of the arm, so the region of the binder is over the owners
-    of that local (`owners_of`). A binder with no use has no region. Each path of an arm
-    with alternatives writes the one local of `idents`."""
-    region = low.answers.ownership.region_of(local)
-    if region is None or not (isinstance(value, r.Use) and isinstance(value.operand, p.Copy)):
+    the `Copy` of its payload place, in a region over the owners of that place. A scrutinee
+    that is a view local owns nothing, so the region of the binder is over the owners of that
+    local (`owners_of`). Each path of an arm with alternatives writes the one local of
+    `idents`."""
+    if (low.answers.ownership.loans_of_view(local) is None
+            or not (isinstance(value, r.Use) and isinstance(value.operand, p.Copy))):
         er.raise_internal_error("CE0000", span=span,
-                                detail="a binder of an owning payload with no borrow region "
+                                detail="a binder of an owning payload with no loan row "
                                        "reached SLIR")
     ident = idents.get(local)
     if ident is None:
         ident = idents[local] = low.bind(local, span, view=True)[0]
         low.placement.declare(ident, False)
-    statements: list[st.SlirStatement] = [st.StorageLive(ident, span)]
-    if region.until:
-        root = _region_root(low, value.operand.place)
-        statements += low.placement.begin_region(
-            ident, owners_of(low, root) or [root], frozenset(region.until), span)
-    return statements + [st.Assign(p.Local(ident), value, span)]
+    place = value.operand.place
+    walked = _address_owner(low, place)
+    owners = (list(walked) if walked else owners_of(low, place)
+              if _is_view_local(low, place) else [place])
+    return [st.StorageLive(ident, span), *low.placement.begin_region(ident, owners, span),
+            st.Assign(p.Local(ident), value, span)]
 
 
-def _region_root(low: Lowering, place: p.Place) -> p.Place:
-    """The field place of `place` (`places.root_of`), as `borrow` keeps the field place of a
-    foreach item (`BorrowState.held_place`). The answer of a step of a map walk holds a copy
-    of a slot or its address, and its binder views the map too (`lower_iterators.py`)."""
-    return next(iter(_address_owner(low, place)), p.root_of(place, keep_fields=True))
+def _is_view_local(low: Lowering, place: p.Place) -> bool:
+    root = p.root_of(place)
+    return isinstance(root, p.Local) and low.locals[root.id.index].view
 
 
 def bind_part_view(low: Lowering, local: ShirLocalId, read: p.Copy,
                    roots: tuple[p.Place, ...], span: Span) -> None:
     """A binder of an owning part of a borrowed value (ir.md 8.9): a view local of the
     block, written with the `Copy` of its part place, in a region over the owners of its
-    region row, or over the `roots` that the value reads when no local owns the value."""
-    region = low.answers.ownership.region_of(local)
-    if region is None:
+    loan rows, or over the `roots` that the value reads when no local owns the value."""
+    loans = low.answers.ownership.loans_of_view(local)
+    if loans is None:
         er.raise_internal_error("CE0000", span=span,
-                                detail="a view binder of a destructure with no borrow region "
+                                detail="a view binder of a destructure with no loan row "
                                        "reached SLIR")
-    owners = [_owner(low, owner, span) for owner in region.owners] or list(roots)
+    owners = loan_places(low, local, span) if loans else list(roots)
     ident, _ = low.bind(local, span, view=True)
     low.placement.declare(ident, False)
     low.emit([st.StorageLive(ident, span)])
-    low.emit(low.placement.begin_region(ident, owners, frozenset(region.until), span))
+    low.emit(low.placement.begin_region(ident, owners, span))
     low.emit([st.Assign(p.Local(ident), r.Use(read), span)])
 
 
@@ -250,46 +270,41 @@ def bind_address(low: Lowering, local: ShirLocalId, value: r.Ref, span: Span,
                  idents: dict[ShirLocalId, LocalId]) -> list[st.SlirStatement]:
     """A `peek` or `poke` binder of a pattern (ir.md 8.2): an address local of the arm,
     written with the `Ref` of its payload place, in a region over the root of that place
-    and the owners of the region row, with the mode of the `Ref`, to the last uses of the
-    region row of `borrow`. A binder with no use has no region. Each path of an arm with
-    alternatives writes the one local of `idents`."""
-    region = low.answers.ownership.region_of(local)
-    if region is None:
+    and its extra owners (`_reference_owners`), with the mode of the `Ref`. Each path of an
+    arm with alternatives writes the one local of `idents`."""
+    if low.answers.ownership.loans_of_view(local) is None:
         er.raise_internal_error("CE0000", span=span,
-                                detail="a reference binder with no borrow region reached SLIR")
+                                detail="a reference binder with no loan row reached SLIR")
     ident = idents.get(local)
     if ident is None:
         ident, ty = low.bind(local, span)
         idents[local] = ident
         low.placement.address(ident, low.owns(ty))
-    statements: list[st.SlirStatement] = [st.StorageLive(ident, span)]
-    if region.until:
-        statements += low.placement.begin_region(
-            ident, _reference_owners(low, region, (_region_root(low, value.place),
-                                                   p.root_of(value.place)), span),
-            frozenset(region.until), span, value.mode)
-    return statements + [st.Assign(p.Local(ident), value, span)]
+    owners = _reference_owners(low, local, (*_address_owner(low, value.place), value.place),
+                               span, rows=False)
+    return [st.StorageLive(ident, span),
+            *low.placement.begin_region(ident, owners, span, value.mode),
+            st.Assign(p.Local(ident), value, span)]
 
 
 def let_reference(low: Lowering, stmt: s.Assign, target: e.LocalRef) -> None:
     """`let peek T x = <place>` / `let poke T x = <place>` (ir.md 8.9): an address local of
     the block, written with the `Ref` of its place, in a region over the root of the place,
     the container that keeps the place when the root is an address (`address_local`), and
-    the owners of the region row, with the mode of the `Ref`, to the last uses of the
-    region row of `borrow`."""
+    the owners of the loan rows, with the mode of the `Ref`."""
     borrow = stmt.value
-    region = low.answers.ownership.region_of(target.local)
-    if not isinstance(borrow, e.Borrow) or region is None:
+    if not isinstance(borrow, e.Borrow) or low.answers.ownership.loans_of_view(
+            target.local) is None:
         er.raise_internal_error("CE0000", span=stmt.loc,
-                                detail="a reference let with no borrow region reached SLIR")
+                                detail="a reference let with no loan row reached SLIR")
     place = reference_place(low, borrow.place)
     ident, ty = low.bind(target.local, stmt.loc)
     low.placement.address(ident, low.owns(ty))
     low.emit([st.StorageLive(ident, stmt.loc)])
     low.emit(low.placement.begin_region(
-        ident, _reference_owners(low, region, (*_address_owner(low, place), p.root_of(place)),
+        ident, _reference_owners(low, target.local, (*_address_owner(low, place), place),
                                  stmt.loc),
-        frozenset(region.until), stmt.loc, borrow.mode))
+        stmt.loc, borrow.mode))
     low.emit([st.Assign(p.Local(ident), r.Ref(place, borrow.mode), stmt.loc)])
 
 
@@ -302,13 +317,76 @@ def _address_owner(low: Lowering, place: p.Place) -> tuple[p.Place, ...]:
     return ()
 
 
-def _reference_owners(low: Lowering, region: Region, roots: tuple[p.Place, ...],
-                      span: Span) -> list[p.Place]:
-    """The places that the region of a reference is over: the `roots` of its place, and the
-    extra owners of its region row (the owners of a `let`-borrow root). Each path of an arm
-    with alternatives has its own root and the same extra owners."""
+def _reference_owners(low: Lowering, local: ShirLocalId, roots: tuple[p.Place, ...],
+                      span: Span, *, rows: bool = True) -> list[p.Place]:
+    """The places that the region of a reference is over: its place (`roots`, with the
+    container of a slot that a call answers the address of), its
+    extra owners (the owners of a `let`-borrow root), and its loans
+    (`loan_places`). Each path of an arm with alternatives has its own root and the same
+    extra owners; the loan rows of a binder are the same on each path, so a binder (`rows`
+    False) takes its root only."""
     return list(dict.fromkeys((*roots, *(_owner(low, owner, span)
-                                         for owner in region.extra_owners))))
+                                         for owner in low.answers.ownership.extra_owners_of(
+                                             local)),
+                               *(loan_places(low, local, span)
+                                 if rows else ()))))
+
+
+def loan_places(low: Lowering, local: ShirLocalId, span: Span) -> list[p.Place]:
+    """The SLIR place of each loan of the view `local` (`OwnershipResults.loans_of_view`):
+    the owner, with each step of the loan that names a field of a struct or a slot of an
+    enum variant, and a key of a map (`KEY_SLOT`). A step that names no such part (an
+    element, a slot of a container) ends the place: the place is then all of its part. A view
+    with no loan row has no place. A loan of a temporary has no place."""
+    loans = low.answers.ownership.loans_of_view(local)
+    if loans is None:
+        return []
+    return list(dict.fromkeys(_loan_place(low, loan.owner, loan.steps, span)
+                              for loan in loans if isinstance(loan.owner, (ShirLocalId, str))))
+
+
+def var_change_places(low: Lowering, rows: Sequence[VarRow],
+                      span: Span) -> tuple[tuple[p.Place, bool], ...]:
+    """The place of each `var` changes row (`OwnershipResults.var_changes_of`), with whether
+    the change frees there. A `var` that the body does not name has no view here: no row."""
+    return tuple(dict.fromkeys((_loan_place(low, row.symbol, row.fields, span), row.frees)
+                               for row in rows if low.typeck.global_type(row.symbol) is not None))
+
+
+def _loan_place(low: Lowering, owner: ShirLocalId | str, steps: tuple[str, ...],
+                span: Span) -> p.Place:
+    place = _owner(low, owner, span)
+    ty: Optional[Type] = (place.ty if isinstance(place, p.Global)
+                          else low.locals[place.id.index].ty if isinstance(place, p.Local)
+                          else low.typeck.local_type(owner) if isinstance(owner, ShirLocalId)
+                          else None)
+    return place_of_steps(place, ty, steps)
+
+
+def place_of_steps(place: p.Place, ty: Optional[Type], steps: tuple[str, ...]) -> p.Place:
+    """The part of `place`, of type `ty`, that the steps of a loan or a `var` row name (the
+    fields of the borrow pass). A step that names no field of a struct, no slot of an enum
+    variant and no key of a map ends the place."""
+    for step in steps:
+        if step == "[key]":
+            return p.Index(place, p.KEY_SLOT)
+        if ty is None or isinstance(ty, (ReferenceType, PointerType)):
+            break
+        if isinstance(ty, StructType):
+            names = [name for name, _ in ty.fields]
+            if step not in names:
+                break
+            at = names.index(step)
+            place, ty = p.Field(place, at), ty.fields[at][1]
+            continue
+        variant, _, slot = step.rpartition(".")
+        info = (next((each for each in ty.variants if each.name == variant), None)
+                if isinstance(ty, EnumType) and slot.isdigit() else None)
+        if info is None or int(slot) >= len(info.associated_types):
+            break
+        place = p.Field(p.Downcast(place, variant), int(slot))
+        ty = info.associated_types[int(slot)]
+    return place
 
 
 def reference_place(low: Lowering, expr: e.ShirExpr, *, new_value: bool = False) -> p.Place:
@@ -328,6 +406,8 @@ def reference_place(low: Lowering, expr: e.ShirExpr, *, new_value: bool = False)
     elif new_value and isinstance(root, ShirNode):
         held = cast(e.ShirExpr, root)
         place = p.Local(low.temporary(low.value(held), low.type_of(held), held.loc))
+    elif isinstance(root, e.Try):
+        place = _payload_place(low, root)
     else:
         er.raise_internal_error("CE0000", span=expr.loc,
                                 detail="a reference into no place reached SLIR")
@@ -337,6 +417,17 @@ def reference_place(low: Lowering, expr: e.ShirExpr, *, new_value: bool = False)
         else:
             place = agg.project(low, place, [step])
     return place
+
+
+def _payload_place(low: Lowering, node: e.Try) -> p.Place:
+    """The place of the payload of a `??` that reads a borrowed wrapper through (#1655): the
+    payload is a view of the wrapper where it is."""
+    lowered = low.value(node)
+    if (not isinstance(lowered, ViewValue) or not isinstance(lowered.value, r.Use)
+            or not isinstance(lowered.value.operand, p.Copy)):
+        er.raise_internal_error("CE0000", span=node.loc,
+                                detail="a reference into no place reached SLIR")
+    return lowered.value.operand.place
 
 
 def _is_place_step(low: Lowering, call: e.Call) -> bool:
@@ -388,11 +479,12 @@ def view_of_item(low: Lowering, call: e.Call, value: CallValue, receiver: e.Shir
     item is in the storage that the iterator walks, and over the root of the receiver when
     the iterator owns storage (the item view row of `borrow`). Over any other iterator, a
     view over the root of the receiver."""
-    region = (low.answers.ownership.region_of(receiver.local)
-              if isinstance(receiver, e.LocalRef) else None)
-    if region is None:
+    loans = (low.answers.ownership.loans_of_view(receiver.local)
+             if isinstance(receiver, e.LocalRef) else None)
+    if loans is None:
         return view_of_sources(low, value, (RECEIVER_POSITION,), True)
-    owners = tuple(_owner(low, owner, span) for owner in region.owners)
+    owners = tuple(dict.fromkeys(_owner(low, loan.owner, span) for loan in loans
+                                 if isinstance(loan.owner, (ShirLocalId, str))))
     if low.answers.ownership.item_views_iterator(call.shir_id):
         owners += view_of_sources(low, value, (RECEIVER_POSITION,), True).owners
     return ViewValue(value, tuple(dict.fromkeys(owners)))
@@ -528,60 +620,3 @@ def read_through(low: Lowering, inner: e.ShirExpr) -> Optional[tuple[p.Place, p.
     if isinstance(error, p.Move) and isinstance(value, (e.LocalRef, e.Field)):
         error = p.Move(p.Local(low.temporary(r.Use(error), low.type_of(value), value.loc)))
     return place, error
-
-
-def after(low: Lowering, stmt: s.ShirStmt) -> list[st.SlirStatement]:
-    """The `EndBorrow` of each region whose last use is the statement `stmt`."""
-    return low.placement.end_regions(
-        lambda region: stmt.shir_id in region.until or stmt.shir_id in (region.leaving or ()),
-        stmt.loc)
-
-
-def ends_at_arm(low: Lowering, branch: ShirNode, body: Optional[ShirBlock]) -> bool:
-    """Whether an arm of `branch` (None for the zero edge of an `if` with no `else`) ends a
-    region at its top."""
-    return bool(_ending(low, branch, body))
-
-
-def enter_arm(low: Lowering, branch: ShirNode, body: Optional[ShirBlock]) -> None:
-    """At the top of an arm of `branch`, or of the body of a loop: the end of each region
-    whose last use is in the branch and not in the arm, and of each one that the arm or the
-    body is a leaving end of."""
-    ending = _ending(low, branch, body)
-    if ending:
-        low.emit(low.placement.end_regions(lambda region: region in ending, branch.loc))
-
-
-def _ending(low: Lowering, branch: ShirNode, body: Optional[ShirBlock]) -> list[OpenRegion]:
-    """The regions that an arm of `branch` ends at its top. A temporary view of a `match` is
-    its scrutinee: the arm reads it no more after its binders. An arm that is a leaving end
-    of a region ends it, and a leaving end says nothing about any other arm (ir.md 7.9). An
-    `if` is the leaving end of its zero edge. The body of a loop has no last use that ends a
-    region, because the next round reads the view again."""
-    regions = low.placement.open_regions()
-    ending = [region for region in regions if isinstance(branch, s.Match)
-              and not region.until and region.leaving is None]
-    at = (branch if body is None else body).shir_id
-    ending += [region for region in regions if at in _leaving_of(low, region)]
-    if not isinstance(branch, s.Loop) and any(region.until for region in regions):
-        inside, here = _ids(branch), _ids(body)
-        for region in regions:
-            uses = region.until - _leaving_of(low, region)
-            if uses & inside and not uses & here:
-                ending.append(region)
-    return ending
-
-
-def _leaving_of(low: Lowering, region: OpenRegion) -> frozenset[ShirId]:
-    """The leaving ends of the region row of a view. A temporary view has no row: it has the
-    ends of the loop that holds it, if any."""
-    local = low.shir_of.get(region.view)
-    row = None if local is None else low.answers.ownership.region_of(local)
-    return (region.leaving or frozenset()) if row is None else row.leaving
-
-
-def _ids(node: Optional[ShirNode]) -> frozenset[ShirId]:
-    if node is None:
-        return frozenset()
-    return frozenset(value.shir_id for _path, value in walk(node, "")
-                     if isinstance(value, ShirNode))

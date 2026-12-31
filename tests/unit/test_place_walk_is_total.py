@@ -42,7 +42,7 @@ _KNOWN_WALKS: set[tuple[str, str]] = set()
 _NOT_A_ROOT_WALK = {
     ("sushi_lang/semantics/ast_walk.py", "_expr_types"),              # every type a node names
     # The owners of a lent iterator: it recurses through an iterator clone and an adapter.
-    ("sushi_lang/semantics/passes/borrow/iterators.py", "lent_owners"),
+    ("sushi_lang/semantics/passes/borrow/loans.py", "_lent_owners"),
     # A walk over the items of a SHIR pattern: `Own.inner` is a pattern, not a receiver.
     ("sushi_lang/semantics/passes/types/matching.py", "_bindings_of"),
     ("sushi_lang/semantics/passes/types/matching.py", "_item_signature"),
@@ -54,10 +54,18 @@ _NOT_A_ROOT_WALK = {
     # Every local that a read of a SLIR place reads: its root and the local of each index.
     # A SLIR place is no expression, so `walk_place` does not read it.
     ("sushi_lang/semantics/slir/places.py", "locals_read"),
+    ("sushi_lang/semantics/slir/places.py", "in_an_element"),
     # The root of a SLIR place, for the same reason.
     ("sushi_lang/semantics/slir/places.py", "root_of"),
     # Whether one SLIR place is a projection of another, for the same reason.
     ("sushi_lang/semantics/slir/verify_flow.py", "_within"),
+    # The check of a view on SLIR, for the same reason: the places under an address local,
+    # a place with each index as any slot, and whether one place is under another.
+    ("sushi_lang/semantics/slir/borrowck/touches.py", "through"),
+    ("sushi_lang/semantics/slir/borrowck/views.py", "_blind"),
+    ("sushi_lang/semantics/slir/borrowck/views.py", "overlaps_within"),
+    # The type of a SLIR place that a drop names, for the `var` rows of its `Drop` bodies.
+    ("sushi_lang/semantics/slir/lower.py", "_type_of_place"),
 }
 
 

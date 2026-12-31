@@ -2,9 +2,9 @@
 # argument that changes the owner is refused (#1406).
 # EXPECT_ERROR_CODES_EXACT: CE2412, CE2412
 # EXPECT_STDERR_CONTAINS: cannot mutate 'bs' while 'bs[0].items.push(...)' borrows from it
-# EXPECT_STDERR_CONTAINS: test_err_wro_field_receiver_then_poke.sushi:23:28: error [CE2412]
+# EXPECT_STDERR_CONTAINS: test_err_wro_field_receiver_then_poke.sushi:23:22: error [CE2412]
 # EXPECT_STDERR_CONTAINS: cannot mutate 'b' while 'b.items.push(...)' borrows from it
-# EXPECT_STDERR_CONTAINS: test_err_wro_field_receiver_then_poke.sushi:24:24: error [CE2412]
+# EXPECT_STDERR_CONTAINS: test_err_wro_field_receiver_then_poke.sushi:24:18: error [CE2412]
 
 struct Box:
     i32[] items

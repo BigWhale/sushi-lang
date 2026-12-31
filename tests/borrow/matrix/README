@@ -1,0 +1,79 @@
+The matrix of the borrow check: each cell is one start of a view, one change and one timing.
+ROWS.toml has one [[cell]] for each cell. The id joins the list ids with "x" (S1xC1); B1, B2 and B3 are the base programs S1+C1, S5+C6 and S6+C4.
+A cell has an error program (test_err_mx_<id>.sushi: view, change, use) and a success program (test_mx_<id>.sushi: view, last use, change), or one of the two.
+main is what the compiler of main does: green (each program gives its expected result), red, or none (the language cannot write the cell; reason tells why).
+A red program is red_err_mx_<id>.sushi or red_mx_<id>.sushi: the runner does not run it. Its header has the correct directives and a line "# MAIN:" with what main does.
+also names more error programs of a cell, each with its own expected codes in its header (the shapes of one rule that the error program does not hold).
+expect is the correct codes of the error program. ruling names what decides a cell: "borrow-model R1" and "borrow-model R5" are the rulings R1 (a view of a whole value is another name for it) and R5 (each view is exact to the part that it reads) of docs/design/borrow-model.md, "borrow-model section 10c" is the section on the field take of the same file, and #N is an issue. note tells why one of the two programs is missing.
+Each program holds the base program and the helpers: struct P, eat, grow, two, two2, fresh, pick. two and two2 read b in an assert, so that no warning stops a success program.
+A program declares p only when it uses it, because an unused local is a warning. The owner is names, a unit var g (C9), a field q.xs (C11), an enum that holds the array or the map (C6nomname, C6matchnom) or the variadic parameter args (S12).
+Groups: starts_x_changes (list 1 x list 2), paths, timing, parts, escapes (lists 3 to 6 against the bases), starts_x_timing, paths_x_timing (lists 1 and 3 x list 4).
+Run the matrix with: uv run python tests/run_tests.py --filter matrix
+now is the result after a change of the compiler, when it differs from main: green when a red cell gives its correct result now. The program of such a cell is test_..., and its "# On main," line keeps what main did.
+
+Legend of the ids. A variant adds a word to its id (S5peek is a variant of S5); it is in the id of the cell, and the lists field holds the id with no variant.
+
+List 1, the start of the view:
+S1: a `let` of a part.
+S2: a `let peek` of a part. S2poke: a `let poke` of a part.
+S3: a rebind of a view to a smaller view.
+S4: a name of a `let` destructure.
+S5: a bare name in a `match` arm. S5peek: a `peek` name. S5poke: a `poke` name.
+S6: the bare item of a `foreach` over an array. S6peek: the `peek` item. S6poke: the `poke` item. S6map: the item over the keys of a HashMap. S6next: the item over a user type with `next()`. S6itval: the item over an iterator value.
+S7: a parameter, seen from the call.
+S8: a view with no name, in one expression.
+S9: a `let` in an `expand` body.
+S10: a name of a `foreach` destructure.
+S11: the item of a `foreach` with `??`.
+S12: a typed variadic parameter, filled by a bloom. S12g: the item of an `expand` over a pack parameter.
+S13: a name in an `Own` pattern.
+S14: a view of a constant, which has no owner.
+S15: a parameter of a lambda.
+
+List 2, the change of the owner:
+C1: a rebind of the owner.
+C2: a write of a part of the owner.
+C3: a write through a `poke` name of the owner.
+C4: a method that writes the owner.
+C5: a `poke` argument of the owner.
+C6: a move of the owner to a `nom` parameter. C6self: to a `nom self` receiver. C6ret: by a `return`. C6struct: into a struct. C6tuple: into a tuple. C6cap: into a lambda. C6nomname: by a `nom` name of a `match`. C6matchnom: by `match nom`.
+C7: an explicit free of the owner.
+C8: the free of a temporary owner at the end of its statement. C8scope: at the end of a scope. C8break: at a `break`. C8continue: at a `continue`. C8return: at a `return`. C8try: at a `??`.
+C9: a call that rebinds the unit `var` that is the owner.
+C10: `next()` on an iterator that owns the storage of its item.
+C11: a take of the field that is the owner.
+
+List 3, the path from the view to the owner:
+P1: direct.
+P2: through a view of a view.
+P3: through an iterator.
+P4: through a function with a `peek` return.
+P5: through a name of a `match` or an item of a `foreach`.
+P6: through a clone of an iterator.
+P7: through `??` or the payload of a `Result`.
+
+List 4, the time of the change, as seen from the use:
+T1: in a later statement.
+T2: in a later part of the same expression.
+T3: in an earlier part of the same expression.
+T4: in the next round of a loop.
+T5: in the other arm of an `if`.
+T6: after the last use of the view.
+T7: before an early exit.
+
+List 5, the part that the change writes or takes:
+L1: the part that the view reads.
+L2: the whole owner.
+L3: another field, and the view is direct.
+L4: another field, and the view goes through a reference.
+
+List 6, the escape: the place where a view must not go:
+E1: out of the function, when the storage is a local.
+E2: into a struct.
+E3: out of the function as an owned value.
+E4lam: into a lambda. E4var: into a unit `var`. E4nom: to a `nom` parameter. The lists field holds E4 for the three.
+
+The bases of lists 3 to 6:
+B1: a `let` of a part, and a rebind of the owner (S1 and C1).
+B2: a name in a `match` arm, and a move of the owner (S5 and C6).
+B3: the item of a `foreach`, and a method that writes the owner (S6 and C4).

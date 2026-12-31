@@ -37,6 +37,51 @@ TEXT_ITERATORS: Mapping[str, int] = MappingProxyType({
 SPLIT = "split"
 
 
+def _receiver_key(name: str) -> str:
+    """The key of the receiver of a copy in a substitution. A `@` is in no parameter name."""
+    return f"{ITERATOR_BASE}@({name})"
+
+
+def receiver_entry(template: Any, receiver: Any) -> Dict[str, Type]:
+    """The receiver of a copy of an `extend@(T) Iterator@(T)` template, under the key that
+    a written `Iterator@(T)` of the copy reads (`written_receiver`). Empty for any other
+    template or receiver.
+
+    `T` is the value type of the item in each mode (docs/design/iteration.md, ruling 13),
+    so a written `Iterator@(T)` with no mode has owned items. A binding of `self` is the
+    one place where it names `self`, its item mode included (#1657). An
+    `Iterator@(peek T)` template names its mode itself.
+    """
+    shape = getattr(getattr(template, "decl", None), "target_shape", None)
+    if (shape is None or shape.lends or not shape.param_names
+            or not isinstance(receiver, IteratorType) or not receiver.peeks):
+        return {}
+    return {_receiver_key(shape.param_names[0]): receiver}
+
+
+def written_receiver(ty: Any, value: Any, substitution: Mapping[str, Any]) -> Optional[Type]:
+    """The receiver of a copy (`receiver_entry`) for a written `Iterator@(T)` with no mode that
+    is the type of a binding of `self`, or None.
+
+    Only there does the written type name the receiver: `let peek Iterator@(T) c = self`
+    (#1657). In any other place a written `Iterator@(T)` keeps `T`, so it can hold an
+    iterator with owned items (`self.clone_each()`) also in a copy for a lent receiver."""
+    from sushi_lang.semantics.ast import Borrow, Name
+    if isinstance(value, Borrow):
+        value = value.expr
+    if not (isinstance(value, Name) and value.id == "self"):
+        return None
+    if isinstance(ty, ReferenceType):
+        held = written_receiver(ty.referenced_type, value, substitution)
+        return None if held is None else replace(ty, referenced_type=held)
+    if not isinstance(ty, IteratorType):
+        return None
+    name = getattr(ty.element_type, "name", None)
+    if ty.peeks or not isinstance(name, str):
+        return None
+    return substitution.get(_receiver_key(name))
+
+
 def produces_from_a_container(family: Optional[str], method: str, arity: int) -> bool:
     """Is a call of the built-in method `method` of `family`, with `arity` arguments, a
     producer over a container? Each stage that walks SHIR asks this one rule."""

@@ -1,5 +1,5 @@
 # A `poke` binder stays in place, so a later part cannot take the owner of its part.
-# EXPECT_ERROR_CODES_EXACT: CE2401
+# EXPECT_ERROR_CODES_EXACT: CE2405
 
 struct H:
     i32[] xs

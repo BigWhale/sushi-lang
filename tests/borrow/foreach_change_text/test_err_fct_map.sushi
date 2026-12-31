@@ -1,0 +1,22 @@
+# A walk of a map, one loop for each view of it.
+# EXPECT_ERROR_CODES_EXACT: CE2412 CE2412 CE2412
+# EXPECT_STDERR_CONTAINS: "cannot mutate 'm' while 'm.keys()' borrows from it"
+# EXPECT_STDERR_CONTAINS: "cannot mutate 'm' while 'm.values()' borrows from it"
+# EXPECT_STDERR_CONTAINS: "cannot mutate 'm' while 'm.entries()' borrows from it"
+# EXPECT_STDERR_CONTAINS: "the loop walks 'm.entries()' from here to the loop exit"
+# EXPECT_STDERR_CONTAINS: "call `.insert()` after the loop, or walk an independent value: `m.clone().keys()`"
+# EXPECT_STDERR_LACKS: "the interpolation"
+use <collections/hashmap>
+
+fn main() i32:
+    let HashMap@(string, string) m = HashMap.new()
+    foreach(k in m.keys()):
+        m.insert("c".concat(""), "d".concat(""))
+        println(k)
+    foreach(v in m.values()):
+        m.insert("c".concat(""), "d".concat(""))
+        println(v)
+    foreach(e in m.entries()):
+        m.insert("c".concat(""), "d".concat(""))
+        println(e.key)
+    return 0

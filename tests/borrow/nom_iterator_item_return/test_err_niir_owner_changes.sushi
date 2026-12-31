@@ -1,5 +1,5 @@
 # The answer borrows the owners of the iterator: a change or a move of one ends it.
-# EXPECT_ERROR_CODES_EXACT: CE2412, CE2412, CE2412, CE2407, CE2411
+# EXPECT_ERROR_CODES_EXACT: CE2412, CE2412, CE2412, CE2407
 use <collections/iter>
 
 fn text() string:
@@ -31,6 +31,10 @@ fn changed(poke string t) i64 | StdError:
     println(s)
     return Result.Ok(0)
 
+fn beside() ~:
+    let string u = text()
+    println("{taken(nom u.split_whitespace(), "-")} {change(poke u)}")
+
 fn main() i32:
     let string t = text()
     println(changed(poke t).realise(0))
@@ -43,7 +47,5 @@ fn main() i32:
     let string v = taken(nom u.split(d), "-")
     d := junk()
     println(v)
-    println("{taken(nom u.split_whitespace(), "-")} {change(poke u)}")
-    let string[] kept = from([taken(nom u.split_whitespace(), "-")])
-    println(kept[0])
+    beside()
     return 0

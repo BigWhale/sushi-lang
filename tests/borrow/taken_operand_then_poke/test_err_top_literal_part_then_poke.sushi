@@ -1,0 +1,95 @@
+# A tuple literal and an array literal move their parts when the literal is built, after each
+# later part ran. A later part that takes `poke` of a local that a part moves would change
+# the value that moves, so each form is refused at the part, one time (CE2401).
+# EXPECT_ERROR_CODES_EXACT: CE2401, CE2401, CE2401, CE2401, CE2401, CE2401, CE2401, CE2401, CE2401, CE2401
+# EXPECT_STDERR_CONTAINS: test_err_top_literal_part_then_poke.sushi:37:28: error [CE2401]
+# EXPECT_STDERR_CONTAINS: test_err_top_literal_part_then_poke.sushi:42:26: error [CE2401]
+# EXPECT_STDERR_CONTAINS: test_err_top_literal_part_then_poke.sushi:47:28: error [CE2401]
+# EXPECT_STDERR_CONTAINS: test_err_top_literal_part_then_poke.sushi:52:35: error [CE2401]
+# EXPECT_STDERR_CONTAINS: test_err_top_literal_part_then_poke.sushi:57:28: error [CE2401]
+# EXPECT_STDERR_CONTAINS: test_err_top_literal_part_then_poke.sushi:62:24: error [CE2401]
+# EXPECT_STDERR_CONTAINS: test_err_top_literal_part_then_poke.sushi:67:11: error [CE2401]
+# EXPECT_STDERR_CONTAINS: test_err_top_literal_part_then_poke.sushi:71:24: error [CE2401]
+# EXPECT_STDERR_CONTAINS: test_err_top_literal_part_then_poke.sushi:76:19: error [CE2401]
+# EXPECT_STDERR_CONTAINS: test_err_top_literal_part_then_poke.sushi:81:36: error [CE2401]
+# EXPECT_STDERR_CONTAINS: changed here by a later operand, before the move
+struct Pair:
+    string a
+    string b
+
+struct Held:
+    (string, i32) t
+    i32 n
+
+fn modify(poke string x) i32:
+    x := "new".clone()
+    return 0
+
+extend string change(poke self) i32:
+    self := "new".clone()
+    return 0
+
+fn show((string, i32) t) ~:
+    println(t.0)
+
+fn tuple_part() ~:
+    let string s = "old".clone()
+    let (string, i32) t = (s, modify(poke s))
+    println(t.0)
+
+fn tuple_of_a_changed_field() ~:
+    let Pair p = Pair("a".clone(), "b".clone())
+    let (Pair, i32) t = (p, modify(poke p.a))
+    println(t.0.a)
+
+fn tuple_beside_a_poke_self() ~:
+    let string s = "old".clone()
+    let (string, i32) t = (s, s.change())
+    println(t.0)
+
+fn nested_change() ~:
+    let string s = "old".clone()
+    let (string, (i32, i32)) t = (s, (1, modify(poke s)))
+    println(t.0)
+
+fn dynamic_array() ~:
+    let string s = "old".clone()
+    let string[] t = from([s, modify(poke s).to_str()])
+    println(t[0])
+
+fn fixed_array() ~:
+    let string s = "old".clone()
+    let string[2] t = [s, modify(poke s).to_str()]
+    println(t[0])
+
+fn argument() ~:
+    let string s = "old".clone()
+    show((s, modify(poke s)))
+
+fn field() ~:
+    let string s = "old".clone()
+    let Held h = Held((s, modify(poke s)), 1)
+    println(h.t.0)
+
+fn destructure() ~:
+    let string s = "old".clone()
+    let (a, b) = (s, modify(poke s))
+    println("{a} {b}")
+
+fn two_moves() ~:
+    let string s = "old".clone()
+    let (string, i32, string) t = (s, modify(poke s), s)
+    println(t.0)
+
+fn main() i32:
+    tuple_part()
+    tuple_of_a_changed_field()
+    tuple_beside_a_poke_self()
+    nested_change()
+    dynamic_array()
+    fixed_array()
+    argument()
+    field()
+    destructure()
+    two_moves()
+    return 0

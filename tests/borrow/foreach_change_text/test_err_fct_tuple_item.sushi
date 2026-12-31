@@ -1,0 +1,11 @@
+# The parts of a tuple item are parts of the walk.
+# EXPECT_ERROR_CODES_EXACT: CE2412
+# EXPECT_STDERR_CONTAINS: "cannot mutate 'ps' while 'ps.iter()' borrows from it"
+# EXPECT_STDERR_LACKS: "'a' borrows from"
+fn main() i32:
+    let (string, string)[] ps = from([("a".concat(""), "b".concat(""))])
+    foreach((a, b) in ps.iter()):
+        ps.push(("c".concat(""), "d".concat("")))
+        println(a)
+        println(b)
+    return 0

@@ -18,23 +18,15 @@ from sushi_lang.semantics.shir import patterns as p
 from sushi_lang.semantics.shir.stmts import Bare, Ref
 from sushi_lang.semantics.typesys import BorrowMode
 
-from .regions import note_binder
-from .state import ANY_SLOT, BorrowState, HeldPlace, Place, record_owners
+
+from .kinds import BindingKind
+from .state import ANY_SLOT, BorrowState, Place
 
 if TYPE_CHECKING:
     from sushi_lang.semantics.shir.ids import LocalId
     from sushi_lang.semantics.shir.nodes import ShirBlock
 
     from . import BorrowChecker
-    from .state import Owner
-
-
-def release_binding_borrow(owner_state: Optional[BorrowState], binding: str) -> None:
-    """Drop one binding from the list of live `let`-borrows out of an owner."""
-    if owner_state is not None:
-        owner_state.binding_borrows = [
-            entry for entry in owner_state.binding_borrows if entry[0] != binding
-        ]
 
 
 def bare_binders(pattern: p.ShirPattern | p.PatBinding,
@@ -77,29 +69,24 @@ def bare_binders(pattern: p.ShirPattern | p.PatBinding,
 
 
 def declare_bare_binders(checker: 'BorrowChecker', binders: Iterable[tuple[LocalId, Span]],
-                         owners: Optional[dict[LocalId, tuple[Owner, ...]]] = None,
-                         body: Optional[ShirBlock] = None,
-                         frame: Optional[list[tuple[Owner, Owner]]] = None,
-                         places: Optional[dict[LocalId, tuple[HeldPlace, ...]]] = None) -> None:
-    """Declare each binder of an arm as a read-only view of its payload (CE2414).
+                         body: Optional[ShirBlock] = None) -> list[BorrowState]:
+    """Declare each binder of an arm as a read-only view of its payload (CE2414), and answer
+    the binders that view storage.
 
     The note of CE2414 points at the name of the variant or at the tuple pattern that binds
-    it, as on `main`. A binder of a payload that owns views the storage of its root: it
-    freezes the `owners` of the binder while it lives (CE2412), and it has a borrow region
-    over the statements of `body`, the arm (docs/design/ir.md 7.9). `frame` holds the
-    owners that the end of the arm releases, and `places` the places of each binder under
-    its owners.
+    it, as on `main`. A binder of a payload that owns views the storage of its root: the
+    caller records its loans (`state.record_loans`) and keeps them for SLIR
+    (`loans.keep_view`, docs/design/ir.md 7.9). With no `body` no binder is a view.
     """
+    views: list[BorrowState] = []
     for local, at in binders:
         ty = checker.local_type(local)
         state = BorrowState(name=checker.name_of(local), local=local, var_type=ty,
-                            is_borrowed_binding=True, bound_at_span=at)
+                            kind=BindingKind.MATCH_BINDER, bound_at_span=at)
         checker.declare(state)
         if body is not None and checker.types.type_class(ty) is TypeClass.MOVE:
-            record_owners(checker.borrow_state, state, (owners or {}).get(local, ()), at,
-                          checker._scope_binding_borrows[-1] if frame is None else frame,
-                          (places or {}).get(local, ()))
-            note_binder(checker, state, body)
+            views.append(state)
+    return views
 
 
 def binder_parts(pattern: p.ShirPattern | p.PatBinding) -> list[tuple[LocalId, Place]]:

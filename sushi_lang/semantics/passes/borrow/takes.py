@@ -7,7 +7,7 @@ the value as written: the marker is inert there.
 """
 
 from __future__ import annotations
-from typing import Optional, TYPE_CHECKING
+from typing import AbstractSet, Optional, TYPE_CHECKING
 
 from sushi_lang.internals import errors as er
 from sushi_lang.semantics.ownership import Ownership, Provenance, TypeClass
@@ -55,20 +55,25 @@ def take(checker: 'BorrowChecker', node: e.ShirExpr, root: e.LocalRef,
     inside a branch exactly as `f(nom s)` does.
     """
     from .consume import consume_named, decide
+    from .loans import place_of
     decision = decide(checker, node, Provenance.OWNED, TypeClass.MOVE)
-    consume_named(checker, root, Provenance.OWNED, place.loc, write=False)
+    consume_named(checker, root, Provenance.OWNED, place.loc, write=False,
+                  path=place_of(checker, place).fields)
     return decision
 
 
-def reject_marked_local(checker: 'BorrowChecker', statement: s.ShirStmt, errors: int) -> None:
+def reject_marked_local(checker: 'BorrowChecker', statement: s.ShirStmt, errors: int,
+                        moved: AbstractSet[object] = frozenset()) -> None:
     """CE2446 for a `Take` of a whole local, the value of a `let`, a destructure or a
     `return` (#1615). `errors` is the count of the errors before `statement`: a local that
-    the position cannot take has its own error, and that error is the one of the statement."""
+    the position cannot take has its own error, and that error is the one of the statement.
+    A local that a consuming use moved before the statement (`moved`) has the use after a move
+    of SLIR (CE2405)."""
     if not isinstance(statement, (s.Assign, s.Destructure, s.Return)):
         return
     value = statement.value
     if (not isinstance(value, e.Take) or not isinstance(value.place, e.LocalRef)
-            or checker.err.errors != errors):
+            or checker.err.errors != errors or value.place.local in moved):
         return
     name = checker.name_of(value.place.local)
     checker.err.emit_with(er.ERR.CE2446, value.loc, name=name) \

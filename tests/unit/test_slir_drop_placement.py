@@ -53,11 +53,13 @@ def test_a_moved_local_gets_no_drop():
     assert placement.close_scope(SPAN) == [_dead(2), _drop(1), _dead(1)]
 
 
-def test_a_second_move_of_a_moved_local_is_an_internal_error():
+def test_a_second_move_of_a_moved_local_changes_no_state():
+    """A program that CE2412 refuses can move a local in each round of a loop: the lowering
+    goes on, and the function goes to no verifier."""
     placement = _placement((1, True))
     placement.move(_l(1), SPAN)
-    with pytest.raises(InternalCompilerError):
-        placement.move(_l(1), SPAN)
+    placement.move(_l(1), SPAN)
+    assert placement.state().moved == frozenset({_l(1)})
 
 
 def test_the_function_exit_drops_each_scope_and_then_each_owned_parameter():
@@ -186,12 +188,12 @@ def test_a_rebind_of_an_unknown_local_reads_the_flag_and_sets_it():
     assert placement.close_scope(SPAN) == [_drop(1), _dead(2), _dead(1)]
 
 
-def test_a_move_of_an_unknown_local_is_an_internal_error():
+def test_a_move_of_an_unknown_local_changes_no_state():
     placement = _placement((1, True))
     placement.flag(_l(1), _l(2))
     placement.mark_unknown(_l(1))
-    with pytest.raises(InternalCompilerError):
-        placement.move(_l(1), SPAN)
+    placement.move(_l(1), SPAN)
+    assert placement.state().unknown == frozenset({_l(1)})
 
 
 def test_a_rebind_after_a_move_cancels_the_flag_write_of_the_move():
@@ -241,3 +243,31 @@ def test_a_back_edge_that_brings_another_state_changes_the_header():
     placement.drop_old_value(_l(1), SPAN)
     placement.drop_old_value(_l(3), SPAN)
     assert header.changed_by([placement.state()], placement.in_scope()) == (_l(1),)
+
+
+def _two_arms(move_in_first: bool, move_in_second: bool) -> DropPlacement:
+    placement = _placement((1, True))
+    placement.flag(_l(1), _l(2))
+    placement.flag_declared(_l(1), SPAN)
+    at_branch = placement.state()
+    arms = []
+    for moves in (move_in_first, move_in_second):
+        placement.restore(at_branch)
+        if moves:
+            placement.move(_l(1), SPAN)
+            assert placement.flush() == [_set(2, False)]
+        arms.append(placement.state())
+    assert placement.join(arms, placement.in_scope()) == ()
+    return placement
+
+
+def test_a_local_moved_on_no_path_gets_a_drop():
+    assert _two_arms(False, False).close_scope(SPAN) == [_drop(1), _dead(2), _dead(1)]
+
+
+def test_a_local_moved_on_some_paths_gets_a_drop_that_reads_its_flag():
+    assert _two_arms(True, False).close_scope(SPAN) == [_drop_if_set(1, 2), _dead(2), _dead(1)]
+
+
+def test_a_local_moved_on_every_path_gets_no_drop():
+    assert _two_arms(True, True).close_scope(SPAN) == [_dead(2), _dead(1)]

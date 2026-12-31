@@ -3,8 +3,10 @@
 A dataflow over the CFG gives each local, at each point, the set of states that the paths to
 that point can give it: uninit, live, moved or dropped, with the value of its drop flag for
 a local that a `DropIfSet` reads. A join takes the union. A read or a move of a local that a
-path moved is refused, and so is a read or a move of a local that holds no value on a path:
-before its first write, or after its `StorageLive` or its `StorageDead`. The `return` needs
+path moved is no rule here: it is the check of a move (`borrowck/moves.py`), which runs
+before the verifier and gives a diagnostic. A read or a move of a local that holds no value
+on a path is refused: before its first write, or after its `StorageLive` or its
+`StorageDead`, and so is a read after a drop. The `return` needs
 a value in `_0` on each path. An owning local must be moved or dropped exactly one time on
 each path from its write to the end of its storage, to a write over it, and to the
 `return`: a `DropIfSet` drops on the paths where its flag is true, and the paths where the
@@ -20,7 +22,9 @@ write, the storage or a drop of the root, or the end of the block, ends it. A ta
 whole root: at its end, each owning part of the root that the take does not move has a
 `Drop` in the block, of the part or of a part that holds it (`_missing_part`). A lent part
 of the answer of a step (the `peeks` of the iterator) owns nothing of its own, so it needs
-no `Drop`. The rule is read after each other rule of the dataflow.
+no `Drop`. The rule is read after each other rule of the dataflow. Before the dataflow, a
+`Copy` of an owning value into a local that gets a `Drop` is refused: it makes a second
+owner of one value (`_no_second_owner`).
 
 The structure check of `verify.py` runs first and gives the dataflow its facts (`Check`).
 
@@ -33,9 +37,8 @@ live locals, not with all the locals of the function.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Optional, TypeAlias
+from typing import TYPE_CHECKING, Callable, Iterable, Mapping, Optional, TypeAlias
 
-from sushi_lang.internals import errors as er
 from sushi_lang.internals.report import Span
 from sushi_lang.semantics.param_modes import Convention
 from sushi_lang.semantics.slir import constants as k
@@ -46,9 +49,11 @@ from sushi_lang.semantics.slir import terminators as tm
 from sushi_lang.semantics.slir.function import SlirBlock
 from sushi_lang.semantics.slir.ids import BlockId, LocalId
 from sushi_lang.semantics.slir.printer import show
+from sushi_lang.semantics.slir.rows import none, nothing, row_of
 from sushi_lang.semantics.slir.verify_rules import (
-    DROP_ONCE, IN_STORAGE, RETURN_SLOT, USE_AFTER_MOVE,
+    DROP_ONCE, IN_STORAGE, RETURN_SLOT, SECOND_OWNER,
 )
+from sushi_lang.semantics.slir.verify_values import copies_with_no_transfer
 from sushi_lang.semantics.typesys import (
     EnumType, IteratorType, StructType, deref_type, owns_resource,
 )
@@ -65,13 +70,43 @@ _State: TypeAlias = dict[int, _Configs]
 _NO_VALUE: _Configs = frozenset({(_UNINIT, _NO_FLAG)})
 
 
+def _no_second_owner(check: Check) -> None:
+    """A `Copy` of an owning value into a local that gets a `Drop` makes a second owner:
+    the two owners free one value (#1652). The carve-out is the carve-out of `OWNED_COPY`:
+    a `string` bound from a literal and a value of a named function own nothing, and the
+    lowering copies them (ir.md 7.9)."""
+    dropped = {stmt.place.id for block in check.function.blocks for stmt in block.statements
+               if isinstance(stmt, (st.Drop, st.DropIfSet)) and isinstance(stmt.place, p.Local)}
+    for block in check.function.blocks:
+        for stmt in block.statements:
+            if not (isinstance(stmt, st.Assign) and isinstance(stmt.place, p.Local)
+                    and stmt.place.id in dropped and isinstance(stmt.rvalue, r.Use)
+                    and isinstance(stmt.rvalue.operand, p.Copy)):
+                continue
+            ty = check.operand_type(stmt.rvalue.operand, stmt.span)
+            if not copies_with_no_transfer(ty) and owns_resource(ty, check.drops):
+                check.fail(SECOND_OWNER, f"{show(stmt.place)} takes a copy of the owning "
+                                         f"value {show(stmt.rvalue.operand.place)}, and "
+                                         f"{show(stmt.place)} gets a drop", stmt.span)
+
+
 def successors(term: tm.SlirTerminator) -> list[BlockId]:
-    if isinstance(term, tm.Goto):
-        return [term.target]
-    if isinstance(term, tm.SwitchInt):
-        targets = [target for _, target in term.targets]
-        return targets if term.otherwise is None else [*targets, term.otherwise]
-    return []
+    """The blocks that `term` can go to, in order."""
+    return list(row_of(SUCCESSORS, term, "successors")(term))
+
+
+def _of_switch(term: tm.SwitchInt) -> list[BlockId]:
+    targets = [target for _, target in term.targets]
+    return targets if term.otherwise is None else [*targets, term.otherwise]
+
+
+#: The row of each terminator class in `successors`. The `moves_reach` of a `Trap` is no
+#: successor: only the check of a move reads it.
+SUCCESSORS: Mapping[type, Callable[..., Iterable[BlockId]]] = {
+    tm.Goto: lambda term: (term.target,), tm.SwitchInt: _of_switch,
+    tm.Choice: lambda term: term.targets,
+    tm.Return: nothing, tm.Trap: nothing, tm.Unreachable: nothing,
+}
 
 
 @dataclass(slots=True)
@@ -93,6 +128,7 @@ class Flow:
         check = self.check
         for local, flag in check.guards.items():
             self.flagged[flag] = (*self.flagged.get(flag, ()), local)
+        _no_second_owner(check)
         self.lent = _lent_parts(check)
         self.tracked = frozenset(
             local.index for local in (*check.owning, *check.guards, *check.guards.values(),
@@ -130,11 +166,9 @@ class Flow:
         configs = dict(state)
         self.parts.clear()
         self.dropped_parts.clear()
-        for stmt in block.statements:
+        for node in (*block.statements, block.terminator):
             self.step += 1
-            self.statement(configs, stmt)
-        self.step += 1
-        self.terminator(configs, block.terminator)
+            row_of(FLOW, node, "Flow.through")(self, configs, node)
         for local in list(self.parts):
             self.end_take(local)
         return configs
@@ -155,48 +189,24 @@ class Flow:
 
     # -- the transfer --------------------------------------------------------------------
 
-    def statement(self, configs: _State, stmt: st.SlirStatement) -> None:
-        span = stmt.span
-        if isinstance(stmt, st.Assign):
-            for part in r.operands_of(stmt.rvalue):
-                self.operand(configs, part, span)
-            self.write(configs, stmt.place, span, stmt.rvalue)
-        elif isinstance(stmt, st.Call):
-            if isinstance(stmt.callee, st.Indirect):
-                self.operand(configs, stmt.callee.operand, span)
-            for operand, _ in stmt.args:
-                self.operand(configs, operand, span)
-            self.write(configs, stmt.dest, span, None)
-        elif isinstance(stmt, st.Drop) and isinstance(stmt.place,
-                                                 (p.Field, p.Index, p.Downcast, p.Global)):
-            self.read(configs, stmt.place, span)
-            root = p.root_of(stmt.place)
-            if isinstance(root, p.Local):
-                self.dropped_parts.setdefault(root.id, []).append(stmt.place)
-        elif isinstance(stmt, st.Drop):
-            self.drop(configs, self.check.dropped(stmt), span)
-        elif isinstance(stmt, st.DropIfSet):
-            self.drop_if_set(configs, self.check.dropped(stmt), stmt.flag, span)
-        elif isinstance(stmt, (st.StorageLive, st.StorageDead)):
-            self.storage(configs, stmt.local, span,
-                         "starts" if isinstance(stmt, st.StorageLive) else "ends")
-        elif isinstance(stmt, st.BeginBorrow):
-            self.read(configs, stmt.place, span)
-        elif isinstance(stmt, st.EndBorrow):
-            pass
-        else:
-            er.raise_internal_error("CE0000", span=span,
-                                    detail=f"the dataflow of the SLIR verifier has no row for "
-                                           f"the class {type(stmt).__name__}")
+    def assign(self, configs: _State, stmt: st.Assign) -> None:
+        for part in r.operands_of(stmt.rvalue):
+            self.operand(configs, part, stmt.span)
+        self.write(configs, stmt.place, stmt.span, stmt.rvalue)
 
-    def terminator(self, configs: _State, term: tm.SlirTerminator) -> None:
-        if isinstance(term, tm.SwitchInt):
-            self.operand(configs, term.operand, term.span)
-        elif isinstance(term, tm.Trap):
-            for arg in term.args:
-                self.operand(configs, arg, term.span)
-        elif isinstance(term, tm.Return):
-            self.leave(configs, term.span)
+    def call(self, configs: _State, stmt: st.Call) -> None:
+        if isinstance(stmt.callee, st.Indirect):
+            self.operand(configs, stmt.callee.operand, stmt.span)
+        for operand, _ in stmt.args:
+            self.operand(configs, operand, stmt.span)
+        self.write(configs, stmt.dest, stmt.span, None)
+
+    def switch(self, configs: _State, term: tm.SwitchInt) -> None:
+        self.operand(configs, term.operand, term.span)
+
+    def trap(self, configs: _State, term: tm.Trap) -> None:
+        for arg in term.args:
+            self.operand(configs, arg, term.span)
 
     def operand(self, configs: _State, part: p.Operand | p.Place,
                 span: Span) -> None:
@@ -228,10 +238,8 @@ class Flow:
         states = {state for state, _ in configs[local.index]}
         if _UNINIT in states:
             self.violate(IN_STORAGE, f"{what} where _{local.index} holds no value", span)
-        if _MOVED in states:
-            self.violate(USE_AFTER_MOVE, f"{what} after a move of _{local.index}", span)
         if _DROPPED in states:
-            self.violate(USE_AFTER_MOVE, f"{what} after a drop of _{local.index}", span)
+            self.violate(DROP_ONCE, f"{what} after a drop of _{local.index}", span)
 
     def move(self, configs: _State, place: p.Place, span: Span) -> None:
         local = self.root(configs, place, span)
@@ -286,13 +294,21 @@ class Flow:
         for guarded in self.flagged.get(flag, ()):
             configs[guarded.index] = frozenset((s, value) for s, _ in configs[guarded.index])
 
-    def drop(self, configs: _State, local: LocalId, span: Span) -> None:
+    def drop(self, configs: _State, stmt: st.Drop) -> None:
+        span = stmt.span
+        if isinstance(stmt.place, (p.Field, p.Index, p.Downcast, p.Global)):
+            self.read(configs, stmt.place, span)
+            root = p.root_of(stmt.place)
+            if isinstance(root, p.Local):
+                self.dropped_parts.setdefault(root.id, []).append(stmt.place)
+            return
+        local = self.check.dropped(stmt)
         states = {s for s, _ in configs[local.index]}
         if self.borrowed(local) or _LENT in states:
             self.violate(DROP_ONCE, f"drops the parameter _{local.index}, which the function "
                                     f"borrows", span)
         if _MOVED in states:
-            self.violate(USE_AFTER_MOVE, f"drops _{local.index} after a move", span)
+            self.violate(DROP_ONCE, f"drops _{local.index} after a move", span)
         if _DROPPED in states:
             self.violate(DROP_ONCE, f"drops _{local.index} two times", span)
         if _UNINIT in states:
@@ -300,8 +316,8 @@ class Flow:
         self.end_take(local)
         _relabel(configs, local, _DROPPED)
 
-    def drop_if_set(self, configs: _State, local: LocalId, flag: LocalId,
-                    span: Span) -> None:
+    def drop_if_set(self, configs: _State, stmt: st.DropIfSet) -> None:
+        local, flag, span = self.check.dropped(stmt), stmt.flag, stmt.span
         after = set()
         for state, value in configs[local.index]:
             if value not in (_TRUE, _FALSE):
@@ -317,9 +333,10 @@ class Flow:
         self.end_take(local)
         configs[local.index] = frozenset(after)
 
-    def storage(self, configs: _State, local: LocalId, span: Span,
-                verb: str) -> None:
+    def storage(self, configs: _State, stmt: st.StorageLive | st.StorageDead) -> None:
         """`StorageLive` and `StorageDead`: each leaves the local with no value."""
+        local, span = stmt.local, stmt.span
+        verb = "starts" if isinstance(stmt, st.StorageLive) else "ends"
         if local in self.check.owning and any(s == _LIVE for s, _ in configs[local.index]):
             self.violate(DROP_ONCE, f"{verb} the storage of _{local.index} while it holds a "
                                     f"value", span)
@@ -327,10 +344,11 @@ class Flow:
         _relabel(configs, local, _UNINIT)
         self.set_flag(configs, local, _UNSET)
 
-    def leave(self, configs: _State, span: Span) -> None:
+    def leave(self, configs: _State, term: tm.Return) -> None:
         """The `return`: no owning local holds a value, except `_0` and an `Inout` parameter,
         which must hold one, and a `Guaranteed` parameter that holds the value of the caller.
         `_0` holds a value on every path."""
+        span = term.span
         for local in sorted(self.check.owning):
             if local.index == 0 or self.borrowed(local):
                 continue
@@ -362,6 +380,15 @@ class Flow:
         """Whether `local` is an `InGuaranteed` parameter: a view of the place of the
         caller."""
         return self.check.conventions.get(local) is Convention.IN_GUARANTEED
+
+
+#: The row of each class in the dataflow of the verifier (`Flow.through`).
+FLOW: Mapping[type, Callable[..., None]] = {
+    st.Assign: Flow.assign, st.Call: Flow.call, st.Drop: Flow.drop,
+    st.DropIfSet: Flow.drop_if_set, st.StorageLive: Flow.storage, st.StorageDead: Flow.storage,
+    st.BeginBorrow: none, tm.SwitchInt: Flow.switch, tm.Trap: Flow.trap, tm.Return: Flow.leave,
+    tm.Goto: none, tm.Choice: none, tm.Unreachable: none,
+}
 
 
 def _relabel(configs: _State, local: LocalId, state: str) -> None:
@@ -417,8 +444,10 @@ def _named(stmt: st.SlirStatement) -> list[int]:
         dest = stmt.place if isinstance(stmt, st.Assign) else stmt.dest
         if not isinstance(dest, p.Local):
             named.extend(_read_locals(dest))
-    elif isinstance(stmt, (st.Drop, st.BeginBorrow)):
+    elif isinstance(stmt, st.Drop):
         named.extend(_read_locals(stmt.place))
+    elif isinstance(stmt, st.BeginBorrow):
+        named.extend(index for loan in stmt.loans for index in _read_locals(loan))
     elif isinstance(stmt, st.DropIfSet):
         named.extend((*_read_locals(stmt.place), stmt.flag.index))
     return named

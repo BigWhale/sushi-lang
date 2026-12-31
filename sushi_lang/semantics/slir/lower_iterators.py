@@ -30,11 +30,12 @@ from sushi_lang.semantics.generics.iterators import item_parts, lends_a_part, pr
 from sushi_lang.semantics.generics.type_display import display_type
 from sushi_lang.semantics.method_effects import CURSOR_NEXT
 from sushi_lang.semantics.param_modes import Convention
+from sushi_lang.semantics.places import Step, walk_place
 from sushi_lang.semantics.shir import exprs as e
 from sushi_lang.semantics.shir import stmts as s
 from sushi_lang.semantics.shir.callee import Builtin, Method
 from sushi_lang.semantics.shir.loop_kind import (
-    HASHMAP_VIEWS, Cursor, HashMapCursor, IteratorValue, Protocol)
+    HASHMAP_VIEWS, Cursor, HashMapCursor, IteratorValue, Keys, Protocol)
 from sushi_lang.semantics.slir import lower_aggregate as agg
 from sushi_lang.semantics.slir import lower_arrays as arrays
 from sushi_lang.semantics.slir import lower_calls as calls
@@ -43,6 +44,7 @@ from sushi_lang.semantics.slir import lower_views as views
 from sushi_lang.semantics.slir import places as p
 from sushi_lang.semantics.slir import rvalues as r
 from sushi_lang.semantics.slir import statements as st
+from sushi_lang.semantics.slir.function import Walk
 from sushi_lang.semantics.typesys import (
     BuiltinType, EnumType, FunctionType, IteratorType, PointerType, Type, deref_type,
 )
@@ -69,6 +71,21 @@ def loop(low: Lowering, stmt: s.Loop) -> None:
         ctl.loop(low, stmt)
 
 
+def _record_walk(low: Lowering, stmt: s.Loop, source: s.Items,
+                 view: Optional[p.Place]) -> None:
+    """Record the walk of `stmt` (`Walk`), which reads `view` on each round."""
+    def crosses(call: e.ShirExpr) -> bool:
+        resolved = low.typeck.callee_of(call.shir_id)
+        return resolved is not None and isinstance(resolved.callee, Builtin)
+
+    root = walk_place(source.iterable, Step.MEMBER | Step.INDEX | Step.TRY | Step.CALL,
+                      crosses_call=crosses).node
+    read = (low.ids[root.local], root.loc) if (
+        isinstance(root, e.LocalRef) and root.local in low.ids) else None
+    low.walks.append(Walk(view.id if isinstance(view, p.Local) else None, stmt.loc,
+                          stmt.body.loc, source.iterable.loc, read))
+
+
 def _producer(low: Lowering, iterable: e.ShirExpr) -> Builtin:
     """The callee row of the producer of a direct walk."""
     resolved = low.typeck.callee_of(iterable.shir_id)
@@ -84,10 +101,19 @@ def _container(low: Lowering, producer: Builtin) -> p.Place:
 
 
 def _cursor(low: Lowering, stmt: s.Loop, source: s.Items) -> None:
-    """`Len` into a local, then the shape of a counted loop."""
+    """`Len` into a local, then the shape of a counted loop. The local of the length is
+    in a region over the container (or the owners of a view): each round reads it, and a
+    change that moves the storage of the container makes it stale."""
     producer = _producer(low, source.iterable)
     base = _container(low, producer)
     count = arrays.length_of(low, base, low.type_of(producer.recv), stmt.loc)
+    if isinstance(count, p.Copy) and isinstance(count.place, p.Local):
+        root = p.root_of(base)
+        viewed = isinstance(root, p.Local) and low.locals[root.id.index].view
+        low.emit(low.placement.begin_region(
+            count.place.id, views.owners_of(low, base) if viewed else [base], stmt.loc,
+            spine=True))
+    _record_walk(low, stmt, source, count.place if isinstance(count, p.Copy) else None)
     ctl.counted_walk(low, stmt, count, lambda at: _binds(source, p.Index(base, at)))
 
 
@@ -103,14 +129,24 @@ def _binds(source: s.Items, element: p.Place) -> tuple[ctl.Binds, ...]:
 
 def _map_cursor(low: Lowering, stmt: s.Loop, source: s.Items, kind: HashMapCursor) -> None:
     """The hidden cursor, then a header that steps it and switches on the tag of the answer,
-    the body, which binds the payload, and the exit. The blocks are made in the order
+    the body, which binds the payload, and the exit. A key of a walk of `.keys()` is in a
+    region over the keys of the map (`KEY_SLOT`): a write of a value slot reaches no key. The
+    cursor is in a region over the map, as the length of a `Cursor` walk is: a change that
+    moves the storage of the map makes it stale (#956). The blocks are made in the order
     header, body, the block of the tag on the `None` edge, exit."""
     span = stmt.loc
     producer = _producer(low, source.iterable)
     owner = _container(low, producer)
     answer, some = _step_answer(low, source, span)
     stepped = _step_local(low, answer, True, owner, span)
+    if isinstance(kind.view, Keys):
+        low.walk_owners[stepped] = p.Index(low.walk_owners[stepped], p.KEY_SLOT)
     cursor = low.temporary(r.Use(ctl.i64(0)), BuiltinType.I64, span)
+    root = p.root_of(owner)
+    viewed = isinstance(root, p.Local) and low.locals[root.id.index].view
+    low.emit(low.placement.begin_region(
+        cursor, views.owners_of(low, owner) if viewed else [owner], span, spine=True))
+    _record_walk(low, stmt, source, p.Local(cursor))
     method = replace(producer.method, name=f"{CURSOR_NEXT}{kind.view.name}")
     step = _header_step(low, stmt, stepped, st.Builtin(method, ()), (
         (p.Copy(owner), Convention.IN_GUARANTEED),
@@ -144,13 +180,15 @@ class _Step:
 
 
 def _header_step(low: Lowering, stmt: s.Loop, stepped: LocalId, callee: st.SlirCallee,
-                 args: tuple[tuple[p.Operand, Convention], ...]) -> _Step:
-    """The header, which calls the step into `stepped` and reads the tag of its answer."""
+                 args: tuple[tuple[p.Operand, Convention], ...],
+                 vars_changed: tuple[tuple[p.Place, bool], ...] = ()) -> _Step:
+    """The header, which calls the step into `stepped` and reads the tag of its answer. The
+    step of a walk of a value can change a `var` (`vars_changed`, the row of the walk)."""
     span = stmt.loc
     header = ctl.enter_header(low, stmt)
     state = ctl.header_state(low, stmt)
     low.placement.open_statement()
-    low.emit([st.Call(p.Local(stepped), callee, args, span)])
+    low.emit([st.Call(p.Local(stepped), callee, args, span, vars_changed=vars_changed)])
     tag = low.temporary(r.Discriminant(p.Local(stepped)), BuiltinType.I32, span)
     low.placement.detach(tag)
     low.emit(low.placement.close_scope(span))
@@ -298,6 +336,7 @@ def _value_walk(low: Lowering, stmt: s.Loop, source: s.Items,
     tag on the `None` edge, exit."""
     span = stmt.loc
     iterator = _walked_iterator(low, stmt, source.iterable)
+    _record_walk(low, stmt, source, iterator)
     target: st.SlirCallee
     owned_parts: tuple[tuple[int, Type], ...] = ()
     if isinstance(kind, Protocol):
@@ -315,7 +354,8 @@ def _value_walk(low: Lowering, stmt: s.Loop, source: s.Items,
     takes_item = low.owns(item) and not peeks
     stepped = _step_local(low, answer, low.owns(item) and not takes_item and not owned_parts,
                           iterator, span)
-    step = _header_step(low, stmt, stepped, target, args)
+    step = _header_step(low, stmt, stepped, target, args, views.var_change_places(
+        low, low.answers.ownership.var_changes_of(source.iterable.shir_id), span))
     if takes_item or owned_parts:
         step.done.statements.append(low.placement.drop_step(stepped, span))
     payload: p.Place = p.Field(p.Downcast(p.Local(stepped), "Some"), 0)

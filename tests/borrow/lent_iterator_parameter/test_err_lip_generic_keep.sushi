@@ -1,6 +1,6 @@
 # A generic function that keeps its `nom T` parameter cannot take a lent iterator. The call
 # refuses it, and the help for a lent iterator parameter does not show.
-# EXPECT_ERROR_CODES_EXACT: CE2411
+# EXPECT_ERROR_CODES_EXACT: CE2449
 # EXPECT_STDERR_LACKS: can hold an iterator that borrows the caller's storage
 use <collections/iter>
 

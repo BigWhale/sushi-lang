@@ -7,10 +7,11 @@ answer into the operand.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
-from typing import TypeAlias
+from dataclasses import dataclass, field
+from typing import Optional, TypeAlias
 
-from sushi_lang.semantics.slir.constants import Constant
+from sushi_lang.internals.report import Span
+from sushi_lang.semantics.slir.constants import Constant, Str
 from sushi_lang.semantics.slir.ids import LocalId
 from sushi_lang.semantics.typesys import Type
 
@@ -72,14 +73,22 @@ Place: TypeAlias = Local | Global | Static | Field | Capture | Index | Downcast 
 
 @dataclass(frozen=True, slots=True)
 class Copy:
-    """The value is plain, or the source is a borrow."""
+    """The value is plain, or the source is a borrow. `span` is where the source writes the
+    operand, for a diagnostic only: it takes no part in the identity of the operand."""
     place: Place
+    span: Optional[Span] = field(default=None, compare=False)
 
 
 @dataclass(frozen=True, slots=True)
 class Move:
-    """Ownership goes to the reader; the source is dead after it."""
+    """Ownership goes to the reader; the source is dead after it. For a diagnostic only, and
+    in no part of the identity of the operand: `span` is where the source writes the
+    operand, `statement` the span of the source statement that holds it, and `method` the
+    `nom self` method that takes it as its receiver."""
     place: Place
+    span: Optional[Span] = field(default=None, compare=False)
+    statement: Optional[Span] = field(default=None, compare=False)
+    method: Optional[str] = field(default=None, compare=False)
 
 
 @dataclass(frozen=True, slots=True)
@@ -90,19 +99,33 @@ class Const:
 Operand: TypeAlias = Copy | Move | Const
 
 
+#: The index of a place that the check of a view reads (`borrowck/`) and that no code reads:
+#: any element of a container, and any key of a map. The two are disjoint: a write of a value
+#: slot of a map reaches no key (ir.md 8.6).
+ANY_SLOT = Const(Str(b"[]"))
+KEY_SLOT = Const(Str(b"[key]"))
+
+
 def root_of(place: Place, *, keep_fields: bool = False) -> Place:
     """The local, the `var`, the constant or the capture that holds `place`. A capture is a
     place of its own: a borrow of one capture is no borrow of another. With `keep_fields`,
     the field place: the root and its fields, to the first step that is no field (an
     element, a downcast or a deref reads as any part of its base). A region keeps its owner
     as a field place (ir.md 8.6), as `borrow` keeps the field path of a change
-    (`reads.field_path`)."""
+    (`Place.fields` of the borrow pass)."""
     kept = place
     while isinstance(place, (Field, Index, Downcast, Deref)) and not isinstance(place, Capture):
         if not isinstance(place, Field):
             kept = place.base
         place = place.base
     return kept if keep_fields else place
+
+
+def in_an_element(place: Place) -> bool:
+    """Whether `place` is an element or a part of one: a view of the storage of its array."""
+    if isinstance(place, Index):
+        return True
+    return isinstance(place, (Field, Downcast, Deref)) and in_an_element(place.base)
 
 
 def locals_read(place: Place) -> tuple[LocalId, ...]:

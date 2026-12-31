@@ -1,0 +1,23 @@
+# EXPECT_ERROR_CODES_EXACT: CE0107, CE2405
+#
+# The body of the method `half` of `Pair` can reach its end with no `return` (CE0107). This is
+# a fault of that body only, so `main`, which uses `Pair` and does not call `half`, lowers,
+# and its use after a move is reported.
+
+struct Pair:
+    i32 n
+
+extend Pair half() i32:
+    let i32 a = self.n
+    println(a)
+
+fn eat(nom string text) ~:
+    println(text)
+
+fn main() i32:
+    let Pair p = Pair(n: 1)
+    println(p.n)
+    let string s = "a {1}"
+    eat(nom s)
+    println(s)
+    return 0

@@ -45,8 +45,8 @@ def global_ref(low: Lowering, ref: e.GlobalRef) -> Value:
 
 
 def owner_place(low: Lowering, symbol: str, span: Span) -> p.Global:
-    """The `Global` of an owner of a region row of `borrow`, which names a `var` by the
-    symbol of its global."""
+    """The `Global` of a `var` that a row of `borrow` names as an owner, by the symbol of
+    its global."""
     ty = low.typeck.global_type(symbol)
     if ty is None:
         er.raise_internal_error("CE0000", span=span,

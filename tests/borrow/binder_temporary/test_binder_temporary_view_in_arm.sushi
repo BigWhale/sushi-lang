@@ -1,0 +1,43 @@
+# A name of a `match` and an item of a `foreach` that read a temporary: a view of each one
+# that is used only in the arm or in the loop is legal. The temporary lives until the end of
+# the `match` or of the loop.
+# EXPECT_STDOUT_EXACT: "bob\nbo\nx\nbob:x\nbo\neve\nbo\nev\nbo\nev\nzed\nzed\n"
+# EXPECT_NO_LEAKS: true
+use <collections/iter>
+
+fn pick(string[] a, string[] b) peek string:
+    if (a.len() > 5):
+        return a[0]
+    return b[0]
+
+fn make() string[]:
+    return from(["bob:x".concat(""), "eve".concat("")])
+
+fn main() i32:
+    let string[] w = from(["ann:y".concat("")])
+    match pick(w, make()).split_once(":"):
+        Maybe.Some((k, v)) ->
+            let string s = k
+            let string t = s[0..2]
+            println(s)
+            println(t)
+            println(v.trim())
+        Maybe.None -> println("none")
+    foreach(x in make().iter()):
+        let string s = x
+        if (s.len() > 3):
+            println(s)
+            println(s[0..2])
+        else:
+            println(x.trim())
+    foreach(y in make().iter().skip(0)):
+        let string s = y
+        println(s[0..2])
+    foreach(peek p in make().iter()):
+        let string t = p
+        println(t[0..2])
+    foreach(poke q in make().iter()):
+        q := "zed".concat("")
+        let string u = q
+        println(u)
+    return 0

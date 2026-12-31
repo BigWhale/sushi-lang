@@ -1,0 +1,41 @@
+# A view of a part of a whole view reads the storage of the name behind the whole view
+# (ruling R1). A change of another place of that name, or a change after the last use of
+# the view, stays legal.
+# EXPECT_STDOUT_EXACT: "ab\nann\nann\nbob\n"
+# EXPECT_NO_LEAKS: true
+struct H:
+    string s
+    string t
+
+fn make() H:
+    return H(s: "ab".repeat(1), t: "cd".repeat(1))
+
+fn through_a_reference() ~:
+    let H h = make()
+    let peek H r = h
+    let string v = r.s
+    h.t := "zz".repeat(2)
+    println(v)
+
+fn through_a_binder() ~:
+    let string[] xs = from(["ann".concat(""), "bob".concat("")])
+    match xs.get(0):
+        Maybe.Some(x) ->
+            let string v = x
+            println(v)
+            xs.push("cy".concat(""))
+        Maybe.None -> println("none")
+
+fn through_an_item() ~:
+    let string[] xs = from(["ann".concat(""), "bob".concat("")])
+    let string[] ys = from(["cy".concat("")])
+    foreach(w in xs.iter()):
+        let string v = w
+        ys.push("dee".concat(""))
+        println(v)
+
+fn main() i32:
+    through_a_reference()
+    through_a_binder()
+    through_an_item()
+    return 0

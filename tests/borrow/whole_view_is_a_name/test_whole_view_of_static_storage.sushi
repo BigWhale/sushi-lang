@@ -1,0 +1,38 @@
+# A constant lives for the whole run, so an iterator over it and a view of it borrow no
+# temporary, and a function with a `peek` return can give them back (issue #1659). A view of
+# the whole of a lent iterator is another name for it (ruling R1): its clone reads the
+# storage of the source, and the return is legal.
+# EXPECT_STDOUT_EXACT: "t\n3\nt\n1\n2\n3\nt\n5\n6\n"
+# EXPECT_NO_LEAKS: true
+use <collections/iter>
+
+const i32[3] K = [1, 2, 3]
+
+struct R:
+    i32[2] a
+    string n
+
+fn walk(peek string s) peek Iterator@(i32):
+    println(s)
+    return K.iter()
+
+fn part(peek string s) peek i32[]:
+    println(s)
+    return K[1..3]
+
+fn cloned(peek R r) peek Iterator@(i32):
+    println(r.n)
+    let Iterator@(i32) it = r.a.iter()
+    let peek Iterator@(i32) j = it
+    let peek Iterator@(i32) k = j
+    return k.clone()
+
+fn main() i32:
+    let string t = "t".concat("")
+    println(part(peek t)[1])
+    foreach(i in walk(peek t)):
+        println(i)
+    let R r = R([5, 6], t)
+    foreach(i in cloned(peek r)):
+        println(i)
+    return 0

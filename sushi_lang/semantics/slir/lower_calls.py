@@ -12,6 +12,7 @@ its types only.
 """
 from __future__ import annotations
 
+from dataclasses import replace
 from functools import partial
 from typing import TYPE_CHECKING, Optional
 
@@ -22,8 +23,8 @@ from sushi_lang.semantics.generics.primitives import FLOOR_DIVISION_METHODS
 from sushi_lang.semantics.generics.iterators import (
     ITERATOR_BASE, NEXT, answers_an_iterator, is_lazy_adapter, produces_an_iterator)
 from sushi_lang.semantics.method_effects import (
-    CONTRACT_FAMILIES, ITERATOR_FAMILY, PRIMITIVE_FAMILY, answers_view, is_string_get,
-    receiver_convention)
+    CONTRACT_FAMILIES, ITERATOR_FAMILY, PRIMITIVE_FAMILY, answers_view, effect_of,
+    is_string_get, receiver_convention)
 from sushi_lang.semantics.param_modes import Convention
 from sushi_lang.semantics.shir import exprs as e
 from sushi_lang.semantics.shir.callee import (
@@ -76,7 +77,10 @@ def call(low: Lowering, node: e.Call) -> Value:
                                     detail="an Iterator.new with no next() reached SLIR")
         return iters.new_value(low, node, next_row, callee(low, node, next_row))
     target = callee(low, node, resolved)
-    value = CallValue(target, receiver(low, resolved.callee, node) + arguments(low, node, resolved))
+    value = CallValue(target, receiver(low, resolved.callee, node) + arguments(low, node, resolved),
+                      views.var_change_places(
+                          low, low.answers.ownership.var_changes_of(node.shir_id), node.loc),
+                      destroys_receiver=_destroys_receiver(low, resolved.callee))
     if isinstance(resolved.callee, Builtin) and divides(resolved.callee):
         division.check_division(low, value.args[0][0], value.args[1][0], low.type_of(node),
                                 node.loc)
@@ -91,7 +95,25 @@ def call(low: Lowering, node: e.Call) -> Value:
             and not answers_an_iterator(low.type_of(node))):
         return views.view_of_answer(low, node, value, sources,
                                     isinstance(resolved.callee, Method))
+    if sources is not None and answers_an_iterator(low.type_of(node)):
+        return replace(value, lent_owners=_walked_by_the_answer(
+            low, node, value, sources, isinstance(resolved.callee, Method)))
     return value
+
+
+def _walked_by_the_answer(low: Lowering, node: e.Call, value: CallValue,
+                          sources: tuple[int, ...], method: bool) -> tuple[p.Place, ...]:
+    """The owners that a lent iterator which a call answers walks: the owners of its
+    sources, and of each lent iterator that the call takes (a `nom Iterator@(T)` parameter),
+    which the answer can hold."""
+    owners = views.view_of_answer(low, node, value, sources, method).owners
+    offset = 1 if method else 0
+    taken = [value.args[at + offset][0] for at in sorted(low.typeck.lent_positions_of(node.shir_id))
+             if at + offset < len(value.args)]
+    return tuple(dict.fromkeys((*owners, *(
+        owner for operand in taken
+        if isinstance(operand, p.Move) and isinstance(operand.place, p.Local)
+        for owner in low.owners_of_a_lent(operand.place.id)))))
 
 
 def divides(callee: Builtin) -> bool:
@@ -125,15 +147,39 @@ def receiver(low: Lowering, callee: Callee,
         if viewed is not None:
             return ((viewed, receiver_convention(callee.method)),)
     if isinstance(callee, Builtin) and callee.method.family in CONTRACT_FAMILIES:
-        return ((_by_convention(low, callee.recv, Convention.GUARANTEED, node.args),
+        return ((_by_convention(low, callee.recv, Convention.GUARANTEED, node.args, node),
                  Convention.GUARANTEED),)
+    later = [arg.value for arg in node.args]
     if isinstance(callee, Builtin):
-        return ((low.operand(callee.recv, in_place=True),
-                 receiver_convention(callee.method)),)
+        convention = receiver_convention(callee.method)
+        operand = _taken_by(low, callee.recv, low.operand(callee.recv, in_place=True),
+                            callee.method.name)
+        return ((agg.held_receiver(low, callee.recv, operand, convention, later,
+                                   built_in=True), convention),)
     if isinstance(callee, Method):
-        return ((_by_convention(low, callee.recv, callee.receiver, node.args),
-                 callee.receiver),)
+        operand = _taken_by(low, callee.recv,
+                            _by_convention(low, callee.recv, callee.receiver, node.args, node),
+                            low.decls.name_of(callee.decl).rpartition(".")[2])
+        return ((agg.held_receiver(low, callee.recv, operand, callee.receiver, later,
+                                   built_in=False), callee.receiver),)
     return ()
+
+
+def _destroys_receiver(low: Lowering, callee: Callee) -> bool:
+    """A `destroy` method that the program declares (an extension or a perk method), called
+    on a whole local with a `poke self` receiver. A `peek self` method only reads it."""
+    return (isinstance(callee, Method) and isinstance(callee.recv, e.LocalRef)
+            and callee.receiver is Convention.INOUT
+            and low.decls.name_of(callee.decl).rpartition(".")[2] == "destroy")
+
+
+def _taken_by(low: Lowering, recv: e.ShirExpr, operand: p.Operand, method: str) -> p.Operand:
+    """A receiver that a `nom self` method takes names the method, for the text of a use
+    after the move (CE2435). An iterator receiver is taken as a `nom` argument is: it can
+    hold a lent iterator, which the callee takes whole (CE2405)."""
+    if not isinstance(operand, p.Move) or answers_an_iterator(deref_type(low.type_of(recv))):
+        return operand
+    return replace(operand, method=method)
 
 
 def callee(low: Lowering, node: e.Call, resolved: ResolvedCall) -> st.SlirCallee:
@@ -222,12 +268,23 @@ def argument(low: Lowering, node: e.Call, index: int,
     viewed = arrays.lent(low, arg.value)
     if viewed is not None:
         return viewed, convention
-    operand = _by_convention(low, arg.value, convention, node.args[index + 1:])
+    operand = _by_convention(low, arg.value, convention, node.args[index + 1:], node)
     if convention is Convention.OWNED and _writes_a_place(low, node):
         operand = agg.read_out_of_view(low, arg.value, operand)
     if low.typeck.is_index_position(arg.value.shir_id):
         operand = widen_index(low, operand, low.type_of(arg.value), arg.value.loc)
     return operand, convention
+
+
+def _reads_while_it_writes(low: Lowering, node: e.Call) -> bool:
+    """Whether the callee can read an argument after it writes a place through an `Inout`
+    operand: a user function, and a built-in method that grows its receiver from a borrowed
+    source (`bulk_writes`). Any other built-in method reads its arguments first."""
+    resolved = low.typeck.callee_of(node.shir_id)
+    target = None if resolved is None else resolved.callee
+    if isinstance(target, Builtin):
+        return effect_of(target.method.name).bulk_writes and _writes_a_place(low, node)
+    return _writes_a_place(low, node)
 
 
 def _writes_a_place(low: Lowering, node: e.Call) -> bool:
@@ -242,12 +299,18 @@ def _writes_a_place(low: Lowering, node: e.Call) -> bool:
 
 
 def _by_convention(low: Lowering, value: e.ShirExpr, convention: Convention,
-                   later: list[e.Arg]) -> p.Operand:
+                   later: list[e.Arg], node: e.Call) -> p.Operand:
     """The operand of an argument: by address where it is, else by value, read before
-    each later argument that can call (`settled`)."""
+    each later argument that can call (`settled`), or in a view local when the call writes a
+    place through another operand (`read_beside_a_writer`) or changes its `var`
+    (`read_by_a_changing_call`)."""
+    changed = frozenset(row.symbol for row in low.answers.ownership.var_changes_of(node.shir_id))
     if convention.by_address:
         return low.operand(value, in_place=True)
-    return agg.settled(low, value, low.operand(value), [arg.value for arg in later])
+    operand = agg.settled(low, value, low.operand(value), [arg.value for arg in later])
+    if _reads_while_it_writes(low, node):
+        operand = agg.read_beside_a_writer(low, value, operand)
+    return agg.read_by_a_changing_call(low, value, operand, changed)
 
 
 def interp(low: Lowering, node: e.Interp) -> Value:
@@ -263,10 +326,13 @@ def interp(low: Lowering, node: e.Interp) -> Value:
             types.append(BuiltinType.STRING)
         else:
             later = [each for each in node.parts[index + 1:] if not isinstance(each, str)]
-            args.append((agg.settled(low, part, low.operand(part), later),
+            operand = low.operand(part, in_place=agg.any_calls(low, later))
+            args.append((agg.settled(low, part, operand, later, read_at_the_end=True),
                          Convention.GUARANTEED))
             types.append(display_type(low, node.shir_id, index, part.loc))
-    return CallValue(st.Builtin(Intrinsic("interp"), tuple(types)), tuple(args))
+    return CallValue(st.Builtin(Intrinsic("interp"), tuple(types)), tuple(args),
+                     views.var_change_places(
+                          low, low.answers.ownership.var_changes_of(node.shir_id), node.loc))
 
 
 def display_type(low: Lowering, node: ShirId, part: int, span: Span) -> Type:

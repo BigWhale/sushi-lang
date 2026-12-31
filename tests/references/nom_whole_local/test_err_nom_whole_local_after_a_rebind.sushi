@@ -1,0 +1,14 @@
+# A rebind after a move gives the local a new value, so a later `nom` on the whole local is
+# the marker with no meaning again (CE2446), not a use after a move.
+# EXPECT_ERROR_CODES_EXACT: CE2446
+
+fn eat(nom string[] s) ~:
+    println(s.len())
+
+fn main() i32:
+    let string[] s = from(["a{1}"])
+    eat(nom s)
+    s := from(["b{1}"])
+    let string[] t = nom s
+    println(t.len())
+    return 0

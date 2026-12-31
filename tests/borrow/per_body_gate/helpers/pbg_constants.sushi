@@ -1,0 +1,2 @@
+public const i8 HB = a'\xc8'
+public const i8 HA = HB

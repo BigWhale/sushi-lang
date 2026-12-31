@@ -1,0 +1,14 @@
+# A call that takes the owner by `poke` in an `if` ends the `let peek` binding.
+# EXPECT_STDOUT_EXACT: "ann\nann\n"
+fn grow(poke string[] a) ~:
+    a.push("c".concat(""))
+
+fn main() i32:
+    let string[] a = from(["ann".concat(""), "bob".concat("")])
+    let peek string v = a[0]
+    println(v)
+    if (a.len() > 1):
+        grow(poke a)
+    let poke string w = a[0]
+    println(w)
+    return 0

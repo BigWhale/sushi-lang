@@ -181,57 +181,58 @@ fn main() -> i32 {
     let _54: string
     let _55: i32
     let _56: string                        // first
-    let _57: string
-    let _58: i32
-    let _59: string
+    let _57: string view
+    let _58: string
+    let _59: i32
     let _60: string
-    let _61: ~
-    let _62: Result@(string, TokenError)
-    let _63: string
+    let _61: string
+    let _62: ~
+    let _63: Result@(string, TokenError)
     let _64: string
-    let _65: i32
-    let _66: string
-    let _67: ~
-    let _68: Result@(string, TokenError)
-    let _69: string
+    let _65: string
+    let _66: i32
+    let _67: string
+    let _68: ~
+    let _69: Result@(string, TokenError)
     let _70: string
-    let _71: i32
-    let _72: string                        // fresh
-    let _73: ~
-    let _74: Result@(string, TokenError)   // failed
-    let _75: Maybe@(TokenError)
-    let _76: i32
-    let _77: TokenError
-    let _78: Maybe@(TokenError)            // kept
-    let _79: string
+    let _71: string
+    let _72: i32
+    let _73: string                        // fresh
+    let _74: ~
+    let _75: Result@(string, TokenError)   // failed
+    let _76: Maybe@(TokenError)
+    let _77: i32
+    let _78: TokenError
+    let _79: Maybe@(TokenError)            // kept
     let _80: string
-    let _81: i32
-    let _82: string
+    let _81: string
+    let _82: i32
     let _83: string
-    let _84: ~
-    let _85: Result@(string, TokenError)
-    let _86: Maybe@(TokenError)
-    let _87: i32
-    let _88: Maybe@(TokenError)
-    let _89: string
-    let _90: Result@(string, TokenError)
-    let _91: string
-    let _92: i32
-    let _93: string
+    let _84: string
+    let _85: ~
+    let _86: Result@(string, TokenError)
+    let _87: Maybe@(TokenError)
+    let _88: i32
+    let _89: Maybe@(TokenError)
+    let _90: string
+    let _91: Result@(string, TokenError)
+    let _92: string
+    let _93: i32
     let _94: string
-    let _95: ~
-    let _96: i32                           // count
-    let _97: Maybe@(i32)
-    let _98: bool
-    let _99: Maybe@(i32)
-    let _100: bool
-    let _101: Maybe@(i32)
+    let _95: string
+    let _96: ~
+    let _97: i32                           // count
+    let _98: Maybe@(i32)
+    let _99: bool
+    let _100: Maybe@(i32)
+    let _101: bool
     let _102: Maybe@(i32)
-    let _103: bool
-    let _104: Result@(i32, Odd)
-    let _105: bool
-    let _106: string
-    let _107: ~
+    let _103: Maybe@(i32)
+    let _104: bool
+    let _105: Result@(i32, Odd)
+    let _106: bool
+    let _107: string
+    let _108: ~
 
   bb0:
     StorageLive(_1)
@@ -488,233 +489,238 @@ fn main() -> i32 {
     _56 = move _54
     StorageDead(_54)
     StorageLive(_57)
-    _58 = discriminant(_53)
-    switchInt(copy _58) -> [0: bb34, otherwise: bb35]
+    BeginBorrow(b0, [_56], peek, for _57)
+    _57 = copy _56
+    StorageLive(_58)
+    _59 = discriminant(_53)
+    switchInt(copy _59) -> [0: bb34, otherwise: bb35]
 
   bb34:
-    _57 = clone(copy ((_53 as Ok).0))
+    _58 = clone(copy ((_53 as Ok).0))
     goto -> bb36
 
   bb35:
-    _57 = const "again"
+    _58 = const "again"
     goto -> bb36
 
   bb36:
-    StorageLive(_59)
-    _59 = move _57
     StorageLive(_60)
-    _60 = call builtin interp@(string, string, string)(copy _56 @guaranteed, const " " @guaranteed, copy _59 @guaranteed)
+    _60 = move _58
     StorageLive(_61)
-    _61 = call builtin println@(string)(copy _60 @guaranteed)
+    _61 = call builtin interp@(string, string, string)(copy _57 @guaranteed, const " " @guaranteed, copy _60 @guaranteed)
+    StorageLive(_62)
+    _62 = call builtin println@(string)(copy _61 @guaranteed)
+    StorageDead(_62)
+    Drop(_61)
     StorageDead(_61)
     Drop(_60)
     StorageDead(_60)
-    Drop(_59)
-    StorageDead(_59)
+    StorageDead(_58)
     StorageDead(_57)
-    StorageLive(_62)
-    _62 = call @tokenize(const -2_i32 @guaranteed)
     StorageLive(_63)
-    _63 = call builtin interp@(string, i32)(const "fallback " @guaranteed, const 2_i32 @guaranteed)
+    _63 = call @tokenize(const -2_i32 @guaranteed)
     StorageLive(_64)
-    _65 = discriminant(_62)
-    switchInt(copy _65) -> [0: bb37, otherwise: bb38]
+    _64 = call builtin interp@(string, i32)(const "fallback " @guaranteed, const 2_i32 @guaranteed)
+    StorageLive(_65)
+    _66 = discriminant(_63)
+    switchInt(copy _66) -> [0: bb37, otherwise: bb38]
 
   bb37:
-    _64 = move ((_62 as Ok).0)
-    Drop(_63)
+    _65 = move ((_63 as Ok).0)
+    Drop(_64)
     goto -> bb39
 
   bb38:
-    _64 = move _63
-    Drop(_62)
+    _65 = move _64
+    Drop(_63)
     goto -> bb39
 
   bb39:
-    StorageLive(_66)
-    _66 = move _64
     StorageLive(_67)
-    _67 = call builtin println@(string)(copy _66 @guaranteed)
+    _67 = move _65
+    StorageLive(_68)
+    _68 = call builtin println@(string)(copy _67 @guaranteed)
+    StorageDead(_68)
+    Drop(_67)
     StorageDead(_67)
-    Drop(_66)
-    StorageDead(_66)
+    StorageDead(_65)
     StorageDead(_64)
     StorageDead(_63)
-    StorageDead(_62)
-    StorageLive(_68)
-    _68 = call @tokenize(const 6_i32 @guaranteed)
     StorageLive(_69)
-    _69 = call builtin interp@(string, i32)(const "fallback " @guaranteed, const 6_i32 @guaranteed)
+    _69 = call @tokenize(const 6_i32 @guaranteed)
     StorageLive(_70)
-    _71 = discriminant(_68)
-    switchInt(copy _71) -> [0: bb40, otherwise: bb41]
+    _70 = call builtin interp@(string, i32)(const "fallback " @guaranteed, const 6_i32 @guaranteed)
+    StorageLive(_71)
+    _72 = discriminant(_69)
+    switchInt(copy _72) -> [0: bb40, otherwise: bb41]
 
   bb40:
-    _70 = move ((_68 as Ok).0)
-    Drop(_69)
+    _71 = move ((_69 as Ok).0)
+    Drop(_70)
     goto -> bb42
 
   bb41:
-    _70 = move _69
-    Drop(_68)
+    _71 = move _70
+    Drop(_69)
     goto -> bb42
 
   bb42:
-    StorageLive(_72)
-    _72 = move _70
+    StorageLive(_73)
+    _73 = move _71
+    StorageDead(_71)
     StorageDead(_70)
     StorageDead(_69)
-    StorageDead(_68)
-    StorageLive(_73)
-    _73 = call builtin println@(string)(copy _72 @guaranteed)
-    StorageDead(_73)
     StorageLive(_74)
-    _74 = call @tokenize(const -1_i32 @guaranteed)
+    _74 = call builtin println@(string)(copy _73 @guaranteed)
+    StorageDead(_74)
     StorageLive(_75)
-    _76 = discriminant(_74)
-    switchInt(copy _76) -> [1: bb43, otherwise: bb44]
+    _75 = call @tokenize(const -1_i32 @guaranteed)
+    StorageLive(_76)
+    _77 = discriminant(_75)
+    switchInt(copy _77) -> [1: bb43, otherwise: bb44]
 
   bb43:
-    StorageLive(_77)
-    _77 = clone(copy ((_74 as Err).0))
-    _75 = Maybe::Some(move _77)
-    StorageDead(_77)
+    StorageLive(_78)
+    _78 = clone(copy ((_75 as Err).0))
+    _76 = Maybe::Some(move _78)
+    StorageDead(_78)
     goto -> bb45
 
   bb44:
-    _75 = Maybe::None
+    _76 = Maybe::None
     goto -> bb45
 
   bb45:
-    StorageLive(_78)
-    _78 = move _75
-    StorageDead(_75)
     StorageLive(_79)
-    _79 = call @reason(copy _78 @guaranteed)
+    _79 = move _76
+    StorageDead(_76)
     StorageLive(_80)
-    _81 = discriminant(_74)
-    switchInt(copy _81) -> [0: bb46, otherwise: bb47]
+    _80 = call @reason(copy _79 @guaranteed)
+    StorageLive(_81)
+    _82 = discriminant(_75)
+    switchInt(copy _82) -> [0: bb46, otherwise: bb47]
 
   bb46:
-    _80 = clone(copy ((_74 as Ok).0))
+    _81 = clone(copy ((_75 as Ok).0))
     goto -> bb48
 
   bb47:
-    _80 = const "-1"
+    _81 = const "-1"
     goto -> bb48
 
   bb48:
-    StorageLive(_82)
-    _82 = move _80
     StorageLive(_83)
-    _83 = call builtin interp@(string, string, string)(copy _79 @guaranteed, const " " @guaranteed, copy _82 @guaranteed)
+    _83 = move _81
     StorageLive(_84)
-    _84 = call builtin println@(string)(copy _83 @guaranteed)
+    _84 = call builtin interp@(string, string, string)(copy _80 @guaranteed, const " " @guaranteed, copy _83 @guaranteed)
+    StorageLive(_85)
+    _85 = call builtin println@(string)(copy _84 @guaranteed)
+    StorageDead(_85)
+    Drop(_84)
     StorageDead(_84)
     Drop(_83)
     StorageDead(_83)
-    Drop(_82)
-    StorageDead(_82)
+    StorageDead(_81)
+    Drop(_80)
     StorageDead(_80)
-    Drop(_79)
-    StorageDead(_79)
-    StorageLive(_85)
-    _85 = call @tokenize(const -3_i32 @guaranteed)
     StorageLive(_86)
-    _87 = discriminant(_85)
-    switchInt(copy _87) -> [1: bb49, otherwise: bb50]
+    _86 = call @tokenize(const -3_i32 @guaranteed)
+    StorageLive(_87)
+    _88 = discriminant(_86)
+    switchInt(copy _88) -> [1: bb49, otherwise: bb50]
 
   bb49:
-    _86 = Maybe::Some(move ((_85 as Err).0))
+    _87 = Maybe::Some(move ((_86 as Err).0))
     goto -> bb51
 
   bb50:
-    _86 = Maybe::None
-    Drop(_85)
+    _87 = Maybe::None
+    Drop(_86)
     goto -> bb51
 
   bb51:
-    StorageLive(_88)
-    _88 = move _86
     StorageLive(_89)
-    _89 = call @reason(copy _88 @guaranteed)
+    _89 = move _87
     StorageLive(_90)
-    _90 = call @tokenize(const -3_i32 @guaranteed)
+    _90 = call @reason(copy _89 @guaranteed)
     StorageLive(_91)
-    _92 = discriminant(_90)
-    switchInt(copy _92) -> [0: bb52, otherwise: bb53]
+    _91 = call @tokenize(const -3_i32 @guaranteed)
+    StorageLive(_92)
+    _93 = discriminant(_91)
+    switchInt(copy _93) -> [0: bb52, otherwise: bb53]
 
   bb52:
-    _91 = move ((_90 as Ok).0)
+    _92 = move ((_91 as Ok).0)
     goto -> bb54
 
   bb53:
-    _91 = const "-3"
-    Drop(_90)
+    _92 = const "-3"
+    Drop(_91)
     goto -> bb54
 
   bb54:
-    StorageLive(_93)
-    _93 = move _91
     StorageLive(_94)
-    _94 = call builtin interp@(string, string, string)(copy _89 @guaranteed, const " " @guaranteed, copy _93 @guaranteed)
+    _94 = move _92
     StorageLive(_95)
-    _95 = call builtin println@(string)(copy _94 @guaranteed)
+    _95 = call builtin interp@(string, string, string)(copy _90 @guaranteed, const " " @guaranteed, copy _94 @guaranteed)
+    StorageLive(_96)
+    _96 = call builtin println@(string)(copy _95 @guaranteed)
+    StorageDead(_96)
+    Drop(_95)
     StorageDead(_95)
     Drop(_94)
     StorageDead(_94)
-    Drop(_93)
-    StorageDead(_93)
+    StorageDead(_92)
     StorageDead(_91)
+    Drop(_90)
     StorageDead(_90)
     Drop(_89)
     StorageDead(_89)
-    Drop(_88)
-    StorageDead(_88)
+    StorageDead(_87)
     StorageDead(_86)
-    StorageDead(_85)
-    StorageLive(_96)
-    _96 = const 0_i32
+    StorageLive(_97)
+    _97 = const 0_i32
     goto -> bb55
 
   bb55:
-    StorageLive(_97)
-    _97 = call @find(copy _96 @guaranteed)
     StorageLive(_98)
-    _98 = call builtin maybe.is_none(copy _97 @guaranteed)
-    StorageDead(_97)
-    switchInt(copy _98) -> [0: bb57, otherwise: bb56]
+    _98 = call @find(copy _97 @guaranteed)
+    StorageLive(_99)
+    _99 = call builtin maybe.is_none(copy _98 @guaranteed)
+    StorageDead(_98)
+    switchInt(copy _99) -> [0: bb57, otherwise: bb56]
 
   bb56:
-    StorageDead(_98)
-    _96 = user copy _96 + const 1_i32
+    StorageDead(_99)
+    _97 = user copy _97 + const 1_i32
     goto -> bb55
 
   bb57:
-    StorageDead(_98)
+    StorageDead(_99)
     goto -> bb58
 
   bb58:
-    StorageLive(_99)
-    _99 = Maybe::Some(const 42_i32)
     StorageLive(_100)
-    _100 = user copy _1 == copy _99
+    _100 = Maybe::Some(const 42_i32)
     StorageLive(_101)
-    _101 = call @find(const 0_i32 @guaranteed)
+    _101 = user copy _1 == copy _100
     StorageLive(_102)
-    _102 = Maybe::None
+    _102 = call @find(const 0_i32 @guaranteed)
     StorageLive(_103)
-    _103 = user copy _101 == copy _102
+    _103 = Maybe::None
     StorageLive(_104)
-    _104 = Result::Ok(const 5_i32)
+    _104 = user copy _102 == copy _103
     StorageLive(_105)
-    _105 = user copy _14 != copy _104
+    _105 = Result::Ok(const 5_i32)
     StorageLive(_106)
-    _106 = call builtin interp@(bool, string, bool, string, bool)(copy _100 @guaranteed, const " " @guaranteed, copy _103 @guaranteed, const " " @guaranteed, copy _105 @guaranteed)
+    _106 = user copy _14 != copy _105
     StorageLive(_107)
-    _107 = call builtin println@(string)(copy _106 @guaranteed)
+    _107 = call builtin interp@(bool, string, bool, string, bool)(copy _101 @guaranteed, const " " @guaranteed, copy _104 @guaranteed, const " " @guaranteed, copy _106 @guaranteed)
+    StorageLive(_108)
+    _108 = call builtin println@(string)(copy _107 @guaranteed)
+    StorageDead(_108)
+    Drop(_107)
     StorageDead(_107)
-    Drop(_106)
     StorageDead(_106)
     StorageDead(_105)
     StorageDead(_104)
@@ -722,15 +728,14 @@ fn main() -> i32 {
     StorageDead(_102)
     StorageDead(_101)
     StorageDead(_100)
-    StorageDead(_99)
     _0 = const 0_i32
-    StorageDead(_96)
-    Drop(_78)
-    StorageDead(_78)
-    Drop(_74)
-    StorageDead(_74)
-    Drop(_72)
-    StorageDead(_72)
+    StorageDead(_97)
+    Drop(_79)
+    StorageDead(_79)
+    Drop(_75)
+    StorageDead(_75)
+    Drop(_73)
+    StorageDead(_73)
     Drop(_56)
     StorageDead(_56)
     Drop(_53)

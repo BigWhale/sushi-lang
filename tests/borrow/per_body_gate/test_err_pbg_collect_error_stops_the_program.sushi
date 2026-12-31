@@ -1,0 +1,21 @@
+# EXPECT_ERROR_CODES_EXACT: CE0103
+#
+# A function with no return type is an error of the collect pass (CE0103). An error of a
+# whole-program pass stops the SLIR stage for the whole program, so the use after a move in
+# `spend` is not reported, and the call of `show` gives no internal error.
+
+fn show(i32 x):
+    println("{x}")
+
+fn eat(nom string text) ~:
+    println(text)
+
+fn spend() ~:
+    let string text = "{1} towels"
+    eat(nom text)
+    println(text)
+
+fn main() i32:
+    show(1)
+    spend()
+    return 0

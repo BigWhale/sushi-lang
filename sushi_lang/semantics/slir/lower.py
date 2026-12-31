@@ -2,7 +2,8 @@
 
 `SlirStage` is the stage of one unit, after `borrow`. The borrow pass gives it each body
 that it finished with no error, with the tables that typecheck read the body in; a template
-check never comes (ir.md 4.3). The stage lowers no initializer body of a constant or a
+check lowers to a check-only function, with its name as its symbol, and its lambdas are
+check-only too (ir.md 4.3, 8.2). The stage lowers no initializer body of a constant or a
 `var`: the global takes the value of the constant evaluator (ir.md 8.2). `lower_function`
 makes the `SlirFunction` of the body from the body and its side tables. A construct that the
 lowering does not handle is an internal error. The verifier (`verify.py`, ir.md 8.13)
@@ -46,11 +47,11 @@ the module of the unit that holds its body.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Callable, Optional, TypeAlias, cast
+from dataclasses import dataclass, field, replace
+from typing import TYPE_CHECKING, Callable, Optional, TypeAlias
 
 from sushi_lang.internals import errors as er
-from sushi_lang.internals.report import Span
+from sushi_lang.internals.report import Reporter, Span
 from sushi_lang.semantics.drop_set import drop_type_names
 from sushi_lang.semantics.ownership import Ownership
 from sushi_lang.semantics.param_modes import Convention
@@ -67,7 +68,6 @@ from sushi_lang.semantics.shir.ids import LocalId as ShirLocalId
 from sushi_lang.semantics.shir.ids import ShirId
 from sushi_lang.semantics.shir.literals import negated_int_literal
 from sushi_lang.semantics.shir.typeck import TypeckResults
-from sushi_lang.semantics.shir.value_ends import held_parts
 from sushi_lang.semantics.slir import constants as k
 from sushi_lang.semantics.slir import lower_aggregate as agg
 from sushi_lang.semantics.slir import lower_arrays as arrays
@@ -91,7 +91,7 @@ from sushi_lang.semantics.slir import terminators as tm
 from sushi_lang.semantics.slir.drops import DropPlacement, FlowState
 from sushi_lang.semantics.unit_reuse import object_label
 from sushi_lang.semantics.slir.function import (
-    STAGE, SlirBlock, SlirFunction, SlirLocal, SlirProgram,
+    STAGE, SlirBlock, SlirFunction, SlirLocal, SlirProgram, Walk,
 )
 from sushi_lang.semantics.slir.ids import BlockId, LocalId
 from sushi_lang.semantics.slir.lower_control import LoopFrame
@@ -99,8 +99,15 @@ from sushi_lang.semantics.slir.lower_signature import return_type_of, symbol_of
 from sushi_lang.semantics.slir.lower_values import (
     CallValue, Learned, ShortCircuit, Value, ViewValue, holds, moves_of, root_of_move,
     until_stable)
+from sushi_lang.semantics.slir.borrowck.moves import Destroys, check_moves, one_error_per_move
+from sushi_lang.semantics.slir.borrowck.report import of_a_walk, report, report_moves
+from sushi_lang.semantics.slir.borrowck.views import check_views
 from sushi_lang.semantics.slir.verify import SlirVerifier
-from sushi_lang.semantics.typesys import BuiltinType, Type, deref_type, owns_resource
+from sushi_lang.semantics.generics.types import TypeParameter
+from sushi_lang.semantics.passes.var_changes import VarChangeSummary
+from sushi_lang.semantics.typesys import (
+    ArrayType, BorrowMode, BuiltinType, DynamicArrayType, IteratorType, PointerType,
+    ReferenceType, StructType, Type, UnknownType, deref_type, owns_resource)
 from sushi_lang.semantics.unit_symbols import declaring_unit
 
 if TYPE_CHECKING:
@@ -112,37 +119,171 @@ if TYPE_CHECKING:
 RETURN_SLOT = LocalId(0)
 
 
+@dataclass(frozen=True, slots=True)
+class SlirJob:
+    """A body that the borrow pass finished, with what its lowering needs: the stage of its
+    unit, the tables that typecheck read it in, its file, and the state of the reporter
+    of the unit at the body (`Reporter.body_state`)."""
+    stage: SlirStage
+    decl: object
+    body: ShirBody
+    tables: SymbolTables
+    filename: Optional[str]
+    state: tuple
+
+
 @dataclass(slots=True)
 class SlirStage:
-    """The SLIR stage of one unit: it lowers each body that the borrow pass finished, while
-    the program has no error (`failed`)."""
+    """The SLIR stage of one unit. The borrow pass gives it each body that it finished with
+    no error, and the stage queues the body (`queue_body`). The analysis lowers each body
+    of the queue after the body passes of the whole program, when the gate lets it
+    (`slir/gate.py`)."""
     shir: LoweredProgram
     slir: SlirProgram
     unit: str
     overflow: OverflowMode
-    failed: Callable[[], bool]
+    #: The queue of the whole program, which every stage shares.
+    queue: list[SlirJob]
+    reporter: Optional[Reporter] = None
     verifier: SlirVerifier = field(default_factory=SlirVerifier)
+    var_changes: Optional[VarChangeSummary] = None
+    #: The changes that the check of a view told, for all the units of the program.
+    told: set[tuple[object, ...]] = field(default_factory=set)
+    #: The arguments that the callee of a call destroys (`passes/effects.py`).
+    destroys: Optional[Destroys] = None
+
+    def queue_body(self, decl: object, body: ShirBody, *, tables: SymbolTables,
+                   filename: Optional[str]) -> None:
+        """Queue the SHIR body of `decl` for the lowering. An initializer body of a
+        constant or a `var` never lowers: the global takes the value of the constant
+        evaluator (ir.md 8.2)."""
+        if isinstance(body.origin, Initializer):
+            return
+        state = self.reporter.body_state() if self.reporter is not None else ()
+        self.queue.append(SlirJob(self, decl, body, tables, filename, state))
 
     def lower_body(self, decl: object, body: ShirBody, *, tables: SymbolTables,
                    filename: Optional[str]) -> None:
-        """Lower the SHIR body of `decl` and record the outcome. An initializer body has no
-        outcome, and neither has a body of a program that has an error (docs/design/ir.md
-        7.9).
+        """Lower the SHIR body of `decl`, check its views and its moves, and record the
+        outcome.
 
-        The verifier checks a function that the lowering finished (ir.md 8.13), and
-        the program keeps it for the emitter.
+        The check of a view (`borrowck/`) runs on the function and on each function cut
+        from its lambdas, and reports each fault. A function with a fault is not recorded. The verifier
+        checks any other function (ir.md 8.13), and the program keeps it for the emitter.
         """
-        if isinstance(body.origin, Initializer) or self.failed():
-            return
         name = self.shir.decls.name_of(body.fn_id)
         drops = drop_type_names(tables.perk_impls)
         function = lower_function(decl, self.shir.tables_of(body), decls=self.shir.decls,
                                   name=name, unit=self.unit, tables=tables, drops=drops,
                                   label=object_label(filename or "<input>"),
                                   overflow=self.overflow)
+        faulty = False
+        for each in (function, *function.lifted):
+            moves = check_moves(each, self.destroys)
+            faults = check_views(each, var_changes=_var_rows(each, self.var_changes),
+                                 owns=_owns_place(each, drops))
+            moves, reads = one_error_per_move(moves, [
+                (root.id, fault.change.span,
+                 fault.loan_span if of_a_walk(each, fault) else None)
+                for fault in faults
+                if isinstance(root := p.root_of(fault.change.place), p.Local)])
+            if self.reporter is not None:
+                report_moves(self.reporter, each, moves, self.told)
+                report(self.reporter, each, faults, self.told, drops, reads)
+            faulty = faulty or bool(faults) or bool(moves)
+        if faulty:
+            return
         for each in (function, *function.lifted):
             self.verifier.verify(each, tables=tables, drops=drops, filename=filename)
         self.slir.record(body.fn_id, function)
+
+
+VarRows: TypeAlias = Callable[[st.SlirStatement], tuple[tuple[p.Place, bool], ...]]
+
+
+def _var_rows(function: SlirFunction, summary: Optional[VarChangeSummary]) -> VarRows:
+    """The unit `var`s that a statement of `function` can change: the row of `borrow` that
+    the lowering wrote on a call or a user operator, and each `var` that a `Drop` body in the
+    type of a dropped value changes (`passes/var_changes.py`). A `var` that no view of the
+    function reads has no row: its change is no fault."""
+    homes = _viewed_vars(function)
+
+    def rows(node: st.SlirStatement) -> tuple[tuple[p.Place, bool], ...]:
+        if isinstance(node, st.Call):
+            return node.vars_changed
+        if isinstance(node, st.Assign):
+            return node.rvalue.vars_changed if isinstance(node.rvalue, r.Binary) else ()
+        if (not isinstance(node, (st.Drop, st.DropIfSet)) or summary is None
+                or summary.is_empty or not homes):
+            return ()
+        ty = _type_of_place(function, node.place)
+        if ty is None:
+            return tuple((home, True) for home in homes.values())
+        changes = summary.of(summary.drops_of(deref_type(ty)))
+        return tuple(dict.fromkeys(
+            (views.place_of_steps(homes[change.symbol], homes[change.symbol].ty,
+                                  change.place.fields), change.moves_storage)
+            for change in changes if change.symbol in homes))
+    return rows
+
+
+def _viewed_vars(function: SlirFunction) -> dict[str, p.Global]:
+    """The `Global` of each `var` that a loan of a view, or the place of a `Ref`, names."""
+    found: dict[str, p.Global] = {}
+    for block in function.blocks:
+        for stmt in block.statements:
+            places: tuple[p.Place, ...] = ()
+            if isinstance(stmt, st.BeginBorrow):
+                places = stmt.loans
+            elif isinstance(stmt, st.Assign) and isinstance(stmt.rvalue, r.Ref):
+                places = (stmt.rvalue.place,)
+            for place in places:
+                root = p.root_of(place)
+                if isinstance(root, p.Global):
+                    found.setdefault(root.symbol, root)
+    return found
+
+
+def _owns_place(function: SlirFunction, drops: frozenset[str]) -> Callable[[p.Place], bool]:
+    """Whether the value of a place of `function` owns storage: a place whose type SLIR does
+    not hold owns it (the worst case)."""
+    def owns(place: p.Place) -> bool:
+        ty = _type_of_place(function, place)
+        return ty is None or owns_resource(deref_type(ty), drops)
+    return owns
+
+
+def _type_of_place(function: SlirFunction, place: p.Place) -> Optional[Type]:
+    """The type of each kind of place: a local, a `var`, a field or a captured value, an
+    element of an array, the payload of a variant, and the value behind a pointer, a
+    reference or an address local (whose type is the type of its place), also a part of
+    it. None when SLIR
+    does not hold the type (an element of a `List@(T)`): the caller then assumes the
+    worst."""
+    if isinstance(place, p.Local):
+        return function.locals[place.id.index].ty
+    if isinstance(place, (p.Global, p.Static)):
+        return place.ty
+    if isinstance(place, p.Field) and isinstance(place.base, p.Downcast):
+        enum = _type_of_place(function, place.base.base)
+        variant = next((each for each in getattr(enum, "variants", ())
+                        if each.name == place.base.variant), None)
+        types = variant.associated_types if variant is not None else ()
+        return types[place.index] if 0 <= place.index < len(types) else None
+    base = _type_of_place(function, place.base) if isinstance(
+        place, (p.Field, p.Index, p.Deref)) else None
+    if isinstance(place, (p.Field, p.Index)) and isinstance(base, ReferenceType):
+        base = base.referenced_type
+    if isinstance(place, p.Field):
+        fields = base.fields if isinstance(base, StructType) else ()
+        return fields[place.index][1] if 0 <= place.index < len(fields) else None
+    if isinstance(place, p.Index):
+        return base.base_type if isinstance(base, (ArrayType, DynamicArrayType)) else None
+    if isinstance(place, p.Deref):
+        if isinstance(base, ReferenceType):
+            return base.referenced_type
+        return base.pointee_type if isinstance(base, PointerType) else base
+    return None
 
 
 @dataclass(slots=True)
@@ -172,10 +313,9 @@ def lower_function(decl: object, answers: BodyTables, *, decls: DeclNames, name:
     mode of the build.
     """
     body = answers.body
-    if isinstance(body.origin, TemplateCheck):
-        er.raise_internal_error("CE0000", detail=f"the template check '{name}' reached SLIR")
+    check_only = isinstance(body.origin, TemplateCheck)
     home = declaring_unit(decl, unit)
-    symbol = symbol_of(decl, home, body, tables.perk_impls)
+    symbol = name if check_only else symbol_of(decl, home, body, tables.perk_impls)
     ret = return_type_of(decl, tables, body)
     borrows = getattr(decl, "borrowed_return", None) is not None
     shir_locals = {local.id: local for local in body.locals}
@@ -191,9 +331,11 @@ def lower_function(decl: object, answers: BodyTables, *, decls: DeclNames, name:
 
     lowering, params = until_stable(lower_once)
     blocks = tuple(block.closed() for block in lowering.blocks)
+    lifted = sorted(lowering.lifted, key=lambda each: each.symbol)
     return SlirFunction(symbol, name, unit if home is None else home, params,
                         tuple(lowering.locals), blocks, blocks[0].id,
-                        lifted=tuple(sorted(lowering.lifted, key=lambda each: each.symbol)))
+                        lifted=tuple(replace(each, check_only=check_only) for each in lifted),
+                        check_only=check_only, walks=tuple(lowering.walks))
 
 
 @dataclass(slots=True)
@@ -220,6 +362,7 @@ class Lowering:
     takes: dict[p.Place, tuple[p.Field, ...]] = field(default_factory=dict)
     calls: dict[ShirId, bool] = field(default_factory=dict)
     walk_owners: dict[LocalId, p.Place] = field(default_factory=dict)
+    walks: list[Walk] = field(default_factory=list)
     captures: dict[ShirLocalId, p.Capture] = field(default_factory=dict)
     lifted: list[SlirFunction] = field(default_factory=list)
     expression_return: Optional[ShirId] = None
@@ -227,6 +370,11 @@ class Lowering:
     unit: str = ""
     walked: Optional[ShirBlock] = None
     overflow: OverflowMode = OverflowMode.DEFAULT
+    packs: dict[str, ShirLocalId] = field(default_factory=dict)
+    # The source form of the store that lowering writes now (`lower_rebind.store_over`).
+    store_origin: Optional[st.ChangeOrigin] = None
+    # The span of the SHIR statement that lowering is in, for the text of a diagnostic.
+    at_statement: Optional[Span] = None
 
     def __post_init__(self) -> None:
         self.block = self.blocks[0]
@@ -248,8 +396,12 @@ class Lowering:
         return owns_resource(ty, self.drops)
 
     def bind(self, local: ShirLocalId, span: Span, view: bool = False) -> tuple[LocalId, Type]:
-        """The SLIR local of a parameter or of a `let`, with its type."""
+        """The SLIR local of a parameter or of a `let`, with its type. A value pack of a
+        template is no value and has no type in typecheck: its local is a `peek` reference
+        to the pack, which owns nothing, because the caller keeps the values."""
         ty = self.typeck.local_type(local)
+        if ty is None and local in self.packs.values():
+            ty = self.pack_type(local)
         if ty is None:
             er.raise_internal_error("CE0000", span=span, detail="a local with no type reached SLIR")
         shir_local = self.shir_locals.get(local)
@@ -258,6 +410,15 @@ class Lowering:
         self.ids[local] = ident
         self.shir_of[ident] = local
         return ident, ty
+
+    def pack_type(self, local: ShirLocalId) -> Type:
+        """`peek Ts` for the value pack `...Ts args`: the pack as written. Each `expand`
+        binds its own opaque element type, so the pack is no opaque parameter."""
+        body = self.answers.body
+        written = next(param.ty for param in body.params if param.local == local)
+        if not isinstance(body.origin, TemplateCheck) or not isinstance(written, UnknownType):
+            er.raise_internal_error("CE0000", detail="a value pack outside a template reached SLIR")
+        return ReferenceType(TypeParameter(written.name), BorrowMode.PEEK)
 
     def give_flag(self, ident: LocalId) -> None:
         """The drop flag of `ident` as the next local, if a walk found that it needs one."""
@@ -303,10 +464,14 @@ class Lowering:
         return ty
 
     def parameters(self) -> tuple[tuple[LocalId, Convention], ...]:
-        """`_1` to `_n`, each with its convention (L2, L4); an `Owned` one owns (L15)."""
+        """`_1` to `_n`, each with its convention (L2, L4); an `Owned` one owns (L15). Only
+        a template body has a value pack parameter."""
+        template = isinstance(self.answers.body.origin, TemplateCheck)
         for param in self.answers.body.params:
-            if param.pack:
+            if param.pack and not template:
                 dispatch.unhandled(STAGE, param)
+            if param.pack:
+                self.packs[self.shir_locals[param.local].name or ""] = param.local
         return self.bound_parameters([(param.local, param.convention, param.loc)
                                       for param in self.answers.body.params])
 
@@ -326,7 +491,7 @@ class Lowering:
 
     def emit(self, statements: list[st.SlirStatement]) -> None:
         for statement in statements:
-            self.block.statements += [*self.placement.end_before_change(statement), statement]
+            self.block.statements.append(statement)
 
     @property
     def alive(self) -> bool:
@@ -371,10 +536,13 @@ class Lowering:
         arm = _STATEMENTS.get(type(stmt))
         if arm is None:
             dispatch.unhandled(STAGE, stmt)
-        self.placement.open_statement(stmt.shir_id)
-        arm(self, stmt)
+        self.placement.open_statement()
+        outer, self.at_statement = self.at_statement, stmt.loc
+        try:
+            arm(self, stmt)
+        finally:
+            self.at_statement = outer
         if self.alive:
-            self.emit(views.after(self, stmt))
             self.emit(self.placement.flush())
             self.emit(self.placement.close_scope(stmt.loc))
             if self.declared is not None:
@@ -450,19 +618,22 @@ class Lowering:
         for part in left:
             if part not in moves:
                 self.emit(self.placement.drop_part(part, span))
+        origin = self.store_origin
         if isinstance(value, CallValue):
-            self.emit([st.Call(place, value.callee, value.args, span)])
+            if any(convention is Convention.INOUT for _, convention in value.args):
+                origin = (st.ChangeOrigin.METHOD if isinstance(value.callee, st.Builtin)
+                          else st.ChangeOrigin.POKE_ARGUMENT)
+            self.emit([st.Call(place, value.callee, value.args, span, origin,
+                               value.vars_changed, value.destroys_receiver)])
         else:
-            self.emit([st.Assign(place, value, span)])
+            self.emit([st.Assign(place, value, span, origin)])
         for root in dict.fromkeys(root_of_move(moved) for moved in moves):
             self.placement.move(root, span)
 
     def temporary(self, value: Value, ty: Type, span: Span, held: bool = False) -> LocalId:
         """A new temporary of the statement that holds `value`, or with `held` a hidden
-        owner local of the block. A view goes into a view local, in a region over its owners
-        that ends with the storage of the temporary, or before a change of an owner
-        (`DropPlacement.end_before_change`); the region of the view of a call that changes a
-        source starts after the call."""
+        owner local of the block. A view goes into a view local, in a region over its owners;
+        the region of the view of a call that changes a source starts after the call."""
         view = isinstance(value, ViewValue)
         ident = self.new_local(ty, None, None, view)
         (self.placement.declare if held else self.placement.temporary)(
@@ -470,12 +641,76 @@ class Lowering:
         self.emit([st.StorageLive(ident, span)])
         if isinstance(value, ViewValue) and views.changes_a_source(value.value):
             self.write(p.Local(ident), value, span)
-            self.emit(self.placement.begin_region(ident, value.owners, frozenset(), span))
+            self.emit(self.placement.begin_region(ident, value.owners, span))
             return ident
         if isinstance(value, ViewValue):
-            self.emit(self.placement.begin_region(ident, value.owners, frozenset(), span))
+            self.emit(self.placement.begin_region(ident, value.owners, span))
+        else:
+            self.emit(self.placement.begin_region(ident, self._lent_owners(value), span))
         self.write(p.Local(ident), value, span)
         return ident
+
+    def _lent_owners(self, value: Value) -> list[p.Place]:
+        """The owners of the container of a lent producer, and of the delimiter that a lent
+        `split` reads on each step: its temporary reads their storage after the statement
+        goes on, so it has a region over them. The clone of a lent
+        iterator walks the same storage: its region is over the owners of the iterator. A
+        call that answers a lent iterator names the owners that it walks (`lent_owners`). An
+        adapter, and a move into a temporary, walk the owners of each iterator that they
+        move."""
+        if (isinstance(value, r.Clone) and isinstance(value.operand, p.Copy)
+                and isinstance(value.operand.place, p.Local)
+                and isinstance(self.locals[value.operand.place.id.index].ty, IteratorType)):
+            return self.owners_of_a_lent(value.operand.place.id)
+        if isinstance(value, CallValue):
+            return list(value.lent_owners)
+        if isinstance(value, r.Use) and isinstance(value.operand, p.Move):
+            return self.taken_owners(value.operand.place)
+        if not (isinstance(value, r.Aggregate) and isinstance(value.kind, r.AggIterator)):
+            return []
+        if not (getattr(value.kind.source, "lent", False) and value.parts
+                and isinstance(value.parts[0], p.Copy)):
+            return list(dict.fromkeys(
+                owner for part in value.parts
+                if isinstance(part, p.Move) and isinstance(part.place, p.Local)
+                for owner in self.owners_of_a_lent(part.place.id)))
+        return list(dict.fromkeys(owner for part in value.parts if isinstance(part, p.Copy)
+                                  for owner in views.owners_of(self, part.place)))
+
+    def taken_owners(self, place: p.Place) -> list[p.Place]:
+        """The owners that a value moved out of `place` keeps: the owners of the open regions
+        of its root local. A payload that a `??` or a `nom` binder takes out of a lent
+        wrapper reads the same storage as the wrapper."""
+        root = p.root_of(place)
+        return self.owners_of_a_lent(root.id) if isinstance(root, p.Local) else []
+
+    def owners_of_a_lent(self, local: LocalId) -> list[p.Place]:
+        """The owners that a lent iterator in `local` walks: the owners of the open regions
+        of the local (a view of it, or an owning lent iterator in a region of its own). The
+        iterator that a view local or an address local views is read through: a clone has a cursor and a copy
+        of the storage of its own, so a change of that iterator does not reach it (#1646,
+        #1647). An owning lent iterator walks its owners: they stay."""
+        found: list[p.Place] = []
+        seen: set[LocalId] = set()
+        work = [local]
+        while work:
+            each = work.pop()
+            if each in seen:
+                continue
+            seen.add(each)
+            for region in self.placement.open_regions():
+                if region.view != each:
+                    continue
+                for owner in region.owners:
+                    root = p.root_of(owner)
+                    viewing = (self.locals[each.index].view
+                               or self.placement.is_address(each))
+                    if (viewing and isinstance(root, p.Local)
+                            and answers_an_iterator(deref_type(self.locals[root.id.index].ty))):
+                        work.append(root.id)
+                    elif owner not in found:
+                        found.append(owner)
+        return found
 
     # -- values and operands -------------------------------------------------------------
 
@@ -483,29 +718,9 @@ class Lowering:
         arm = _VALUES.get(type(expr))
         if arm is None:
             dispatch.unhandled(STAGE, expr)
-        first = len(self.locals)
-        value = arm(self, expr)
-        self._spend_parts(expr, first)
-        return value
-
-    def _spend_parts(self, expr: e.ShirExpr, first: int) -> None:
-        """After the evaluation of `expr`: a copy, and a value that holds no part
-        (`value_ends.held_parts`), spend each temporary view made for them, from the local
-        index `first` on. A name is no new value."""
-        if len(self.locals) > first and not isinstance(
-                expr, (e.LocalRef, e.StorageRef)) and not (
-                self.owns(cast(Type, deref_type(self.type_of(expr))))
-                and held_parts(expr, self.typeck, self.answers.ownership)):
-            self.placement.spend_views(first)
+        return arm(self, expr)
 
     def operand(self, expr: e.ShirExpr, *, in_place: bool = False) -> p.Operand:
-        """The operand of `expr` (`_operand`), which spends the views that it does not hold."""
-        first = len(self.locals)
-        operand = self._operand(expr, in_place)
-        self._spend_parts(expr, first)
-        return operand
-
-    def _operand(self, expr: e.ShirExpr, in_place: bool) -> p.Operand:
         """The operand of `expr`, from its `Ownership` row and its shape (ir.md 7.9). A
         literal and a name of a constant are a constant with any other row: an `adopt` of a
         string constant takes a literal, which owns no heap. A read of a `var` goes into a
@@ -520,11 +735,11 @@ class Lowering:
                 isinstance(expr, (*NAMED_PLACES, e.Slice)) and row is not Ownership.MOVE):
             place = agg.place_of(self, expr)
             if row is Ownership.MOVE:
-                return p.Move(place)
+                return p.Move(place, expr.loc, self.at_statement)
             root = walk_place(expr, Step.MEMBER | Step.INDEX).node
             if in_place or isinstance(expr, e.Slice) or not isinstance(root, e.StorageRef) \
                     or self.owns(self.type_of(expr)):
-                return p.Copy(place)
+                return p.Copy(place, expr.loc)
             return p.Copy(p.Local(self.temporary(r.Use(p.Copy(place)), self.type_of(expr),
                                                  expr.loc)))
         if row is Ownership.MOVE and isinstance(expr, e.Field):
@@ -581,7 +796,8 @@ class Lowering:
         rhs = self.operand(node.rhs)
         if node.op in DIVISION_OPS:
             division.check_division(self, lhs, rhs, self.type_of(node), node.loc)
-        return r.Binary(node.op, lhs, rhs, user=True)
+        return r.Binary(node.op, lhs, rhs, user=True, vars_changed=views.var_change_places(
+            self, self.answers.ownership.var_changes_of(node.shir_id), node.loc))
 
     def unary(self, node: e.Unary) -> Value:
         if negated_int_literal(node) is not None:
@@ -609,6 +825,7 @@ _STATEMENTS: dict[type, Callable[..., None]] = {
     s.Break: ctl.break_,
     s.Continue: ctl.continue_,
     s.Assert: ctl.assert_,
+    s.Expand: ctl.expand,
 }
 
 _VALUES: dict[type, Callable[..., Value]] = {

@@ -41,9 +41,10 @@ from sushi_lang.internals.errors import (  # noqa: F401
 # other error of such a copy into CE0149. `internals/report.py` is the one reader.
 PER_INSTANCE_CODES = frozenset({
     "CE2084",  # R8: E3 at a type argument in an error position is decided per instance.
+    "CE2093",  # A function value that leaves a copy, at an iterator type of the copy.
+    "CE2136",  # A copy for a lent receiver gives `self` to a written `Iterator@(T)` (#1657).
     "CE2094",  # R7: a lambda parameter of a type parameter owns for some type arguments.
     "CE2447",  # A `peek T` return: `T` is no iterator, judged at each call (#1639).
-    "CE2448",  # A lambda with a `peek T` or a `poke T` parameter calls a clone taker (#1650).
 })
 
 __all__ = [

@@ -1,0 +1,19 @@
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "300\n"
+# EXPECT_NO_LEAKS
+# EXPECT_DUMP_SLIR: test_slir_clone_of_a_lent_iterator.slir
+# The clone of a lent iterator walks the storage of the same container: the temporary of the
+# clone has a region over the owners of the iterator that it copies.
+use <collections/iter>
+
+fn total(nom Iterator@(i32) it, i32 k) i32:
+    let i32 n = k
+    foreach(x in it):
+        n := n + x
+    return n
+
+fn main() i32:
+    let i32[] a = from([100, 200])
+    match (a.iter(), 0):
+        (j, k) -> println(total(nom j.clone(), k))
+    return 0

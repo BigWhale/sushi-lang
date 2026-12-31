@@ -1,0 +1,14 @@
+# The third program of #1656 with a lent iterator: the call of `go` refuses it.
+# EXPECT_ERROR_CODES_EXACT: CE2449
+use <collections/iter>
+
+fn go@(T: Clone)(T a) T:
+    let fn(peek T) -> T f = |peek T x| x.clone()
+    return f(peek a)
+
+fn main() i32:
+    let i32[] numbers = from([0, 1, 2])
+    let Iterator@(peek i32) c = numbers.iter()
+    foreach(i in go(c)):
+        println(i)
+    return 0

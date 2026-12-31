@@ -1,0 +1,18 @@
+# A generic function with the borrowed return `peek T | E` answers a nested `Result` when
+# `T` is a `Result`.
+# EXPECT_STDOUT_EXACT: "ok true\nok true\n"
+# EXPECT_NO_LEAKS: true
+
+fn chk@(T)(peek T a) peek T | StdError:
+    return Result.Ok(a)
+
+fn main() i32:
+    let Result@(string, StdError) r = Result.Ok("a".concat("b"))
+    match chk(peek r):
+        Result.Ok(inner) -> println("ok {inner.is_ok()}")
+        Result.Err(_) -> println("err")
+    let Result@(i32, StdError) n = Result.Ok(7)
+    match chk(peek n):
+        Result.Ok(inner) -> println("ok {inner.is_ok()}")
+        Result.Err(_) -> println("err")
+    return 0

@@ -1,0 +1,46 @@
+# Matrix cell S1xS5xS6xP6xT2. A chain of three links: a `let` of a name of a `match` of the item of a `foreach` over a clone of a lent iterator. Timing: the change is in a later part of the same expression.
+# No use of the view follows a change of its storage, so the program is legal.
+# EXPECT_STDOUT_EXACT: "ann\nbob\n"
+# EXPECT_NO_LEAKS: true
+
+use <collections/iter>
+
+struct P:
+    string n
+    string m
+
+fn eat(nom string[] xs) i32:
+    return xs.len() as i32
+
+fn grow(poke string[] xs) ~:
+    xs.push("eve".concat(""))
+
+fn two(string a, i32 b) ~:
+    assert(b >= 0)
+    println(a)
+
+fn two2(i32 b, string a) ~:
+    assert(b >= 0)
+    println(a)
+
+fn fresh() string[]:
+    return from(["zed".concat("")])
+
+fn pick(peek string[] xs) peek string:
+    return xs[0]
+
+fn rebind_rows(poke string[][] xs) i32:
+    xs := from([from(["zed".concat("")])])
+    return 0
+
+fn main() i32:
+    let string[][] rows = from([from(["ann".concat("")]), from(["bob".concat("")])])
+    let Iterator@(peek string[]) it = rows.iter()
+    foreach(w in it.clone()):
+        match w.get(0):
+            Maybe.Some(y) ->
+                let string x = y
+                two(x, 0)
+            Maybe.None -> ~
+    rebind_rows(poke rows)
+    return 0

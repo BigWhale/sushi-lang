@@ -14,4 +14,4 @@ fn main() i32:
     match m:
         Maybe.Some(s) -> println(s)
         Maybe.None() -> println("none")
-    return ys.len()
+    return ys.len() as i32

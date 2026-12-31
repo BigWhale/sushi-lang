@@ -1,0 +1,62 @@
+# Matrix cell S11xC9. Start: the item of a `foreach` with `??`. Change: a call that rebinds the unit `var` that is the owner.
+# The view is used after the change, so the program is refused.
+# EXPECT_ERROR_CODES_EXACT: CE2412
+
+struct P:
+    string n
+    string m
+
+fn eat(nom string[] xs) i32:
+    return xs.len() as i32
+
+fn grow(poke string[] xs) ~:
+    xs.push("eve".concat(""))
+
+fn two(string a, i32 b) ~:
+    assert(b >= 0)
+    println(a)
+
+fn two2(i32 b, string a) ~:
+    assert(b >= 0)
+    println(a)
+
+fn fresh() string[]:
+    return from(["zed".concat("")])
+
+fn pick(peek string[] xs) peek string:
+    return xs[0]
+
+error E:
+    Fail
+
+fn fresh_res() Result@(string, E)[]:
+    return from([Result.Ok("zed".concat(""))])
+
+fn eat_res(nom Result@(string, E)[] xs) i32:
+    return xs.len() as i32
+
+fn grow_res(poke Result@(string, E)[] xs) ~:
+    xs.push(Result.Ok("eve".concat("")))
+
+fn grow_n_res(poke Result@(string, E)[] xs) i32:
+    xs.push(Result.Ok("eve".concat("")))
+    return 0
+
+var Result@(string, E)[] g = from([])
+
+fn reset() ~:
+    g := fresh_res()
+
+fn reset_n() i32:
+    g := fresh_res()
+    return 0
+
+fn run() i32 | E:
+    g := from([Result.Ok("ann".concat("")), Result.Ok("bob".concat(""))])
+    foreach(x?? in g.iter()):
+        reset()
+        println(x)
+    return Result.Ok(0)
+
+fn main() i32:
+    return run().realise(1)

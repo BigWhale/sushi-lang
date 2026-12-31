@@ -1,0 +1,19 @@
+# A `let` of `self` written `Iterator@(T)` in a method of `extend@(T) Iterator@(T)` has the
+# type of `self`, its item mode included.
+# EXPECT_STDOUT_EXACT: "2\n3\n"
+# EXPECT_NO_LEAKS: true
+use <collections/iter>
+
+extend@(T) Iterator@(T) n(nom self) i32:
+    let Iterator@(T) c = self
+    let i32 k = 0
+    foreach(_ in c):
+        k := k + 1
+    return k
+
+fn main() i32:
+    let string text = "a b".concat("")
+    println(text.split_whitespace().n())
+    let Iterator@(i32) r = 0..3
+    println(r.n())
+    return 0

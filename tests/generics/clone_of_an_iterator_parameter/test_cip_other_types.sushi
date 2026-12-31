@@ -67,9 +67,8 @@ fn main() i32:
     show("element", nom all.first_of())
     let Maybe@(Iterator@(peek string)) some = Maybe.Some(owned())
     show("maybe", nom dup(some).realise(owned()))
-    let string text = "x y".concat("")
-    let Iterator@(peek string) lent = text.split_whitespace()
-    see(lent)
-    foreach(w in lent):
+    let Iterator@(peek string) words = "x y".concat("").split_whitespace()
+    see(words)
+    foreach(w in words):
         println(w)
     return 0

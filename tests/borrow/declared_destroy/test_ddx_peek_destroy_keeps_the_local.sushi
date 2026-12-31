@@ -1,0 +1,17 @@
+# A method named `destroy` that takes `peek self` only reads the local, so a later use of
+# the local is no error.
+# EXPECT_STDOUT_EXACT: "41\n41\n"
+# EXPECT_NO_LEAKS: true
+
+struct C:
+    Own@(i32) o
+
+extend C destroy(peek self) i32:
+    return self.o.get()
+
+fn main() i32:
+    let C c = C(Own.alloc(41))
+    let i32 k = c.destroy()
+    println(k)
+    println("{c.o.get()}")
+    return 0

@@ -1,0 +1,21 @@
+# A parameter written `Iterator@(T)` in a method of `extend@(T) Iterator@(T)` has owned items,
+# also in the copy for a receiver that lends its items.
+# EXPECT_STDOUT_EXACT: "3\n5\n"
+# EXPECT_NO_LEAKS: true
+use <collections/iter>
+
+extend@(T) Iterator@(T) both(nom self, nom Iterator@(T) other) i32:
+    let i32 k = 0
+    foreach(_ in self):
+        k := k + 1
+    foreach(_ in other):
+        k := k + 1
+    return k
+
+fn main() i32:
+    let string text = "a b".concat("")
+    let string[] names = from(["ann".concat("")])
+    println(text.split_whitespace().both(nom names.iter().clone_each()))
+    let Iterator@(i32) r = 0..3
+    println(r.both(nom 0..2))
+    return 0

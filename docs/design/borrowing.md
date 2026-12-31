@@ -84,7 +84,7 @@ it after its arguments, only a marked argument of the same call conflicts with i
 `passes/borrow/borrows.py`). An argument that is a view of a receiver (`f(s.sleft(2))`,
 `f(peek s.sleft(9)[1..])`) or a lent iterator (`f(xs.iter().take(2))`) borrows each place that it
 reads for the statement (`_viewed_places`). Any other read of such a view is
-checked by the log of the changes (`report_changes_before_the_end`).
+checked by the check of a view on SLIR (`slir/borrowck/`).
 
 **2 — the reference parameter** is the position the subsystem is built for. It carries its
 full `ReferenceType` in the borrow state, which is what makes the write gate answerable
@@ -93,8 +93,9 @@ full `ReferenceType` in the borrow state, which is what makes the write gate ans
 
 **3 — the `let` binding of a read** inherits BORROWED provenance: a field read
 (`h.inner`), an index (`rows[i]`) and a container get-out (`c.get(0)`, under `.or_err(nom e)??` too, and `own.get()`) all
-borrow. The owner is frozen until the end of the block that declares the binding
-(**[CE2412](../error-catalog.md#ce2412)**).
+borrow. A change of the owner before a later read of the binding is
+**[CE2412](../error-catalog.md#ce2412)**; a binding whose last read is before the change is
+legal (the check of a view on SLIR, §5).
 
 **3b — the reference-typed `let`** binds a POINTER into a place the owner keeps:
 `let poke T x = <place>` writes through, `let peek T x = <place>` reads through. The place
@@ -109,8 +110,11 @@ binding or out of a `peek` owner; [CE2411](../error-catalog.md#ce2411) on a cons
 as in mechanism 3, and the binding is released at block exit. Two rules are its own:
 one `poke` binding of an owner at a time (**[CE2403](../error-catalog.md#ce2403)**), and a `peek` beside a live `poke`,
 or the reverse, is **[CE2407](../error-catalog.md#ce2407)** — the two codes `acquire_borrow` gives an argument list,
-here at the binding instead of the statement. `check_let_reference` in
-`passes/borrow/references.py` is the one seam.
+here at the binding instead of the statement. For these two rules a binding holds its owner
+to the end of its block, also after its last use; a change of its owner on any path ends it
+before that, because a later use of the binding is CE2412. A `poke` argument of a call meets a live
+binding only. `check_let_reference` in `passes/borrow/references.py` states the facts of the
+binding, and `_second_reference` in `slir/borrowck/views.py` is the one check.
 
 **4 — the pattern value binding** is compiled as a copy of the payload, so a write through
 it could never reach the owner. The copy is SHALLOW: it holds the owner's descriptor and
@@ -195,10 +199,11 @@ rebindable; `test_rebind_borrow_param.sushi` pins this. A name
 that is a VIEW of another value's storage may not, because the store frees a value the
 owner still holds: the `match`/`foreach` binding ([CE2414](../error-catalog.md#ce2414)), the `let`-borrow ([CE2426](../error-catalog.md#ce2426)) and
 the `peek` reference ([CE2408](../error-catalog.md#ce2408)). The position is one field on the row —
-`ReadOnlyReceiver.refuses_a_rebind` — and a `rebind=True` argument to the gate, rather than
+`KindRow.rebind_through` beside `KindRow.write_through` — and a `rebind=True` argument to the gate, rather than
 a check beside it.
 
-The first five kinds are a TABLE (`READONLY_RECEIVERS`) behind one dispatcher
+The first five kinds are rows (`READONLY_RECEIVERS`) that the columns of the kind table
+(`KINDS`, `passes/borrow/kinds.py`) name, behind one dispatcher
 (`reject_readonly_write`) with six call sites, so a new state-keyed kind is one row and not
 a new walk. The codes stay separate because each
 carries its own escape, and rows four and five show why that convention earns its keep: a
@@ -230,8 +235,9 @@ that is the whole implementation: `type_class_of` derefs a reference to its refe
 all fifteen consuming positions answer the same way with no per-sink work. The code is [CE2411](../error-catalog.md#ce2411)
 and the escape is `.clone()`, which is total over types.
 
-**An owner is frozen while a borrow of it lives.** [CE2412](../error-catalog.md#ce2412), reported NLL-style: the owner is
-invalidated at the change, and the error is reported at the next read of the borrow.
+**An owner is frozen while a borrow of it lives.** [CE2412](../error-catalog.md#ce2412), reported NLL-style: the check of
+a view on SLIR (`slir/borrowck/`) finds a change of an owner while a later read of the borrow
+can come. It reports the error at the change, with a note at each read that the change reaches.
 
 ## 6. Where reference-ness lives in the compiler
 
@@ -261,6 +267,11 @@ Each gate turns the next occurrence of its bug class into a red test:
 | `test_peek_write_gate_is_total.py` | its case table covers every method in `MUTATING_METHODS` (the table is `METHOD_EFFECTS`, `semantics/method_effects.py`; it compiles nothing) |
 | `test_readonly_receiver_matrix.py` | every kind of the read-only table has its code |
 | `test_borrow_flag_lifecycle.py` | every `BorrowState` flag x flow event |
+| `test_borrow_kind_table_is_total.py` | one row of columns for each kind of a binding, read only through `row_of` |
+| `test_borrow_loans_of_is_total.py` | one arm of `loans_of` for each SHIR expression class; each start of a view gives its answer to `record_loans` |
+| `test_borrow_pass_checks_no_order.py` | the borrow pass states facts only: no change on a path, no region row; the verifier repeats no rule of the check on SLIR |
+| `test_slir_borrowck_*.py` | the check of a view and the check of a move on SLIR, over hand-built functions |
+| `test_borrow_matrix_covers_the_language.py` | each form that the check reads has a cell in `tests/borrow/matrix/` |
 | `test_ownership_table.py` | the 3x2 table, reference rows included |
 | `test_consuming_use_coverage.py` | nothing bypasses the backend seam |
 | `test_enum_payload_layout.py` | the payload offsets mechanism 5 depends on |
@@ -274,7 +285,7 @@ complementary rather than alternatives:
 - **May I change the OWNER while the binding lives?** [CE2412](../error-catalog.md#ce2412), answered NLL-style.
 - **May I write THROUGH the binding?** [CE2426](../error-catalog.md#ce2426), the §5 gate's fifth row.
 
-The row keys on `is_let_borrow`, not on `borrows_from is not None`. An owner with no
+The row keys on the kind of the binding (`BindingKind.LET_VIEW`), not on `borrows_from is not None`. An owner with no
 `BorrowState` — a temporary, as in `let List@(i32) v = make()??.items` — records no owner name, and
 a `borrows_from` test would hand that case to [CE2414](../error-catalog.md#ce2414), which tells the author
 their `let` is a match binding. The temporary's buffer is just as real.

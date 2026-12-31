@@ -1,0 +1,19 @@
+# EXPECT_ERROR_CODES_EXACT: CE0107, CE2405
+#
+# The body of `half` can reach its end with no `return` (CE0107). This is a fault of the body
+# of `half`, not of its signature, so `main`, which calls `half`, lowers, and its use after a
+# move is reported.
+
+fn half() i32:
+    let i32 a = 1
+    println(a)
+
+fn eat(nom string text) ~:
+    println(text)
+
+fn main() i32:
+    println(half())
+    let string s = "a {1}"
+    eat(nom s)
+    println(s)
+    return 0

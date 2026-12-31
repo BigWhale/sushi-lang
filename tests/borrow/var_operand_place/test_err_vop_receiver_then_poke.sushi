@@ -2,7 +2,7 @@
 # argument that changes the 'var' is refused (#1408).
 # EXPECT_ERROR_CODES_EXACT: CE2412
 # EXPECT_STDERR_CONTAINS: cannot mutate 'greeting' while 'greeting.find(...)' borrows from it
-# EXPECT_STDERR_CONTAINS: test_err_vop_receiver_then_poke.sushi:16:46: error [CE2412]
+# EXPECT_STDERR_CONTAINS: test_err_vop_receiver_then_poke.sushi:16:39: error [CE2412]
 # EXPECT_STDERR_CONTAINS: is read here, by `greeting.find(...)`, after the change
 # EXPECT_STDERR_CONTAINS: test_err_vop_receiver_then_poke.sushi:16:25
 

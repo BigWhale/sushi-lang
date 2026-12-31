@@ -92,7 +92,8 @@ def iterator_value(check: Check, kind: r.AggIterator, parts: Sequence[p.Operand]
                    span: Span) -> None:
     """The part count of the row; a lent cursor reads its container. An owned cursor, an
     adapter and `Iterator.new` move their first part, and `zip` and `chain` move their second
-    iterator too."""
+    iterator too. A part whose type owns nothing (an inline array of a plain element) is
+    copied: the copy is the move."""
     source = kind.source
     wanted = _ITERATOR_PARTS[type(source)]
     if isinstance(source, r.IterText):
@@ -113,6 +114,8 @@ def iterator_value(check: Check, kind: r.AggIterator, parts: Sequence[p.Operand]
     if isinstance(source, (r.IterZip, r.IterChain)):
         taken.append(parts[1])
     for part in taken:
+        if isinstance(part, p.Copy) and not check.owns(part.place, span):
+            continue
         if not isinstance(part, p.Move):
             check.fail(ITERATOR_VALUE, f"the iterator value takes {part}, which is no Move",
                        span)

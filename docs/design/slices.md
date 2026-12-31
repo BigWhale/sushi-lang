@@ -68,7 +68,7 @@ an interpolation hole, and the array of another index or slice (`data[1..4][0]`,
 | A `return` of a slice of a `T[N]` that is inline in a copy, from a `peek` return: the copy of a plain parameter, of a `let`, of a bare binder or of a temporary is in the stack frame of the function (#1649, `borrow-model.md` §10h) | CE2443 |
 | A change of the array while a `let` of a slice of it lives | CE2412 |
 | A bound that changes the owner of the sliced view, or takes it with `nom` (`v[0..f(poke s)]` for a view `v` of `s`): the slice is made after its bounds | CE2412 |
-| A new value of a rebind (S9) that changes an owner of the view by its name (`v := g.b.sleft(f(poke g.a))` for a view `v` of `g`), with a use of the view after the rebind. A change through a live reference (`f(poke w)`) and a call that writes a `var` in its body do not name the owner, and they are legal there | CE2412 |
+| A new value of a rebind (S9) that changes an owner of the view while a read of the OLD view can come after the change. The rebound view reads only its new place, so a change of the old owner that no later read of the old view reaches is legal: `v := g.b.sleft(f(poke g.a))` for a view `v` of `g.a`, with a use of `v` after it, is legal (#1616) | CE2412 |
 | A `poke` of the array and a slice of it in one call | CE2407 |
 | A bulk copy into the array from a slice of the same array (`data.extend(data[0..2])`) | CE2430 |
 | A `let` of a slice of a temporary (a slice of a string literal is legal) | CE2437 |
@@ -130,7 +130,7 @@ a `List@(T)` reaches it as an argument and as a receiver.
   `inclusive` flag. The grammar gives an open slice only in the `index` rule
   (`"[" shift RANGE "]"`), and its `RangeExpr` and its `Slice` have no end (`end = None`).
   Each stage has one arm for the missing end; there is no second path. Every walk that
-  reads a place (`walk_place`, `borrow_owner`) sees a `Slice` as a read through the owner
+  reads a place (`walk_place`, `loans.owner_of`) sees a `Slice` as a read through the owner
   of its array.
 - **The type.** The typecheck arm `check_slice` (`passes/types/visit/arrays.py`) checks each bound as an index position, of any integer type (CE2121), refuses bounds
   that the compiler can read and that go down (CE2125), and answers `T[]` in the type row
@@ -143,7 +143,7 @@ a `List@(T)` reaches it as an argument and as a receiver.
   `REJECT`: a consuming use is CE2411, and a `let` of it is a `let`-borrow of the owner of
   its array. `bind` refuses a `let` of a slice of a temporary with CE2437
   (`reject_part_of_temporary`, `passes/borrow/consume.py`): the end of the owner walk
-  (`owner_walk`, `passes/borrow/reads.py`) is a temporary. A string literal is static
+  (`read_walk`, `passes/borrow/loans.py`) is a temporary. A string literal is static
   storage, as a local, a constant and a `var` are, so a `let` of a slice of it is legal.
   The answer of a function that returns `peek` is a view of its arguments, so a `let` of
   a slice or a part of it is legal (`first(peek s)[0..6]`, `s.trim_matches(" ").trim()`).
@@ -154,14 +154,15 @@ a `List@(T)` reaches it as an argument and as a receiver.
   The rebind of S9 is `takes_a_smaller_view` (`passes/borrow/statements.py`): it is
   accepted before the gate of CE2426, the write of the local is a use of it (CE2412 after a
   change of an owner), and the value gets the row `REJECT` with no error, as at a `let`.
-  `borrows_from` does not change. The region of the local has one owner set, from its `let` to
-  its last use, so a change that the new value makes to an owner by its name stays a change of
-  the local after the rebind: `_keep_the_change_of_the_value` keeps it, and the next use of the
-  local (a read, or one more rebind) is CE2412. With no later use the rebind is legal. A value
-  that has an error of its own gives that one error only.
+  `borrows_from` does not change. The check of a change is the check of a view on SLIR
+  (`slir/borrowck/`), by liveness: the rebind writes the whole view local, so the old value
+  is dead from the rebind on, and a change that the new value makes to an owner of the old
+  value reaches no read. The rebound view reads only its new place. A read of the old value
+  after the change (an operand of the new value that reads the view after the change) is
+  CE2412. A value that has an error of its own gives that one error only.
 - **The rebind in SLIR.** `rebind_view` (`semantics/slir/lower_views.py`) writes the view
-  local again with a `Copy` of the new view, in the region that its `let` began. The old
-  value owns nothing, so nothing drops, and the region keeps its owners and its end. The
+  local again with a `Copy` of the new view, in a region of its own over the owners of the
+  new value. The old value owns nothing, so nothing drops. The
   verifier lets a view local be written again on a path when the new value comes from a
   `Slice`, or from a call that answers a view, of the local itself or of an owner of its
   regions (`docs/design/ir.md` 8.13). The temporary view that a call with a `peek` return

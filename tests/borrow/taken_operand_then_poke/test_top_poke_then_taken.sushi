@@ -1,0 +1,29 @@
+# An operand that takes `poke` of a local, written before the operand that moves the local,
+# is legal: the moved value is the changed one, in the order of the source. A `poke` of a
+# sibling of the field that an operand takes is legal too.
+# EXPECT_STDOUT_EXACT: "0 new\n0\nnew\na 0\n"
+# EXPECT_NO_LEAKS: true
+struct Pair:
+    string a
+    string b
+
+fn modify(poke string x) i32:
+    x := "new".clone()
+    return 0
+
+fn take(nom string a, i32 b) ~:
+    println("{a} {b}")
+
+fn show(...string values) ~:
+    foreach(v in values.iter()):
+        println(v)
+
+fn main() i32:
+    let string s = "old".clone()
+    let Pair p = Pair(modify(poke s).to_str(), s)
+    println("{p.a} {p.b}")
+    let string t = "old".clone()
+    show(modify(poke t).to_str(), t)
+    let Pair q = Pair("a".clone(), "b".clone())
+    take(nom q.a, modify(poke q.b))
+    return 0

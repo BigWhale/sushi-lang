@@ -1,0 +1,13 @@
+# The walk reads a slice of the container, which has no name.
+# EXPECT_ERROR_CODES_EXACT: CE2412
+# EXPECT_STDERR_CONTAINS: "cannot mutate 'xs' while 'xs[0..1].iter()' borrows from it"
+# EXPECT_STDERR_CONTAINS: "the loop walks 'xs[0..1].iter()' from here"
+# EXPECT_STDERR_CONTAINS: "or walk an independent value: `xs[0..1].clone().iter()`"
+# EXPECT_STDERR_LACKS: "the interpolation"
+# EXPECT_STDERR_LACKS: "by `xs[0..1]"
+fn main() i32:
+    let string[] xs = from(["a".concat(""), "b".concat("")])
+    foreach(x in xs[0..1].iter()):
+        xs.push("c".concat(""))
+        println(x)
+    return 0

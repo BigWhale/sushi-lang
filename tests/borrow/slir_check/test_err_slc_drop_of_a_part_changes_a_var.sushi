@@ -1,0 +1,45 @@
+# The check of a view on SLIR: a write of a part drops the old value, and the Drop body of its
+# type rebinds a unit `var`. So the write is a change of the `var`, and it ends a view of the
+# `var` that a later read uses: for an element of an array, the payload of an `Own`, and a
+# value through a `poke` binder.
+# EXPECT_ERROR_CODES_EXACT: CE2412, CE2412, CE2412
+# EXPECT_STDERR_CONTAINS: "test_err_slc_drop_of_a_part_changes_a_var.sushi:23:5"
+# EXPECT_STDERR_CONTAINS: "test_err_slc_drop_of_a_part_changes_a_var.sushi:30:5"
+# EXPECT_STDERR_CONTAINS: "test_err_slc_drop_of_a_part_changes_a_var.sushi:38:5"
+
+var string G = ""
+
+struct Guard:
+    i32 n
+
+extend Guard with Drop:
+    fn drop(poke self) ~:
+        G := "zzzz".repeat(8)
+
+fn by_an_element() ~:
+    let Guard[] gs = from([Guard(1)])
+    let string v = G.trim()
+    gs[0] := Guard(2)
+    println(v)
+
+fn by_an_own() ~:
+    let Own@(Guard) o = Own.alloc(Guard(1))
+    let string v = G.trim()
+    let poke Guard inner = o.get()
+    inner := Guard(2)
+    println(v)
+
+fn by_a_poke_binder() ~:
+    let Maybe@(Guard) m = Maybe.Some(Guard(1))
+    let string v = G.trim()
+    match m:
+        Maybe.Some(poke g) -> g := Guard(2)
+        Maybe.None -> println("none")
+    println(v)
+
+fn main() i32:
+    G := "abcd".repeat(8)
+    by_an_element()
+    by_an_own()
+    by_a_poke_binder()
+    return 0

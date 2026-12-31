@@ -30,11 +30,11 @@ The rules of the text are L1 to L17 of the migration plan, and the golden
   `<type>(<parts>)`, of a tuple `(<parts>)`, of an array `[<parts>]`, of a closure
   `closure(<parts>)`, and of an iterator `iterator(<parts>)`.
 - A statement: `<place> = <rvalue>`, `<place> = call <callee>(<operand> @<convention>, ...)`,
-  `Drop(<place>)`, `DropIfSet(<place>, _F)`, `BeginBorrow(bN, <place>, peek|poke)` and
-  `BeginBorrow(bN, <place>, peek|poke, for _V)` for a region that names its view local,
-  `EndBorrow(bN)`, `StorageLive(_N)`, `StorageDead(_N)`.
+  `Drop(<place>)`, `DropIfSet(<place>, _F)`, `BeginBorrow(bN, [<loan>, ...], peek|poke, for _V)`
+  for the region of the local `_V` (`peek spine` for a region that reads the length only), `StorageLive(_N)`, `StorageDead(_N)`.
 - A terminator: `goto -> bbN`, `switchInt(<operand>) -> [<value>: bbN, ..., otherwise: bbN]`
-  with `otherwise: unreachable` when no other value can reach it, `return`,
+  with `otherwise: unreachable` when no other value can reach it, `choice -> [bbN, ...]`,
+  `return`,
   `trap <code>(<operands>)` (no parentheses with no operand), and `unreachable`.
 - No span prints.
 """
@@ -244,14 +244,14 @@ PRINTERS: dict[type, Render] = {
     st.Call: lambda n: f"{show(n.dest)} = call {show(n.callee)}({', '.join(_arg(a) for a in n.args)})",
     st.Drop: lambda n: f"Drop({show(n.place)})",
     st.DropIfSet: lambda n: f"DropIfSet({show(n.place)}, {_local(n.flag)})",
-    st.BeginBorrow: lambda n: f"BeginBorrow({_borrow(n.id)}, {show(n.place)}, {_MODES[n.mode]}"
-                              f"{'' if n.view is None else f', for {_local(n.view)}'})",
-    st.EndBorrow: lambda n: f"EndBorrow({_borrow(n.id)})",
+    st.BeginBorrow: lambda n: f"BeginBorrow({_borrow(n.id)}, [{', '.join(show(loan) for loan in n.loans)}], "
+                              f"{_MODES[n.mode]}{' spine' if n.spine else ''}, for {_local(n.view)})",
     st.StorageLive: lambda n: f"StorageLive({_local(n.local)})",
     st.StorageDead: lambda n: f"StorageDead({_local(n.local)})",
     # terminators (ir.md 8.8)
     tm.Goto: lambda n: f"goto -> {_block(n.target)}",
     tm.SwitchInt: _switch,
+    tm.Choice: lambda n: f"choice -> [{', '.join(_block(t) for t in n.targets)}]",
     tm.Return: lambda _n: "return",
     tm.Trap: _trap,
     tm.Unreachable: lambda _n: "unreachable",

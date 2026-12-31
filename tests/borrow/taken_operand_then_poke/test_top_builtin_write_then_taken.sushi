@@ -1,0 +1,81 @@
+# A built-in method that writes its receiver stays legal beside a take when the change is
+# written first, or when it is of a sibling field or of another local. A method that only reads
+# its receiver, and a `peek` of the local that a later operand changes, are legal too. Each
+# value follows the order of the source.
+# EXPECT_STDOUT_EXACT: "1 true\n1 true\n1 true\n1\n2 true\n2 true\n2 2\n2 2\n1 true\n1 true\n2 b\n0 true\n6 true\n"
+# EXPECT_NO_LEAKS: true
+use <collections/hashmap>
+use <collections/iter>
+
+struct Row:
+    string[] a
+    Maybe@(string) b
+
+struct Two:
+    string[] f
+    string[] g
+
+fn make() string[]:
+    return from(["a".concat(""), "b".concat("")])
+
+fn wrap(Maybe@(string) m) string[]:
+    return from([m.is_some().to_str()])
+
+fn take(nom string[] a, Maybe@(string) b) ~:
+    println("{a.len()} {b.is_some()}")
+
+fn take_after(Maybe@(string) b, nom string[] a) ~:
+    println("{a.len()} {b.is_some()}")
+
+fn take_count(nom string[] a, i64 n) ~:
+    println("{a.len()} {n}")
+
+fn take_map(Maybe@(i32) b, nom HashMap@(string, i32) a) ~:
+    println("{a.len()} {b.is_some()}")
+
+fn take_iterator(Maybe@(i32) b, nom Iterator@(i32) it) ~:
+    let i32 sum = 0
+    foreach(x in it):
+        sum := sum + x
+    println("{sum} {b.is_some()}")
+
+fn look(peek string[] a, bool b) ~:
+    println("{a.len()} {b}")
+
+fn main() i32:
+    let string[] a = make()
+    let (Maybe@(string), string[]) first = (a.pop(), a)
+    println("{first.1.len()} {first.0.is_some()}")
+    let string[] b = make()
+    take_after(b.pop(), nom b)
+    let string[] c = make()
+    let Row named = Row(b: c.pop(), a: c)
+    println("{named.a.len()} {named.b.is_some()}")
+    let string[] d = make()
+    let string[][] rows = from([wrap(d.pop()), d])
+    println(rows[1].len())
+    let Two w = Two(make(), make())
+    take(nom w.f, w.g.pop())
+    let string[] e = make()
+    let string[] other = make()
+    take(nom e, other.pop())
+    let string[] f = make()
+    let (string[], i64) counted = (f, f.len())
+    println("{counted.0.len()} {counted.1}")
+    let string[] g = make()
+    take_count(nom g, g.len())
+    let string[] h = make()
+    look(peek h, h.pop().is_some())
+    let string[] i = make()
+    let fn(peek string[], bool) -> ~ lambda = |peek string[] s, bool x|:
+        println("{s.len()} {x}")
+    lambda(peek i, i.pop().is_some())
+    let string[] j = make()
+    j.push(j.pop().realise("z"))
+    println("{j.len()} {j[1]}")
+    let HashMap@(string, i32) m = HashMap.new()
+    m.insert("k".concat(""), 1)
+    take_map(m.remove("k"), nom m)
+    let Iterator@(i32) it = 0..4
+    take_iterator(it.next(), nom it)
+    return 0

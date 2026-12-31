@@ -1,6 +1,7 @@
 """SHIR to SLIR: the control-flow arms of the lowering (docs/design/ir.md 8.9, 8.10).
 
-The arms of `if`, `while`, a counted loop over a range, `break`, `continue` and `assert`,
+The arms of `if`, `while`, a counted loop over a range, the `expand` of a template body,
+`break`, `continue` and `assert`,
 the failing path of an `assert` and of an `expect`, the lowering of a condition, the
 statements of an arm with its binders, the join of the paths of a statement with the drop
 state of each path, and the short-circuit `and` and `or`. The arm of `match` is in
@@ -10,7 +11,7 @@ only, so no import cycle exists at run time.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Callable, Optional, Sequence, TypeAlias, cast
 
 from sushi_lang.internals import errors as er
@@ -22,9 +23,8 @@ from sushi_lang.semantics.shir import stmts as s
 from sushi_lang.semantics.shir.ids import LocalId as ShirLocalId
 from sushi_lang.semantics.shir.ids import ShirId
 from sushi_lang.semantics.shir.loop_kind import CountedRange, While
-from sushi_lang.semantics.shir.nodes import ShirBlock, ShirNode
+from sushi_lang.semantics.shir.nodes import ShirBlock
 from sushi_lang.semantics.shir.paths import terminates
-from sushi_lang.semantics.shir.value_ends import read_in_rounds, round_ends
 from sushi_lang.semantics.slir import constants as k
 from sushi_lang.semantics.slir import places as p
 from sushi_lang.semantics.slir import rvalues as r
@@ -64,11 +64,11 @@ class LoopFrame:
 
 
 def arm(low: Lowering, block: Block, body: ShirBlock, binds: Sequence[Binds] = (),
-        span: Optional[Span] = None, branch: Optional[ShirNode] = None,
+        span: Optional[Span] = None,
         drops: Sequence[LocalId] = (), held: Sequence[tuple[p.Place, Type]] = ()
         ) -> list[Arrival]:
     """The statements of `body` in a scope of their own, from `block` on, after the binders
-    of a match arm and the end of each region that the arm of `branch` ends at its top. The
+    of a match arm. The
     answer is the edge into the join when the path reaches the end of `body`. At that end,
     each temporary of `drops` drops: another arm takes it, so every arm leaves it moved.
     Each place of `held` moves into a hidden owner local of the scope, after the binders."""
@@ -77,8 +77,6 @@ def arm(low: Lowering, block: Block, body: ShirBlock, binds: Sequence[Binds] = (
     _bind(low, block, binds, span or body.loc)
     for place, ty in held:
         low.temporary(r.Use(p.Move(place)), ty, span or body.loc, held=True)
-    if branch is not None:
-        views.enter_arm(low, branch, body)
     low.statements_of(body)
     if not low.alive:
         low.placement.leave_scope()
@@ -177,8 +175,10 @@ def _bind_taken(low: Lowering, local: ShirLocalId, value: r.Use, span: Span,
     ident = idents.get(local)
     if ident is None:
         ident = idents[local] = low.declare_binder(local, span)
-    return [st.StorageLive(ident, span), st.Assign(p.Local(ident), value, span),
-            *low.placement.flag_declared(ident, span)]
+    owners = low.taken_owners(cast(p.Move, value.operand).place)
+    return [st.StorageLive(ident, span),
+            *(low.placement.begin_region(ident, owners, span) if owners else ()),
+            st.Assign(p.Local(ident), value, span), *low.placement.flag_declared(ident, span)]
 
 
 def meet(low: Lowering, join: Block, arrivals: list[Arrival], among: tuple[LocalId, ...],
@@ -194,20 +194,14 @@ def meet(low: Lowering, join: Block, arrivals: list[Arrival], among: tuple[Local
 def learn(low: Lowering, locals_: tuple[LocalId, ...], span: Span,
           loop: Optional[ShirId] = None) -> None:
     """Record a local that needs a flag (rule 4), found at a join, and with `loop` that
-    the header of the loop does not know its state. Such a local must be marked
-    conditionally moved by `borrow` (rule 3). The walk goes on; its output is not used,
-    and the body is lowered again with what it found."""
+    the header of the loop does not know its state: it is moved on some paths. The walk
+    goes on; its output is not used, and the body is lowered again with what it found."""
     for local in locals_:
         shir = low.shir_of.get(local)
         if shir is None:
             er.raise_internal_error(
                 "CE0000", span=span,
                 detail=f"two paths give the temporary _{local.index} two states")
-        if not low.answers.ownership.is_conditionally_moved(shir):
-            er.raise_internal_error(
-                "CE0000", span=span,
-                detail=f"two paths give _{local.index} two states, and borrow does not "
-                       f"mark it conditionally moved")
         low.found_flags.add(shir)
         if loop is not None:
             low.found_unknown.add((loop, shir))
@@ -254,21 +248,20 @@ def if_(low: Lowering, stmt: s.If) -> None:
     8.9). The blocks: `then`, `else`, then the join (L5)."""
     cond, local = condition(low, stmt.cond)
     then, other = low.new_block(), low.new_block()
-    edge = stmt.otherwise is None and (local is not None or views.ends_at_arm(low, stmt, None))
+    edge = stmt.otherwise is None and local is not None
     join = low.new_block() if edge else None
     low.jump(tm.SwitchInt(cond, ((0, other.id),), then.id, stmt.loc))
     targets(local, (then, other), stmt.cond.loc)
     among, at_branch = low.placement.in_scope(), low.placement.state()
-    arrivals = arm(low, then, stmt.then, branch=stmt)
+    arrivals = arm(low, then, stmt.then)
     if stmt.otherwise is None:
         low.placement.restore(at_branch)
         low.block = other
-        views.enter_arm(low, stmt, None)
         zero: Arrival = (None, at_branch) if join is None else (other, low.placement.state())
         meet(low, other if join is None else join, [*arrivals, zero], among, stmt.loc)
         return
     low.placement.restore(at_branch)
-    arrivals += arm(low, other, stmt.otherwise, branch=stmt)
+    arrivals += arm(low, other, stmt.otherwise)
     if arrivals:
         meet(low, low.new_block(), arrivals, among, stmt.loc)
 
@@ -282,7 +275,8 @@ def assert_(low: Lowering, stmt: s.Assert) -> None:
     low.jump(tm.SwitchInt(cond, ((0, fail.id),), next_.id, stmt.loc))
     targets(local, (fail, next_), stmt.cond.loc)
     trap_path(low, fail, next_, stmt.loc,
-               lambda at: tm.Trap("RE2026", _assert_operands(low, stmt, at), stmt.loc))
+               lambda at: tm.Trap("RE2026", _assert_operands(low, stmt, at), stmt.loc,
+                                  moves_reach=next_.id))
 
 
 def _assert_operands(low: Lowering, stmt: s.Assert, at: str) -> tuple[p.Operand, p.Operand]:
@@ -528,27 +522,14 @@ def int_of(operand: p.Operand) -> int | None:
 
 
 def enter_header(low: Lowering, stmt: s.Loop) -> Block:
-    """The header block. The region of a view that only the evaluation of the iterable reads
-    ends before it (`value_ends.read_once`), and so does each temporary view that no round
-    reads: a `spent` one, or each one when the source gives the rounds only copies
-    (`value_ends.read_in_rounds`). Any other temporary view that the loop statement holds is
-    read at each step of the walk, and no statement after the loop reads it."""
-    if isinstance(stmt.source, s.Items):
-        once = stmt.source.iterable
-        copied = not read_in_rounds(stmt, low.typeck, low.answers.ownership)
-        low.emit(low.placement.end_regions(
-            lambda region: once.shir_id in region.until or (
-                not region.until and (copied or region.spent)
-                and low.placement.ends_at_close(region.view)), once.loc))
-    low.placement.walk_temporaries(round_ends(
-        stmt, False, lambda node: node is stmt.source, low.typeck))
+    """The header block."""
     header = low.new_block()
     low.jump(tm.Goto(header.id, stmt.loc))
     low.block = header
     return header
 
 
-def header_state(low: Lowering, stmt: s.Loop) -> tuple[tuple[LocalId, ...], FlowState]:
+def header_state(low: Lowering, stmt: s.Loop | s.Expand) -> tuple[tuple[LocalId, ...], FlowState]:
     """The locals in scope at the header, and their state there: a local whose state a
     back edge changes is unknown at the header."""
     among = low.placement.in_scope()
@@ -564,40 +545,62 @@ def rounds(low: Lowering, stmt: s.Loop,
            header: tuple[tuple[LocalId, ...], FlowState], binds: Sequence[Binds],
            *, leaves_at: int = 0, held: Sequence[tuple[p.Place, Type]] = ()) -> None:
     """The switch of the header, the body with its binders, which goes to `next_`, and the
-    exit, where the edge of the value `leaves_at` and each `break` meet. Each region that no
-    path after the loop reads ends on each of those edges (ir.md 8.6)."""
+    exit, where the edge of the value `leaves_at` and each `break` meet."""
     cond, local, span = test
     among, at_header = header
-    switch = low.block
     low.jump(tm.SwitchInt(cond, ((leaves_at, (done or exit_).id),), body.id, stmt.loc))
     targets(local, (body,) if done is None else (body, done), span)
     after_cond = low.placement.state()
     frame = LoopFrame(stmt.shir_id, next_.id, exit_.id, low.placement.depth())
     low.loops.append(frame)
-    for block, state in arm(low, body, stmt.body, binds, branch=stmt, held=held):
+    for block, state in arm(low, body, stmt.body, binds, held=held):
         if block is not None:
             block.terminator = tm.Goto(next_.id, stmt.loc)
         frame.continues.append(state)
     low.loops.pop()
     learn(low, at_header.changed_by(frame.continues, among), stmt.loc, stmt.shir_id)
     leaves: Arrival = (done, after_cond)
-    if frame.breaks:
-        leaves = _normal_end(low, frame, switch, exit_, leaves, stmt.loc)
     meet(low, exit_, [leaves, *((None, state) for state in frame.breaks)], among, stmt.loc)
 
 
-def _normal_end(low: Lowering, frame: LoopFrame, switch: Block, exit_: Block, leaves: Arrival,
-                span: Span) -> Arrival:
-    """The edge of a loop that goes on when no round is left, beside a `break`: the end of
-    each region that the loop reads last, in the block of the edge or in one of its own."""
-    done, after_cond = leaves
-    low.placement.restore(after_cond)
-    ends = low.placement.leave_loop(frame.depth, frame.loop, span)
-    if done is None and ends:
-        return (_bridge(low, switch, exit_, ends, span), low.placement.state())
-    if done is not None:
-        done.statements += ends
-    return (done, low.placement.state())
+def expand(low: Lowering, stmt: s.Expand) -> None:
+    """`expand(a in args):` of a template body (ir.md 4.5), which runs zero or more times: a
+    header that ends in a `Choice` of the body and the exit, and the body, which goes back to
+    the header. The binder is a view local of the pack parameter, in a region over the pack
+    to the end of the body, because the caller keeps the values. It is no loop of its own: a `break` or a `continue`
+    in it goes to the enclosing loop."""
+    span = stmt.loc
+    pack = low.packs.get(stmt.pack)
+    if pack is None:
+        er.raise_internal_error("CE0000", span=span,
+                                detail=f"the pack '{stmt.pack}' of an expand is no parameter")
+    header = low.new_block()
+    low.jump(tm.Goto(header.id, span))
+    low.block = header
+    among, at_header = header_state(low, stmt)
+    body, exit_ = low.new_block(), low.new_block()
+    low.jump(tm.Choice((body.id, exit_.id), span))
+    after = low.placement.state()
+    low.block = body
+    low.placement.open_scope()
+    binder = low.bind(stmt.binder, span, view=True)[0]
+    low.placement.declare(binder, False)
+    owner = p.Local(low.local_of(pack, span))
+    low.emit([st.StorageLive(binder, span),
+              *low.placement.begin_region(binder, [owner], span),
+              st.Assign(p.Local(binder), r.Use(p.Copy(p.Deref(owner))), span)])
+    low.statements_of(stmt.body)
+    continues: list[FlowState] = []
+    if low.alive:
+        low.emit(low.placement.flush())
+        low.emit(low.placement.close_scope(span))
+        continues.append(low.placement.state())
+        low.jump(tm.Goto(header.id, span))
+    else:
+        low.placement.leave_scope()
+    learn(low, at_header.changed_by(continues, among), span, stmt.shir_id)
+    low.placement.restore(after)
+    meet(low, exit_, [(None, after)], among, span)
 
 
 def break_(low: Lowering, stmt: s.Break) -> None:
@@ -616,8 +619,6 @@ def leave_round(low: Lowering, span: Span, *, breaks: bool) -> None:
                                 detail="a jump out of no loop reached SLIR")
     frame = low.loops[-1]
     low.emit(low.placement.exit_to(frame.depth, span))
-    if breaks:
-        low.emit(low.placement.leave_loop(frame.depth, frame.loop, span))
     (frame.breaks if breaks else frame.continues).append(low.placement.state())
     low.jump(tm.Goto(frame.exit if breaks else frame.next, span))
 
@@ -631,36 +632,10 @@ def short_circuit(low: Lowering, place: p.Place, value: ShortCircuit) -> None:
     right, join = low.new_block(), low.new_block()
     skip, other = (join, right) if value.op == AND_OP else (right, join)
     low.jump(tm.SwitchInt(p.Copy(place), ((0, skip.id),), other.id, span))
-    among, at_branch, switch = low.placement.in_scope(), low.placement.state(), low.block
+    among, at_branch = low.placement.in_scope(), low.placement.state()
     low.block = right
     low.placement.open_statement()
     low.write(place, low.value(value.rhs), span)
     low.emit(low.placement.flush())
     low.emit(low.placement.close_scope(span))
-    meet(low, join, [_skipped(low, switch, join, at_branch, span),
-                     (low.block, low.placement.state())], among, span)
-
-
-def _skipped(low: Lowering, switch: Block, join: Block, state: FlowState,
-             span: Span) -> Arrival:
-    """The edge that skips the right operand. A region that the right operand ended before
-    a change of its owner (ir.md 8.6) ends on this edge too, in a block of its own."""
-    ended = [region for region in state.regions if region not in low.placement.open_regions()]
-    if not ended:
-        return (None, state)
-    bridge = _bridge(low, switch, join, [st.EndBorrow(ident, span) for region in reversed(ended)
-                                         for ident in region.ids], span)
-    return (bridge, replace(state, regions=low.placement.open_regions()))
-
-
-def _bridge(low: Lowering, switch: Block, to: Block, statements: Sequence[st.SlirStatement],
-            span: Span) -> Block:
-    """A block with `statements` on the edge from the switch of `switch` to `to`."""
-    bridge = low.new_block()
-    bridge.statements += statements
-    bridge.terminator = tm.Goto(to.id, span)
-    test = cast(tm.SwitchInt, switch.terminator)
-    switch.terminator = replace(test, targets=tuple(
-        (case, bridge.id if target == to.id else target) for case, target in test.targets),
-        otherwise=bridge.id if test.otherwise == to.id else test.otherwise)
-    return bridge
+    meet(low, join, [(None, at_branch), (low.block, low.placement.state())], among, span)

@@ -1,0 +1,14 @@
+# A template uses a value after it moves it. No call reaches the template, and the check of
+# the template reports the fault one time.
+# EXPECT_ERROR_CODES_EXACT: CE2405
+fn take@(T)(nom T x) T:
+    return x
+
+fn twice@(T)(nom T x) ~:
+    take(nom x)
+    take(nom x)
+    return ~
+
+fn main() i32:
+    println("Mostly Harmless")
+    return 0

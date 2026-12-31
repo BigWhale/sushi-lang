@@ -71,7 +71,7 @@ def indirect(low: Lowering, node: e.Call, callee: Indirect) -> st.SlirCallee:
     value = callee.value
     base = (agg.place_of(low, value) if isinstance(value, _PLACES)
             else p.Local(low.temporary(low.value(value), low.type_of(value), value.loc)))
-    return st.Indirect(p.Copy(p.Field(base, index)))
+    return st.Indirect(p.Copy(p.Field(base, index), value.loc))
 
 
 def environment_struct(types: Sequence[Type]) -> StructType:
@@ -93,7 +93,8 @@ def lambda_value(low: Lowering, node: e.Lambda) -> Value:
     for local in captures:
         place = low.local_place(local, node.loc)
         moves = low.answers.ownership.capture_ownership_of(node.shir_id, local) is Ownership.MOVE
-        parts.append(p.Move(place) if moves else p.Copy(place))
+        parts.append(p.Move(place, node.loc, low.at_statement) if moves
+                     else p.Copy(place, node.loc))
     return r.Aggregate(r.AggClosure(low.type_of(node), env), tuple(parts))
 
 
@@ -147,8 +148,16 @@ def _cut(low: Lowering, node: e.Lambda, symbol: str, env: StructType,
     blocks = tuple(block.closed() for block in lowering.blocks)
     function = SlirFunction(symbol, symbol, low.unit, ((environment, Convention.IN_GUARANTEED),
                                                        *params),
-                            tuple(lowering.locals), blocks, blocks[0].id, environment)
+                            tuple(lowering.locals), blocks, blocks[0].id, environment,
+                            capture_names=tuple(_name_of_capture(low, local)
+                                                for local in captures),
+                            walks=tuple(lowering.walks))
     return [function, *lowering.lifted]
+
+
+def _name_of_capture(low: Lowering, local: ShirLocalId) -> str:
+    shir_local = low.shir_locals.get(local)
+    return "a captured value" if shir_local is None else shir_local.name or "a captured value"
 
 
 def expression_return(low: Lowering, stmt: s.Return) -> None:

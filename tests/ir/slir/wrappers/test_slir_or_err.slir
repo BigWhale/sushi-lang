@@ -39,13 +39,12 @@ fn show(_1: Result@(string, BadInput) @guaranteed) -> ~ {
 
   bb1:
     StorageLive(_3)
-    BeginBorrow(b0, _1, peek, for _3)
+    BeginBorrow(b0, [((_1 as Ok).0)], peek, for _3)
     _3 = copy ((_1 as Ok).0)
     StorageLive(_4)
     _4 = call builtin interp@(string, string)(const "ok " @guaranteed, copy _3 @guaranteed)
     StorageLive(_5)
     _5 = call builtin println@(string)(copy _4 @guaranteed)
-    EndBorrow(b0)
     StorageDead(_5)
     Drop(_4)
     StorageDead(_4)
@@ -54,13 +53,12 @@ fn show(_1: Result@(string, BadInput) @guaranteed) -> ~ {
 
   bb2:
     StorageLive(_6)
-    BeginBorrow(b1, _1, peek, for _6)
+    BeginBorrow(b1, [((_1 as Err).0)], peek, for _6)
     _6 = copy ((_1 as Err).0)
     StorageLive(_7)
     _7 = call builtin interp@(string, BadInput)(const "err " @guaranteed, copy _6 @guaranteed)
     StorageLive(_8)
     _8 = call builtin println@(string)(copy _7 @guaranteed)
-    EndBorrow(b1)
     StorageDead(_8)
     Drop(_7)
     StorageDead(_7)
@@ -96,7 +94,7 @@ fn first(_1: Maybe@(string) @guaranteed, _2: string @guaranteed) -> Result@(i32,
   bb1:
     Drop(_5)
     StorageLive(_7)
-    BeginBorrow(b0, _1, peek, for _7)
+    BeginBorrow(b0, [_1], peek, for _7)
     _7 = copy ((_1 as Some).0)
     StorageDead(_5)
     StorageLive(_8)
@@ -104,7 +102,6 @@ fn first(_1: Maybe@(string) @guaranteed, _2: string @guaranteed) -> Result@(i32,
     StorageLive(_9)
     _9 = move _8 as i32
     _0 = Result::Ok(move _9)
-    EndBorrow(b0)
     StorageDead(_9)
     StorageDead(_8)
     StorageDead(_7)
@@ -200,13 +197,12 @@ fn main() -> i32 {
 
   bb2:
     StorageLive(_16)
-    BeginBorrow(b0, _11, peek, for _16)
+    BeginBorrow(b0, [((_11 as Err).0)], peek, for _16)
     _16 = copy ((_11 as Err).0)
     StorageLive(_17)
     _17 = call builtin interp@(string, BadInput)(const "err " @guaranteed, copy _16 @guaranteed)
     StorageLive(_18)
     _18 = call builtin println@(string)(copy _17 @guaranteed)
-    EndBorrow(b0)
     StorageDead(_18)
     Drop(_17)
     StorageDead(_17)
@@ -236,13 +232,12 @@ fn main() -> i32 {
 
   bb5:
     StorageLive(_24)
-    BeginBorrow(b1, _19, peek, for _24)
+    BeginBorrow(b1, [((_19 as Err).0)], peek, for _24)
     _24 = copy ((_19 as Err).0)
     StorageLive(_25)
     _25 = call builtin interp@(string, BadInput)(const "err " @guaranteed, copy _24 @guaranteed)
     StorageLive(_26)
     _26 = call builtin println@(string)(copy _25 @guaranteed)
-    EndBorrow(b1)
     StorageDead(_26)
     Drop(_25)
     StorageDead(_25)

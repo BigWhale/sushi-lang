@@ -9,12 +9,14 @@ its types only.
 """
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import TYPE_CHECKING
 
 from sushi_lang.semantics.conversions import conversion_symbol
 from sushi_lang.semantics.param_modes import Convention
 from sushi_lang.semantics.shir import exprs as e
 from sushi_lang.semantics.shir.callee import Conversion
+from sushi_lang.semantics.slir import lower_views as views
 from sushi_lang.semantics.slir import places as p
 from sushi_lang.semantics.slir import rvalues as r
 from sushi_lang.semantics.slir import statements as st
@@ -32,7 +34,9 @@ def cast(low: Lowering, node: e.Cast) -> Value:
     choice = low.typeck.conversion_of(node.shir_id)
     operand = low.operand(node.operand)
     if isinstance(choice, Conversion):
-        return convert(low, choice, operand, low.type_of(node.operand), low.type_of(node))
+        value = convert(low, choice, operand, low.type_of(node.operand), low.type_of(node))
+        return replace(value, vars_changed=views.var_change_places(
+            low, low.answers.ownership.var_changes_of(node.shir_id), node.loc))
     return r.Cast(operand, low.type_of(node))
 
 

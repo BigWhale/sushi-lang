@@ -27,8 +27,9 @@ LLVM IR
 - The stage is `SlirStage` (`semantics/slir/lower.py`). It runs for each unit, after the
   `borrow` pass. The `borrow` pass hands it each body that it finished with no error, with
   the side tables of the body (`BodyTables`: the typecheck, ownership and lift results).
-  The stage does not lower a template check, the initializer of a constant or a `var`, or
-  any body of a program that has an error.
+  The stage does not lower the initializer of a constant or a `var`, or any body of a
+  program that has an error. A template check lowers to a check-only function (see
+  [A template body](#a-template-body)).
 - The stage verifies each function (and each lifted function) before it keeps it. Then it
   records the function in the `SlirProgram`, keyed by the `DeclId` of the SHIR body.
 - The backend reads the `SlirProgram` through `SlirBodies` (`backend/slir/bodies.py`). A
@@ -63,10 +64,10 @@ All classes are frozen, slotted dataclasses (gate:
 
 | Class | Fields | Meaning |
 |---|---|---|
-| `SlirFunction` | `symbol`, `name`, `unit`, `params`, `locals`, `blocks`, `entry`, `environment`, `lifted` | One function. `symbol` is the monomorphic name in the module. `name` is the source name that the printer writes. `unit` is the declaring unit. `params` is a tuple of `(LocalId, Convention)`. `environment` is the local of the environment of a lambda function. `lifted` holds the functions that lowering cut from the lambdas of the body. |
+| `SlirFunction` | `symbol`, `name`, `unit`, `params`, `locals`, `blocks`, `entry`, `environment`, `lifted`, `check_only` | One function. `check_only` is true for the SLIR of a template body and of its lambdas: no code is made from it. `symbol` is the monomorphic name in the module. `name` is the source name that the printer writes. `unit` is the declaring unit. `params` is a tuple of `(LocalId, Convention)`. `environment` is the local of the environment of a lambda function. `lifted` holds the functions that lowering cut from the lambdas of the body. |
 | `SlirLocal` | `id`, `ty`, `name`, `loc`, `view` | One local. `name` is the source name, or None for a temporary. `view` marks a borrowed view: it never drops and never moves. |
 | `SlirBlock` | `id`, `statements`, `terminator` | A basic block: statements, then exactly one terminator. |
-| `SlirProgram` | (private table) | The `SlirFunction` of each body. `record(body, fn)` and `outcome_of(body)`. |
+| `SlirProgram` | (private tables) | The `SlirFunction` of each body. `record(body, fn)`, `outcome_of(body)` and `functions()` give the functions of the emitter; `check_functions()` gives the check-only functions. |
 | `LocalId` | `index` | `_N` in the dump. |
 | `BlockId` | `index` | `bbN` in the dump. |
 | `BorrowId` | `index` | `bN` in the dump: one borrow region. |
@@ -208,12 +209,17 @@ not unwind, so a call needs no unwind edge and `Call` is a statement.
 
 | Class | Fields | Meaning |
 |---|---|---|
-| `Assign` | `place`, `rvalue`, `span` | Write an rvalue into a place. |
-| `Call` | `dest`, `callee`, `args`, `span` | Call. `args` is a tuple of `(Operand, Convention)`. The result goes into `dest`. |
-| `Drop` | `place`, `span` | An unconditional drop (RAII). |
-| `DropIfSet` | `place`, `flag`, `span` | The drop of a conditionally moved local. `flag` is a `bool` local. |
-| `BeginBorrow` | `id`, `place`, `mode`, `view`, `span` | The begin of a borrow region over `place`. `view` is the view local that the region lends to, or None. |
-| `EndBorrow` | `id`, `span` | The end of the region `id`. |
+| `Assign` | `place`, `rvalue`, `span`, `origin` | Write an rvalue into a place. |
+| `Call` | `dest`, `callee`, `args`, `span`, `origin` | Call. `args` is a tuple of `(Operand, Convention)`. The result goes into `dest`. |
+| `Drop` | `place`, `span`, `origin` | An unconditional drop (RAII). |
+| `DropIfSet` | `place`, `flag`, `span`, `origin` | The drop of a conditionally moved local. `flag` is a `bool` local. |
+| `BeginBorrow` | `id`, `loans`, `mode`, `view`, `span`, `spine` | The begin of the borrow region of the local `view` over the places `loans`. No statement ends it: it is open while a later read of `view` can come. A `spine` region reads the length of its loans only (the length local of a walk). |
+
+`origin` (`ChangeOrigin`, default None) is the source form of a change (a rebind, a write of
+a place, a method, a `poke` argument, a move, the end of a scope or of a statement, a call
+that changes a `var`). It is for the text of CE2412 only: it takes no part in the identity
+of a statement, and only `borrowck/touches.py` and `borrowck/report.py` read it (gate
+`tests/unit/test_slir_change_origin_is_read_by_the_report.py`).
 | `StorageLive` | `local`, `span` | The storage of the local begins. |
 | `StorageDead` | `local`, `span` | The storage of the local ends. |
 
@@ -229,16 +235,38 @@ not unwind, so a call needs no unwind edge and `Call` is a statement.
 
 ### Terminators
 
-`semantics/slir/terminators.py`. `SlirTerminator` is the union of these five classes. A
+`semantics/slir/terminators.py`. `SlirTerminator` is the union of these six classes. A
 call is not a terminator.
 
 | Class | Fields | Meaning |
 |---|---|---|
 | `Goto` | `target`, `span` | Jump to a block. |
 | `SwitchInt` | `operand`, `targets`, `otherwise`, `span` | Jump by an integer or a `bool`. `targets` is a tuple of `(int, BlockId)`. `otherwise` is None when no other value can reach the switch. |
+| `Choice` | `targets`, `span` | Jump to one of `targets`, with no condition. The analysis follows each target. Only a check-only function holds it; the emitter refuses it with an internal error. |
 | `Return` | `span` | Return the value in `_0`. |
 | `Trap` | `code`, `args`, `span` | A run-time trap: a registered `RExxxx` code and the values that its text prints. |
 | `Unreachable` | `span` | No path reaches this point. |
+
+## A template body
+
+The borrow pass gives the body of a template check (a generic body before the copies) to
+the SLIR stage too. The stage lowers it to a check-only function (`check_only`), verifies
+it, and keeps it apart in the `SlirProgram`. The emitter and the dump never get it.
+
+- The symbol of a check-only function is its name: no module holds it.
+- A type parameter in it is an owning type with an unknown drop: a `Drop` of it is
+  legal, and a `Copy` of it into an `Owned` argument is not.
+- A value pack parameter (`...Ts args`) has the type `peek Ts`, a reference to the pack as
+  written, which owns nothing: the caller keeps the values, so the function never drops
+  the pack.
+- An `expand` runs zero or more times: a header block ends in a `Choice` of the body and
+  the exit, and the body goes back to the header. The binder is a view local of the pack
+  parameter, written with a copy through the pack reference, in a region over the pack
+  (`BeginBorrow` of the pack), to the end of the body.
+  A `break` or a `continue` in it goes to the enclosing loop.
+- A `Direct` callee on a type parameter, a method of a generic target, or a generic
+  function has no declaration in the tables, so the rule of the declared conventions does
+  not apply to it in a check-only function.
 
 ## Drop placement
 
@@ -297,7 +325,8 @@ dataflow. The names of the rules are the constants of `verify_rules.py`.
 | no move out of a global | `verify.py` | A `Move` of a `Global`. |
 | no change of a constant | `verify.py` | A write, a `Move`, a `Drop`, an `Inout` argument or a `poke` `Ref` whose root is a `Static`. |
 | no move of an element | `verify.py` | A `Move` of a place that holds an `Index`. |
-| drop of an owning type | `verify.py`, `verify_arrays.py`, `verify_globals.py` | A `Drop` of a type that owns nothing. |
+| drop of an owning type | `verify.py`, `verify_arrays.py`, `verify_globals.py` | A `Drop` of a type that owns nothing. A `Drop` of a type that holds a type parameter, in a function that is not check-only. |
+| a check-only form only in a check-only function | `verify.py` | A `Choice` in a function that is not check-only. |
 | bool drop flag | `verify.py` | A `DropIfSet` whose flag is not a `bool` local. A place with two flags. |
 | a drop of a global before its store | `verify_globals.py` | A `Drop` of a `Global` that no `Assign` into the same place follows. A `DropIfSet` of a `Global`. |
 | no short circuit in a binary | `verify.py` | A `Binary` with `and` or `or`. |
@@ -312,21 +341,26 @@ dataflow. The names of the rules are the constants of `verify_rules.py`.
 | a view | `verify.py`, `verify_arrays.py` | A view local that is no `T[]`.<br>A view local that a statement other than a `Slice` writes.<br>A move or a drop of a view local.<br>A copy of a view into a local that owns.<br>A drop of a part of a view. |
 | a peek return | `verify.py` | A `Copy` of an owning value into `_0` when `_0` is no view local. |
 | registered trap | `verify.py` | A `Trap` with an unknown code, or with operands that do not fit the conversions of its text. |
-| declared conventions | `verify_calls.py`, `verify_values.py` | A `Direct` call of a callee that has no declaration.<br>A `Direct` call with a wrong argument count.<br>An argument convention that is not the convention of the declared parameter.<br>The same rules for a static and for a built-in method.<br>An `Indirect` call of an operand that is no function type.<br>An `Indirect` call whose count or conventions are not those of its function type. |
+| declared conventions | `verify_calls.py`, `verify_values.py` | A `Direct` call of a callee that has no declaration, in a function that is not check-only.<br>A `Direct` call with a wrong argument count.<br>An argument convention that is not the convention of the declared parameter.<br>The same rules for a static and for a built-in method.<br>An `Indirect` call of an operand that is no function type.<br>An `Indirect` call whose count or conventions are not those of its function type. |
 | a receiver operand | `verify_calls.py` | A built-in method call with no receiver operand. |
 | no copy of an owning value into an owned argument | `verify_calls.py` | A `Copy` of an owning value into an `OWNED` argument. A `string` and a function value are the carve-outs. |
 | capture places | `verify_values.py` | A closure value of a wrong shape, a write of the environment, a move out of a capture. |
 | an iterator value | `verify_values.py` | Parts that do not fit the row of the iterator. |
 | a stack-state iterator never leaves | `verify_values.py` | A stack-state iterator that reaches `_0` or an owned argument. |
-| no use after a move | `verify_flow.py` | A read or a move of a local that a path moved or dropped. A drop after a move. |
+| no second owner by a copy | `verify_flow.py` | A `Copy` of an owning value into a local that gets a `Drop` or a `DropIfSet` (#1652). A `string` and a function value are the carve-outs. |
 | no use of a local outside its storage | `verify_flow.py` | A read or a move of a local that holds no value on a path. |
 | a written return slot | `verify_flow.py` | A `return` on a path that did not write `_0`. |
-| one drop or move on every path | `verify_flow.py` | An owning local must be dropped or moved one time on each path. The verifier refuses:<br>A drop two times.<br>A drop of a local that holds no value.<br>A write or a `StorageDead` while the local holds a value.<br>A `return` while the local holds a value.<br>An `inout` parameter that holds no value at a `return`.<br>A move of a parameter that the function does not own.<br>A drop of a borrowed parameter.<br>A drop flag that does not agree with the state of its local.<br>A take that leaves an owning part with no `Drop`. |
-| a view local | `verify_regions.py` | A view local that is not written by one statement on each path, that drops or moves, or that gives an owning part to an owned argument. |
+| one drop or move on every path | `verify_flow.py` | An owning local must be dropped or moved one time on each path. The verifier refuses:<br>A drop two times.<br>A drop after a move.<br>A read after a drop.<br>A drop of a local that holds no value.<br>A write or a `StorageDead` while the local holds a value.<br>A `return` while the local holds a value.<br>An `inout` parameter that holds no value at a `return`.<br>A move of a parameter that the function does not own.<br>A drop of a borrowed parameter.<br>A drop flag that does not agree with the state of its local.<br>A take that leaves an owning part with no `Drop`. |
+| a view | `verify_regions.py` (and `verify.py`, `verify_arrays.py`) | A view local that is written by no copy, that drops or moves, or that gives an owning part to an owned argument: a view owns nothing. Which write of a view local is legal is the check of a view (`borrowck/`). |
 | an address local | `verify_regions.py` | A `Ref` that does not come before each use, or an address local that moves or drops as a whole. |
-| a borrow region | `verify_regions.py` | A region that does not begin and end one time on each path, or that is open at a `return`. |
-| no change of an owner in its region | `verify_regions.py` | A write, a move, a drop or an `INOUT` argument of an owner while its region is open. The owner of a region is a field place: the root and its fields, to the first element step. A change of a sibling field is no change of the owner (#1440). |
 | no ptr at a public signature | `verify_quarantine.py` | A `ptr`, or a type that holds one, in a public signature. |
+
+The verifier has no rule of an open region. A change of an owner while a view of it is live
+is the check of a view (`semantics/slir/borrowck/`, docs/design/ir.md 8.6). It runs before
+the verifier and reports CE2412 to the user; a function with a fault goes to no verifier.
+The verifier has no rule of a use after a move either: that is the check of a move
+(`semantics/slir/borrowck/moves.py`), which runs before the check of a view and reports
+CE2405, CE2435 or CE2406.
 
 ### Stated gaps
 
@@ -343,7 +377,9 @@ table that resolves the argument of the list. The follow-up is issue #1278.
 
 `verify.py` is at its limit of 600 lines. Never add a rule to it. Put a rule that checks a
 value or a place in `verify_values.py`, a rule that checks a call in `verify_calls.py`,
-and a rule that checks a region in `verify_regions.py`. Add the name of the rule to
+and a rule of a view local or of an address local in `verify_regions.py`. A rule of
+the order of a view or of a move is no rule of the verifier: it is the check on SLIR
+(`borrowck/`). Add the name of the rule to
 `verify_rules.py`. Add a test to the test file of the module: `test_slir_verifier_values.py`,
 `test_slir_verifier.py` (for `verify_calls.py`) or `test_slir_verify_regions.py`.
 
@@ -369,8 +405,8 @@ How a function is emitted:
 - Each local is a slot in the entry block (through `entry_alloca`). A `peek` or `poke`
   parameter has no slot: its local is the incoming address. An address local has a slot
   that holds a pointer.
-- Each SLIR block is one LLVM block, in order. `StorageLive`, `StorageDead`, `BeginBorrow`
-  and `EndBorrow` emit nothing. A `Drop` goes through the one destroy seam of the backend.
+- Each SLIR block is one LLVM block, in order. `StorageLive`, `StorageDead` and
+  `BeginBorrow` emit nothing. A `Drop` goes through the one destroy seam of the backend.
 - `CALL_EMITTERS` has one row for each variant of `SlirCallee`: `Direct`, `Builtin` and
   `Indirect`. Gate: `tests/unit/test_slir_call_dispatch_is_a_table.py`.
 - A `Builtin` call goes to `INTRINSICS` (by the name of an intrinsic) or to
@@ -386,7 +422,7 @@ for declarations. Gate: `tests/unit/test_backend_imports_no_ast.py`. See
 
 `--dump-slir PATH` writes the SLIR of each body to `PATH`. `-` prints it on the terminal.
 The compile goes on as usual. The text is the same on every run. The units and the
-functions are in the order of the SHIR dump. A template check, the initializer of a
+functions are in the order of the SHIR dump. A check-only function, the initializer of a
 constant or a `var`, and a body with an error do not print. See the
 [compiler reference](../compiler-reference.md#dump-slir). The printer is
 `semantics/slir/printer.py`, and its module docstring is the full grammar.

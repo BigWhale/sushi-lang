@@ -15,7 +15,7 @@ ShirBody captain
 ShirBody show
   params : [(_0 "pair": (string, string), InGuaranteed)]
   locals : [_2 "first": string, _3 "last": string]
-  regions : [_2: {_0} until #3, _3: {_0} until #3]
+  loans  : [_2: {_0.0}, _3: {_0.1}]
   block  :
     Destructure([_2, _3], reject LocalRef(_0))
     ExprStmt(Call(Intrinsic("println"), [(Interp(["", LocalRef(_2), " ", LocalRef(_3), ""]), Guaranteed)]))
