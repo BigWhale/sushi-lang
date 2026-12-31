@@ -39,7 +39,7 @@ from sushi_lang.semantics.slir import rvalues as r
 from sushi_lang.semantics.slir import statements as st
 from sushi_lang.semantics.slir import terminators as tm
 from sushi_lang.semantics.slir.borrowck.destroys import (
-    Destroys, call_of, destroyed_by, lasts, no_destroy)
+    CallSite, Destroys, call_of, destroyed_by, lasts, no_destroy)
 from sushi_lang.semantics.slir.borrowck.touches import (
     Addresses, address_defs, makes_an_address, places_of, through)
 from sushi_lang.semantics.slir.function import SlirBlock, SlirFunction
@@ -63,7 +63,8 @@ class MoveFault:
     the `drop()` of a value that holds it can read it (`drop`: `use` is then the `destroy`,
     and `holder` the value whose type has the `drop()`).
     `apart` is false when the use and the move are one SLIR statement: two takes of one call.
-    `place` is the place that a `destroy` ended."""
+    `place` is the place that a `destroy` ended, and `call` the call that ended it, with the
+    place as the call names it."""
     code: str
     use: Span
     moved_at: Span
@@ -74,6 +75,7 @@ class MoveFault:
     apart: bool = True
     place: Optional[p.Place] = None
     holder: Optional[p.Place] = None
+    call: Optional[tuple[CallSite, p.Place]] = field(default=None, compare=False)
 
 
 @dataclass(frozen=True, slots=True)
@@ -85,6 +87,7 @@ class _Event:
     at: int = field(default=0, compare=False)
     #: The place that a `destroy` ended; a move ends its whole local.
     place: Optional[p.Place] = None
+    call: Optional[tuple[CallSite, p.Place]] = field(default=None, compare=False)
 
 
 #: The events of a local on each path: an index into the events, or `_HELD` for no event.
@@ -379,13 +382,15 @@ class _Moves:
         for place in destroyed_by(site, self.destroys):
             if lasts(place, self.addresses) is None:
                 for each in (place, *through(place, self.addresses)):
-                    self.ended(held, each, call.span)
+                    self.ended(held, each, (site, place))
 
-    def ended(self, held: _State, place: p.Place, span: Span) -> None:
+    def ended(self, held: _State, place: p.Place,
+              call: tuple[CallSite, p.Place]) -> None:
         root = p.root_of(place)
         if not isinstance(root, p.Local):
             return
-        mark = self.event(_Event(er.ERR.CE2406.code, span, None, None, self.now, place))
+        mark = self.event(_Event(er.ERR.CE2406.code, call[0].span, None, None, self.now,
+                                 place, call))
         held[root.id.index] = frozenset({mark}) | (
             frozenset() if place == root else held.get(root.id.index, frozenset({_HELD})))
 
@@ -430,7 +435,7 @@ class _Moves:
         self.seen.add(key)
         self.faults.append(MoveFault(event.code, span, event.span, local, event.method,
                                      event.statement, how, event.at != self.now,
-                                     event.place, holder))
+                                     event.place, holder, event.call))
 
 
 #: The row of each class in the dataflow of the moves (`_Moves.through`).

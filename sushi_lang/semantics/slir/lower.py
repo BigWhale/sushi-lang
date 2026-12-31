@@ -54,7 +54,7 @@ from typing import TYPE_CHECKING, Callable, Iterator, Optional, Sequence, TypeAl
 from sushi_lang.internals import errors as er
 from sushi_lang.internals.report import Reporter, Span
 from sushi_lang.semantics.drop_set import drop_type_names
-from sushi_lang.semantics.generics.extension_targets import called_as
+from sushi_lang.semantics.generics.extension_targets import called_as, copy_name
 from sushi_lang.semantics.ownership import Ownership
 from sushi_lang.semantics.param_modes import Convention
 from sushi_lang.semantics.places import NAMED_PLACES, Step, walk_place
@@ -210,7 +210,7 @@ class SlirStage:
                 asked = self._asked(job) if moves or refused else ()
                 report_destroys(self.reporter, each, refused, self.told, asked)
                 report_moves(self.reporter, each, moves, self.told, asked,
-                             partial(_drop_site, tables))
+                             partial(_drop_site, tables), summary.destroyers_in(each))
                 report(self.reporter, each, faults, self.told, drops, reads)
             faulty = faulty or bool(faults or moves or refused)
         if faulty:
@@ -231,6 +231,12 @@ def _drop_site(tables: SymbolTables, ty: Type) -> tuple[Optional[Span], Optional
     held = next(tables.perk_impls.methods_of(name, name="drop", perk="Drop"), None)
     return (None if held is None else held.method.name_span,
             tables.perk_impls.file_of(name, "Drop"))
+
+
+def display_name(job: SlirJob) -> Optional[str]:
+    """The name of the body of `job` in a diagnostic, when it is a copy: `gen@(i32)`."""
+    key = getattr(job.decl, "instance_key", None)
+    return None if key is None else copy_name(key)
 
 
 def written_as(job: SlirJob) -> Optional[Written]:
@@ -353,7 +359,8 @@ def lower_function(decl: object, answers: BodyTables, *, decls: DeclNames, name:
     return SlirFunction(symbol, name, unit if home is None else home, params,
                         tuple(lowering.locals), blocks, blocks[0].id,
                         lifted=tuple(replace(each, check_only=check_only) for each in lifted),
-                        check_only=check_only, walks=tuple(lowering.walks))
+                        check_only=check_only, walks=tuple(lowering.walks),
+                        loc=getattr(decl, "name_span", None) or getattr(decl, "loc", None))
 
 
 @dataclass(slots=True)

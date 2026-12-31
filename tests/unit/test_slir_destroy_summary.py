@@ -128,3 +128,25 @@ def test_a_record_gives_the_answers_and_tells_a_changed_one():
     assert reused.answer(Named("lib")) == {(0, ())}
     assert not reused.changed_for("a", record)
     assert program(False).changed_for("a", record)
+
+
+def test_a_call_of_a_function_value_names_the_first_function_that_destroys():
+    def functions():
+        take_z = _set(3, r.Aggregate(r.AggClosure(VALUE), (p.Const(k.FnRef("z_ends")),)))
+        return (_function("z_ends", _destroy(FIELD)), _function("ends", _destroy(FIELD)),
+                _function("taker", TAKE, take_z))
+
+    built = DestroySummary()
+    for function in functions():
+        built.add(function, filename="a.sushi")
+    built.settle()
+    record = json.loads(json.dumps(built.record_of("a")))
+    reused = DestroySummary()
+    reused.add_record("a", record, "a.sushi")
+    caller = _function("caller", CALL_VALUE, unit="b")
+    [site] = calls_of(caller)
+    for summary in (built, reused):
+        found = summary.destroyers_in(caller)(site, p.Field(PARAMETER, 0))
+        assert found is not None and found.part
+        assert (found.declared.name, found.declared.filename) == ("ends", "a.sushi")
+        assert summary.destroyers_in(caller)(site, p.Field(PARAMETER, 1)) is None

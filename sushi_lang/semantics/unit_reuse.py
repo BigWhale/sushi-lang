@@ -22,7 +22,7 @@ if TYPE_CHECKING:
     from sushi_lang.semantics.tables import SymbolTables
     from sushi_lang.semantics.units import Unit
 
-RECORD_FORMAT = 8
+RECORD_FORMAT = 9
 
 
 class ProgramSummary(Protocol):

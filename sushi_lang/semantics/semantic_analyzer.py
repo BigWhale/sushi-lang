@@ -35,7 +35,7 @@ from sushi_lang.semantics.passes.types import (
 from sushi_lang.semantics.slir.gate import LoweringGate
 from sushi_lang.semantics.slir.borrowck.summary import DestroySummary
 from sushi_lang.semantics.slir.function import SlirFunction, SlirProgram
-from sushi_lang.semantics.slir.lower import SlirJob, SlirStage, written_as
+from sushi_lang.semantics.slir.lower import SlirJob, SlirStage, display_name, written_as
 from sushi_lang.semantics.overflow_mode import OverflowMode
 from sushi_lang.semantics.units import UnitManager, Unit
 from sushi_lang.semantics.unit_reuse import UnitReuse
@@ -493,7 +493,7 @@ class SemanticAnalyzer:
         lowered: list[tuple[SlirJob, SlirFunction]] = []
         while True:
             lowered += self._lower_queue(compilation_order, loop_start)
-            summary = self._destroy_summary(lowered)
+            summary = self._destroy_summary(lowered, compilation_order)
             if self.reuse is None or not self._fall_back(
                     self.reuse.changed(summary, compilation_order), monomorphizer):
                 break
@@ -537,15 +537,17 @@ class SemanticAnalyzer:
                 if gate.lowers(job.decl, job.body, self.shir.typeck_of(job.body),
                                self.shir.decls, job.filename)]
 
-    def _destroy_summary(self, lowered: list[tuple[SlirJob, SlirFunction]]) -> DestroySummary:
+    def _destroy_summary(self, lowered: list[tuple[SlirJob, SlirFunction]],
+                         compilation_order: list[Unit]) -> DestroySummary:
         """The destroy summary of every lowered body, and of the record of each reused unit
         (`slir/borrowck/summary.py`)."""
         summary = DestroySummary()
         if self.reuse is not None:
+            files = {unit.name: str(unit.file_path) for unit in compilation_order}
             for name, record in self.reuse.records_of(summary.name).items():
-                summary.add_record(name, record)
+                summary.add_record(name, record, files[name])
         for job, function in lowered:
-            summary.add(function, written_as(job))
+            summary.add(function, written_as(job), job.filename, display_name(job))
         for ty, symbol, unit in self.initial_values:
             summary.add_value(ty, symbol, unit)
         summary.settle()

@@ -1,0 +1,24 @@
+# `run_it` gets only `keep`, but the program takes the value of `unrelated` at the same type.
+# The error names `unrelated`, and says that the call can destroy the value.
+# EXPECT_ERROR_CODES_EXACT: CE2406
+# EXPECT_STDERR_CONTAINS: the call can destroy 'o' here
+# EXPECT_STDERR_CONTAINS: a function value of the type 'fn(poke Own@(i32)) -> ~' can be 'unrelated', which destroys its argument
+# EXPECT_STDERR_CONTAINS: test_err_destroy_through_function_value_names_target.sushi:11:
+
+fn keep(poke Own@(i32) o) ~:
+    println("{o.get()}")
+
+fn unrelated(poke Own@(i32) o) ~:
+    o.destroy()
+
+fn run_it(fn(poke Own@(i32)) -> ~ f) ~:
+    let Own@(i32) o = Own.alloc(1)
+    f(poke o)
+    f(poke o)
+
+fn main() i32:
+    let fn(poke Own@(i32)) -> ~ u = unrelated
+    let Own@(i32) x = Own.alloc(2)
+    u(poke x)
+    run_it(keep)
+    return 0

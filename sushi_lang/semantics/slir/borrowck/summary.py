@@ -24,14 +24,16 @@ from collections import defaultdict
 from dataclasses import astuple, dataclass, field
 from typing import Any, Callable, ClassVar, Iterable, Iterator, Mapping, Optional, TypeAlias
 
+from sushi_lang.internals.report import Span
 from sushi_lang.semantics.generics.opaque import holds_opaque
+from sushi_lang.semantics.generics.type_display import display_type
 from sushi_lang.semantics.param_modes import Convention
 from sushi_lang.semantics.slir import constants as k
 from sushi_lang.semantics.slir import places as p
 from sushi_lang.semantics.slir import rvalues as r
 from sushi_lang.semantics.slir import statements as st
 from sushi_lang.semantics.slir.borrowck.destroys import (
-    CallSite, Destroys, calls_of, destroyed_by, no_destroy)
+    CallSite, Declared, Destroyer, Destroyers, Destroys, calls_of, destroyed_by, no_destroy)
 from sushi_lang.semantics.slir.borrowck.moves import destroyed_at_return
 from sushi_lang.semantics.slir.function import SlirFunction
 from sushi_lang.semantics.slir.place_types import type_of_place
@@ -73,6 +75,7 @@ _QUESTIONS: dict[str, type] = {cls.__name__: cls for cls in (Named, Value)}
 class _Known:
     """One function of the summary. `function` is None for a function of a reused unit."""
     unit: str
+    declared: Declared
     function: Optional[SlirFunction] = None
     written: Optional[Written] = None
     questions: tuple[Question, ...] = ()
@@ -95,16 +98,20 @@ class DestroySummary:
 
     # -- the facts -----------------------------------------------------------------------
 
-    def add(self, function: SlirFunction, written: Optional[Written] = None) -> None:
+    def add(self, function: SlirFunction, written: Optional[Written] = None,
+            filename: Optional[str] = None, name: Optional[str] = None) -> None:
         """A function of the program, with each function that lowering cut from its lambdas.
         `written` is what a call in a template has for it (`Direct.template`), when it is a
-        template."""
+        template. `filename` is the file that declares it, and `name` its name
+        for a diagnostic, when it is not the name of `function`."""
         for each in (function, *function.lifted):
             calls = tuple(calls_of(each))
             asked = tuple(dict.fromkeys(
                 q for call in calls if (q := _question(each, call)) is not None))
             self._enter(_key(each), _Known(
-                each.unit, each, written if each is function else None, asked,
+                each.unit, Declared(None if each.environment is not None else name or each.name,
+                                    each.loc, filename),
+                each, written if each is function else None, asked,
                 any(destroyed_by(call, no_destroy) for call in calls)))
             for ty, symbol in () if each.check_only else _function_values(each):
                 self.add_value(ty, symbol, each.unit)
@@ -165,11 +172,23 @@ class DestroySummary:
             question = _question(function, site)
             if question is None:
                 return ()
-            return tuple(_part(operand.place, path)
-                         for index, path in sorted(self.answer(question), key=repr)
-                         if index < len(site.args)
-                         and isinstance(operand := site.args[index][0], (p.Copy, p.Move)))
+            return tuple(place for effect in sorted(self.answer(question), key=repr)
+                         if (place := _place_of(site, effect)) is not None)
         return destroys
+
+    def destroyers_in(self, function: SlirFunction) -> Destroyers:
+        """The function that a call of `function` through a function value can reach, and
+        that destroys the place: the first one in the order of the symbols."""
+        def destroyer(site: CallSite, place: p.Place) -> Optional[Destroyer]:
+            question = _question(function, site)
+            if not isinstance(question, Value) or not isinstance(site.callee, st.Indirect):
+                return None
+            ty = display_type(_type_of_value(function, site.callee))
+            return next((Destroyer(ty, self.known[key].declared, bool(effect[1]))
+                         for key in sorted(self._targets(question))
+                         for effect in sorted(self.effects.get(key, ()), key=repr)
+                         if _place_of(site, effect) == place), None)
+        return destroyer
 
     # -- the record of a reused unit -------------------------------------------------------
 
@@ -179,16 +198,20 @@ class DestroySummary:
         asked = {q for known in mine.values() for q in known.questions
                  if not (isinstance(q, Named) and q.symbol in mine)}
         return {
-            "functions": [[key, known.written, _plain(self.effects[key])]
+            "functions": [[key, known.written, _plain(self.effects[key]),
+                           _declared(known.declared)]
                           for key, known in sorted(mine.items()) if self.effects.get(key)],
             "values": sorted([ty, symbol] for ty, held in self.values.items()
                              for symbol, units in held.items() if unit in units),
             "asked": [[[type(q).__name__, *astuple(q)], _plain(self.answer(q))]
                       for q in sorted(asked, key=repr)]}
 
-    def add_record(self, unit: str, record: dict[str, Any]) -> None:
-        for key, written, effects in record["functions"]:
-            self._enter(key, _Known(unit, None, tuple(written) if written else None))
+    def add_record(self, unit: str, record: dict[str, Any],
+                   filename: Optional[str] = None) -> None:
+        for key, written, effects, (name, span) in record["functions"]:
+            self._enter(key, _Known(
+                unit, Declared(name, Span(*span) if span else None, filename), None,
+                tuple(written) if written else None))
             self.effects[key] = _effects(effects)
         for ty, symbol in record["values"]:
             self.values[ty][symbol].add(unit)
@@ -205,6 +228,14 @@ def _plain(effects: Iterable[Effect]) -> list[list[Any]]:
 
 def _effects(plain: Iterable[list[Any]]) -> frozenset[Effect]:
     return frozenset((index, tuple(path)) for index, path in plain)
+
+
+def _declared(declared: Declared) -> list[Any]:
+    """The name and the span of a function of a record. The file is the file of the unit,
+    which another build can hold at another path."""
+    span = declared.span
+    return [declared.name,
+            span and [span.line, span.col, span.end_line, span.end_col]]
 
 
 def _key(function: SlirFunction) -> str:
@@ -229,11 +260,14 @@ def _of_direct(function: SlirFunction, callee: st.Direct) -> Optional[Question]:
 
 
 def _of_value(function: SlirFunction, callee: st.Indirect) -> Optional[Question]:
-    if function.check_only or not isinstance(callee.operand, (p.Copy, p.Move)):
-        return None
-    ty = type_of_place(function, callee.operand.place)
-    held = None if ty is None else deref_type(ty)
+    held = None if function.check_only else _type_of_value(function, callee)
     return Value(str(held)) if isinstance(held, FunctionType) else None
+
+
+def _type_of_value(function: SlirFunction, callee: st.Indirect) -> Optional[Type]:
+    ty = (type_of_place(function, callee.operand.place)
+          if isinstance(callee.operand, (p.Copy, p.Move)) else None)
+    return None if ty is None else deref_type(ty)
 
 
 def _of_next(function: SlirFunction, source: r.IterNew) -> Optional[Question]:
@@ -281,6 +315,14 @@ def _effect(function: SlirFunction, place: p.Place) -> Optional[Effect]:
     path = tuple(step.index if isinstance(step, p.Field)
                  else step.variant if isinstance(step, p.Downcast) else None for step in steps)
     return params.index(root.id), path[:MAX_STEPS]
+
+
+def _place_of(site: CallSite, effect: Effect) -> Optional[p.Place]:
+    """The place that `effect` names at the call `site`, or None for an argument that has
+    no place."""
+    index, path = effect
+    operand = site.args[index][0] if index < len(site.args) else None
+    return _part(operand.place, path) if isinstance(operand, (p.Copy, p.Move)) else None
 
 
 def _part(place: p.Place, path: Path) -> p.Place:

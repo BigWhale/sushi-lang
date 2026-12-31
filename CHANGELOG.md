@@ -160,11 +160,11 @@ All notable changes to Sushi Lang will be documented in this file.
   function, an extension method, a static, a perk method, `poke self`, a call in an expression
   and a call with a part as the argument compiled, and the program stopped with a segmentation
   fault. A call through a function value destroys what one function destroys whose value the
-  program takes at that type. A call in a generic template with a target that only a copy knows,
-  for example a perk method through a constraint, is judged in each copy, and the error has a
-  note at the call that asked for the copy. A function with the name of a function of another unit no longer
-  gets the answer of that function, and a function that gives the place a new value before it
-  returns destroys nothing.
+  program takes at that type, and the error names that function. A call in a generic template
+  with a target that only a copy knows, for example a perk method through a constraint, is
+  judged in each copy, and the error has a note at the call that asked for the copy. A function
+  with the name of a function of another unit no longer gets the answer of that function, and a
+  function that gives the place a new value before it returns destroys nothing.
 - **A use after a `destroy` of a part is refused (#1663).** After `w.o.destroy()`, a use of
   `w.o`, or of a value that holds it (`f(w)`, `w.clone()`), is CE2406; it compiled, and the
   program stopped with a segmentation fault. The rule covers a field, a tuple element, a field

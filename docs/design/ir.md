@@ -189,11 +189,11 @@ of an owning value, the drop set and the order of `drop()`, the derived methods 
 concrete type, the layout, E3 ([CE2084](../error-catalog.md#ce2084)), an owning lambda
 parameter ([CE2094](../error-catalog.md#ce2094)), and what a call destroys when only the copy
 knows its target ([CE2406](../error-catalog.md#ce2406), [CE2450](../error-catalog.md#ce2450)).
-Any other error from an instance is
-[CE0149](../error-catalog.md#ce0149): a fault that the template check missed. A type argument
-that holds a reference in a field (`Box@(peek i32)`) is no [CE2419](../error-catalog.md#ce2419), in
-the template check and in each copy. The template check runs also when the copies of the
-function grow without end, so its faults come beside [CE0151](../error-catalog.md#ce0151).
+Any other error from an instance is [CE0149](../error-catalog.md#ce0149): a fault that the
+template check missed. A type argument that holds a reference in a field (`Box@(peek i32)`) is
+no [CE2419](../error-catalog.md#ce2419), in the template check and in each copy. The template
+check runs also when the copies of the function grow without end, so its faults come beside
+[CE0151](../error-catalog.md#ce0151).
 
 So the CHECK is per template, and every fact that code generation needs is per instance.
 This settles 9.1: SHIR is built per body, and the template check is one more body.
@@ -490,12 +490,11 @@ declaration. The gate scans each import of the AST (the node
 module, `ast_walk` and the AST builder) in `passes/types/`, `passes/borrow/` and
 `passes/lift.py`. A body module imports none. Each declaration module of `typecheck` is a
 row of the gate (8 rows in all, and none of them is a module of `borrow` or `lift`), with each
-name that it may import: a declaration node, a walk of the
-declarations, and the types that the source writes. A row names no expression and no
-statement, with one named exception: the link name of an extern declaration. One row reads
-a body: `externals.py` walks the types that the bodies of a unit write (`body_types`, the
-`ptr` fence CE5009), and no expression of them. `borrow` has no
-declaration module, and `effects` is a whole-program pass with its own modules
+name that it may import: a declaration node, a walk of the declarations, and the types that the
+source writes. A row names no expression and no statement, with one named exception: the link
+name of an extern declaration. One row reads a body: `externals.py` walks the types that the
+bodies of a unit write (`body_types`, the `ptr` fence CE5009), and no expression of them.
+`borrow` has no declaration module, and `effects` is a whole-program pass with its own modules
 (`passes/var_changes.py`, 7.1).
 
 The third gate has no exception. The declaration round (`codegen_llvm.py`, `driver.py`,
@@ -567,13 +566,13 @@ A `Capture` names WHAT is captured and nothing more. The type of a capture is
 passes run on SHIR: `typecheck`, `lift`, `borrow`.**
 
 `effects` has the same problem from the other side. It is a WHOLE-PROGRAM pass
-(`passes/var_changes.py`): it walks every body once, before the per-unit loop,
-and computes which unit `var`s each function can change, transitively. At that point no
-SHIR exists, because SHIR bodies are built inside the per-unit loop. So `effects` cannot
-run on SHIR without a change to the loop, and it does not need to: it reads bodies and writes
-only the summary table that `borrow` reads. The other whole-program summary, which places a
-call destroys, needs no such order: only the check of a move reads it, so it is made on SLIR,
-after every body is lowered (8.13).
+(`passes/var_changes.py`): it walks every body once, before the per-unit loop, and computes
+which unit `var`s each function can change, transitively. At that point no SHIR exists, because
+SHIR bodies are built inside the per-unit loop. So `effects` cannot run on SHIR without a change
+to the loop, and it does not need to: it reads bodies and writes only the summary table that
+`borrow` reads. The other whole-program summary, which places a call destroys, needs no such
+order: only the check of a move reads it, so it is made on SLIR, after every body is lowered
+(8.13).
 
 **`effects` runs on the AST, whole-program, where it is, as every whole-program pass
 does.** The line is not "two passes read bodies". It is this: a
@@ -2566,16 +2565,16 @@ the value owns.
 each consuming use (`move`, `adopt`, `reject`), and SLIR lowering reads the `move` rows to
 track the state of each owning local (8.10). A use of a local after a move or a `destroy`
 on some path is the check of a move on SLIR (`slir/borrowck/moves.py`, 8.13): CE2405,
-CE2435 for the receiver of a `nom self` method, or CE2406 (for a part too). The check runs on the SLIR of a
-body, so a body with an error of its own, or a body that the gate stops (`slir/gate.py`),
-gets no move fault until the other error is fixed; a fault in another body is reported. Two facts of a move stay in
-`borrow`, for its own rules: a move in the open statement ends the borrows of the statement
-(`moved_in_statement`), and a local that a consuming use took on some path, with no rebind
-after it (`BorrowState.taken`, a path fact of `FlowFacts`, joined by union), gets no CE2446 for a
-`nom` on it (the check of a move gives its one error) and, for a `nom` iterator parameter, no
-loan over it (`went_on`). A `Guaranteed` parameter that owns holds the value of the caller:
-a rebind gives it a value of its own (8.10, rule 5), but a use of it stays a borrow, so a
-`nom` and a `return` of it are [CE2411](../error-catalog.md#ce2411).
+CE2435 for the receiver of a `nom self` method, or CE2406 (for a part too). The check runs on
+the SLIR of a body, so a body with an error of its own, or a body that the gate stops
+(`slir/gate.py`), gets no move fault until the other error is fixed; a fault in another body is
+reported. Two facts of a move stay in `borrow`, for its own rules: a move in the open statement
+ends the borrows of the statement (`moved_in_statement`), and a local that a consuming use took
+on some path, with no rebind after it (`BorrowState.taken`, a path fact of `FlowFacts`, joined
+by union), gets no CE2446 for a `nom` on it (the check of a move gives its one error) and, for a
+`nom` iterator parameter, no loan over it (`went_on`). A `Guaranteed` parameter that owns holds
+the value of the caller: a rebind gives it a value of its own (8.10, rule 5), but a use of it
+stays a borrow, so a `nom` and a `return` of it are [CE2411](../error-catalog.md#ce2411).
 
 **The completeness checks.** `check_ownership` runs when `borrow` ends a body with no
 error. It reads `TypeckResults` and `LiftResults` for the positions, and it needs an
@@ -4331,15 +4330,13 @@ emitter families, which stay (9.7).
 
 Runs on every compile, in the analysis. `SlirStage.lower_body` (`semantics/slir/lower.py`)
 lowers each body, then `SlirStage.check_body` verifies each `SlirFunction` and each function
-that it lifts
-(`SlirVerifier.verify`, then `verify_function` in `semantics/slir/verify.py`), and only then
-records the function in the `SlirProgram` (`SlirProgram.record`). So the backend never
-receives a function that the verifier did not check. A failed rule is the internal error
-CE0158. Before the verifier, `check_body` runs the check of a move
-(`slir/borrowck/moves.py`) and the check of a view (`slir/borrowck/views.py`): they give
-the diagnostics of a use after a move (CE2405, CE2435, CE2406) and of a view, and a
-function with such a fault goes to no verifier. So the verifier has no rule of a use after
-a move.
+that it lifts (`SlirVerifier.verify`, then `verify_function` in `semantics/slir/verify.py`), and
+only then records the function in the `SlirProgram` (`SlirProgram.record`). So the backend never
+receives a function that the verifier did not check. A failed rule is the internal error CE0158.
+Before the verifier, `check_body` runs the check of a move (`slir/borrowck/moves.py`) and the
+check of a view (`slir/borrowck/views.py`): they give the diagnostics of a use after a move
+(CE2405, CE2435, CE2406) and of a view, and a function with such a fault goes to no verifier. So
+the verifier has no rule of a use after a move.
 
 The check of a move keeps, for each local, the events of each path. A move ends its whole
 local. A `destroy` ends a PLACE: the event holds the local or the part of it, and a `destroy`
@@ -4361,21 +4358,25 @@ has an end. The key of a function is its symbol. A call asks one question:
 
 - a `Direct` callee: the function of the symbol.
 - an `Indirect` callee: each function whose value the program takes at the type of the value.
-  An initializer of a constant or a `var` takes a value too.
+  An initializer of a constant or a `var` takes a value too. The target is not known, so CE2406
+  says that the call can destroy the place, with a note at the declaration of one function that
+  does: the first in the order of the symbols (`DestroySummary.destroyers_in`).
 - the `next()` of an `Iterator.new`: the function of its symbol.
 
 **In a template, the copies decide.** The check of a template asks only for a target that the
 template knows. In its SLIR a generic callee has no instance, so `Direct.template` names the
-declaration, and the template of the callee answers. A call with any other target gets no
-answer and gives no error there: a method of a type parameter (a constraint, a superperk, the
-`Self` of a default body), a default method on a generic target, a function value, the `next()`
-of a generic type. The same is true for a `drop()` of a type that only the copy knows. Each
-copy has one known target for the call, and the check of the copy gives CE2406 or CE2450, with
-a note at the call that asked for the copy (`Monomorphizer.asked_by`) and at the call that
-started its chain. So the two codes are in the per-instance remainder
-([checked-generics.md](checked-generics.md), 8.2), a template with no copy is not refused for
-such a call, and an implementation in a program cannot break a template that the program does
-not use. The value of a function that only a template takes is no target: a copy takes it again.
+declaration, and the template of the callee answers. A generic function or method of a consumed
+library has no check body, so the summary has no answer for it, and the fault is found in the
+copy. A call with any other target gets no answer and gives no error there: a method of a type
+parameter (a constraint, a superperk, the `Self` of a default body), a default method on a
+generic target, a function value, the `next()` of a generic type. The same is true for a
+`drop()` of a type that only the copy knows. Each copy has one known target for the call, and
+the check of the copy gives CE2406 or CE2450, with a note at the call that asked for the copy
+(`Monomorphizer.asked_by`) and at the call that started its chain. So the two codes are in the
+per-instance remainder ([checked-generics.md](checked-generics.md), 8.2), a template with no
+copy is not refused for such a call, and an implementation in a program cannot break a template
+that the program does not use. The value of a function that only a template takes is no target:
+a copy takes it again.
 
 A body that the gate stops has no SLIR, so a call of it destroys nothing until its own error
 is fixed; the compile fails for that error. A reused unit has no SLIR either: its record holds

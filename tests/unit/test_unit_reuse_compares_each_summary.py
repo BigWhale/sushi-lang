@@ -85,6 +85,15 @@ def test_a_summary_that_no_unit_was_compared_with_is_an_internal_error(reuse):
     reuse.settle()
 
 
+def test_the_analyzer_settles_after_the_last_check():
+    """The last statement of `_lower_to_slir` calls `settle` on the reuse of the build."""
+    tree = ast.parse((SEMANTICS / "semantic_analyzer.py").read_text(encoding="utf-8"))
+    [stage] = [node for node in ast.walk(tree)
+               if isinstance(node, ast.FunctionDef) and node.name == "_lower_to_slir"]
+    assert ast.unparse(stage.body[-1]) == (
+        "if self.reuse is not None:\n    self.reuse.settle()")
+
+
 def test_a_unit_that_fell_back_writes_a_new_record(reuse):
     _decide(reuse)
     for name in SUMMARIES[1:]:

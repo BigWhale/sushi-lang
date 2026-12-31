@@ -49,12 +49,39 @@ class CallSite:
 Destroys: TypeAlias = Callable[[CallSite], tuple[p.Place, ...]]
 
 
+
+@dataclass(frozen=True, slots=True)
+class Declared:
+    """Where the source declares a function. `name` is None for a lambda."""
+    name: Optional[str]
+    span: Optional[Span]
+    filename: Optional[str]
+
+
+@dataclass(frozen=True, slots=True)
+class Destroyer:
+    """A function that a call through a function value of the type `type` can reach, and that
+    destroys the argument, or a part of it (`part`)."""
+    type: str
+    declared: Declared
+    part: bool
+
+
+#: The function that can destroy the place, as the call names it: None for a call whose one
+#: target is known.
+Destroyers: TypeAlias = Callable[[CallSite, p.Place], Optional[Destroyer]]
+
+
 @dataclass(frozen=True, slots=True)
 class DestroyFault:
     """The `destroy` of `place` at `span`: a place that the check cannot follow (CE2450)."""
     span: Span
     place: p.Place
     why: Lasting
+
+
+def no_destroyer(_site: CallSite, _place: p.Place) -> Optional[Destroyer]:
+    return None
 
 
 def no_destroy(_site: CallSite) -> tuple[p.Place, ...]:

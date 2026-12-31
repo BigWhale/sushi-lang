@@ -61,8 +61,9 @@ _add(ErrorMessage("CE2406", Severity.ERROR,
     "value before the scope ends. A function that destroys its `poke` parameter, or a part of "
     "it, destroys that place of the caller, whatever its form is (free, generic, extension, "
     "static, perk, `poke self`). A call through a function value takes the union of the "
-    "possible targets (#1664): each function whose value the program takes at its type. A "
-    "call with a target that only a copy of the template knows (a method that a constraint "
+    "possible targets (#1664): each function whose value the program takes at its type. The "
+    "notes then say that the call can destroy the place, and name one function that does, at "
+    "its declaration. A call with a target that only a copy of the template knows (a method that a constraint "
     "gives, a method of `self` in a default body, a function value, the `next()` of a "
     "generic type, a `drop()` of a type argument) is judged in each copy. The error then "
     "names the copy, with a note at the call that asks for it."))

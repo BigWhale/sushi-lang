@@ -158,7 +158,7 @@ def _cut(low: Lowering, node: e.Lambda, symbol: str, env: StructType,
                             tuple(lowering.locals), blocks, blocks[0].id, environment,
                             capture_names=tuple(_name_of_capture(low, local)
                                                 for local in captures),
-                            walks=tuple(lowering.walks))
+                            walks=tuple(lowering.walks), loc=node.loc)
     return [function, *lowering.lifted]
 
 

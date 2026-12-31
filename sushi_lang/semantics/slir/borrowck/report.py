@@ -17,7 +17,8 @@ from sushi_lang.internals.report import DiagnosticBuilder, Reporter, Span
 from sushi_lang.semantics.slir import places as p
 from sushi_lang.semantics.slir import rvalues as r
 from sushi_lang.semantics.slir import statements as st
-from sushi_lang.semantics.slir.borrowck.destroys import DestroyFault, Lasting
+from sushi_lang.semantics.slir.borrowck.destroys import (
+    DestroyFault, Destroyer, Destroyers, Lasting, no_destroyer)
 from sushi_lang.semantics.slir.borrowck.moves import MoveFault
 from sushi_lang.semantics.slir.borrowck.touches import Touch
 from sushi_lang.semantics.slir.borrowck.views import Fault
@@ -213,12 +214,14 @@ def _taken(function: SlirFunction, fault: Fault) -> bool:
 
 def report_moves(reporter: Reporter, function: SlirFunction, faults: Sequence[MoveFault],
                  told: Optional[set[tuple[object, ...]]] = None,
-                 asked: Sequence[Asked] = (), drop_site: DropSite = lambda _ty: None) -> None:
+                 asked: Sequence[Asked] = (), drop_site: DropSite = lambda _ty: None,
+                 destroyers: Destroyers = no_destroyer) -> None:
     """One error for each use after a move or a `destroy`, with the texts of the borrow pass:
     CE2405 with a note at the move, CE2435 with a note at the `nom self` method that took the
     value, CE2406 with a note at the `destroy`, or at the `drop()` that `drop_site` gives for
-    a type, and the notes `asked` of a copy. A fault that `told` holds was told for another
-    copy of the same source."""
+    a type, and the notes `asked` of a copy. For a call through a function value,
+    `destroyers` gives the function that the note of CE2406 names. A fault that `told`
+    holds was told for another copy of the same source."""
     moved = [fault for fault in faults if fault.code == er.ERR.CE2401.code]
     for group in {_key(fault.moved_at): [each for each in moved if each.moved_at == fault.moved_at]
                   for fault in moved}.values():
@@ -234,7 +237,7 @@ def report_moves(reporter: Reporter, function: SlirFunction, faults: Sequence[Mo
             told.add(key)
         name = _name_of(function, fault.local, _lines(reporter), fault.use)
         if fault.code == er.ERR.CE2406.code:
-            _emit_destroyed(reporter, function, fault, asked, drop_site)
+            _emit_destroyed(reporter, function, fault, asked, drop_site, destroyers)
         elif fault.code == er.ERR.CE2435.code:
             er.emit_with(reporter, er.ERR.CE2435, span, name=name, method=fault.method) \
                 .note_at(f"'{name}' was consumed by '{fault.method}' here", fault.moved_at) \
@@ -244,13 +247,17 @@ def report_moves(reporter: Reporter, function: SlirFunction, faults: Sequence[Mo
 
 
 def _emit_destroyed(reporter: Reporter, function: SlirFunction, fault: MoveFault,
-                    asked: Sequence[Asked], drop_site: DropSite) -> None:
+                    asked: Sequence[Asked], drop_site: DropSite,
+                    destroyers: Destroyers) -> None:
     """CE2406 with the name of the destroyed place and a note at the `destroy`. For a use by a
-    `drop()`, the `destroy` is the place of the error."""
+    `drop()`, the `destroy` is the place of the error. The target of a call through a function
+    value is not known, so the notes say that the call can destroy the place, and name a
+    function that does."""
     lines = _lines(reporter)
     place = p.Local(fault.local) if fault.place is None else fault.place
     name = _name_of_part(function, place, lines, fault.use)
     diag = er.emit_with(reporter, er.ERR.CE2406, fault.use, name=name)
+    destroyer = None if fault.call is None else destroyers(*fault.call)
     if fault.how == "drop":
         held = None if fault.holder is None else type_of_place(function, fault.holder)
         held = None if held is None else deref_type(held)
@@ -261,8 +268,20 @@ def _emit_destroyed(reporter: Reporter, function: SlirFunction, fault: MoveFault
             .help(f"give '{name}' a new value before the end of the scope, or let the scope "
                   f"exit destroy it")
     else:
-        diag.note_at(f"'{name}' was destroyed here", fault.moved_at)
+        diag.note_at(f"'{name}' was destroyed here" if destroyer is None
+                     else f"the call can destroy '{name}' here", fault.moved_at)
+    if destroyer is not None:
+        _note_the_copy(diag, [_asked_of(destroyer)])
     _note_the_copy(diag, asked).emit()
+
+
+def _asked_of(destroyer: Destroyer) -> Asked:
+    """The note at the declaration of `destroyer`."""
+    declared = destroyer.declared
+    target = "this lambda" if declared.name is None else f"'{declared.name}'"
+    part = "a part of " if destroyer.part else ""
+    return (f"a function value of the type '{destroyer.type}' can be {target}, which destroys "
+            f"{part}its argument", declared.span, declared.filename)
 
 
 def _note_the_copy(diag: DiagnosticBuilder, asked: Sequence[Asked]) -> DiagnosticBuilder:

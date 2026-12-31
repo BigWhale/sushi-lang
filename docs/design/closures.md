@@ -305,12 +305,11 @@ for the captured variable's provenance and type class, not a closures-specific r
    `poke`; the rule has no carve-out.
 
    The mode is a SEMANTIC declaration only: no backend code reads `ReferenceType.mutability`, so
-   codegen is identical either way (the env is a pointer in both cases). Four semantics sites read
-   it, and for this parameter three are inert — the rebind check (captures are field accesses, the
-   env is never rebound), the `poke`→`peek`
-   coercion (the env is never a checked argument), and the destroy
-   summary (`slir/borrowck/summary.py`: the environment is no argument of a call, and a `destroy` of a
-   captured value is CE2450).
+   codegen is identical either way (the env is a pointer in both cases). Four semantics sites
+   read it, and for this parameter three are inert — the rebind check (captures are field
+   accesses, the env is never rebound), the `poke`→`peek` coercion (the env is never a checked
+   argument), and the destroy summary (`slir/borrowck/summary.py`: the environment is no
+   argument of a call, and a `destroy` of a captured value is CE2450).
 
    **Open structural note.** This is a COMPILER-SYNTHESIZED borrow riding on the same
    `ReferenceType` machinery as a user borrow, so every new reference rule has to be checked

@@ -47,12 +47,12 @@ the body through a table of its own (`borrow/arms.py`); both tables read one dis
 (`shir/dispatch.py`). The declaration half of `typecheck` (the signatures, the declared types,
 the constraints, the header of each body, the mode of each parameter) still reads the AST,
 in 8 modules that a gate pins (`tests/unit/test_body_passes_import_no_ast.py`). `borrow` and
-`lift` read no AST. `scope` and `effects` stay on the AST; `effects` runs
-before the loop, because `borrow` reads its summary. A construct that a pass does not
-handle is an internal error; after an error of the program, the walk of the body ends
-there, and the error is the diagnostic. `borrow` gives each body that
-it finished to the SLIR lowering (`semantics/slir/lower.py`), which is not a pass: it makes
-one `SlirFunction` for each body; a construct that it cannot lower is an internal error. Then
+`lift` read no AST. `scope` and `effects` stay on the AST; `effects` runs before the loop,
+because `borrow` reads its summary. A construct that a pass does not handle is an internal
+error; after an error of the program, the walk of the body ends there, and the error is the
+diagnostic. `borrow` gives each body that it finished to the SLIR lowering
+(`semantics/slir/lower.py`), which is not a pass: it makes one `SlirFunction` for each body; a
+construct that it cannot lower is an internal error. Then
 the checks on SLIR (`semantics/slir/borrowck/`) run on each function: the check of a move
 (CE2405, CE2435, CE2406) and the check of a view (CE2412 for a change of an owner before a
 later read of a view of it; CE2403 and CE2407 for a reference beside a live reference of the
@@ -784,13 +784,14 @@ by the per-unit passes as an ordinary function, for the facts that are only visi
 the code of a consume, the drop set, the derived methods, the layout. The reporter keeps
 from such a copy only the per-instance remainder (`docs/design/checked-generics.md` section
 8.2): `enter_body` sees the template in `SymbolTables.checked_templates` and marks the body
-`instance_only`, and `_record` keeps an error of E3 ([CE2084](../error-catalog.md#ce2084)), of a lambda parameter
-that owns ([CE2094](../error-catalog.md#ce2094)), of a call that gives an iterator to a `peek T` return
-([CE2447](../error-catalog.md#ce2447)), and of a call that destroys a value when only the copy knows
-its target ([CE2406](../error-catalog.md#ce2406), [CE2450](../error-catalog.md#ce2450)), turns every other error into the internal [CE0149](../error-catalog.md#ce0149), and drops a
-warning that repeats a warning of the template at the same code and span. What must not
-follow is the COUNT. A fault in the shared body is reported once, at one caret, and not
-once per instantiation.
+`instance_only`, and `_record` keeps an error of E3 ([CE2084](../error-catalog.md#ce2084)), of a
+lambda parameter that owns ([CE2094](../error-catalog.md#ce2094)), of a call that gives an
+iterator to a `peek T` return ([CE2447](../error-catalog.md#ce2447)), and of a call that
+destroys a value when only the copy knows its target ([CE2406](../error-catalog.md#ce2406),
+[CE2450](../error-catalog.md#ce2450)), turns every other error into the internal
+[CE0149](../error-catalog.md#ce0149), and drops a warning that repeats a warning of the template
+at the same code and span. What must not follow is the COUNT. A fault in the shared body is
+reported once, at one caret, and not once per instantiation.
 
 The copy is stamped `instance_of` with the template's name. `Reporter.enter_body(func)`
 reads it -- the one seam every per-unit pass calls to say whose body it is about to read,
@@ -1140,8 +1141,8 @@ SLIR (`semantics/slir/borrowck/summary.py`, [the IR design](../design/ir.md), 8.
 
 ### The `var`s that a call can change
 
-The summary is an OVER-approximation, because a missed change is a read of freed
-memory (#1608). The rule and the answer for each kind of callee are in
+The summary is an OVER-approximation, because a missed change is a read of freed memory (#1608).
+The rule and the answer for each kind of callee are in
 [unit storage](../design/unit-storage.md).
 
 - **The facts of one body** (`var_change_facts.py`). The structural walk of the AST
@@ -1233,11 +1234,11 @@ diagnostic to show.
     summary is complete before the per-unit loop, so `decide` compares it, and a unit with
     another digest runs its body passes in the loop.
   - `destroys`: the part of the unit in the destroy summary (`DestroySummary`): what its
-    functions destroy, the function values that it takes, and each question that its bodies
-    asked about a target outside the unit, with the answer. This summary is complete after the
-    other units are lowered, so `_lower_to_slir` compares it (`UnitReuse.changed`). A unit with
-    another answer falls back: its body passes run, its bodies are lowered, and the summary is
-    made again.
+    functions destroy, with the name and the place of each for a note, the function values that
+    it takes, and each question that its bodies asked about a target outside the unit, with the
+    answer. This summary is complete after the other units are lowered, so `_lower_to_slir`
+    compares it (`UnitReuse.changed`). A unit with another answer falls back: its body passes
+    run, its bodies are lowered, and the summary is made again.
 - **The replay.** In the place of the body passes of a reused unit, the analyzer asks
   again for each instance of the record (`_replay`, through `_request_function_instance`),
   and for each default question of the record (`get_method`, which cuts the copy on a miss).
@@ -1641,15 +1642,16 @@ arr.destroy()
 println(arr.len())         # CE2406: use of destroyed variable 'arr'
 ```
 
-[CE2406](../error-catalog.md#ce2406) is the one diagnostic for a use after a destroy, of a local or
-of a part of one (`w.o.destroy()`); a `destroy` of a place that the check cannot follow is
-[CE2450](../error-catalog.md#ce2450) ([ownership conventions](../design/ownership-conventions.md), 8.7). The `borrow` pass does not give
-these errors: the check of a move on SLIR (`slir/borrowck/moves.py`, [the IR design](../design/ir.md),
-8.13) reads the flow of the SLIR of the body and gives CE2405, CE2435 or CE2406, for a value of
-every type. It runs on the SLIR of a body, so a body with an error of its own, or a body that the gate
-stops (`slir/gate.py`), gets no such error until the other error is fixed; a fault in another
-body is reported. (The `typecheck` pass gave CE2024 for an array at the
-same position until #1137; that code is retired.)
+[CE2406](../error-catalog.md#ce2406) is the one diagnostic for a use after a destroy, of a local
+or of a part of one (`w.o.destroy()`); a `destroy` of a place that the check cannot follow is
+[CE2450](../error-catalog.md#ce2450)
+([ownership conventions](../design/ownership-conventions.md), 8.7). The `borrow` pass does not
+give these errors: the check of a move on SLIR (`slir/borrowck/moves.py`,
+[the IR design](../design/ir.md), 8.13) reads the flow of the SLIR of the body and gives CE2405,
+CE2435 or CE2406, for a value of every type. It runs on the SLIR of a body, so a body with an
+error of its own, or a body that the gate stops (`slir/gate.py`), gets no such error until the
+other error is fixed; a fault in another body is reported. (The `typecheck` pass gave CE2024 for
+an array at the same position until #1137; that code is retired.)
 
 5. **A `let` reading through an owner BORROWS, and consuming or invalidating that borrow is an
    error ([CE2411](../error-catalog.md#ce2411), [CE2412](../error-catalog.md#ce2412))**
@@ -1814,8 +1816,10 @@ order.
 
 **The checks on SLIR (`slir/borrowck/`, not a pass):**
 - [CE2405](../error-catalog.md#ce2405): cannot borrow moved variable
-- [CE2406](../error-catalog.md#ce2406): use of destroyed variable, or of a value with a destroyed part
-- [CE2450](../error-catalog.md#ce2450): a `destroy` of an element, of a captured value or of a part of a `var`
+- [CE2406](../error-catalog.md#ce2406): use of destroyed variable, or of a value
+  with a destroyed part
+- [CE2450](../error-catalog.md#ce2450): a `destroy` of an element, of a captured
+  value or of a part of a `var`
 - [CE2412](../error-catalog.md#ce2412): a change of an owner before a later read of a view of it
 
 ---
