@@ -37,11 +37,11 @@ from sushi_lang.semantics.shir.callee import Builtin
 from sushi_lang.semantics.shir.ownership import Loan
 from sushi_lang.semantics.typesys import IteratorType, deref_type
 
-from .callees import builtin_of
+from .callees import (
+    IteratorCall, builtin_of, is_iterator_call, is_iterator_clone, iterator_call_of)
 from .iterators import (
-    _is_clone, _is_lazy_adapter, _over_text, _split_delimiter,
-    adapter_inputs, answers_a_payload, holds_an_iterator, is_producer, item_borrows_iterator,
-    binds_a_type_parameter, payload_inputs)
+    _over_text, _split_delimiter, adapter_inputs, binds_a_type_parameter, holds_an_iterator,
+    item_borrows_iterator, payload_inputs)
 from .kinds import IteratorBorrows, row_of
 from .reads import OWNER_STEPS, read_type, storage_state, view_receiver
 from .state import (
@@ -385,22 +385,8 @@ def _lent_owners(checker: 'BorrowChecker', value: object) -> Optional[tuple['Own
                 if state is not None and row_of(state).owns_value_and_borrows else None)
     if isinstance(value, e.Try):
         return _lent_owners(checker, value.inner)
-    callee = builtin_of(checker, value)
-    if callee is None:
-        return None
-    if is_producer(checker, value):
-        return _producer_owners(checker, value, callee)
-    if _is_clone(checker, value):
-        return _read_owners(checker, callee.recv)
-    if _is_lazy_adapter(checker, value):
-        return _owners_of_each(_lent_owners(checker, source)
-                               for source in adapter_inputs(value, callee))
-    if answers_a_payload(checker, value):
-        # A view at a position that takes it has an error of its own.
-        owners_of_input = _lent_owners if callee.method.nom_self else _read_owners
-        return _owners_of_each(owners_of_input(checker, source)
-                               for source in payload_inputs(checker, value, callee))
-    return None
+    found = iterator_call_of(checker, value)
+    return None if found is None else LENT_OWNERS[found[0]](checker, value, found[1])
 
 
 def _producer_owners(checker: 'BorrowChecker', node: e.Call,
@@ -416,6 +402,35 @@ def _producer_owners(checker: 'BorrowChecker', node: e.Call,
     if owners is not None and found is not None:
         owners = (*owners, *(owner for owner in found if owner not in owners))
     return owners
+
+
+def _clone_owners(checker: 'BorrowChecker', _node: e.Call,
+                  callee: Builtin) -> Optional[tuple['Owner', ...]]:
+    return _read_owners(checker, callee.recv)
+
+
+def _adapter_owners(checker: 'BorrowChecker', node: e.Call,
+                    callee: Builtin) -> Optional[tuple['Owner', ...]]:
+    return _owners_of_each(_lent_owners(checker, source)
+                           for source in adapter_inputs(node, callee))
+
+
+def _payload_owners(checker: 'BorrowChecker', node: e.Call,
+                    callee: Builtin) -> Optional[tuple['Owner', ...]]:
+    # A view at a position that takes it has an error of its own.
+    owners_of_input = _lent_owners if callee.method.nom_self else _read_owners
+    return _owners_of_each(owners_of_input(checker, source)
+                           for source in payload_inputs(checker, node, callee))
+
+
+#: The owners that each iterator call borrows, or None when its answer is not lent.
+LENT_OWNERS: dict[IteratorCall, Callable[['BorrowChecker', e.Call, Builtin],
+                                         Optional[tuple['Owner', ...]]]] = {
+    IteratorCall.PRODUCER: _producer_owners,
+    IteratorCall.CLONE: _clone_owners,
+    IteratorCall.ADAPTER: _adapter_owners,
+    IteratorCall.PAYLOAD: _payload_owners,
+}
 
 
 def reads_in_place(checker: 'BorrowChecker', text: e.ShirExpr) -> bool:
@@ -572,7 +587,7 @@ def adapts_a_view(checker: 'BorrowChecker', value: object) -> bool:
     """Is `value` a lazy adapter over a view of an iterator that can be lent? The adapter
     takes its input, so the view has its CE2411 there."""
     callee = builtin_of(checker, value)
-    if callee is None or not _is_lazy_adapter(checker, value):
+    if callee is None or not is_iterator_call(checker, value, IteratorCall.ADAPTER):
         return False
     return any(adapts_a_view(checker, source)
                or _lent_owners(checker, source) is None
@@ -649,22 +664,22 @@ def _reads_the_storage_of(checker: 'BorrowChecker', value: e.ShirExpr, owner: 'O
         return state is None or owner not in state.copies
     if owner not in (_lent_owners(checker, value) or ()):
         return False
-    if _is_clone(checker, value):
-        root = walk_place(value, Step.CALL,
-                          crosses_call=lambda call: _is_clone(checker, call)).node
-        if isinstance(root, e.LocalRef) and is_a_name_for(checker, root.local, {owner}):
-            return False
-        return _reads_the_storage_of(checker, root, owner)
-    callee = builtin_of(checker, value)
-    if callee is not None and _is_lazy_adapter(checker, value):
-        return any(_reads_the_storage_of(checker, source, owner)
-                   for source in adapter_inputs(value, callee))
-    if callee is not None and callee.method.name == "clone" and answers_a_payload(checker, value):
-        # The clone of a `Result` that holds an iterator clones the iterator (#1658).
-        return any(not (isinstance(source, e.LocalRef)
-                        and is_a_name_for(checker, source.local, {owner}))
-                   and _reads_the_storage_of(checker, source, owner)
-                   for source in payload_inputs(checker, value, callee))
+    match iterator_call_of(checker, value):
+        case IteratorCall.CLONE, _:
+            root = walk_place(value, Step.CALL,
+                              crosses_call=lambda call: is_iterator_clone(checker, call)).node
+            if isinstance(root, e.LocalRef) and is_a_name_for(checker, root.local, {owner}):
+                return False
+            return _reads_the_storage_of(checker, root, owner)
+        case IteratorCall.ADAPTER, callee:
+            return any(_reads_the_storage_of(checker, source, owner)
+                       for source in adapter_inputs(value, callee))
+        case IteratorCall.PAYLOAD, callee if callee.method.name == "clone":
+            # The clone of a `Result` that holds an iterator clones the iterator (#1658).
+            return any(not (isinstance(source, e.LocalRef)
+                            and is_a_name_for(checker, source.local, {owner}))
+                       and _reads_the_storage_of(checker, source, owner)
+                       for source in payload_inputs(checker, value, callee))
     return True
 
 

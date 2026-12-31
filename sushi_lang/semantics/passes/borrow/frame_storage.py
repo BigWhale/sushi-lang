@@ -36,8 +36,8 @@ from sushi_lang.semantics.typesys import (
     ArrayType, DynamicArrayType, ReferenceType, Type, deref_type)
 
 from .borrows import BY_ADDRESS
-from .callees import builtin_of, callee_of
-from .iterators import is_producer, iterator_inputs
+from .callees import builtin_of, callee_of, is_producer
+from .iterators import iterator_inputs
 from .reads import read_type
 from .state import TemporaryOwner
 

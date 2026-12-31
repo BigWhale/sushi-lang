@@ -32,11 +32,11 @@ from sushi_lang.semantics.typesys import BorrowMode, ReferenceType
 from . import arms, frame_storage
 from .bindings import declare_bare_binders
 from .borrows import clear_borrows
-from .callees import builtin_of
+from .callees import builtin_of, is_producer
 from .consume import consume, decide, source_class
 from .diagnostics import spelled
 from .iterators import (
-    holds_owned_storage, is_lent_iterator_param, is_producer, owns_its_items, walks_in_place)
+    holds_owned_storage, is_lent_iterator_param, owns_its_items, walks_in_place)
 from .loans import (
     clone_copies, is_lent, keep_view, loans_of, names_an_owner, owner_of, place_of)
 from .reads import readonly_view_on_path, reads_a_refused_write

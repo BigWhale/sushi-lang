@@ -5,7 +5,7 @@ iterator: a new value that owns its own state and borrows the owners of the plac
 borrows a delimiter place too. A producer over a temporary makes an OWNED iterator, which
 takes the temporary. The clone of a lent iterator is lent and borrows the same owners, and so
 is a lazy adapter with a lent input, the answer of a `peek` return, and the payload that a
-method of a `Result` or a `Maybe` gives out of a lent one (`answers_a_payload`).
+method of a `Result` or a `Maybe` gives out of a lent one (`IteratorCall.PAYLOAD`).
 Two facts, kept apart: a lent iterator is a `let`-borrow of its owners (frozen to its last use,
 CE2411 when it would leave), and it is still destroyed, because it owns its value. So a `let`
 that holds one, or a `Result` of one, can give the VALUE away in the function: a `nom` position
@@ -27,8 +27,7 @@ from typing import AbstractSet, Optional, TYPE_CHECKING
 
 from sushi_lang.semantics.borrowed_return import call_sources
 from sushi_lang.semantics.generics.iterators import (
-    SPLIT, TWO_SOURCE_ADAPTERS, is_lazy_adapter, lends_items, produces_an_iterator,
-    produces_from_a_text)
+    SPLIT, TWO_SOURCE_ADAPTERS, lends_items, produces_from_a_text)
 from sushi_lang.semantics.lent_iterator_params import bound_type_parameter
 from sushi_lang.semantics.method_effects import ITERATOR_FAMILY, can_answer_the_payload
 from sushi_lang.semantics.places import Step, walk_place
@@ -39,7 +38,8 @@ from sushi_lang.semantics.shir.ids import ShirId
 from sushi_lang.semantics.shir.ownership import OwnershipResults
 from sushi_lang.semantics.typesys import IteratorType, ReferenceType, deref_type
 
-from .callees import builtin_of
+from .callees import (
+    IteratorCall, builtin_of, is_iterator_call, is_iterator_clone, is_producer, iterator_call_of)
 from .reads import read_type
 from .kinds import BindingKind, row_of
 from .state import TemporaryOwner, owners_of
@@ -47,12 +47,6 @@ from .state import TemporaryOwner, owners_of
 if TYPE_CHECKING:
     from . import BorrowChecker
     from .state import BorrowState, Owner
-
-
-def is_producer(checker: 'BorrowChecker', node: object) -> bool:
-    callee = builtin_of(checker, node)
-    return callee is not None and produces_an_iterator(
-        callee.method.family, callee.method.name, len(node.args))
 
 
 def _split_delimiter(checker: 'BorrowChecker', node: object) -> Optional[e.ShirExpr]:
@@ -70,25 +64,6 @@ def _over_text(checker: 'BorrowChecker', node: object) -> bool:
         callee.method.family, callee.method.name, len(node.args))
 
 
-def _is_clone(checker: 'BorrowChecker', node: object) -> bool:
-    callee = builtin_of(checker, node)
-    return (callee is not None and callee.method.family == ITERATOR_FAMILY
-            and callee.method.name == "clone")
-
-
-def _is_lazy_adapter(checker: 'BorrowChecker', node: object) -> bool:
-    callee = builtin_of(checker, node)
-    return callee is not None and is_lazy_adapter(callee.method.family, callee.method.name)
-
-
-def answers_a_payload(checker: 'BorrowChecker', node: object) -> bool:
-    """Is `node` a call of a built-in method whose answer is, or is a `Result` of, an iterator
-    that its receiver or an argument holds (`r.realise(d)`, `r.expect(m)`, `r.clone()`)?"""
-    callee = builtin_of(checker, node)
-    return (callee is not None and can_answer_the_payload(callee.method)
-            and holds_an_iterator(read_type(checker, node)))
-
-
 def payload_inputs(checker: 'BorrowChecker', node: e.Call,
                    callee: Builtin) -> tuple[e.ShirExpr, ...]:
     """The values that can give the iterator of such an answer: the receiver, and the default
@@ -100,9 +75,8 @@ def payload_inputs(checker: 'BorrowChecker', node: e.Call,
 def lent_source(checker: 'BorrowChecker', value: e.ShirExpr) -> e.ShirExpr:
     """The place that a producer reads, under each iterator clone, each lazy adapter and each
     answer of a payload (its receiver). Any other value is itself."""
-    while (_is_clone(checker, value) or is_producer(checker, value)
-           or _is_lazy_adapter(checker, value) or answers_a_payload(checker, value)):
-        value = builtin_of(checker, value).recv
+    while (found := iterator_call_of(checker, value)) is not None:
+        value = found[1].recv
     return value
 
 
@@ -118,17 +92,17 @@ def iterator_inputs(checker: 'BorrowChecker', value: object) -> tuple[e.ShirExpr
     """The values that a built-in iterator call reads for as long as its answer lives: the
     container or the text of a producer, and the delimiter of `split`, the receiver of a clone,
     the inputs of a lazy adapter, and those of a payload. None for any other value."""
-    callee = builtin_of(checker, value)
-    if callee is None:
-        return ()
-    if is_producer(checker, value):
-        delimiter = _split_delimiter(checker, value)
-        return (callee.recv,) if delimiter is None else (callee.recv, delimiter)
-    if _is_clone(checker, value):
-        return (callee.recv,)
-    if answers_a_payload(checker, value) and loans.is_lent(checker, value):
-        return payload_inputs(checker, value, callee)
-    return adapter_inputs(value, callee) if _is_lazy_adapter(checker, value) else ()
+    match iterator_call_of(checker, value):
+        case IteratorCall.PRODUCER, callee:
+            delimiter = _split_delimiter(checker, value)
+            return (callee.recv,) if delimiter is None else (callee.recv, delimiter)
+        case IteratorCall.CLONE, callee:
+            return (callee.recv,)
+        case IteratorCall.ADAPTER, callee:
+            return adapter_inputs(value, callee)
+        case IteratorCall.PAYLOAD, callee if loans.is_lent(checker, value):
+            return payload_inputs(checker, value, callee)
+    return ()
 
 
 def binds_a_type_parameter(checker: 'BorrowChecker', owner: 'Owner') -> bool:
@@ -178,7 +152,7 @@ def holds_owned_storage(checker: 'BorrowChecker', iterator: e.ShirExpr,
     The answer of a call with a `peek` return holds what each source iterator holds: the call
     can answer a clone of it."""
     iterator = walk_place(iterator, Step.CALL | Step.TRY,
-                          crosses_call=lambda call: _is_clone(checker, call)).node
+                          crosses_call=lambda call: is_iterator_clone(checker, call)).node
     if isinstance(iterator, e.LocalRef):
         # A view of the whole of a name is another name for it (R1).
         behind = checker.borrow_state.get(loans.name_behind(checker, iterator.local))
@@ -204,7 +178,7 @@ def _owns_the_storage(checker: 'BorrowChecker', iterator: e.ShirExpr,
     """`holds_owned_storage` for an iterator that is not lent: an adapter holds what its inputs
     hold, and the text of a producer over a string literal is storage that the program keeps."""
     callee = builtin_of(checker, iterator)
-    if callee is not None and _is_lazy_adapter(checker, iterator):
+    if callee is not None and is_iterator_call(checker, iterator, IteratorCall.ADAPTER):
         return any(holds_owned_storage(checker, source, params)
                    for source in adapter_inputs(iterator, callee))
     return callee is None or not (_over_text(checker, iterator)
@@ -230,11 +204,11 @@ def _held_iterators(checker: 'BorrowChecker', value: e.ShirExpr) -> tuple[e.Shir
     """The iterators that the lent iterator of a call can hold: the inputs of an adapter and
     of a payload, and the source iterators of a call with a `peek` return. A producer over a
     place holds none."""
-    callee = builtin_of(checker, value)
-    if callee is not None and _is_lazy_adapter(checker, value):
-        return adapter_inputs(value, callee)
-    if callee is not None and answers_a_payload(checker, value):
-        return payload_inputs(checker, value, callee)
+    match iterator_call_of(checker, value):
+        case IteratorCall.ADAPTER, callee:
+            return adapter_inputs(value, callee)
+        case IteratorCall.PAYLOAD, callee:
+            return payload_inputs(checker, value, callee)
     call = loans.borrowed_call(checker, value)
     sources = () if call is None else (
         source.place if isinstance(source, e.Borrow) else source
@@ -253,12 +227,11 @@ def settle_iterator_call(checker: 'BorrowChecker', node: e.Call, callee: Builtin
     the temporary, and `split` takes a delimiter that is a temporary. The heap decision of a
     lent call waits for the end of the body."""
     from .consume import consume
-    producer = is_producer(checker, node)
+    found = iterator_call_of(checker, node)
     lent = loans.is_lent(checker, node)
-    payload = lent and answers_a_payload(checker, node)
-    if not (producer or payload or _is_clone(checker, node) or _is_lazy_adapter(checker, node)):
+    if found is None or (found[0] is IteratorCall.PAYLOAD and not lent):
         return
-    if producer and not lent:
+    if found[0] is IteratorCall.PRODUCER and not lent:
         consume(checker, callee.recv)
     delimiter = _split_delimiter(checker, node)
     if delimiter is not None and not loans.reads_in_place(checker, delimiter):
@@ -266,7 +239,8 @@ def settle_iterator_call(checker: 'BorrowChecker', node: e.Call, callee: Builtin
     if not checker.discovery_rounds:
         checker.table().record_lent(node.shir_id, lent)
         if lent:
-            checker.lent_calls[node.shir_id] = payload or _is_clone(checker, node)
+            checker.lent_calls[node.shir_id] = found[0] in (
+                IteratorCall.PAYLOAD, IteratorCall.CLONE)
 
 
 def settle_borrowed_iterator(checker: 'BorrowChecker', node: e.Call) -> None:
@@ -293,23 +267,24 @@ def lend_to_the_caller(checker: 'BorrowChecker', value: Optional[e.ShirExpr]) ->
         if state is not None and state.lent_value is not None:
             lend_to_the_caller(checker, state.lent_value)
         return
-    callee = builtin_of(checker, value)
-    if callee is None or not loans.is_lent(checker, value):
+    found = iterator_call_of(checker, value)
+    if found is None or not loans.is_lent(checker, value):
         return
-    if is_producer(checker, value):
-        checker.leaving_calls.add(value.shir_id)
-    elif _is_clone(checker, value):
-        cloned = walk_place(value, Step.CALL,
-                            crosses_call=lambda call: _is_clone(checker, call)).node
-        if not loans.names_an_owner(checker, cloned):
-            lend_to_the_caller(checker, cloned)
-    elif _is_lazy_adapter(checker, value):
-        checker.leaving_calls.add(value.shir_id)
-        for source in adapter_inputs(value, callee):
-            lend_to_the_caller(checker, source)
-    elif answers_a_payload(checker, value):
-        for source in payload_inputs(checker, value, callee):
-            lend_to_the_caller(checker, source)
+    match found:
+        case IteratorCall.PRODUCER, _:
+            checker.leaving_calls.add(value.shir_id)
+        case IteratorCall.CLONE, _:
+            cloned = walk_place(value, Step.CALL,
+                                crosses_call=lambda call: is_iterator_clone(checker, call)).node
+            if not loans.names_an_owner(checker, cloned):
+                lend_to_the_caller(checker, cloned)
+        case IteratorCall.ADAPTER, callee:
+            checker.leaving_calls.add(value.shir_id)
+            for source in adapter_inputs(value, callee):
+                lend_to_the_caller(checker, source)
+        case IteratorCall.PAYLOAD, callee:
+            for source in payload_inputs(checker, value, callee):
+                lend_to_the_caller(checker, source)
 
 
 def _adapts_as_lent(callee: object, source: e.ShirExpr) -> bool:
