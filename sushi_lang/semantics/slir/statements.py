@@ -59,9 +59,10 @@ SlirCallee: TypeAlias = Direct | Builtin | Indirect
 
 class ChangeOrigin(enum.Enum):
     """The source form of a statement that can change an owner, for the text of a
-    diagnostic only (docs/design/ir.md 8.6). The lowering writes it; no rule reads it, and
-    only the report of the check of a view (`borrowck/report.py`) does. It takes no part in
-    the identity of a statement."""
+    diagnostic only (docs/design/ir.md 8.6). The lowering writes it, and the check of a view
+    writes the form of a change that no statement states; no rule reads it, and only the
+    report of the check of a view (`borrowck/report.py`) does. It takes no part in the
+    identity of a statement."""
     REBIND = "rebind"
     PLACE_WRITE = "place write"
     METHOD = "method"
@@ -72,6 +73,7 @@ class ChangeOrigin(enum.Enum):
     STATEMENT_END = "statement end"
     VAR_BY_CALL = "var by call"
     VAR_BY_DROP = "var by drop"
+    STORED_AGAIN = "stored again"
 
 
 @dataclass(frozen=True, slots=True)

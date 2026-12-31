@@ -1,0 +1,46 @@
+# The diagnostic of a round that stores the answer of a call again names the receiver or the
+# argument that is stored, says why the storage changes, and gives the clone as the way out: the
+# program has no assignment that it can put later (#1685).
+# EXPECT_ERROR_CODES_EXACT: CE2412, CE2412
+# EXPECT_STDERR_CONTAINS: "cannot mutate 'nth(peek g, i)' while 'v' borrows from it"
+# EXPECT_STDERR_CONTAINS: "cannot mutate 'same(peek g)' while 'v' borrows from it"
+# EXPECT_STDERR_CONTAINS: "each round of the loop stores the answer of this call again, in the storage that 'v' reads"
+# EXPECT_STDERR_CONTAINS: "bind an independent value with `.clone()`"
+# EXPECT_STDERR_LACKS: "after the last use of"
+struct Grid:
+    i32[4][3] rows
+    string name
+
+fn nth(peek Grid g, i32 i) peek i32[4]:
+    return g.rows[i]
+
+fn same(peek Grid g) peek Grid:
+    return g
+
+fn pick(i32[] a, i32[] b) peek i32[]:
+    if (a[0] > 5):
+        return b
+    return a
+
+extend Grid first_or(peek self, i32[] b) peek i32[]:
+    if (b[0] > 5):
+        return b
+    return self.rows[0][0..]
+
+fn of_an_argument(peek Grid g) ~:
+    let i32[] v = g.rows[0][0..1]
+    foreach(i in 0..3):
+        v := pick(nth(peek g, i)[0..4], v)
+    println(v[0])
+
+fn of_a_receiver(peek Grid g) ~:
+    let i32[] v = g.rows[0][0..1]
+    foreach(_ in 0..3):
+        v := same(peek g).first_or(v)
+    println(v[0])
+
+fn main() i32:
+    let Grid g = Grid([[1, 2, 3, 4], [6, 7, 8, 9], [11, 12, 13, 14]], "n".concat(""))
+    of_an_argument(peek g)
+    of_a_receiver(peek g)
+    return 0

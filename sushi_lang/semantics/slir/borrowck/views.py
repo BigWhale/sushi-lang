@@ -10,7 +10,9 @@ two elements of one array overlap: two indexes can name one slot. A write of a p
 under a loan frees and moves nothing, so the view stays (a plain element of an array).
 
 A statement that writes the whole view gives it a new value, so a change there reaches no
-old read. A write through an address local is no change of the region of that local.
+old read. A write through an address local is no change of the region of that local. A round
+of a loop that starts the storage of a view again (`storage.py`) while the view of an earlier
+round is live is a change too.
 """
 from __future__ import annotations
 
@@ -161,7 +163,8 @@ def check_views(function: SlirFunction, *,
             for path in paths:
                 path.step(node, (block.id.index, index))
     return sorted([*_one_fault_each(faults), *aliases,
-                   *_stored_again(function, blocks, live, frozenset(seen))], key=lambda fault: _key(fault.change.span))
+                   *_stored_again(function, blocks, live, frozenset(seen))],
+                  key=lambda fault: _key(fault.change.span))
 
 
 def _stored_again(function: SlirFunction, blocks: dict[BlockId, SlirBlock],
@@ -171,8 +174,9 @@ def _stored_again(function: SlirFunction, blocks: dict[BlockId, SlirBlock],
     a view of an earlier round is live (#1685): the change is the answer that it stores.
     A view of `known` has a fault already."""
     return [Fault(CHANGED_WHILE_VIEWED,
-                  Touch(p.Local(again.storage), False, False, again.span, None), again.view,
-                  again.given, _reads_after(blocks, again.block, again.index, again.view))
+                  Touch(p.Local(again.storage), False, False, again.span,
+                        st.ChangeOrigin.STORED_AGAIN), again.view, again.given,
+                  _reads_after(blocks, again.block, again.index, again.view))
             for again in restarts(function)
             if again.view not in known and again.view in live(again.block, again.index)]
 
@@ -682,8 +686,9 @@ _Defs = dict[_At, tuple[LocalId, p.Place]]
 
 
 def _held(world: _World) -> _Held:
+    """The facts of `world`, in the order of their statements: a diagnostic can name the first."""
     held: _Held = {}
-    for kind, local, at in world:
+    for kind, local, at in sorted(world):
         held[kind, local] = (*held.get((kind, local), ()), at)
     return held
 

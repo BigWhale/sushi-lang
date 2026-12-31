@@ -87,7 +87,7 @@ def call(low: Lowering, node: e.Call) -> Value:
         return iters.new_value(low, node, next_row, callee(low, node, next_row))
     target = callee(low, node, resolved)
     args = receiver(low, resolved.callee, node) + arguments(low, node, resolved)
-    value = CallValue(target, _kept_sources(low, node, args),
+    value = CallValue(target, _kept_sources(low, node, resolved.callee, args),
                       views.var_change_places(
                           low, low.answers.ownership.var_changes_of(node.shir_id), node.loc),
                       destroys_receiver=_destroys_receiver(low, resolved.callee))
@@ -127,18 +127,23 @@ def viewed_answer(low: Lowering, node: e.ShirExpr) -> Value:
     return value
 
 
-def _kept_sources(low: Lowering, node: e.Call, args: tuple[tuple[p.Operand, Convention], ...]
+def _kept_sources(low: Lowering, node: e.Call, callee: Callee,
+                  args: tuple[tuple[p.Operand, Convention], ...]
                   ) -> tuple[tuple[p.Operand, Convention], ...]:
     """The operands of a call. The answer of a `peek` return can hold an address in an operand
-    that goes by address, so a temporary there is kept for the view (`kept_for_a_view`)."""
+    that goes by address, so a temporary there is kept for the view (`kept_for_a_view`),
+    at the place in the source of the receiver or the argument."""
     if low.typeck.sources_of(node.shir_id) is None:
         return args
     item = viewed_item(low.type_of(node))
+    received = [callee.recv.loc] if isinstance(callee, (Method, Builtin)) else []
+    # A variadic tail with no argument has no place of its own.
+    spans = [*received, *(arg.value.loc for arg in node.args), node.loc]
     return tuple(
-        (p.Copy(views.kept_for_a_view(low, operand.place, node.loc), operand.span), convention)
+        (p.Copy(views.kept_for_a_view(low, operand.place, span), operand.span), convention)
         if convention is Convention.IN_GUARANTEED and isinstance(operand, p.Copy)
         and points_into(item, type_of_place(low, operand.place)) else (operand, convention)
-        for operand, convention in args)
+        for (operand, convention), span in zip(args, spans, strict=False))
 
 
 def _view_of_its_sources(low: Lowering, node: e.Call, value: CallValue,

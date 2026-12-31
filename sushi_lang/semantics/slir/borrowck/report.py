@@ -168,7 +168,13 @@ def _emit(reporter: Reporter, function: SlirFunction, faults: list[Fault],
         return
     resource = head.view is not None and holds_declared_resource(
         function.locals[head.view.index].ty, drops)
-    if head.change.span in head.reads:
+    if head.change.origin is st.ChangeOrigin.STORED_AGAIN:
+        diag.note(f"each round of the loop stores the answer of this call again, in the storage "
+                  f"that '{name}' reads")
+        diag.help(f"'{name}' owns a resource and cannot be cloned, so read it only in the round "
+                  f"that made it" if resource
+                  else "bind an independent value with `.clone()`")
+    elif head.change.span in head.reads:
         diag.help(f"'{name}' owns a resource and cannot be cloned, so no call can read it "
                   f"while it changes '{owner}'" if resource
                   else f"pass an independent value: `{name}.clone()`")
