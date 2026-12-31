@@ -201,7 +201,17 @@ def _given(facts: _Facts, state: _State, stmt: st.Assign | st.Call) -> _Held:
 
 
 def _of(state: _State, place: p.Place) -> _Held:
-    """The addresses that the value of `place` holds."""
+    """The addresses that the value of `place` holds. An element of an array or of a slice is
+    an owned value, never a view (CE2411), so its value holds none: a string or a `T[]` there
+    points at the heap."""
+    if any(isinstance(each, p.Index) for each in p.with_bases(place)):
+        return _NONE
+    return _of_root(state, place)
+
+
+def _of_root(state: _State, place: p.Place) -> _Held:
+    """The addresses that the root of `place` holds: `place` is behind one of them when it is
+    not inline in the root."""
     root = p.root_of(place)
     return state.get(root.id, _NONE) if isinstance(root, p.Local) else _NONE
 
@@ -214,7 +224,7 @@ def _to(facts: _Facts, state: _State, place: p.Place, span: Span) -> _Held:
         return _NONE
     if root.id not in facts.addresses and is_inline(facts.function, place):
         return frozenset({Address(root.id, span)})
-    return _of(state, place)
+    return _of_root(state, place)
 
 
 def _of_a_copy(_facts: _Facts, state: _State, node: r.Use, _: object) -> _Held:

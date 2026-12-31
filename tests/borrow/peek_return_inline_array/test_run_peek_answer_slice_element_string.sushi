@@ -1,0 +1,56 @@
+# A string that a program takes out of an element of a slice of a `peek` answer reads the bytes
+# that the owner holds, not the storage of the array. A later round that writes that storage
+# again leaves the string as it is, also for an element of an inner array (#1685).
+# EXPECT_NO_LEAKS
+# EXPECT_STDOUT_EXACT: "c\nc\na\nc\nb\nb\nd\nf\nx\nx\ny\nz\n"
+struct W:
+    string[2][3] rows
+    string n
+
+struct Lists:
+    string[][3] lists
+    string n
+
+fn nths(peek W w, i32 i) peek string[2]:
+    return w.rows[i]
+
+fn all(peek W w) peek string[2][3]:
+    return w.rows
+
+fn lists(peek Lists d) peek string[][3]:
+    return d.lists
+
+fn of_an_element(peek W w) ~:
+    let string[] cur = nths(peek w, 1)[0..]
+    let string last = cur[0][0..]
+    foreach(i in 0..3):
+        println(last)
+        last := cur[0][0..]
+        cur := nths(peek w, i)[0..]
+    println(last)
+
+fn of_an_inner_element(peek W w) ~:
+    let string[2][] cur = all(peek w)[0..]
+    let string last = cur[0][1][0..]
+    foreach(i in 0..3):
+        println(last)
+        last := cur[i][1][0..]
+        cur := all(peek w)[0..]
+    println(last)
+
+fn of_a_heap_array(peek Lists d) ~:
+    let string[][] cur = lists(peek d)[0..]
+    let string[] last = cur[0][0..]
+    foreach(i in 0..3):
+        println(last[0])
+        last := cur[i][0..]
+        cur := lists(peek d)[0..]
+    println(last[0])
+
+fn main() i32:
+    let W w = W([["a".clone(), "b".clone()], ["c".clone(), "d".clone()], ["e".clone(), "f".clone()]], "n".clone())
+    let Lists d = Lists([from(["x".clone()]), from(["y".clone()]), from(["z".clone()])], "n".clone())
+    of_an_element(peek w)
+    of_an_inner_element(peek w)
+    of_a_heap_array(peek d)
+    return 0

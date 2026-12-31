@@ -1,0 +1,48 @@
+# An element that is a fixed array is in the storage of the array itself. A slice of it reads
+# that storage, so a later round that writes the storage again is refused while the slice is
+# live (#1685).
+# EXPECT_ERROR_CODES_EXACT: CE2412, CE2412, CE2412
+# EXPECT_STDERR_CONTAINS: while 'last' borrows from it
+struct W:
+    string[2][3] rows
+    string n
+
+fn all(peek W w) peek string[2][3]:
+    return w.rows
+
+fn pick(string[] a, string[] b) peek string[]:
+    if (a[0] == "e"):
+        return b
+    return a
+
+extend string[2] tail(peek self) peek string[]:
+    return self[0..]
+
+fn of_the_answer(peek W w) ~:
+    let string[] last = w.rows[0][0..]
+    foreach(i in 0..3):
+        last := pick(all(peek w)[i][0..], last)
+    println(last[0])
+
+fn of_a_slice(peek W w) ~:
+    let string[2][] cur = all(peek w)[0..]
+    let string[] last = cur[0][0..]
+    foreach(i in 0..3):
+        last := cur[i][0..]
+        cur := all(peek w)[0..]
+    println(last[0])
+
+fn of_a_receiver(peek W w) ~:
+    let string[2][] cur = all(peek w)[0..]
+    let string[] last = cur[0].tail()
+    foreach(i in 0..3):
+        last := cur[i].tail()
+        cur := all(peek w)[0..]
+    println(last[0])
+
+fn main() i32:
+    let W w = W([["a".clone(), "b".clone()], ["c".clone(), "d".clone()], ["e".clone(), "f".clone()]], "n".clone())
+    of_the_answer(peek w)
+    of_a_slice(peek w)
+    of_a_receiver(peek w)
+    return 0

@@ -3401,7 +3401,9 @@ line 3 of the borrow rule:
 - `storage.py` gives the local storage that each view holds an address in: a slice of a fixed
   array that is inline in a local, a `Ref`, and the answer of a call that takes such a place by
   address. `views.py` gives a `Fault` when the storage starts again (the next round of a loop)
-  while a view of the earlier value is live (#1685).
+  while a view of the earlier value is live (#1685). The value of an element of an array or of
+  a slice owns its storage, so a string or a `T[]` taken out of an element holds no address in
+  the array; a slice of an element that is a fixed array does.
 - `report.py` gives ONE CE2412 for each change, at the change, with a note where each view
   borrows and at each read (#1443, #1640). The text of the change comes from `origin`, the
   source form that the lowering writes on `Assign`, `Call`, `Drop` and `DropIfSet`
