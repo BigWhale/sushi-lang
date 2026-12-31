@@ -45,7 +45,8 @@ from sushi_lang.semantics.slir.borrowck.touches import (
 from sushi_lang.semantics.slir.function import SlirBlock, SlirFunction
 from sushi_lang.semantics.slir.ids import BlockId, LocalId
 from sushi_lang.semantics.slir.rows import none, row_of
-from sushi_lang.semantics.slir.verify_flow import overlaps, successors
+from sushi_lang.semantics.slir.terminators import successors
+from sushi_lang.semantics.slir.verify_flow import overlaps
 
 #: Whether the drop of the value of a place runs a `drop()` that the program declares.
 RunsDrop: TypeAlias = Callable[[p.Place], bool]

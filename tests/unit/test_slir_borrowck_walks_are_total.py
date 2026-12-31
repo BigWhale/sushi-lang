@@ -1,7 +1,8 @@
 """Gate: each walk of the checks on SLIR (`slir/borrowck/`) and the dataflow of the verifier
 (`verify_flow.Flow`) have one row for each SLIR statement class and each SLIR terminator
-class, and no default. `successors` has one row for each terminator class, and `operands_of`
-one row for each statement class.
+class, and no default. `successors` has one row for each terminator class, and `operands_of`,
+`written_place` and the locals that a statement names (`verify_flow._named`) one row for each
+statement class.
 
 A walk with no row for a class would read it as "changes nothing, reads nothing, moves
 nothing", which is not sound. A class that does nothing in a walk has the row `nothing`,
@@ -22,8 +23,9 @@ from sushi_lang.semantics import slir
 from sushi_lang.semantics.slir import rvalues as r
 from sushi_lang.semantics.slir import statements as st
 from sushi_lang.semantics.slir import terminators as tm
-from sushi_lang.semantics.slir import verify_flow
+from sushi_lang.semantics.slir import verify_flow, verify_regions
 from sushi_lang.semantics.slir.borrowck import destroys, liveness, moves, summary, touches, views
+from sushi_lang.semantics.slir.ids import BlockId
 from sushi_lang.semantics.slir.rows import row_of
 
 STATEMENTS = set(typing.get_args(st.SlirStatement))
@@ -41,12 +43,16 @@ WALKS = {
     "FACTS": (views, "_apply"),
     "WRITTEN": (views, "_through_the_view"),
     "FLOW": (verify_flow, "through"),
-    "SUCCESSORS": (verify_flow, "successors"),
+    "SUCCESSORS": (tm, "successors"),
     "OPERANDS": (st, "operands_of"),
+    "WRITES": (st, "written_place"),
+    "NAMES": (verify_flow, "_named"),
+    "USED": (verify_regions, "_uses"),
 }
 
 #: The classes that a walk gets, where it does not get a statement and a terminator.
-KINDS = {"SUCCESSORS": TERMINATORS, "OPERANDS": STATEMENTS,
+KINDS = {"SUCCESSORS": TERMINATORS, "OPERANDS": STATEMENTS, "WRITES": STATEMENTS,
+         "NAMES": STATEMENTS,
          "ASKS": set(typing.get_args(st.SlirCallee)) | {r.IterNew}}
 
 
@@ -93,12 +99,27 @@ def _flow(statements, terminator):
     return verify_flow.Flow(check=None).through(block, {})
 
 
+def _live(statements, terminator):
+    block = SimpleNamespace(id=BlockId(0), statements=statements, terminator=terminator)
+    check = SimpleNamespace(function=SimpleNamespace(blocks=(block,)), blocks={block.id: block})
+    return verify_flow._live_plain(check, frozenset())
+
+
 @pytest.mark.parametrize("ask", [
     lambda: verify_flow.successors(_NewKind()),
     lambda: st.operands_of(_NewKind()),
     lambda: _flow([_NewKind()], tm.Unreachable(None)),
     lambda: _flow([], _NewKind()),
-], ids=["successors", "operands_of", "flow of a statement", "flow of a terminator"])
+    lambda: st.written_place(_NewKind()),
+    lambda: list(verify_flow._named(_NewKind())),
+    lambda: _live([_NewKind()], tm.Unreachable(None)),
+    lambda: _live([], _NewKind()),
+    lambda: list(verify_regions._uses(_NewKind())),
+    lambda: verify_regions._written(_NewKind()),
+], ids=["successors", "operands_of", "flow of a statement", "flow of a terminator",
+        "written_place", "the names of a statement", "the live locals before a statement",
+        "the live locals before a terminator", "the uses of an address local",
+        "the local that a statement writes"])
 def test_a_shared_helper_has_no_default(ask):
     with pytest.raises(InternalCompilerError, match="_NewKind"):
         ask()

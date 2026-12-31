@@ -17,7 +17,7 @@ reports to the user.
 """
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Callable, Iterator, NoReturn, Optional, Sequence, get_args
+from typing import TYPE_CHECKING, Callable, Iterable, Iterator, Mapping, NoReturn, Optional, Sequence
 
 from sushi_lang.internals.report import Span
 from sushi_lang.semantics.param_modes import Convention
@@ -25,10 +25,12 @@ from sushi_lang.semantics.slir import places as p
 from sushi_lang.semantics.slir import rvalues as r
 from sushi_lang.semantics.slir import statements as st
 from sushi_lang.semantics.slir import terminators as tm
+from sushi_lang.semantics.slir.borrowck.liveness import uses
 from sushi_lang.semantics.slir.function import SlirFunction, address_locals
 from sushi_lang.semantics.slir.ids import BlockId, LocalId
 from sushi_lang.semantics.slir.printer import show
-from sushi_lang.semantics.slir.verify_flow import successors
+from sushi_lang.semantics.slir.rows import nothing, row_of
+from sushi_lang.semantics.slir.terminators import successors
 from sushi_lang.semantics.slir.verify_rules import ADDRESS_LOCAL, VIEW
 
 if TYPE_CHECKING:
@@ -50,17 +52,6 @@ def check_regions(check: Check, function: SlirFunction) -> None:
         _address_locals(function, addresses, fail)
         _written_before_use(function, addresses, fail)
         _one_ref_on_each_path(function, addresses, fail)
-
-
-# Every kind of place, from the one union: a new kind is read here with no edit.
-_PLACE_KINDS = get_args(p.Place)
-
-
-def _read_ids(operand: p.Operand | p.Place) -> tuple[LocalId, ...]:
-    place = operand.place if isinstance(operand, (p.Copy, p.Move)) else operand
-    if isinstance(place, _PLACE_KINDS):
-        return p.locals_read(place)
-    return ()
 
 
 def _written_before_use(function: SlirFunction, addresses: frozenset[LocalId],
@@ -128,21 +119,20 @@ def _one_ref_on_each_path(function: SlirFunction, addresses: frozenset[LocalId],
 def _uses(node: st.SlirStatement | tm.SlirTerminator) -> Iterator[LocalId]:
     """The locals that `node` reads or writes as a value. The write of a `Ref` and the
     storage and region markers are no use."""
-    parts: list[p.Operand | p.Place] = []
-    if isinstance(node, (st.Assign, st.Call)):
-        parts += st.operands_of(node)
-    if isinstance(node, st.Assign) and not isinstance(node.rvalue, r.Ref):
-        parts.append(node.place)
-    elif isinstance(node, st.Call):
-        parts.append(node.dest)
-    elif isinstance(node, (st.Drop, st.DropIfSet)):
-        parts.append(node.place)
-    elif isinstance(node, tm.SwitchInt):
-        parts.append(node.operand)
-    elif isinstance(node, tm.Trap):
-        parts += list(node.args)
-    for part in parts:
-        yield from _read_ids(part)
+    yield from uses(node)
+    for place in row_of(USED, node, "uses of an address local")(node):
+        yield from p.locals_read(place)
+
+
+#: The row of each class in `_uses`: the place that it writes or drops as a value.
+USED: Mapping[type, Callable[..., Iterable[p.Place]]] = {
+    st.Assign: lambda node: () if isinstance(node.rvalue, r.Ref) else (node.place,),
+    st.Call: lambda node: (node.dest,),
+    st.Drop: lambda node: (node.place,), st.DropIfSet: lambda node: (node.place,),
+    st.BeginBorrow: nothing, st.StorageLive: nothing, st.StorageDead: nothing,
+    tm.Goto: nothing, tm.SwitchInt: nothing, tm.Choice: nothing, tm.Return: nothing,
+    tm.Trap: nothing, tm.Unreachable: nothing,
+}
 
 
 def _span(node: st.SlirStatement | tm.SlirTerminator) -> Optional[Span]:
@@ -207,13 +197,8 @@ def _writes(statements: Sequence[st.SlirStatement], place: p.Local) -> bool:
                and not isinstance(stmt.rvalue, r.Ref) for stmt in statements)
 
 
-def _written_place(stmt: st.SlirStatement) -> Optional[p.Place]:
-    return (stmt.place if isinstance(stmt, st.Assign)
-            else stmt.dest if isinstance(stmt, st.Call) else None)
-
-
 def _written(stmt: st.SlirStatement) -> Optional[p.Local]:
-    place = _written_place(stmt)
+    place = st.written_place(stmt)
     return place if isinstance(place, p.Local) else None
 
 

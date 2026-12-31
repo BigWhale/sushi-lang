@@ -75,7 +75,8 @@ from sushi_lang.semantics.slir.verify_calls import (
 from sushi_lang.semantics.slir.verify_arrays import (
     array_value, char_range_target, length_or_slice, part_drop,
 )
-from sushi_lang.semantics.slir.verify_flow import Flow, successors
+from sushi_lang.semantics.slir.terminators import successors
+from sushi_lang.semantics.slir.verify_flow import Flow
 from sushi_lang.semantics.slir.verify_globals import drops_a_global, global_drops
 from sushi_lang.semantics.slir.verify_quarantine import check_ptr_quarantine, is_public_function
 from sushi_lang.semantics.slir.borrowck.touches import touches
