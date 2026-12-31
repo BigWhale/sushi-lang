@@ -111,10 +111,6 @@ class SlirProgram:
         lowered them. No check-only function is in it."""
         return tuple(self._outcomes.values())
 
-    def check_functions(self) -> tuple[SlirFunction, ...]:
-        """Every check-only function, in the order that SLIR lowering lowered them."""
-        return tuple(self._checks.values())
-
     def outcome_of(self, body: DeclId) -> Optional[SlirFunction]:
         """The function of the body `body` for the emitter, or None when the body did not
         reach SLIR or is check-only."""

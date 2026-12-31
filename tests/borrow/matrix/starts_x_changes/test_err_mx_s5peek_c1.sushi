@@ -1,6 +1,7 @@
 # Matrix cell S5peekxC1. Start: a `peek` name in a `match` arm. Change: a rebind of the owner.
 # PRELUDE: borrow/matrix/prelude.sushi
 # EXPECT_ERROR_CODES_EXACT: CE2412
+# EXPECT_STDERR_CONTAINS: ":10:13: error [CE2412]"
 
 fn main() i32:
     let string[] names = from(["ann".concat(""), "bob".concat("")])

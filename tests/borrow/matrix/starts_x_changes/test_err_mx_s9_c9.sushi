@@ -1,6 +1,7 @@
 # Matrix cell S9xC9. Start: a `let` in an `expand` body. Change: a call that rebinds the unit `var` that is the owner.
 # PRELUDE: borrow/matrix/prelude.sushi
 # EXPECT_ERROR_CODES_EXACT: CE2412
+# EXPECT_STDERR_CONTAINS: ":19:9: error [CE2412]"
 
 var string[] g = from([])
 

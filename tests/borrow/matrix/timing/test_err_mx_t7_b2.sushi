@@ -1,6 +1,7 @@
 # Matrix cell T7xB2. Timing: the change is before an early exit. Base: B2 (a name in a `match` arm, a move of the owner).
 # PRELUDE: borrow/matrix/prelude.sushi
 # EXPECT_ERROR_CODES_EXACT: CE2412
+# EXPECT_STDERR_CONTAINS: ":11:25: error [CE2412]"
 
 fn main() i32:
     let string[] names = from(["ann".concat(""), "bob".concat("")])

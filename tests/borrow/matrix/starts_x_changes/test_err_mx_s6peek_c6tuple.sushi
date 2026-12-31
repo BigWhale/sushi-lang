@@ -1,6 +1,7 @@
 # Matrix cell S6peekxC6tuple. Start: the `peek` item of a `foreach` over an array. Change: a move of the owner into a tuple.
 # PRELUDE: borrow/matrix/prelude.sushi
 # EXPECT_ERROR_CODES_EXACT: CE2412
+# EXPECT_STDERR_CONTAINS: ":12:20: error [CE2412]"
 
 fn eat_t(nom (string[], i32) t) i32:
     return t.1

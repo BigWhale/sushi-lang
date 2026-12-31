@@ -42,7 +42,6 @@ def test_a_check_only_function_is_not_a_function_of_the_program():
     program.record(DeclId(1), emitted)
     program.record(DeclId(2), checked)
     assert program.functions() == (emitted,)
-    assert program.check_functions() == (checked,)
     assert program.outcome_of(DeclId(2)) is None
 
 

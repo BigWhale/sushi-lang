@@ -1,6 +1,7 @@
 # Matrix cell S15xC9. Start: a parameter of a lambda. Change: a call that rebinds the unit `var` that is the owner.
 # PRELUDE: borrow/matrix/prelude.sushi
 # EXPECT_ERROR_CODES_EXACT: CE2412
+# EXPECT_STDERR_CONTAINS: ":20:13: error [CE2412]"
 
 var string[] g = from([])
 

@@ -67,7 +67,7 @@ All classes are frozen, slotted dataclasses (gate:
 | `SlirFunction` | `symbol`, `name`, `unit`, `params`, `locals`, `blocks`, `entry`, `environment`, `lifted`, `check_only` | One function. `check_only` is true for the SLIR of a template body and of its lambdas: no code is made from it. `symbol` is the monomorphic name in the module. `name` is the source name that the printer writes. `unit` is the declaring unit. `params` is a tuple of `(LocalId, Convention)`. `environment` is the local of the environment of a lambda function. `lifted` holds the functions that lowering cut from the lambdas of the body. |
 | `SlirLocal` | `id`, `ty`, `name`, `loc`, `view` | One local. `name` is the source name, or None for a temporary. `view` marks a borrowed view: it never drops and never moves. |
 | `SlirBlock` | `id`, `statements`, `terminator` | A basic block: statements, then exactly one terminator. |
-| `SlirProgram` | (private tables) | The `SlirFunction` of each body. `record(body, fn)`, `outcome_of(body)` and `functions()` give the functions of the emitter; `check_functions()` gives the check-only functions. |
+| `SlirProgram` | (private tables) | The `SlirFunction` of each body. `record(body, fn)`, `outcome_of(body)` and `functions()` give the functions of the emitter. The program keeps a check-only function apart, and gives it to no reader. |
 | `LocalId` | `index` | `_N` in the dump. |
 | `BlockId` | `index` | `bbN` in the dump. |
 | `BorrowId` | `index` | `bN` in the dump: one borrow region. |

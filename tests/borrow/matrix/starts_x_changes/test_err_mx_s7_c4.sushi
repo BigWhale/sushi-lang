@@ -1,6 +1,7 @@
 # Matrix cells S7xC4, S8xC4. Start: a parameter, seen from the call. Change: a method that writes the owner.
 # PRELUDE: borrow/matrix/prelude.sushi
 # EXPECT_ERROR_CODES_EXACT: CE2412
+# EXPECT_STDERR_CONTAINS: ":14:21: error [CE2412]"
 
 fn two_m(string a, Maybe@(string) b) ~:
     println(a)

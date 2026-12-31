@@ -484,14 +484,26 @@ def _owners_behind(checker: 'BorrowChecker',
     if state is None or not holds_an_iterator(deref_type(state.var_type)):
         return None
     borrows = row_of(state).iterator_borrows
-    if borrows is IteratorBorrows.OWNERS:
-        return (*state.borrows_from, *state.temporaries)
-    if borrows is IteratorBorrows.NOTHING:
-        return None
-    if borrows is IteratorBorrows.ITSELF:
-        return None if binds_a_type_parameter(checker, local) else (local,)
-    found = ([(*state.borrows_from, *state.temporaries)]
-             if borrows is IteratorBorrows.OWNERS_AND_VIEWS else [])
+    behind = BEHIND.get(borrows)
+    if behind is None:
+        er.raise_internal_error("CE0000", span=state.declared_at_span,
+                                detail=f"no row of BEHIND for {borrows.name}")
+    return behind(checker, local, state)
+
+
+def _its_owners(_checker: 'BorrowChecker', _local: 'Owner',
+                state: 'BorrowState') -> tuple['Owner', ...]:
+    return (*state.borrows_from, *state.temporaries)
+
+
+def _itself(checker: 'BorrowChecker', local: 'Owner',
+            _state: 'BorrowState') -> Optional[tuple['Owner', ...]]:
+    return None if binds_a_type_parameter(checker, local) else (local,)
+
+
+def _behind_its_views(checker: 'BorrowChecker', local: 'Owner',
+                      state: 'BorrowState') -> Optional[tuple['Owner', ...]]:
+    found = []
     for held in state.places:
         if held.owner == local:     # a rebind to a view of a part of itself
             continue
@@ -500,6 +512,23 @@ def _owners_behind(checker: 'BorrowChecker',
                                    or _holds_a_result(checker, held.owner)):
             found.append(behind)
     return _owners_of_each(found)
+
+
+def _its_owners_and_behind_its_views(checker: 'BorrowChecker', local: 'Owner',
+                                     state: 'BorrowState') -> Optional[tuple['Owner', ...]]:
+    return _owners_of_each((_its_owners(checker, local, state),
+                            _behind_its_views(checker, local, state)))
+
+
+#: What `_owners_behind` answers for each `IteratorBorrows`.
+BEHIND: dict[IteratorBorrows, Callable[['BorrowChecker', 'Owner', 'BorrowState'],
+                                       Optional[tuple['Owner', ...]]]] = {
+    IteratorBorrows.OWNERS: _its_owners,
+    IteratorBorrows.OWNERS_AND_VIEWS: _its_owners_and_behind_its_views,
+    IteratorBorrows.ITSELF: _itself,
+    IteratorBorrows.NOTHING: lambda _checker, _local, _state: None,
+    IteratorBorrows.VIEWS: _behind_its_views,
+}
 
 
 def _holds_a_result(checker: 'BorrowChecker', owner: 'Owner') -> bool:
@@ -557,8 +586,8 @@ def _whole_view_of(checker: 'BorrowChecker', local: 'Owner') -> frozenset['Owner
     them). Empty for a name that owns its value, a lent iterator included, and for a view
     of a part."""
     state = checker.borrow_state.get(local)
-    if state is None or row_of(state).owns_value_and_borrows or row_of(
-            state).iterator_borrows in (IteratorBorrows.OWNERS, IteratorBorrows.OWNERS_AND_VIEWS):
+    if (state is None or row_of(state).owns_value_and_borrows
+            or row_of(state).iterator_borrows.borrows_the_owners_of_the_name):
         return frozenset()
     held = [view for view in state.places if view.owner != local]
     if not held or any(view.place != Place(exact=True) for view in held):

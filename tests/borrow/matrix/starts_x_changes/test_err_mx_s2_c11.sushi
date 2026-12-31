@@ -1,6 +1,7 @@
 # Matrix cell S2xC11. Start: a `let peek` of a part. Change: a take of the field that is the owner.
 # PRELUDE: borrow/matrix/prelude.sushi
 # EXPECT_ERROR_CODES_EXACT: CE2412
+# EXPECT_STDERR_CONTAINS: ":13:13: error [CE2412]"
 
 struct Q:
     string[] xs

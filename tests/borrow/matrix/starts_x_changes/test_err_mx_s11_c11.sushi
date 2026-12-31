@@ -1,6 +1,7 @@
 # Matrix cell S11xC11. Start: the item of a `foreach` with `??`. Change: a take of the field that is the owner.
 # PRELUDE: borrow/matrix/prelude.sushi
 # EXPECT_ERROR_CODES_EXACT: CE2412
+# EXPECT_STDERR_CONTAINS: ":13:21: error [CE2412]"
 
 struct Q:
     Result@(string, E)[] xs

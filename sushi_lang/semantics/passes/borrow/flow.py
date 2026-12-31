@@ -12,9 +12,6 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
-from sushi_lang.semantics.shir.paths import terminates as terminates
-
-
 if TYPE_CHECKING:
     from sushi_lang.semantics.shir.ids import LocalId
 

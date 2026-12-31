@@ -1,6 +1,7 @@
 # Matrix cell S8xC5. Start: a view with no name, in one expression. Change: a `poke` argument of the owner.
 # PRELUDE: borrow/matrix/prelude.sushi
 # EXPECT_ERROR_CODES_EXACT: CE2412
+# EXPECT_STDERR_CONTAINS: ":8:19: error [CE2412]"
 
 fn main() i32:
     let string[] names = from(["ann".concat(""), "bob".concat("")])

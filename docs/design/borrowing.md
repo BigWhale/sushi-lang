@@ -267,12 +267,12 @@ Each gate turns the next occurrence of its bug class into a red test:
 | `test_peek_write_gate_is_total.py` | its case table covers every method in `MUTATING_METHODS` (the table is `METHOD_EFFECTS`, `semantics/method_effects.py`; it compiles nothing) |
 | `test_readonly_receiver_matrix.py` | every kind of the read-only table has its code |
 | `test_borrow_flag_lifecycle.py` | every `BorrowState` flag x flow event |
-| `test_borrow_kind_table_is_total.py` | one row of columns for each kind of a binding, read only through `row_of` |
+| `test_borrow_kind_table_is_total.py` | one row of columns for each kind of a binding, read only through `row_of`; one row of `BEHIND` for each `IteratorBorrows` |
 | `test_borrow_loans_of_is_total.py` | one arm of `loans_of` for each SHIR expression class; each start of a view gives its answer to `record_loans` |
-| `test_borrow_pass_checks_no_order.py` | the borrow pass states facts only: no change on a path, no region row; the verifier repeats no rule of the check on SLIR |
+| `test_borrow_pass_checks_no_order.py` | the borrow pass states facts only: no change on a path, no region row; the three facts of an order that it keeps, with the functions that use each; the verifier repeats no rule of the check on SLIR |
 | `test_slir_borrowck_*.py` | the check of a view and the check of a move on SLIR, over hand-built functions |
 | `test_borrow_matrix_covers_the_language.py` | each form that the check reads has a cell in `tests/borrow/matrix/` |
-| `test_borrow_matrix_table_matches_the_files.py` | the table of the matrix and its fixtures agree: the files, the header, the codes, the fields of a cell, one file for each program |
+| `test_borrow_matrix_table_matches_the_files.py` | the table of the matrix and its fixtures agree: the files, the header, the codes, the location of each CE2412, the fields of a cell, one file for each program |
 | `test_ownership_table.py` | the 3x2 table, reference rows included |
 | `test_consuming_use_coverage.py` | nothing bypasses the backend seam |
 | `test_enum_payload_layout.py` | the payload offsets mechanism 5 depends on |

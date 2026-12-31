@@ -1,6 +1,7 @@
 # Matrix cell S5xC10. Start: a bare name in a `match` arm. Change: `next()` on an iterator that owns the storage of its item.
 # PRELUDE: borrow/matrix/prelude.sushi
 # EXPECT_ERROR_CODES_EXACT: CE2412
+# EXPECT_STDERR_CONTAINS: ":12:13: error [CE2412]"
 
 use <collections/iter>
 

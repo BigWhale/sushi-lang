@@ -43,12 +43,17 @@ class BindingKind(enum.Enum):
 
 class IteratorBorrows(enum.Enum):
     """What the iterator that a name holds or views borrows, when it can be lent
-    (`iterators._owners_behind`)."""
+    (`_owners_behind`, with one row of `BEHIND` for each member, `loans.py`)."""
     OWNERS = enum.auto()            # the owners of the name
     OWNERS_AND_VIEWS = enum.auto()  # the owners of the name, and what each view behind it borrows
     ITSELF = enum.auto()            # the name, unless the body can keep a clone of it
     NOTHING = enum.auto()           # nothing: a capture of a lent iterator is refused
     VIEWS = enum.auto()             # what each view behind the name borrows
+
+    @property
+    def borrows_the_owners_of_the_name(self) -> bool:
+        """Does the iterator borrow the owners of the name itself?"""
+        return self in (IteratorBorrows.OWNERS, IteratorBorrows.OWNERS_AND_VIEWS)
 
 
 @dataclass(frozen=True)

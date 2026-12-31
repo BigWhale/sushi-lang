@@ -6,7 +6,8 @@ are the codes that its error program expects. The header of a fixture is one lin
 the cells that name the file, then directives. A cell states only what is true of the
 language, so its fields are a closed set. One program is one file: two cells with the same
 program name the same file. Each prelude that a fixture names exists, no fixture holds a copy
-of a declaration of a prelude, and each declaration of a prelude has two users or more.
+of a declaration of a prelude, and each declaration of a prelude has two users or more. A
+fixture that expects CE2412 states the location of that error, on a line of its program.
 """
 from __future__ import annotations
 
@@ -30,6 +31,8 @@ _OPTIONAL_FIELDS = {"also"}
 
 _EXACT_LINE = re.compile(r"^# EXPECT_ERROR_CODES_EXACT:(.*)$", re.MULTILINE)
 _PRELUDE_LINE = re.compile(r"^# PRELUDE:\s*(\S+)\s*$", re.MULTILINE)
+_LOCATION_LINE = re.compile(
+    r'^# EXPECT_STDERR_CONTAINS: ":(\d+):(\d+): error \[CE2412\]"$', re.MULTILINE)
 _FIRST_WORD = re.compile(r"# (\w+)")
 _DECLARED_NAME = re.compile(r"(?:fn|struct|enum|error) (\w+)")
 # Its own `fresh_res` holds an error, so it cannot join the prelude that declares the other.
@@ -232,6 +235,27 @@ def test_a_cell_with_no_program_has_a_reason():
     silent = [cell["id"] for cell in _CELLS
               if not _programs(cell) and not cell["reason"].strip()]
     assert not silent, f"cells with no program and no reason: {silent}"
+
+
+def _location_fault(path: str) -> str | None:
+    found = _LOCATION_LINE.findall(_text(path))
+    if len(found) != 1:
+        return f"{len(found)} locations of CE2412, not 1"
+    number, column = map(int, found[0])
+    lines = _text(path).splitlines()
+    source = lines[number - 1] if 0 < number <= len(lines) else ""
+    at_text = 1 <= column <= len(source) and not source[column - 1].isspace()
+    if source.lstrip().startswith("#") or not at_text:
+        return f"no source text at {number}:{column}"
+    return None
+
+
+def test_each_ce2412_fixture_states_the_location_of_its_error():
+    expected = [path for path in _fixtures() if _EXACT_LINE.search(_text(path))
+                and "CE2412" in _expected_codes(path)]
+    assert expected
+    wrong = [f"{path}: {fault}" for path in expected if (fault := _location_fault(path))]
+    assert not wrong, f"{len(wrong)} fixtures:\n" + "\n".join(wrong)
 
 
 def test_no_two_fixtures_hold_the_same_program():

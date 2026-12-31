@@ -1,5 +1,6 @@
 """The kind of a binding in the borrow pass is ONE enum, with ONE row of columns for each
-member. Code outside the table reads a kind only through `row_of`."""
+member. Code outside the table reads a kind only through `row_of`. What an iterator borrows
+(`IteratorBorrows`) has one row of `BEHIND` for each member, and no code compares a member."""
 from __future__ import annotations
 
 import ast
@@ -7,7 +8,8 @@ import dataclasses
 from pathlib import Path
 
 from sushi_lang.semantics.passes.borrow import kinds
-from sushi_lang.semantics.passes.borrow.kinds import KINDS, BindingKind
+from sushi_lang.semantics.passes.borrow.kinds import KINDS, BindingKind, IteratorBorrows
+from sushi_lang.semantics.passes.borrow.loans import BEHIND
 from sushi_lang.semantics.passes.borrow.state import BorrowState
 
 _BORROW = Path(kinds.__file__).parent
@@ -47,4 +49,27 @@ def test_kind_is_read_only_through_the_table():
             if isinstance(node, ast.Compare) and any(
                     _reads_a_kind(side) for side in (node.left, *node.comparators)):
                 found.append(f"{path.name}:{node.lineno}")
+    assert found == []
+
+
+def test_each_member_of_iterator_borrows_has_a_row():
+    assert set(BEHIND) == set(IteratorBorrows)
+
+
+def _names_a_member(side: ast.AST) -> bool:
+    return any(isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name)
+               and node.value.id == IteratorBorrows.__name__ for node in ast.walk(side))
+
+
+def test_no_code_outside_the_enum_compares_a_member_of_iterator_borrows():
+    """A comparison gives a new member the answer of another member with no error."""
+    found = []
+    for path in sorted(_BORROW.glob("*.py")):
+        if path.name == "kinds.py":
+            continue
+        for node in ast.walk(ast.parse(path.read_text(), filename=str(path))):
+            sides = ((node.left, *node.comparators) if isinstance(node, ast.Compare)
+                     else (node.pattern,) if isinstance(node, ast.match_case) else ())
+            if any(map(_names_a_member, sides)):
+                found.append(f"{path.name}:{getattr(node, 'lineno', sides[0].lineno)}")
     assert found == []
