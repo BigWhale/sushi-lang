@@ -28,6 +28,13 @@ def test_every_kind_has_a_full_row():
             assert getattr(row, column.name) is not None, f"{kind.name}.{column.name}"
 
 
+def test_the_two_derived_answers_of_each_row():
+    owns = {kind for kind, row in KINDS.items() if row.owns_value_and_borrows}
+    views = {kind for kind, row in KINDS.items() if row.views_owner_storage}
+    assert owns == {BindingKind.LENT_ITERATOR, BindingKind.LENT_PARAM}
+    assert views == owns | {BindingKind.LET_VIEW}
+
+
 def test_no_flag_field_left():
     fields = {column.name for column in dataclasses.fields(BorrowState)}
     assert fields & _OLD_FLAGS == set()
