@@ -1,26 +1,7 @@
-"""An iterator value in the borrow pass over SHIR (#1259, docs/design/ir.md 4.4, 7.9).
-
-A built-in producer over a place (`xs.iter()`, `m.keys()`, `s.split(d)`) makes a LENT
-iterator: a new value that owns its own state and borrows the owners of the place, and `split`
-borrows a delimiter place too. A producer over a temporary makes an OWNED iterator, which
-takes the temporary. The clone of a lent iterator is lent and borrows the same owners, and so
-is a lazy adapter with a lent input, the answer of a `peek` return, and the payload that a
-method of a `Result` or a `Maybe` gives out of a lent one (`IteratorCall.PAYLOAD`).
-Two facts, kept apart: a lent iterator is a `let`-borrow of its owners (frozen to its last use,
-CE2411 when it would leave), and it is still destroyed, because it owns its value. So a `let`
-that holds one, or a `Result` of one, can give the VALUE away in the function: a `nom` position
-of a lent iterator, another `let`, `r??` and `match nom r:` each spend the `let`, and the taker
-is lent too, with the same owners.
-
-`borrow` is the one writer of the two rows of a call: LENT or OWNED, and the heap decision of a
-lent one. A lent state is on the stack, except when the iterator leaves through a `peek` return
-(`lend_to_the_caller`) and for a clone and the answer of a `peek` return, which are on the heap
-already.
-
-A walk of an `IteratorValue` is in place for a `let` that holds a lent iterator and for a place
-under a `poke` reference. Any other value goes to the loop: a lent temporary with its owners
-frozen for the loop, any other value by a consuming use.
-"""
+"""An iterator value in the borrow pass over SHIR: which call makes a lent iterator, what it
+borrows, and where its state is. The pass is the one writer of the two rows of a call: LENT or
+OWNED, and the heap decision of a lent one. The rules are rulings 6, 10 and 12 of
+docs/design/iteration.md, and docs/design/borrow-model.md 10g."""
 
 from __future__ import annotations
 from typing import AbstractSet, Optional, TYPE_CHECKING
@@ -145,12 +126,10 @@ def item_borrows_iterator(checker: 'BorrowChecker', iterator: e.ShirExpr) -> boo
 
 def holds_owned_storage(checker: 'BorrowChecker', iterator: e.ShirExpr,
                         params: AbstractSet['Owner'] = frozenset()) -> bool:
-    """Can an owned source be in the adapter tree of `iterator`? A clone holds what its
-    receiver holds, and so does a `??` (the place walk crosses both). The iterator of a
-    parameter can own storage, because the caller can give an owned one; `params` are the
-    parameters whose storage the caller answers for, also when a call reads a view of one.
-    The answer of a call with a `peek` return holds what each source iterator holds: the call
-    can answer a clone of it."""
+    """Can an owned source be in the adapter tree of `iterator`? The iterator of a parameter can
+    own storage, because the caller can give an owned one; `params` are the parameters whose
+    storage the caller answers for. The answer of a call with a `peek` return holds what each
+    source iterator holds (docs/design/iteration.md, ruling 12)."""
     iterator = walk_place(iterator, Step.CALL | Step.TRY,
                           crosses_call=lambda call: is_iterator_clone(checker, call)).node
     if isinstance(iterator, e.LocalRef):
@@ -288,11 +267,10 @@ def lend_to_the_caller(checker: 'BorrowChecker', value: Optional[e.ShirExpr]) ->
 
 
 def _adapts_as_lent(callee: object, source: e.ShirExpr) -> bool:
-    """Does the built-in `callee` hold the iterator `source` that it takes as lent, so that
-    `loans_of` answers for its result as a lent iterator? A method of a `Result` or a `Maybe` does, and a
-    method of an iterator does for its receiver and for the second iterator of `zip` and
-    `chain`. The `init` of `fold` is a plain `nom` value: the answer of `fold` is owned, and
-    it can be `init` (#1653)."""
+    """Does the built-in `callee` hold the iterator `source` that it takes as lent? A method of
+    a `Result` or a `Maybe` does, and a method of an iterator does for its receiver and for the
+    second iterator of `zip` and `chain`. It does not for the `init` of `fold`, which can be the
+    owned answer."""
     if not isinstance(callee, Builtin):
         return False
     if callee.method.family == ITERATOR_FAMILY:
@@ -302,13 +280,10 @@ def _adapts_as_lent(callee: object, source: e.ShirExpr) -> bool:
 
 def take_lent_iterator(checker: 'BorrowChecker', callee: object, source: e.ShirExpr,
                        *, lent_position: bool = False) -> bool:
-    """A built-in adapter (#1228), a `nom self` method of a `Result` (`map_err`) and a
-    `nom Iterator@(T)` parameter or receiver of any callee (`lent_position`) take a lent
-    iterator with `nom`. True when it did: the callee holds it as lent, so the borrow does
-    not leave with it. A `let` that holds the iterator is spent, and a lent temporary goes to
-    the callee whole. The call holds the owners of a lent position before it takes any operand
-    (`hold_owners_for_the_call`). Any other position that takes a lent iterator refuses it
-    (CE2411)."""
+    """Give the lent iterator `source` to a built-in adapter, a `nom self` method of a `Result`,
+    or a `nom Iterator@(T)` position of any callee (`lent_position`). True when the callee holds
+    it as lent, so the borrow does not leave with it: a `let` that holds the iterator is spent.
+    Any other position refuses it (CE2411)."""
     from sushi_lang.semantics.ownership import Provenance, TypeClass
     from .consume import consume_named, decide
     adapter = _adapts_as_lent(callee, source)
@@ -326,11 +301,10 @@ def take_lent_iterator(checker: 'BorrowChecker', callee: object, source: e.ShirE
 def hold_owners_for_the_call(checker: 'BorrowChecker', source: e.ShirExpr,
                              call: Optional[ShirId] = None) -> None:
     """The shared borrow of each owner of a lent iterator that a callee takes, for the
-    statement: an argument of the same call cannot change the owner (CE2407). The iterator
-    of a producer holds the field place of its container (`Place.fields`), so a sibling field
-    is free (#1461). A lent parameter that the call forwards borrows itself, and the call
-    takes it whole. An owner that the iterator reads through a clone is free (`loans.clone_copies`). An owner that an argument moved is in the change log of the call. The
-    borrow is of `call`, so a `poke` receiver of the same call conflicts with it."""
+    statement, at the field place of its container. A lent parameter that the call forwards
+    borrows itself, and an owner that the iterator reads through a clone is free
+    (`loans.clone_copies`). The borrow is of `call`, so a `poke` receiver of the same call
+    conflicts with it."""
     from .borrows import acquire_borrow
     callee = builtin_of(checker, source) if is_producer(checker, source) else None
     container = None if callee is None else callee.recv

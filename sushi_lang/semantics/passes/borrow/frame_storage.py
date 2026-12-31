@@ -1,27 +1,8 @@
 """Storage in the stack frame of the function, and the views that hold an address of it
-(#1649, docs/design/borrow-model.md S10h).
-
-The buffer of a `T[]`, a `List@(T)` or a `string` is behind a pointer, so a copy of the value
-views the same buffer. A `T[N]` is INLINE in its value, so a copy of the value holds a copy of
-the elements. A slice of a `T[N]` and an iterator over one hold the address of that storage,
-and the frame of the function is gone when it returns. So a `peek` return asks here which
-storage its answer points at.
-
-Two questions, one for a place and one for a value:
-
-- `frame_place`: is the storage of a place in the frame? A name with no reference type has a
-  slot there: a plain parameter, a `let`, a bare binder. A reference has the answer of the
-  place that it points at (`BorrowState.frame_place`). A field, a tuple part and an element of
-  a `T[N]` are where their base is. An element of a `T[]` is where the `T[]` points. The value
-  of a call is a temporary, which has a slot too.
-- `frame_view`: does a value hold an address of the frame? Only a `T[]` and an iterator can. A
-  name has the answer of the value that it took (`BorrowState.frame_view`), which a rebind
-  changes, so it is a fact of the path (`flow.FlowFacts`).
-
-Each answers the storage, for the diagnostic: the local that owns the slot, or the temporary.
-A call is judged from its signature and never from the body of the callee, as the source set
-is: the answer can view each inline array of its element type in a source that goes by address.
-"""
+(docs/design/borrow-model.md 10h, "A copy in the frame"). `frame_place` answers for a place, and
+`frame_view` for a value. Each answers the storage, for the diagnostic: the local that owns the
+slot, or the temporary. `frame_view` of a name is a fact of the path, because a rebind changes
+it."""
 
 from __future__ import annotations
 from typing import TYPE_CHECKING, Iterable, Optional, cast

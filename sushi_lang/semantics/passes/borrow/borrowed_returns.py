@@ -1,14 +1,6 @@
-"""The borrow half of the borrowed return `peek T` (#1229, docs/design/borrow-model.md S10h,
-docs/design/ir.md 7.9).
-
-Two sides of one rule. In the BODY of a `peek` function, each returned value must be a
-borrow whose owner is a source of the function (CE2443), and the `return` gives the view to
-the caller as it is: the value gets an `adopt` row, and nothing is moved. At a CALL, the
-answer is a view of the owner of each argument at a position of the source row of the call
-(ir.md 7.3): each owner is frozen while the answer lives, also when the answer is of a plain
-type, and a temporary source argument is legal in one statement and refused in a `let`
-(CE2444).
-"""
+"""The borrow half of the borrowed return `peek T`, in two sides of one rule: each `return` of a
+`peek` body gives a view of a source (CE2443), and the answer of a call views the owners of its
+sources (CE2444 for a `let` over a temporary). The rules are in docs/design/borrow-model.md 10h."""
 
 from __future__ import annotations
 from dataclasses import dataclass
@@ -46,15 +38,10 @@ if TYPE_CHECKING:
 
 @dataclass(frozen=True)
 class BodyReturn:
-    """The borrowed return of the body that the pass walks: its record, its source set by
-    name and by local, and the locals of its parameters.
-
-    `template_copy` is True for a monomorphized copy of a template. A value that owns
-    nothing in the copy may be a value of a type parameter in the template, and the
-    template check judged it there.
-
-    `answer` is the declared type, and `lent_iterators` are the `nom` iterator parameters.
-    """
+    """The borrowed return of the body that the pass walks: its record, its source set by name
+    and by local, and the locals of its parameters. `template_copy` is True for a copy of a
+    template, whose plain values the template check judged. `answer` is the declared type, and
+    `lent_iterators` are the `nom` iterator parameters."""
     record: BorrowedReturn
     sources: tuple[str, ...]
     source_locals: frozenset[LocalId]
@@ -84,12 +71,9 @@ def body_return(checker: 'BorrowChecker', decl: object,
 def _only_borrows(checker: 'BorrowChecker', body: BodyReturn, call_answer: Optional[Type],
                   taken: IteratorType) -> bool:
     """Do the `nom` iterator parameters of `body` own no storage that a call in it, which takes
-    `taken`, can answer a view of? They do when the body answers a view: each caller then
-    refuses an iterator with storage of its own (`settle_taken_iterators`).
-
-    A template must agree with each copy of it. In a copy the answer of the body can be plain,
-    and its caller then refuses nothing: the call must have nothing to view in that copy too.
-    The worst copy has a plain type only where the answer of the body needs one."""
+    `taken`, can answer a view of? A template has the answer of its worst copy: `call_answer` or
+    the item is then plain in each copy where the answer of the body is
+    (docs/design/iteration.md, ruling 12)."""
     if not _views_a_source(checker, body.answer):
         return False
     plain = checker.types.params_to_own(body.answer)

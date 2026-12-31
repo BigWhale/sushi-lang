@@ -1,27 +1,8 @@
-"""What a view of a value reads: `loans_of`, the one answer of line 1 of the borrow rule.
-
-A view reads storage that another name owns. A loan is one owner and the place under it
-(`HeldPlace`). `loans_of` is one table, `LOAN_ARMS`, with one arm for each SHIR expression
-class (gate `tests/unit/test_borrow_loans_of_is_total.py`):
-
-- a name: the name at the whole place, and the owners of the name that its kind lends
-  (`KindRow.lends_its_owners`). A lent iterator gives what it borrows;
-- a field, an element, a slice, a `??`, a `nom` take: the loans of the root of the place, with
-  the steps of the place;
-- a call with a `peek` return: the loans of its sources; a call whose answer is a view of its
-  receiver: the loans of the receiver; a lent iterator: the loans of its inputs;
-- a literal and a constant: no loan, the program keeps the storage;
-- any other value: a temporary (`TemporaryOwner`), freed at the end of its statement.
-
-R1 (a view of a whole value is another name for it) is not in the name arm. The pass spells
-it one time, `_whole_view_of`, which `name_behind` and `is_a_name_for` walk; the kind column
-`KindRow.judged_by_its_owners` names the kinds that are such views. The `Loan` rows that SLIR
-reads are the closure over the views, with the places composed (`loan_closure`, kept by
-`note_view` and written by `write_loans`).
-
-Each place where a view starts gives the answer to `state.record_loans`. No other code builds
-an owner set. The private functions below are the arms and their walks.
-"""
+"""What a view of a value reads: `loans_of`, the one answer of line 1 of the borrow rule. A loan
+is one owner and the place under it (`HeldPlace`). `LOAN_ARMS` has one arm for each SHIR
+expression class (gate `tests/unit/test_borrow_loans_of_is_total.py`), and the private functions
+below are the arms and their walks. The answer of each arm and ruling R1 are in
+docs/design/borrow-model.md 10f."""
 
 from __future__ import annotations
 from typing import AbstractSet, Callable, Iterable, NamedTuple, Optional, TYPE_CHECKING
@@ -172,12 +153,10 @@ def loan_closure(loans: Iterable[HeldPlace], behind: Behind) -> Loans:
 
 
 def read_walk(checker: 'BorrowChecker', node: object) -> Walked:
-    """The one walk from a value to what it reads out of. It crosses each field, element
-    and slice step, each `??`, each call whose answer is a view of its receiver
-    (`view_receiver`: a container get-out, a string view method) and each read-through
-    `or_err` (`consume.read_through_receiver`: an owned receiver goes into the call). It
-    ends at a name, at a call with a `peek` return (`it.next()` included), or at a temporary.
-    SLIR walks the same steps (`slir/lower_views._root_of_view`)."""
+    """The one walk from a value to what it reads out of. It crosses each field, element and
+    slice step, each `??`, each call whose answer is a view of its receiver (`view_receiver`)
+    and each read-through `or_err`. It ends at a name, at a call with a `peek` return, or at a
+    temporary. SLIR walks the same steps (`slir/lower_views._root_of_view`)."""
     from .consume import read_through_receiver, spends_a_local
     if isinstance(node, e.Take):
         node = node.place
@@ -325,13 +304,10 @@ def _places_through(checker: 'BorrowChecker', owner: 'Owner', place: Place) -> L
 
 
 def _call_owners(checker: 'BorrowChecker', call: e.Call) -> tuple['Owner', ...]:
-    """The owners that the answer of a borrowed call views. A source at a lent-iterator
-    position views the owners of the lent iterator; an owned iterator there goes to the callee,
-    so it gives no owner. The item of `it.next()` is in the storage that the iterator walks: it
-    views the owners of a lent iterator, and the iterator too when the iterator owns storage
-    (`item_borrows_iterator`), and then not what the iterator only copies. A source that is the
-    answer of a borrowed call views the owners of that call. A literal has no owner. A place
-    views its root and the owners of the root. Any other source is a temporary."""
+    """The owners that the answer of a call with a `peek` return views: the owners of each
+    source, and none for a literal or for an owned iterator, which goes to the callee. The item
+    of `it.next()` views the owners of a lent iterator, and the iterator too when
+    `item_borrows_iterator`, and then not what the iterator only copies."""
     lent_positions = checker.answers().lent_positions_of(call.shir_id)
     owners: tuple['Owner', ...] = ()
     for position, source in call_sources(checker.answers(), call):
@@ -486,18 +462,17 @@ def _read_owners(checker: 'BorrowChecker',
 def _viewed_owners(checker: 'BorrowChecker',
                    source: e.ShirExpr) -> Optional[tuple['Owner', ...]]:
     """The owners of a clone or a lazy adapter of `source`, a name that is no lent iterator
-    itself, under each `??`: a parameter, or a view of an iterator that can be lent (#1636)."""
+    itself, under each `??`: a parameter, or a view of an iterator that can be lent."""
     root = walk_place(source, Step.TRY).node
     return _owners_behind(checker, root.local) if isinstance(root, e.LocalRef) else None
 
 
 def _owners_behind(checker: 'BorrowChecker',
                    local: 'Owner') -> Optional[tuple['Owner', ...]]:
-    """What the iterator that `local` holds or views borrows, when it can be lent: the owners
-    of a lent iterator, a parameter that is not `nom` (but `binds_a_type_parameter`), the owners that
-    a binder into a lent temporary freezes, and the same through each view of a whole iterator
-    or of the `Result` that holds it. An iterator in a container or in a field is owned, so a
-    view of a part gives None."""
+    """What the iterator that `local` holds or views borrows, or None when it cannot be lent:
+    the owners of a lent iterator, a parameter that is not `nom`, the owners that a binder into
+    a lent temporary freezes, and the same through each view of a whole iterator or of the
+    `Result` that holds it. An iterator in a container or in a field is owned."""
     state = checker.borrow_state.get(local)
     if state is None or not holds_an_iterator(deref_type(state.var_type)):
         return None
@@ -561,10 +536,9 @@ def reads_lent_iterator(checker: 'BorrowChecker', value: e.ShirExpr) -> bool:
 
 def owns_itself_and_borrows(checker: 'BorrowChecker', value: e.ShirExpr) -> bool:
     """Does `value` own itself and borrow: a lent iterator, a parameter written as
-    `Iterator@(...)`, the `Result` that holds one, or another name for one of them (R1)? A
-    temporary has no state, so its expression decides: a producer over a place, a clone or
-    an adapter of a lent iterator, the answer of a `peek` call. It borrows when its loans
-    are not empty, or when it is a parameter that borrows the storage of the caller."""
+    `Iterator@(...)`, the `Result` that holds one, or another name for one of them? A temporary
+    has no state, so its expression decides. It borrows when its loans are not empty, or when it
+    is a parameter that borrows the storage of the caller."""
     if not reads_lent_iterator(checker, value):
         return False
     if loans_of(checker, value):
@@ -700,12 +674,9 @@ def note_view(checker: 'BorrowChecker', node: s.Assign, state: 'BorrowState') ->
 
 
 def keep_view(checker: 'BorrowChecker', state: 'BorrowState') -> None:
-    """Keep the view that a binder makes: a binder of a destructure of a borrowed value, a
-    bare binder of an owning payload, or a reference. The first walk of a binder in a loop
-    gives its loans. They name each view that the binder reads out of, and SLIR adds the
-    loans that such a view has on each path (`Learned.loans`, `slir/lower_values.py`). The
-    loans of a later round would hold each value that the loop gives the view, also one that
-    no path brings to the binder (#1687)."""
+    """Keep the view that a binder makes: a binder of a destructure of a borrowed value, a bare
+    binder of an owning payload, or a reference. In a loop, the first walk of the binder gives
+    its loans (docs/design/ir.md 7.9)."""
     from .iterators import went_on
     if state.local is None:
         return

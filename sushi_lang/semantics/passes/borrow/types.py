@@ -44,15 +44,10 @@ class TypeQueries:
         self.tables = tables
 
     def resolve_named(self, ty: Optional[Type]):
-        """Resolve an `UnknownType` or a `GenericTypeRef` against the struct/enum tables.
-
-        A `GenericTypeRef` spells its own interned name, so the monomorphized type IS
-        reachable by lookup -- and it has to be. A `let Result@(i32[], StdError) r`
-        keeps the ref as its declared type, and an unresolved ref answers PLAIN: this
-        pass would then classify a Result holding a dynamic array as owning nothing,
-        while the backend, which resolves it, classifies it MOVE. That disagreement is
-        a use after move with no diagnostic in front of it.
-        """
+        """Resolve an `UnknownType` or a `GenericTypeRef` against the struct and enum tables;
+        any other type is itself. The type of a `let` can be a `GenericTypeRef`, which spells
+        its own interned name, and an unresolved one would classify as PLAIN where the lowering
+        moves the value."""
         if not isinstance(ty, (UnknownType, GenericTypeRef)):
             return ty
         name = ty.name if isinstance(ty, UnknownType) else str(ty)

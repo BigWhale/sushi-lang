@@ -1,12 +1,6 @@
-"""Call sites: which convention each argument has, and what that convention does.
-
-`check_call` is the arm of a SHIR call of a free function, of `print`/`println`, of a
-built-in method whose receiver the receiver partition reads or writes, and of an extension
-method or a static, with the conventions that the typecheck pass gave (docs/design/ir.md
-8.3). `check_interp` is the arm of an interpolation, one call of the intrinsic `interp`.
-The other helpers read the AST of a built-in method call and of a call through a
-function field: the groups that check those calls port them to SHIR (Phase 3 to 5).
-"""
+"""Call sites: which convention each argument and the receiver have, and what that convention
+does (docs/design/ir.md 7.9, 8.3). `check_call` is the arm of a call, and `check_interp` the arm
+of an interpolation, which is one call of the intrinsic `interp`."""
 
 from __future__ import annotations
 from typing import Optional, Sequence, TYPE_CHECKING
@@ -53,29 +47,9 @@ if TYPE_CHECKING:
 
 
 def check_call(checker: 'BorrowChecker', node: e.Call) -> None:
-    """A call of a free function, of a C function, of a static of a primitive type name
-    or of `print`/`println`, with the convention of each argument from the `TypeckResults`
-    row of the call (docs/design/ir.md 8.3). A C function reads each argument, and writes a `poke` one; `string.from_bytes` takes its array.
-
-    Each argument is read first: a `peek` or a `poke` argument borrows its place there, as
-    the marker is written, so a borrow and a consuming use of one value in one call
-    conflict in both orders (CE2401). A `poke` argument for a `peek` parameter has the
-    `InGuaranteed` convention of the parameter, and its borrow is still the `poke` that the
-    source writes (CE2408 for a read-only place). Then each argument with no borrow takes
-    its convention by POSITION: first each implicit shared borrow, then each `Owned`
-    argument, which the callee owns, and the pass decides its `Ownership`. So
-    a take and an implicit borrow of one value conflict in both orders (CE2401). A callee that destroys its `poke` parameter
-    destroys the caller's value (#168). The `nom` marker is compared against the declared
-    mode by the typecheck pass (CE2427). A built-in method reads its receiver first. A
-    family that has no arm is an internal error. A call of a function value reads the value
-    first, and the modes of its function type gave the conventions. The receiver of an extension method is read
-    before the arguments, and it takes the borrow of the convention of its `self` after the
-    borrows of the arguments (`check_method_receiver`), so a receiver beside a `poke` of its
-    owner is the second borrow (CE2407 at the receiver, as on `main`). A `nom self` receiver
-    is taken, after the arguments, as an `Owned` argument is. Whether a change that the call
-    makes reaches a live view is the check of a view on SLIR. The typecheck pass stops at every other
-    callee, so one in this pass is an internal error.
-    """
+    """A call of any callee, with the convention that the `TypeckResults` row gives to each
+    argument. The order of the reads, the borrows and the takes is in docs/design/ir.md 7.9. A
+    callee that the typecheck pass does not record is an internal error."""
     callee = callee_of(checker, node)
     if not isinstance(callee, (Builtin, Indirect, Free, Intrinsic, Method, Static, Extern,
                                BuiltinStatic)):
@@ -87,10 +61,9 @@ def check_call(checker: 'BorrowChecker', node: e.Call) -> None:
 
 
 def _check_call(checker: 'BorrowChecker', node: e.Call, callee: Callee) -> None:
-    """The body of `check_call`. An operand that CE2430 refuses gets no second error. A
-    lent iterator that the call takes walks its owners after the arguments ran: the call
-    holds each owner before it takes any operand, so a take of the owner by the same call
-    is CE2401 in both orders (#1637)."""
+    """The body of `check_call`. An operand that CE2430 refuses gets no second error. The call
+    holds each owner of a lent iterator before it takes any operand, so a take of the owner by
+    the same call is CE2401 in both orders."""
     offered = _errors_offered(checker)
     writes_receiver = False
     if isinstance(callee, Builtin):
@@ -159,11 +132,9 @@ def _check_call(checker: 'BorrowChecker', node: e.Call, callee: Callee) -> None:
 def reject_borrowing_value_at_type_parameter(checker: 'BorrowChecker', arg: e.ShirExpr,
                                              written: Type, *,
                                              site: Optional[TypeParameterSite] = None) -> bool:
-    """CE2449 at `arg` when `written`, the written type of its parameter, binds a type
-    parameter of the callee and `arg` owns itself and borrows (`owns_itself_and_borrows`).
-    Answers whether it refused. A template is checked one time with `T` as a type that the
-    check knows nothing about, so the rule is at the call, in the caller, and no call gives a
-    copy of a template a value that borrows."""
+    """CE2449 at `arg` when `written`, the written type of its parameter, binds a type parameter
+    of the callee and `arg` owns itself and borrows (`owns_itself_and_borrows`). Answers whether
+    it refused. The rule is ruling 10 of docs/design/iteration.md, "A type parameter"."""
     type_param = bound_type_parameter(written)
     if type_param is None or not owns_itself_and_borrows(checker, arg):
         return False
@@ -205,14 +176,10 @@ def _taken_lent_iterators(checker: 'BorrowChecker', node: e.Call, callee: Callee
 
 
 def check_method_receiver(checker: 'BorrowChecker', node: e.Call, callee: Method) -> None:
-    """The borrow of the receiver of an extension method, by the convention of its `self`
-    (ir.md 8.3), after the borrows of the arguments. `check_call` read the receiver before
-    the arguments: a use after a move is CE2405 there. A plain `self` is the shared
-    borrow of an unmarked argument, and a `peek self` a `peek` of its owner, until the call
-    returns (`end_receiver_borrow`), so a marked argument of the same call conflicts with it,
-    and no other part of the statement does. A `poke self` writes its receiver
-    (`_write_receiver`). A `nom self` receiver is taken after the arguments
-    (`take_receiver`)."""
+    """The borrow or the take of the receiver of an extension method, by the convention of its
+    `self`, after the borrows of the arguments. `check_call` read the receiver before the
+    arguments. The borrow of a read-only receiver ends when the call returns
+    (`end_receiver_borrow`)."""
     receiver = callee.recv
     if callee.receiver is Convention.GUARANTEED:
         register_implicit_borrow(checker, receiver, receiver_of=node.shir_id)
@@ -223,13 +190,9 @@ def check_method_receiver(checker: 'BorrowChecker', node: e.Call, callee: Method
 
 
 def _write_receiver(checker: 'BorrowChecker', node: e.Call, callee: Method) -> None:
-    """A `poke self` receiver: the call writes the place of its receiver (#327).
-
-    A `poke` of a constant is CE2400. A receiver that does not reach the storage of a
-    local, or that reaches it through a read-only name, is refused by the one gate of a
-    write (`reject_readonly_write`, CE2429 for a temporary). Else the receiver takes the
-    exclusive borrow of its owner for the statement (CE2403, CE2407 for a conflict).
-    """
+    """A `poke self` receiver: the call writes the place of its receiver, so the receiver passes
+    the one gate of a write and takes the exclusive borrow of its owner for the statement. A
+    `poke` of a constant is CE2400."""
     receiver = callee.recv
     if borrow_of_constant(checker, receiver, BorrowMode.POKE):
         return
@@ -242,12 +205,8 @@ def _write_receiver(checker: 'BorrowChecker', node: e.Call, callee: Method) -> N
 
 def take_receiver(checker: 'BorrowChecker', node: e.Call, receiver: e.ShirExpr,
                   method: str) -> None:
-    """A `nom self` receiver is a consuming use of what the method was called on.
-
-    The mode is a fact of the declaration, so nothing at the call says `nom`, and the
-    diagnostic of a later use names the method (ruling R27, CE2435): SLIR lowering writes
-    the method on the operand, and the check of a move on SLIR reports the use.
-    """
+    """A `nom self` receiver is a consuming use of what the method was called on. Nothing at the
+    call says `nom`, so the diagnostic of a later use names the method (CE2435)."""
     arguments = _arguments_text(checker, [arg.value for arg in node.args])
     consume(checker, receiver,
             CopyUse(f"call '{method}' on the copy", f".{method}({arguments})"))
@@ -255,13 +214,9 @@ def take_receiver(checker: 'BorrowChecker', node: e.Call, receiver: e.ShirExpr,
 
 def _take_builtin_receiver(checker: 'BorrowChecker', node: e.Call, callee: Builtin,
                            ) -> None:
-    """The `Owned` receiver of a built-in method that declares `nom self` (`map_err`,
-    `or_err`; docs/design/ir.md 8.3) is taken as the receiver of a `nom self` extension
-    method is (`take_receiver`): a borrowed owning `Result` under `map_err` is CE2411 with
-    the help `r.clone().map_err(f)`. A borrowed owning `Maybe` under `or_err` is read
-    through (`read_through_receiver`): the receiver is a borrowed view with no error, its
-    `REJECT` row is on the receiver, and the call stands only as the operand of a `??`
-    (CE2522)."""
+    """The `Owned` receiver of a built-in method (`map_err`, `or_err`) is taken as the receiver
+    of a `nom self` extension method is. A borrowed owning `Maybe` under `or_err` is read
+    through (`read_through_receiver`): its `REJECT` row is no error (docs/design/ir.md 7.9)."""
     receiver = callee.recv
     if take_lent_iterator(checker, callee, receiver):
         return
@@ -293,32 +248,19 @@ def _method_name(checker: 'BorrowChecker', callee: Method) -> str:
 
 
 def _check_builtin_receiver(checker: 'BorrowChecker', callee: Builtin) -> bool:
-    """The receiver of a built-in method call: a read of its place. True when the call
-    writes it.
-
-    A `Guaranteed` receiver (`receiver_convention`, docs/design/ir.md 8.3) is read and
-    stays the owner of its value. An `Inout` receiver (a method of an array that changes
-    the array) is read too, and the call writes it after its arguments
-    (`_write_builtin_receiver`). An `Owned` receiver (a `nom self` method: `map_err`,
-    `or_err`) is read too, and the call takes it after its arguments
-    (`_take_builtin_receiver`).
-    """
+    """The receiver of a built-in method call: a read of its place, for each convention. True
+    when the call writes it after its arguments (`_write_builtin_receiver`). The call takes an
+    `Owned` one after its arguments too (`_take_builtin_receiver`)."""
     convention = receiver_convention(callee.method)
     arms.check(checker, callee.recv)
     return convention is Convention.INOUT
 
 
 def _write_builtin_receiver(checker: 'BorrowChecker', node: e.Call, callee: Builtin) -> None:
-    """A built-in method that changes its receiver writes the place of the receiver, after
-    its arguments are read (docs/design/ir.md 8.3).
-
-    A receiver that does not reach the storage of a local, or that reaches it through a
-    read-only name, is refused by the one gate of a write (`reject_readonly_write`: CE2408,
-    CE2422, CE2426, CE2429, ...). A bulk copy may not read the array that it grows
-    (`reject_self_aliasing_copy`), and a refill may not read a slot of an owning array that
-    it refills (`reject_refill_from_own_slot`), CE2430. The statement keeps the write as a
-    change of the place (`record_builtin_write`).
-    """
+    """A built-in method that changes its receiver writes the place of the receiver, after its
+    arguments are read, through the one gate of a write (`reject_readonly_write`) and the two
+    gates of CE2430. The statement keeps the write as a change of the place
+    (`record_builtin_write`)."""
     receiver = callee.recv
     what = f"call `.{callee.method.name}()`"
     owner = owner_of(checker, receiver)
@@ -334,10 +276,8 @@ def _write_builtin_receiver(checker: 'BorrowChecker', node: e.Call, callee: Buil
 def _hold_viewed_receiver(checker: 'BorrowChecker', node: e.Call,
                           receiver: e.ShirExpr) -> None:
     """The answer of `it.next()` over a lent item views the iterator when the iterator owns
-    storage (iteration.md ruling 12, `item_borrows_iterator`): the call keeps the exclusive
-    borrow of the iterator for the statement, as a `poke self` call does, so a second
-    `next()` in the statement is CE2403. Else the answer views the owners only, and the
-    call keeps none. SLIR reads the same answer from its row."""
+    storage (`item_borrows_iterator`): the call then keeps the exclusive borrow of the iterator
+    for the statement, so a second `next()` in the statement is CE2403."""
     from .iterators import item_borrows_iterator
     if checker.answers().sources_of(node.shir_id) is None:
         return
@@ -349,13 +289,9 @@ def _hold_viewed_receiver(checker: 'BorrowChecker', node: e.Call,
 
 
 def reject_self_aliasing_copy(checker: 'BorrowChecker', node: e.Call, callee: Builtin) -> bool:
-    """CE2430: a bulk write may not read the array it is writing. True when it refuses.
-
-    Growing the destination may REALLOCATE its buffer, which leaves the source pointer
-    dangling in the middle of the copy. The check compares PLACES rather than values,
-    because `b.items.extend(b.items)` aliases exactly as `a.extend(a)` does, and a slice
-    reads the storage of its array (`a.extend(a[0..2])`).
-    """
+    """CE2430: a bulk write may not read the array that it writes. True when it refuses. The
+    check compares PLACES and not values: `b.items.extend(b.items)` aliases as `a.extend(a)`
+    does, and `a.extend(a[0..2])` too (docs/design/array-representation.md)."""
     if not effect_of(callee.method.name).bulk_writes or not node.args:
         return False
     place = _place_of(callee.recv)
@@ -368,11 +304,8 @@ def reject_self_aliasing_copy(checker: 'BorrowChecker', node: e.Call, callee: Bu
 
 
 def _viewed_array(value: e.ShirExpr) -> e.ShirExpr:
-    """The array a slice views: `a[0..2]` reads the storage of `a` (docs/design/slices.md).
-
-    Only slice steps are seen through; an element step names no storage a second
-    expression can share.
-    """
+    """The array that a slice views: `a` for `a[0..2]`. It crosses slice steps only: an element
+    step names no storage that a second expression can share."""
     walked = walk_place(value, Step.INDEX)
     if walked.node is not None and all(isinstance(step, e.Slice) for step in walked.path):
         return walked.node
@@ -416,11 +349,9 @@ def _convention_of(checker: 'BorrowChecker', node: e.Call,
 
 
 def check_interp(checker: 'BorrowChecker', node: e.Interp) -> None:
-    """An interpolation is one call of the intrinsic `interp` with a `Guaranteed` operand
-    for each hole (docs/design/ir.md 8.9): it reads each hole in the written order, and then
-    reads them all when it joins the holes. A view in a hole whose owner a later hole changed
-    is the check of a view on SLIR (CE2412, #1404). A hole that is unknown (`reads.unknown`)
-    is read through its own arm (#1463)."""
+    """An interpolation is one call of the intrinsic `interp` with a `Guaranteed` operand for
+    each hole: it reads each hole in the written order, and then reads them all when it joins
+    the holes. An unknown hole (`reads.unknown`) is read through its own arm."""
     for part in node.parts:
         if not isinstance(part, str):
             arms.check(checker, part)
@@ -466,12 +397,8 @@ def _viewed_function(checker: 'BorrowChecker', callee: Callee) -> Optional[e.Shi
 
 def reject_refill_from_own_slot(checker: 'BorrowChecker', node: e.Call,
                                 callee: Builtin) -> None:
-    """CE2430: a refill may not read a slot of the array it refills, when the slot owns.
-
-    The refill frees each slot before it stores the copy, so the slot that is the argument
-    is freed and every later slot is copied from freed memory. A plain element is read by
-    value and nothing aliases, so only an element type that owns a resource is refused.
-    """
+    """CE2430: a refill may not read a slot of the array that it refills, when the element owns
+    a resource (docs/design/ir.md 7.9)."""
     if not effect_of(callee.method.name).refills or not node.args or checker.types.type_class(
             checker.types.element_type(read_type(checker, callee.recv))) is not TypeClass.MOVE:
         return
@@ -485,13 +412,10 @@ def reject_refill_from_own_slot(checker: 'BorrowChecker', node: e.Call,
 
 
 def _slot_path(checker: 'BorrowChecker', value: e.ShirExpr) -> Optional[tuple]:
-    """The storage that a value names, root first, with every slot read as ANY slot, on the
-    one owner walk (`loans.read_walk`).
-
-    Two index steps may name one slot, so an index and a container get-out both read as
-    `ANY_SLOT`, and a place off a slot is judged as if it were off every slot. A slice, a
-    string view method and a read-through `or_err` name the storage of their receiver.
-    """
+    """The storage that a value names, root first, on the one owner walk (`loans.read_walk`). An
+    index and a container get-out both read as `ANY_SLOT`, because two of them can name one
+    slot. A slice, a string view method and a read-through `or_err` name the storage of their
+    receiver."""
     def get_out(step: e.ShirExpr) -> bool:
         receiver = view_receiver(checker, step)
         return receiver is not None and string_view_receiver(checker, step) is None

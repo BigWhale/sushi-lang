@@ -1,12 +1,7 @@
-"""The ownership decision at a consuming use, and the provenance it is taken from.
-
-A consuming use is a value in a position that takes it over (the closed set of
-docs/design/ownership-conventions.md 3.1; the positions of SHIR are `consuming_uses` in
-`semantics/shir/ownership_check.py`). The pass decides its `Ownership` ONE time, with
-`classify()`, and writes the answer as a row of the `OwnershipResults` of the body
-(`decide`, docs/design/ir.md 7.9). A `let` BINDS: it takes the decision too, and a borrow
-that it reads is a `let`-borrow of the owner (`bind`).
-"""
+"""The ownership decision at a consuming use, and the provenance that it is taken from
+(docs/design/ownership-conventions.md 4). The pass decides each `Ownership` ONE time, with
+`classify()`, and writes it as a row (`decide`, docs/design/ir.md 7.9). A `let` BINDS: it takes
+the decision too, and a borrow that it reads is a `let`-borrow of the owner (`bind`)."""
 
 from __future__ import annotations
 from dataclasses import replace
@@ -70,11 +65,9 @@ def settle_function_value(checker: 'BorrowChecker', state: BorrowState, value: e
 
 
 def rebound_type(checker: 'BorrowChecker', local: LocalId, value: e.ShirExpr) -> Optional[Type]:
-    """The type of the state of `local` after a rebind to `value`. The state is one for all
-    paths: a value of a function type that can hold an environment makes the local own, on
-    every path after it, so a `let` of it moves and two values never share one environment. A
-    rebind never takes that answer away. `value` can be a value that holds the new one (the
-    answer of a call in a destructure): the new one can then hold an environment."""
+    """The type of the state of `local` after a rebind to `value`, or to a part of the answer
+    that `value` gives. A value of a function type that can hold an environment makes the local
+    own on every path after it, and no rebind takes that answer away (docs/design/ir.md 7.9)."""
     state = checker.borrow_state.get(local)
     if state is None:
         return None
@@ -86,26 +79,10 @@ def rebound_type(checker: 'BorrowChecker', local: LocalId, value: e.ShirExpr) ->
 
 
 def source_provenance(checker: 'BorrowChecker', node: e.ShirExpr) -> Provenance:
-    """Where the value at a consuming use came from -- the half only semantics knows.
-
-    The constant evaluator makes each value of an initializer body, so that value is FRESH,
-    and a constant that the initializer names is read, not moved. In any other body, a local
-    has the provenance of its state. A constant and a `var` are storage that the program
-    keeps (#726): neither is FRESH, so a take of an owning one is refused. A field, an
-    element and a slice are storage that the owner of their base keeps, so each is a read
-    through that owner (BORROWED): a plain one is a copy, and a take of an owning one is
-    refused. The answer of a container get-out (`answers_view`) is a view of what its
-    receiver holds, a read through the receiver too (BORROWED), and so is the answer of a
-    call with a `peek` return, a `??` over one included (`borrowed_returns.py`). `r??` yields what `r` holds,
-    and the payload has the provenance of `r` (#548): a borrowed `r` keeps its owner, so
-    the payload is a read through it; an owned `r` was SPENT by the `??` itself
-    (`unwrap_place`), so nothing owns the payload now and the position adopts it. A `??`
-    over a `??` that reads through, and over a read-through `or_err`, reads through too
-    (`reads_through`). A lent iterator borrows its owners, so it may not leave. A marked
-    field take is the one read through an owner that is not a borrow: the owner is a local this function holds, and the take spends it; any other
-    `Take` is its place, and the marker is inert (`takes.field_take`). Anything else makes
-    a new value.
-    """
+    """Where the value at a consuming use came from: the half of the decision that only
+    semantics knows. The table of the shapes is docs/design/ownership-conventions.md 4.2, and
+    the cases of a constant, a `var`, a `??` and a view are in docs/design/ir.md 7.9. Any shape
+    with no case makes a new value (FRESH)."""
     if isinstance(checker.body.origin, Initializer):
         return Provenance.FRESH
     if isinstance(node, e.Take):
@@ -147,14 +124,10 @@ def source_class(checker: 'BorrowChecker', node: e.ShirExpr) -> TypeClass:
 
 def decide(checker: 'BorrowChecker', node: e.ShirExpr, provenance: Provenance,
            type_class: TypeClass, write: bool = True) -> Ownership:
-    """The `Ownership` of the consuming use `node`, from `classify()`, written ONE time as a
-    row of the `OwnershipResults` of the body. The one writer of the row.
-
-    A discovery round of a loop decides and writes nothing: the round after it decides
-    from the facts of the fixed point, and so does a body with an error of typecheck. An
-    unknown value is adopted: it moves nothing and is no error (docs/design/ir.md 7.9).
-    With no `write`, the decision is no row: the root that a field take spends.
-    """
+    """The `Ownership` of the consuming use `node`, from `classify()`. This is the one writer of
+    the row. A discovery round of a loop and a body with an error of typecheck write no row, and
+    with no `write` the decision is no row: the root that a field take spends. An unknown value
+    is adopted."""
     if unknown(checker, node):
         return Ownership.ADOPT
     decision = classify(provenance, type_class)
@@ -164,13 +137,9 @@ def decide(checker: 'BorrowChecker', node: e.ShirExpr, provenance: Provenance,
 
 
 def read_through_receiver(checker: 'BorrowChecker', node: e.ShirExpr) -> Optional[e.ShirExpr]:
-    """The receiver of a call that reads a borrowed receiver through, or None.
-
-    `m.or_err(nom e)` takes `nom self`, but a BORROWED `m` whose payload owns a resource
-    is read through, as `??` reads through a borrowed wrapper
-    (docs/design/error-conversion.md section 4, docs/design/ir.md 8.3). A receiver that
-    owns nothing is copied, and an owned one is taken, so neither is read through.
-    """
+    """The receiver of a call that reads a borrowed receiver through (`m.or_err(nom e)`), or
+    None. A receiver that owns nothing is copied, and an owned one is taken, so neither is read
+    through (docs/design/error-conversion.md section 4)."""
     receiver = read_through_call(checker, node)
     if receiver is None or source_provenance(checker, receiver) is not Provenance.BORROWED:
         return None
@@ -191,20 +160,10 @@ def reads_through(checker: 'BorrowChecker', operand: e.ShirExpr) -> bool:
 
 
 def unwrap_place(checker: 'BorrowChecker', node: e.Try) -> None:
-    """`r??` spends an owned `r`, and refuses a borrowed `r` whose error owns (#548, #1171).
-
-    The unwrap moves the payload out of the wrapper, so a wrapper the writer OWNS has
-    nothing left to free: the `??` is a consuming position of its own, and `r` after it
-    is CE2405 exactly as after `f(nom r)`. The class is the WRAPPER's and not the
-    payload's, because the Err arm travels too. A wrapper that owns nothing is copied out
-    of and stays usable.
-
-    A BORROWED wrapper keeps its owner. Its Ok payload is a read through it, and
-    `source_provenance` says so at the position that takes it. Its error leaves the
-    function in the returned Err, so an error type that owns is the consuming use of a
-    borrow (CE2411, docs/design/borrow-model.md S10d); the help names `r.clone()??`.
-    A constant and a `var` are never moved out of (CE2436). Any other operand makes a new value, which the `??` adopts.
-    """
+    """`r??` spends an owned `r` that owns, and refuses a borrowed `r` whose error owns
+    (CE2411). A constant and a `var` are never moved out of (CE2436). The class is the one of
+    the WRAPPER, not of the payload, because the error travels too (docs/design/borrow-model.md
+    10d)."""
     inner = node.inner
     provenance = source_provenance(checker, inner)
     if isinstance(inner, e.LocalRef) and provenance is Provenance.OWNED:
@@ -220,9 +179,9 @@ def unwrap_place(checker: 'BorrowChecker', node: e.Try) -> None:
 
 
 def spends_a_local(checker: 'BorrowChecker', node: e.Try) -> bool:
-    """Does `r??` move the payload out of the owned local `r` (`unwrap_place`, a `MOVE` row at
-    `r`)? Its answer is then a new value, and no view of `r` (#1655). A wrapper that owns
-    nothing is copied out of, and stays."""
+    """Does `r??` move the payload out of the owned local `r` (a `MOVE` row at `r`)? Its answer
+    is then a new value, and no view of `r`. A wrapper that owns nothing is copied out of, and
+    stays."""
     return (isinstance(node.inner, e.LocalRef)
             and source_provenance(checker, node.inner) is Provenance.OWNED
             and source_class(checker, node.inner) is TypeClass.MOVE)
@@ -260,11 +219,8 @@ def name_provenance(checker: 'BorrowChecker', local) -> Provenance:
 
 def consume(checker: 'BorrowChecker', node: e.ShirExpr,
             use_of_copy: Optional[CopyUse] = None) -> Ownership:
-    """Decide a consuming use, write the decision, and act on it.
-
-    `use_of_copy` is what the position does with the copy that the CE2411 escape takes:
-    `x.clone() as T`, `r.clone().map_err(f)`.
-    """
+    """Decide a consuming use, write the decision, and act on it. `use_of_copy` is what the
+    position does with the copy that the CE2411 escape takes: `x.clone() as T`."""
     if isinstance(node, e.Take):
         return _consume_take(checker, node, use_of_copy)
     provenance = source_provenance(checker, node)
@@ -283,9 +239,8 @@ def consume(checker: 'BorrowChecker', node: e.ShirExpr,
 def consume_argument(checker: 'BorrowChecker', arg: e.Arg) -> None:
     """The consuming use of an argument of a call or of a construction, which reads all its
     values first: a field take for a `nom` argument that is one (`takes.field_take`), else
-    `consume`. A second move of the same local, or of the same field, in the statement is a
-    use after a move, which the check of a move on SLIR reports (CE2405). Takes of DISJOINT
-    fields of one local are one take (docs/design/ir.md 8.9, `Take`)."""
+    `consume`. Takes of DISJOINT fields of one local are one take (docs/design/ir.md 8.9,
+    `Take`)."""
     root = field_take(checker, arg.value) if arg.marker is Convention.OWNED else None
     if root is not None:
         take(checker, arg.value, root, arg.value)
@@ -306,13 +261,9 @@ def _consume_take(checker: 'BorrowChecker', node: e.Take,
 
 def reject_move_of_storage(checker: 'BorrowChecker', node: e.ConstRef | e.StorageRef,
                            decision: Ownership) -> bool:
-    """CE2436 for a take of a constant or a `var` that would be a move. True when it was
-    refused.
-
-    The unit-storage rule (#726): a constant and a `var` are each one object the program
-    keeps for its whole run, and neither has an owner that can hand it away. A plain value
-    still copies out. A name behind an alias is the same declaration (#1016).
-    """
+    """CE2436 for a take of a constant or a `var` that would be a move. True when it refused.
+    The program keeps each one for its whole run, so no owner can hand it away; a plain value
+    still copies out (docs/design/unit-storage.md)."""
     if decision is not Ownership.MOVE:
         return False
     if isinstance(node, e.ConstRef):
@@ -414,14 +365,10 @@ def _moved(checker: 'BorrowChecker', local) -> None:
 
 
 def bind(checker: 'BorrowChecker', node: s.Assign, dest: BorrowState) -> None:
-    """Give a `let` the provenance of its value (#242).
-
-    A `let` takes the decision of a consuming use: an owned local moves into the binding,
-    a new value is adopted, and a read of a borrow makes the binding a `let`-borrow of
-    the owner, so the owner is frozen while the binding lives. A marked field take hands
-    the field to the binding and spends its receiver; any other `Take` binds its place,
-    and the `Take` is decided with the provenance of its place (#1661).
-    """
+    """Give a `let` the provenance of its value: an owned local moves into the binding, a new
+    value is adopted, and a read of a borrow makes the binding a `let`-borrow of the owner. A
+    marked field take hands the field to the binding and spends its receiver; any other `Take`
+    binds its place."""
     value = node.value
     if isinstance(value, e.Take):
         root = field_take(checker, value.place)
@@ -435,10 +382,9 @@ def bind(checker: 'BorrowChecker', node: s.Assign, dest: BorrowState) -> None:
 
 
 def _let_provenance(checker: 'BorrowChecker', value: e.ShirExpr) -> Provenance:
-    """The provenance that a `let` decides its value with. A lent iterator borrows its owners
-    and owns its value: the binding takes it (a `let` of a `let` that holds one moves it), so
-    it is no read through an owner. An inert `Take` is decided with the provenance of its
-    place, so the two decisions agree (#1661)."""
+    """The provenance that a `let` decides its value with. A lent iterator owns its value, so
+    the binding takes it, and it is no read through an owner. An inert `Take` is decided with
+    the provenance of its place, so the two decisions agree."""
     if is_lent(checker, value):
         return Provenance.OWNED if isinstance(value, e.LocalRef) else Provenance.FRESH
     return source_provenance(checker, value)
@@ -488,7 +434,7 @@ def _bind_value(checker: 'BorrowChecker', node: s.Assign, value: e.ShirExpr,
 
 def record_borrowed_binding(checker: 'BorrowChecker', node: s.Assign,
                             dest: BorrowState) -> None:
-    """Record that a `let` borrows storage its value's owner keeps (#242)."""
+    """Record that a `let` borrows storage that the owner of its value keeps."""
     dest.kind = BindingKind.LET_VIEW
     dest.bound_at_span = node.loc
     if is_lent(checker, node.value):
@@ -510,16 +456,10 @@ def record_lent_binding(checker: 'BorrowChecker', dest: BorrowState, value: e.Sh
 
 
 def reject_part_of_temporary(checker: 'BorrowChecker', value: e.ShirExpr) -> bool:
-    """CE2437 for a `let` of a view of a temporary (S8): a slice, or a part that a string
-    method answers (`make().split_once(":")`, `make().as_bytes()`), at the end of the one
-    owner walk (`loans.read_walk`).
-
-    The temporary is freed at the end of the statement, and the binding lives on. Storage
-    that a local, a constant or a `var` keeps is no temporary, and a string literal is
-    static storage too. The answer of a call with a `peek` return views its sources, which
-    `reject_view_of_temporary` checks. An element of a `T[]` and a plain value read out of
-    a part are values read out, not views.
-    """
+    """CE2437 for a `let` of a view of a temporary: a slice, or a part that a string method
+    answers (docs/design/slices.md S8, docs/design/borrow-model.md 10i). A plain value read out
+    of a part is no view. `reject_view_of_temporary` checks the answer of a call with a `peek`
+    return."""
     owns = checker.types.type_class(read_type(checker, value)) is TypeClass.MOVE
     walked = read_walk(checker, value)
     views = [step for step in walked.path if string_view_receiver(checker, step) is not None]

@@ -1,13 +1,6 @@
-"""The forms that make no copy in the stack frame, for the help of CE2443 (#1649,
-docs/design/borrow-model.md S10h).
-
-A view of a copy (`frame_storage.py`) is legal when the name that holds the copy is a reference
-into the storage of the caller. The help names a `peek` only where that form compiles: a `let`
-of a place (`names_a_place`, `reaches_storage`), a binder of a `match` over a place or a slot, at
-a position that takes a mode (CE2424), and an item of a walk that has storage (`walks_places`).
-The answer of a call is no place, and a binder of a destructure takes no mode (CE6107). A
-reference to another copy views that copy, so each name of the chain needs its `peek`.
-"""
+"""The names that need a `peek` so that a view makes no copy in the stack frame, for the help of
+CE2443. The help names a `peek` only where that form compiles, for each name of the chain
+(docs/design/borrow-model.md 10h, "A copy in the frame")."""
 
 from __future__ import annotations
 from typing import TYPE_CHECKING, Optional, cast

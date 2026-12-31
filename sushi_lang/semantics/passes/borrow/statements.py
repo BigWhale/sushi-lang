@@ -1,29 +1,7 @@
-"""The statement arms of the borrow pass over SHIR (docs/design/ir.md 7.5, 7.9).
-
-`check_block` checks the statements of one block in the written order, each through the
-table of the pass (`arms.ARMS`). The borrows of a statement end with the statement
-(`clear_borrows`).
-
-An `Assign` of a local is a `let` (`is_init`) or a rebind. A `let` BINDS: it declares the
-local, then takes its value by the decision of a consuming use (`bind`). A rebind
-RE-INITIALIZES the local: it is refused through a view of another value's storage
-(`reject_readonly_write`), it takes its value as a consuming use, and every fact about the
-old value goes. A write of a field or of an element changes its root in place: it is
-refused through a read-only view of the root, and it takes its value as a consuming use.
-A destructure takes its value as a consuming use, declares its binders, and rebinds its
-places from left to right. A `return` hands its value to the caller, a consuming use; the
-`return` of a `peek` return hands a view (`borrowed_returns.py`). An expression statement
-reads its value, and `x.destroy()` destroys the local `x`.
-
-An `if` checks each block from the state before it, and the paths that reach the code
-after it join. A `match` reads its scrutinee (`match nom r:` takes it), each arm declares
-its bare binders, and its arms join as the blocks of an `if` do. A `while` loop checks its
-condition and then its body in each round (`check_loop_body`): the paths of a
-`continue` and of the end of the body go round the back edge, and the paths of a `break`
-leave the loop. A counted loop reads the bounds of its range once, and declares its binder
-as a read-only view before its body. A direct walk has its own arm (`walks.py`). A loop over
-an `IteratorValue` or a `Protocol` too.
-"""
+"""The statement arms of the borrow pass over SHIR (docs/design/ir.md 7.5, 7.9). `check_block`
+checks the statements of one block in the written order, each through the table of the pass
+(`arms.ARMS`), and the borrows of a statement end with it (`clear_borrows`). The walks of an
+iterator are in `walks.py`, and the return of a view in `borrowed_returns.py`."""
 
 from __future__ import annotations
 from functools import partial
@@ -148,10 +126,9 @@ def _check_rebind(checker: 'BorrowChecker', node: s.Assign, local: LocalId) -> N
 def _holds_a_new_value(checker: 'BorrowChecker', local: LocalId, value: e.ShirExpr,
                        new_type: Optional[Type]) -> None:
     """A rebind of the whole local, in an assignment or in a destructure, gives it a new value:
-    no path to here holds it taken (`BorrowState.taken`), and each fact about the old value
-    goes. `value` is the new value, or the deepest written value that holds it
-    (`_written_part`). `new_type` is its `rebound_type`, read before the statement writes a
-    local."""
+    each fact about the old value goes. `value` is the new value, or the deepest written value
+    that holds it (`_written_part`), and `new_type` its `rebound_type`, read before the
+    statement writes a local."""
     state = checker.borrow_state.get(local)
     if state is None:
         return
@@ -184,12 +161,7 @@ def _check_storage_rebind(checker: 'BorrowChecker', node: s.Assign) -> None:
 def takes_a_smaller_view(checker: 'BorrowChecker', local: LocalId,
                          value: e.ShirExpr) -> bool:
     """Whether the rebind of the view local `local` takes a view of a part of its owners
-    (docs/design/slices.md, rule S9): the local is a `let`-borrow that is no lent iterator
-    and no reference, the value is a slice, a view of a receiver (`answers_view`) or the
-    answer of a call with a `peek` return that views no temporary, and the owners of the
-    value, without the local itself, are owners of the local. Its owner set does not
-    change. A call that the view reads through and that writes an operand first
-    (`m.get_or_insert(k, v)`, `f(poke s)`) answers no part of what the local views."""
+    (docs/design/slices.md, rule S9). The owner set of the local then does not change."""
     state = checker.borrow_state.get(local)
     if (state is None or not row_of(state).views_owner_storage
             or row_of(state).owns_value_and_borrows
@@ -263,22 +235,9 @@ def _reject_readonly_place_write(checker: 'BorrowChecker', target: e.Field | e.I
 
 
 def check_destructure(checker: 'BorrowChecker', node: s.Destructure) -> None:
-    """`let (a, b) = v` and `(a, b) := v` (docs/design/ir.md 7.5, 7.9).
-
-    The value is checked first, and it is a consuming use. A value of plain elements is a
-    copy. A value that owns is OWNED or BORROWED, by its provenance: an owned value (a new
-    value, or a local that the body owns) is taken whole, and each binder owns its element.
-    A borrowed value in the `let` form makes each binder a borrowed view of its element,
-    which freezes the owners of the value while it lives; a binder of an owning element has
-    a borrow region. A `let` declares each binder as a local of its own, at any nesting
-    level; a binder of a function type reads what its part holds, as a plain `let` does
-    (`settle_function_value`). A rebind form then rebinds each place from left to right,
-    through the gates of a rebind of a local or of a write of a field, at the span of the
-    place; from a borrowed value, each place of an owning element is the consuming use of a
-    borrow (CE2411). A `let` of the parts of a temporary string is CE2437
-    (`reject_part_of_temporary`), and of the answer of a borrowed return over a temporary
-    CE2444 (`reject_view_of_temporary`).
-    """
+    """`let (a, b) = v` and `(a, b) := v`: the value is one consuming use, and then each binder
+    is declared, or each place is rebound from left to right. The rules of an owned and of a
+    borrowed value are in docs/design/ir.md 7.9 and docs/design/borrow-model.md 10e."""
     offered = checker.err.errors
     arms.check(checker, node.value)
     targets = _targets(node.targets)
@@ -432,15 +391,9 @@ def join_exclusive_paths(
         checker: 'BorrowChecker', blocks: Sequence[ShirBlock | None],
         enter: Optional[Callable[[int], None]] = None,
 ) -> None:
-    """Check exclusive blocks, each from the state before them; the paths that reach the
-    code after them JOIN. `None` is a path that skips every block. `enter` runs at the
-    start of each path, with the index of its block: an arm of a match declares its
-    binders there.
-
-    Only the paths that reach the code after the blocks contribute: a block that ends in a
-    `return`, a `break` or a `continue` leaves by its own exit, so its facts reach no other
-    block and no statement below (#287).
-    """
+    """Check exclusive blocks, each from the state before them, and JOIN the paths that reach
+    the code after them. `None` is a path that skips every block. `enter` runs at the start of
+    each path, with the index of its block: an arm of a match declares its binders there."""
     entry = snapshot_flow(checker)
     paths: list[FlowFacts] = []
     for index, block in enumerate(blocks):
@@ -465,14 +418,10 @@ def check_if(checker: 'BorrowChecker', node: s.If) -> None:
 
 
 def check_match(checker: 'BorrowChecker', node: s.Match) -> None:
-    """A match reads its scrutinee, and `match nom r:` takes it over, a consuming use. The
-    arms are exclusive paths, and they join as the blocks of an `if` do. The arms cover
-    each value (the typecheck pass), so no path skips them. Each arm declares its binders
-    before its body: the bare binders, the `peek` and `poke` binders (`references.py`), and
-    the `nom` binders, which take their payload out of a scrutinee that the match owns
-    (`pattern_takes.py`). A tuple literal as the scrutinee builds no tuple, at each depth, and
-    each leaf is a root of its own (`in_place_parts`). A binder of a whole nested literal
-    is CE2445 of the typecheck pass, so this pass never reads such a match."""
+    """A match reads its scrutinee, and `match nom r:` takes it over. The arms cover each value
+    (the typecheck pass), so no path skips them, and each arm declares its binders before its
+    body. Each leaf of a tuple literal is a root of its own (`in_place_parts`, docs/design/ir.md
+    7.9)."""
     binders = [bare_binders(arm.pattern) for arm in node.arms]
     if any(found is None for found in binders) or whole_binders(node):
         arms.unhandled(checker, node)
@@ -609,13 +558,9 @@ def _roots_by_binder(node: s.Match, pattern: p.ShirPattern, roots: tuple[Part, .
 
 
 def check_loop(checker: 'BorrowChecker', node: s.Loop) -> None:
-    """`while (cond)`: the condition is the first step of each round of the fixed point,
-    because it runs before the body on every iteration (#1271). A move in it comes round
-    the back edge as a move in the body does, and a change of the owner of a view that it
-    reads is CE2412 at the condition. A counted loop reads the bounds of its range once, at
-    the entry, and its binder is a read-only view, as a bare binder of a match is. A direct
-    walk has its own arm (`walks.py`), and so does a walk of a value: an `IteratorValue` or
-    a `Protocol`."""
+    """A `while` or a counted loop; `walks.py` has the arm of each other one. The condition is
+    the first step of each round, and a range is read once, at the entry. The binder of a
+    counted loop is a read-only view."""
     source = node.source
     kind = checker.answers().loop_kind_of(node.shir_id)
     if isinstance(source, s.Cond):
@@ -647,12 +592,9 @@ def _check_condition(checker: 'BorrowChecker', cond: e.ShirExpr) -> None:
 
 
 def check_expand(checker: 'BorrowChecker', node: s.Expand) -> None:
-    """An `expand` of a template check, one time for every length of the pack (ir.md 4.5).
-
-    The body runs zero or more times, as the body of a loop does, so a move of an outer value
-    in it is a move in a loop. It is no loop of its own: a `break` or a `continue` in it goes
-    to the enclosing loop. The binder is one element of the value pack, a borrow of the value
-    of the caller, because a value pack has no `nom` form."""
+    """An `expand` of a template check, one time for every length of the pack (docs/design/ir.md
+    4.5). Its body is checked as the body of a loop, but a `break` or a `continue` in it goes to
+    the enclosing loop."""
     binder = checker.locals[node.binder]
     checker.declare(BorrowState(name=binder.name, local=node.binder,
                                 var_type=checker.local_type(node.binder),
@@ -665,22 +607,11 @@ def check_loop_body(checker: 'BorrowChecker', body: ShirBlock,
                     *, per_round: frozenset[LocalId] = frozenset(),
                     leaves_to_outer: bool = False,
                     head: Optional[Callable[[], None]] = None) -> None:
-    """Check a loop body to a fixed point, so that the back edge is honoured.
-
-    The discovery rounds find the facts that come round the back edge: they report no
-    error and write no row. Discovery runs again while a round takes a local out of one of
-    two sets that decide a move: `owns_no_heap` (#1479), and the locals of a function type
-    that hold no environment (`_without_environment`, #1669). In each of them one round can
-    give the next one a new move. No round puts a local of the entry back into a set, so
-    discovery ends. The reporting round starts from the entry joined with the back edges,
-    and reports. The code after the loop sees the fixed point
-    (the condition is false) joined with each `break` path of the reporting round (#993).
-    `head` is the condition of a `while` loop: it is the first step of each round, and the
-    code after the loop sees the facts after it.
-    `per_round` holds the locals that each round makes again, so their facts do not go round
-    the back edge. With `leaves_to_outer`
-    (the body of an `expand`) a `break` and a `continue` belong to the enclosing loop.
-    """
+    """Check a loop body to a fixed point, in discovery rounds and one reporting round
+    (docs/internals/semantic-passes.md, rule 6 of the `borrow` pass). `head` is the condition of
+    a `while` loop, the first step of each round. `per_round` holds the locals that each round
+    makes again, so their facts do not go round the back edge. With `leaves_to_outer` (the body
+    of an `expand`) a `break` and a `continue` belong to the enclosing loop."""
     outer = checker.loop_frames[-1] if leaves_to_outer and checker.loop_frames else None
     entry = snapshot_flow(checker)
     suppressed = checker.err.suppressed
@@ -721,11 +652,10 @@ def _check_round(checker: 'BorrowChecker', body: ShirBlock,
                  per_round: frozenset[LocalId] = frozenset(),
                  leaves_to_outer: bool = False, outer: Optional[LoopFrame] = None
                  ) -> tuple[FlowFacts | None, FlowFacts | None]:
-    """Check one round of a loop body: the join of the paths to the back edge, and the
-    join of the `break` paths, with no fact about `per_round`. Each is None when no path of
-    that kind exists, because `FlowFacts.join` of no path is no identity. With
-    `leaves_to_outer`, the `break` and `continue` paths go to `outer` (none in a discovery
-    round), and the round has only the path to its end."""
+    """Check one round of a loop body: the join of the paths to the back edge, and the join of
+    the `break` paths, with no fact about `per_round`. Each is None when no path of that kind
+    exists. With `leaves_to_outer`, the `break` and `continue` paths go to `outer` (None in a
+    discovery round), and the round has only the path to its end."""
     frame = LoopFrame()
     checker.loop_frames.append(frame)
     try:

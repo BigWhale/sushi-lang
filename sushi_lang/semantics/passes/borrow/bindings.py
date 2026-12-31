@@ -1,13 +1,6 @@
-"""Registration and lifetime of the bindings a `match` arm or a `foreach` introduces.
-
-A literal arm binds no name. A `Variant` and a `Tuple` bind the local of each bare
-`PatBinding` in them (`bare_binders`), and each arm declares its binders as read-only views
-of the payload or of the part (`declare_bare_binders`, docs/design/ir.md 7.9); a binder of a
-payload that owns is a borrowed view of the scrutinee, with a borrow region. A `peek` or
-`poke` binder is a reference into its payload, its part or the pointee of an `Own(...)`
-(`reference_binders`; `references.py` declares it). A `nom` binder takes its payload
-(`pattern_takes.py`).
-"""
+"""The binders of a pattern, and the declaration of the bare ones: a read-only view of the
+payload or of the part (docs/design/ir.md 7.9). `references.py` declares a `peek` or a `poke`
+binder, and `pattern_takes.py` a `nom` one."""
 
 from __future__ import annotations
 from typing import Iterable, Optional, TYPE_CHECKING
@@ -31,15 +24,10 @@ if TYPE_CHECKING:
 
 def bare_binders(pattern: p.ShirPattern | p.PatBinding,
                  at: Optional[Span] = None) -> Optional[list[tuple[LocalId, Span]]]:
-    """The bare binders of a pattern, each with the span of the variant name or of the tuple
-    pattern that holds it, in the written order. An `Own(...)` binds the binders of its
-    pointee, with the span of the pattern that holds the `Own`. A `peek` or `poke` binder is
-    a reference (`reference_binders`), and a `nom` binder takes its payload
-    (`pattern_takes.py`). None for a binder at the top of a pattern, which no arm writes.
-
-    The alternatives of `|` bind one local for each name (CE2126), so the first alternative
-    gives the binders.
-    """
+    """The bare binders of a pattern in the written order, each with the span of the variant
+    name or of the tuple pattern that holds it (for the pointee of an `Own(...)`, of the pattern
+    that holds the `Own`). The first alternative of `|` gives the binders, because all bind the
+    same locals. None for a binder at the top of a pattern, which no arm writes."""
     if isinstance(pattern, (p.Wildcard, p.Literal, p.IntRange)):
         return []
     if isinstance(pattern, p.PatBinding):
@@ -70,14 +58,9 @@ def bare_binders(pattern: p.ShirPattern | p.PatBinding,
 
 def declare_bare_binders(checker: 'BorrowChecker', binders: Iterable[tuple[LocalId, Span]],
                          body: Optional[ShirBlock] = None) -> list[BorrowState]:
-    """Declare each binder of an arm as a read-only view of its payload (CE2414), and answer
-    the binders that view storage.
-
-    The note of CE2414 points at the name of the variant or at the tuple pattern that binds
-    it, as on `main`. A binder of a payload that owns views the storage of its root: the
-    caller records its loans (`state.record_loans`) and keeps them for SLIR
-    (`loans.keep_view`, docs/design/ir.md 7.9). With no `body` no binder is a view.
-    """
+    """Declare each binder of an arm as a read-only view of its payload (CE2414), and answer the
+    binders that view storage: the caller records their loans (`state.record_loans`) and keeps
+    them for SLIR (`loans.keep_view`). With no `body` no binder is a view."""
     views: list[BorrowState] = []
     for local, at in binders:
         ty = checker.local_type(local)

@@ -1,15 +1,8 @@
-"""The kind of a binding, and the ONE table of what each kind is.
-
-A binding has one `BindingKind`, which the pass sets where it declares the binding. Each
-question that the pass asks of a kind is a column of `KindRow`, and code outside this
-file reads a kind only through `row_of`. A new kind is one row; a new question is one
-column, with a value in each row (gate `tests/unit/test_borrow_kind_table_is_total.py`).
-
-Two columns name a diagnostic row: `write_through` and `rebind_through` give the
-`ReadOnlyReceiver` whose code refuses a write through the name and a rebind of it, and
-`consume_notes` gives the `ConsumeNote` rows that can name the borrow at a CE2411. The
-codes stay separate because each one has its own escape.
-"""
+"""The kind of a binding, and the ONE table of what each kind is. Each question that the pass
+asks of a kind is a column of `KindRow`, read only through `row_of`. A new kind is one row; a
+new question is one column (gate `tests/unit/test_borrow_kind_table_is_total.py`).
+`write_through` and `rebind_through` name the `ReadOnlyReceiver` that refuses the write, and
+`consume_notes` the notes of a CE2411."""
 
 from __future__ import annotations
 import enum
@@ -149,7 +142,7 @@ def _self(state: BorrowState) -> Optional[ReadOnlyReceiver]:
 
 
 def _writable(_state: BorrowState) -> None:
-    """The name owns its value: a write through it moves only its own cursor (#1259)."""
+    """The name owns its value: a write through it moves only its own cursor."""
     return None
 
 

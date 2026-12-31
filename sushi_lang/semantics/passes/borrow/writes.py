@@ -26,16 +26,11 @@ def reject_readonly_write(checker: 'BorrowChecker', local: Optional[LocalId],
                           span: Optional[Span], what: str,
                           receiver: Optional[e.ShirExpr] = None,
                           *, rebind: bool = False) -> bool:
-    """THE gate: a write that cannot reach the value it appears to write is rejected.
-
-    `local` is the local that the write reaches, and the diagnostic names it by its source
-    name. `rebind` names the POSITION: a write to the name itself rather than through it.
-    The kind table answers there with its own column (`KindRow.rebind_through`), which is
-    why the position is an argument and not a second gate -- one of those grew beside this one
-    and covered a single kind, so a match binding was rebindable and freed the owner's
-    payload (#590). `receiver` is the receiver of a write through a place: the base of a
-    SHIR field.
-    """
+    """THE gate: a write that cannot reach the value it appears to write is rejected
+    (docs/design/borrowing.md 5). True when it refused. `local` is the local that the write
+    reaches, or None. `rebind`: the write is to the name itself, and not through it
+    (`KindRow.rebind_through`). `receiver` is the receiver of a write through a place: the base
+    of a SHIR field."""
     if receiver is not None and reject_write_through_view(checker, receiver, span, what):
         return True
     # The sixth kind keys on SHAPE, not on the state of a name (#352, #407): past a call

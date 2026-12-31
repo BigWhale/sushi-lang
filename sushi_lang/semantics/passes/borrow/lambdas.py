@@ -1,14 +1,7 @@
-"""The arm of a lambda (docs/design/ir.md 7.9, ruling Q8).
-
-Each capture of `LiftResults` is a consuming use of the captured local, at the lambda: the
-row of the capture is the one answer of its mode. The body is walked where the lambda stands,
-as a callable of its own: it starts from no local of the enclosing body. In the body, each
-capture has the state of a `poke` parameter, because the environment is the storage of the
-closure and a second call reads it again: a write through it stays, and a consuming use of it
-is the consuming use of a borrow (CE2411). A borrow of one capture is counted on that capture
-alone. The rows of the body go into the table of the enclosing body, and a local of the body
-has its row as any other local.
-"""
+"""The arm of a lambda. Each capture of `LiftResults` is a consuming use of the captured local,
+at the lambda. The body is walked where the lambda stands, as a callable of its own, and each
+capture has the state of a `poke` parameter there (docs/design/ir.md 7.9, "A lambda in
+`borrow`")."""
 from __future__ import annotations
 
 from typing import TYPE_CHECKING, Optional

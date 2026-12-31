@@ -1,21 +1,7 @@
-"""The reference bindings of the borrow pass over SHIR (docs/design/ir.md 7.9, 8.2).
-
-A reference `let` (`let peek T x = <place>`, `let poke T x = <place>`, #409) and a `peek` or
-`poke` binder of a pattern (#300, #788) point INTO a place. The state of each keeps its
-reference type, so a write through a `peek` reference is CE2408 and a consuming use of a
-reference is CE2411. Each records the root of its place, its owner, as a loan: a change
-of the owner before a later use is CE2412, by the check of a view on SLIR (`slir/borrowck/`). One `poke` reference of an owner at a time (CE2403), and no `peek` reference
-beside a `poke` one (CE2407); the binders of one pattern that point into disjoint slots
-share. A `poke` reference into a place that a `peek` reference roots is CE2408.
-
-A `poke` reference `let` and a `poke` binder write their owner: each passes the write gate
-(`reject_readonly_write`) and changes the owner for each view of it. A reference `let` of a
-constant: a `peek` reads it, and a `poke` is CE2400 (`borrow_of_constant`). A reference
-binder of a match that only borrows its scrutinee needs a scrutinee that is a place, or
-`get`, `first` or `last` of a container that is one (CE2404): a match borrows a scrutinee
-that it does not take and that reads storage a name keeps, a `??`, a get-out or a
-read-through `or_err` of it included.
-"""
+"""The reference bindings of the borrow pass over SHIR: a reference `let`, and a `peek` or
+`poke` binder of a pattern. Each points INTO a place, keeps its reference type, and records the
+root of its place as a loan. The gates and their order are in docs/design/ir.md 7.9, "A
+reference in `borrow`", and docs/design/borrowing.md 3."""
 
 from __future__ import annotations
 from typing import TYPE_CHECKING, Iterable, Optional, Sequence
@@ -76,13 +62,11 @@ def freeze_reference(checker: 'BorrowChecker', state: BorrowState, place: e.Shir
                      span: Optional[Span], *, writes: bool,
                      rebind: bool = False, is_item: bool = False,
                      parts: Sequence[Place] = (Place(exact=True),)) -> bool:
-    """Freeze the owner of `place` and what a view of it reads (`loans_of`) for the reference
-    `state`, after the gate of a `poke` of the read-only root. `writes`: a `poke` writes the
-    owner; a `poke` into a `let`-borrow always passes the write gate. `rebind`: the
-    `poke` can only rebind the name of its owner (`reject_readonly_write`). `is_item`: the
-    reference is an item of the walk of `place`, which passed the write gate, and it writes an element.
-    `parts` are the places of a binder under `place` (`bindings.binder_parts`). False when a
-    gate refuses the reference, which then freezes nothing."""
+    """Freeze the owner of `place` and what a view of it reads for the reference `state`, after
+    the gate of a `poke`. False when a gate refuses the reference, which then freezes nothing.
+    `writes`: a `poke` writes the owner. `rebind`: the `poke` can only rebind the name of its
+    owner. `is_item`: the reference is an item of the walk of `place`, which passed the write
+    gate. `parts` are the places of a binder under `place` (`bindings.binder_parts`)."""
     if reads_a_refused_write(checker, place):
         return False
     owner = owner_of(checker, place)
@@ -128,14 +112,11 @@ def declare_reference_binders(checker: 'BorrowChecker', node: s.Match,
                               references: Iterable[tuple[LocalId, BorrowMode, Optional[Span]]],
                               roots: dict[LocalId, tuple[e.ShirExpr, ...]],
                               parts: dict[tuple[LocalId, int], tuple[Place, ...]]) -> None:
-    """Declare each `peek` or `poke` binder of an arm: a reference into its payload, which
-    records the owner of each of its roots (the scrutinee, or the part of an in-place tuple
-    literal, one for each alternative of `|`), whatever the type of the payload. A match that only borrows its root needs a place there
-    (CE2404): a name, a field or an element chain off one, or a get-out of a slot on one
-    that is the whole scrutinee (`slot_receiver`); and a `poke` binder writes it. A match
-    that owns its root freezes a local that it takes, and records a temporary. An owner
-    that refuses one binder of the pattern is reported once. `parts` has the places of each
-    binder under each root, by the identity of the root."""
+    """Declare each `peek` or `poke` binder of an arm, a reference into its payload. `roots`
+    gives the scrutinee, or the part of an in-place tuple literal, for each alternative of `|`;
+    `parts` has the places of each binder under each root, by the identity of the root. A match
+    that only borrows a root needs a place there (CE2404). An owner that refuses one binder of
+    the pattern is reported once."""
     refused: set[Optional[Owner]] = set()
     for local, mode, written in references:
         shir_local = checker.locals.get(local)
