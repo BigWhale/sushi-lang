@@ -1,6 +1,5 @@
 # Matrix cell P6xP7xC1. Path: a walk of a clone of a `Result` that holds an iterator, through `??`. Change: a rebind of the `Result` parameter. The clone owns a copy of the storage (issue #1658).
 # The change does not touch the storage of the clone, so the program is legal.
-# On main, the success program is refused with CE2412: cannot mutate 'r' while 'r.clone()??' borrows from it
 # EXPECT_STDOUT_EXACT: "one\ntwo\n1\n"
 # EXPECT_NO_LEAKS: true
 
