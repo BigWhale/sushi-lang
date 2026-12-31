@@ -1,0 +1,5 @@
+fn end(poke Own@(i32) o) ~:
+    o.destroy()
+
+public fn finish(poke Own@(i32) o) ~:
+    end(poke o)

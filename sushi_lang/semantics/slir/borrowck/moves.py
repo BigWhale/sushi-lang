@@ -30,7 +30,7 @@ a later use names the first move, as the use after it does.
 from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
-from typing import AbstractSet, Callable, Iterable, Iterator, Mapping, Optional, TypeAlias
+from typing import Callable, Iterable, Iterator, Mapping, Optional, TypeAlias
 
 from sushi_lang.internals import errors as er
 from sushi_lang.internals.report import Span
@@ -150,18 +150,6 @@ def _no_drop(_place: p.Place) -> bool:
     return False
 
 
-def destroyed_arguments(effects: Mapping[str, AbstractSet[int]], call: st.Call
-                        ) -> tuple[p.Place, ...]:
-    """The arguments that `call` destroys: the destroy summary of the `effects` pass, keyed
-    by the written name of a free function, names each `poke` parameter that its body
-    destroys (#168)."""
-    if not isinstance(call.callee, st.Direct):
-        return ()
-    operands = [call.args[index][0] for index in sorted(effects.get(call.callee.name, ()))
-                if index < len(call.args)]
-    return tuple(each.place for each in operands if isinstance(each, p.Copy))
-
-
 def check_moves(function: SlirFunction,
                 destroys: Optional[Destroys] = None,
                 runs_drop: RunsDrop = _no_drop) -> list[MoveFault]:
@@ -170,6 +158,20 @@ def check_moves(function: SlirFunction,
     effects of its callee, and `runs_drop` the values whose drop runs a `drop()`."""
     return _Moves(function, destroys or no_destroy, runs_drop,
                   places_of(address_defs(function).values())).run()
+
+
+def destroyed_at_return(function: SlirFunction, destroys: Destroys) -> tuple[p.Place, ...]:
+    """The places of the locals of `function` that a `destroy` ended on some path to a
+    `return`, with no new value after it."""
+    moves = _Moves(function, destroys, _no_drop,
+                   places_of(address_defs(function).values()))
+    states = moves.flow()
+    return tuple(dict.fromkeys(
+        place for block in function.blocks
+        if isinstance(block.terminator, tm.Return) and block.id in states
+        for marks in moves.through(block, states[block.id]).values()
+        for mark in marks if mark != _HELD
+        and (place := moves.events[mark].place) is not None))
 
 
 @dataclass(slots=True)
@@ -188,7 +190,8 @@ class _Moves:
     step: int = 0
     now: int = 0
 
-    def run(self) -> list[MoveFault]:
+    def flow(self) -> dict[BlockId, _State]:
+        """The state at the top of each block that a path reaches."""
         blocks = {block.id: block for block in self.function.blocks}
         states: dict[BlockId, _State] = {self.function.entry: {}}
         work = [self.function.entry]
@@ -206,6 +209,10 @@ class _Moves:
                 if new != old:
                     states[target] = new
                     work.append(target)
+        return states
+
+    def run(self) -> list[MoveFault]:
+        states = self.flow()
         self.report = True
         for block in self.function.blocks:
             if block.id in states:

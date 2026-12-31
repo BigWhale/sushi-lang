@@ -1,0 +1,32 @@
+# An extension method that destroys a `poke` argument: on a struct, on a generic struct, and
+# on a generic struct in a template that names the parameter in another way.
+# EXPECT_ERROR_CODES_EXACT: CE2406, CE2406, CE2406
+
+struct Tool:
+    i32 n
+
+struct Box@(T):
+    T v
+
+extend Tool release(poke Own@(i32) o) ~:
+    println("{self.n}")
+    o.destroy()
+
+extend@(K) Box@(K) release(poke Own@(i32) o) ~:
+    o.destroy()
+
+fn in_template@(T)(Box@(T) b) ~:
+    let Own@(i32) o = Own.alloc(42)
+    b.release(poke o)
+    println("{o.get()}")
+
+fn main() i32:
+    let Tool t = Tool(1)
+    let Own@(i32) o = Own.alloc(42)
+    t.release(poke o)
+    println("{o.get()}")
+    let Box@(i32) b = Box(1)
+    let Own@(i32) p = Own.alloc(42)
+    b.release(poke p)
+    println("{p.get()}")
+    return 0

@@ -31,10 +31,14 @@ class Direct:
     """A free function, a method, an extern or a conversion: its symbol, and its source
     name. `block` is the unit and the alias of the `unsafe external` block of a C
     function, so that a call finds its own declaration when two blocks declare one link
-    name."""
+    name. Two facts are for the destroy summary (`borrowck/summary.py`), in the SLIR of a
+    template body only: `template` is the unit and the written name of the declaration, and
+    `perk` the perk whose contract promises the method, for a call through a constraint."""
     symbol: str
     name: str
     block: Optional[tuple[Optional[str], str]] = None
+    template: Optional[tuple[Optional[str], str]] = field(default=None, compare=False)
+    perk: Optional[str] = field(default=None, compare=False)
 
 
 @dataclass(frozen=True, slots=True)

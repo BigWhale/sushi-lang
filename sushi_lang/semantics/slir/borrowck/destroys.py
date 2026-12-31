@@ -2,9 +2,10 @@
 
 A `destroy` ends the value of a place. `moves.py` keeps the place until a rebind and refuses
 each later use, so the check must follow the place to the end of its life. It cannot follow
-three kinds, and the `destroy` itself is CE2450 there (`check_destroys`): an element of a
+four kinds, and the `destroy` itself is CE2450 there (`check_destroys`): an element of a
 container, whose index is not always known; a captured value, which the next call of the
-lambda reads; and a part of a unit `var`, which each function can read.
+lambda reads; a part of a unit `var`, which each function can read; and a part of the state
+of an `Iterator.new`, which the next `next()` reads.
 """
 from __future__ import annotations
 
@@ -15,13 +16,15 @@ from typing import Callable, Iterator, Optional, TypeAlias
 from sushi_lang.internals.report import Span
 from sushi_lang.semantics.param_modes import Convention
 from sushi_lang.semantics.slir import places as p
+from sushi_lang.semantics.slir import rvalues as r
 from sushi_lang.semantics.slir import statements as st
 from sushi_lang.semantics.slir.borrowck.touches import (
     Addresses, address_defs, places_of, through)
 from sushi_lang.semantics.slir.function import SlirFunction
 
-#: The places that the callee of a call destroys, by the summary of the callee.
-Destroys: TypeAlias = Callable[[st.Call], tuple[p.Place, ...]]
+#: The places that the callee of a call destroys, or that the `next()` of an iterator that
+#: the statement makes destroys, by the summary of the callee (`summary.py`).
+Destroys: TypeAlias = Callable[[st.Call | st.Assign], tuple[p.Place, ...]]
 
 
 class Lasting(enum.Enum):
@@ -29,6 +32,7 @@ class Lasting(enum.Enum):
     ELEMENT = "element"
     CAPTURE = "capture"
     UNIT_VAR = "unit var"
+    ITERATOR = "iterator"
 
 
 @dataclass(frozen=True, slots=True)
@@ -39,8 +43,18 @@ class DestroyFault:
     why: Lasting
 
 
-def no_destroy(_call: st.Call) -> tuple[p.Place, ...]:
+def no_destroy(_node: st.Call | st.Assign) -> tuple[p.Place, ...]:
     return ()
+
+
+def next_of(stmt: st.SlirStatement) -> Optional[str]:
+    """The symbol of the `next()` that the iterator of an `Iterator.new` calls, when `stmt`
+    makes one."""
+    if not isinstance(stmt, st.Assign) or not isinstance(stmt.rvalue, r.Aggregate):
+        return None
+    kind = stmt.rvalue.kind
+    source = kind.source if isinstance(kind, r.AggIterator) else None
+    return source.next_symbol if isinstance(source, r.IterNew) else None
 
 
 def destroyed_by(call: st.Call, destroys: Destroys) -> tuple[p.Place, ...]:
@@ -82,6 +96,9 @@ def _faults(function: SlirFunction, destroys: Destroys,
             addresses: Addresses) -> Iterator[DestroyFault]:
     for block in function.blocks:
         for stmt in block.statements:
+            if isinstance(stmt, st.Assign) and next_of(stmt) is not None:
+                for place in destroys(stmt):
+                    yield DestroyFault(stmt.span, place, Lasting.ITERATOR)
             if not isinstance(stmt, st.Call):
                 continue
             for place in destroyed_by(stmt, destroys):

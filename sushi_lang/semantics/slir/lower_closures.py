@@ -41,6 +41,8 @@ from sushi_lang.semantics.typesys import BuiltinType, FunctionType, StructType, 
 from sushi_lang.semantics.unit_symbols import function_symbol
 
 if TYPE_CHECKING:
+    from sushi_lang.semantics.shir.decls import DeclNames
+    from sushi_lang.semantics.shir.typeck import TypeckResults
     from sushi_lang.semantics.slir.ids import LocalId
     from sushi_lang.semantics.slir.lower import Lowering
 
@@ -49,13 +51,18 @@ if TYPE_CHECKING:
 _PLACES = (e.LocalRef, e.StorageRef, e.Field, e.Index, e.Slice)
 
 
-def function_value(low: Lowering, node: e.GlobalRef) -> Value:
-    resolved = low.typeck.callee_of(node.shir_id)
+def value_symbol(node: e.GlobalRef, typeck: TypeckResults, decls: DeclNames) -> str:
+    """The symbol of the function whose value `node` takes."""
+    resolved = typeck.callee_of(node.shir_id)
     if resolved is None or not isinstance(resolved.callee, Free):
         er.raise_internal_error("CE0000", span=node.loc,
                                 detail="a function value with no callee reached SLIR")
-    name = free_function_name(low.decls, node.decl, resolved.callee.decl)
-    symbol = callee_symbol(resolved, partial(function_symbol, name))
+    name = free_function_name(decls, node.decl, resolved.callee.decl)
+    return callee_symbol(resolved, partial(function_symbol, name))
+
+
+def function_value(low: Lowering, node: e.GlobalRef) -> Value:
+    symbol = value_symbol(node, low.typeck, low.decls)
     return r.Aggregate(r.AggClosure(low.type_of(node)), (p.Const(k.FnRef(symbol)),))
 
 

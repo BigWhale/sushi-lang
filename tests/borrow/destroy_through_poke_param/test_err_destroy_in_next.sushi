@@ -1,0 +1,24 @@
+# A `next()` that destroys a part of its iterator: the next round reads the part again.
+# EXPECT_ERROR_CODES_EXACT: CE2406, CE2450
+
+use <collections/iter>
+
+struct Steps:
+    Own@(i32) o
+    i32 n
+
+extend Steps next(poke self) Maybe@(i32):
+    if (self.n > 2):
+        return Maybe.None()
+    self.n := self.n + 1
+    let i32 v = self.o.get()
+    self.o.destroy()
+    return Maybe.Some(v)
+
+fn main() i32:
+    let Steps c = Steps(Own.alloc(42), 0)
+    foreach(x in c):
+        println("{x}")
+    foreach(y in Iterator.new(nom Steps(Own.alloc(42), 0))):
+        println("{y}")
+    return 0

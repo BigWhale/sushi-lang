@@ -1,0 +1,14 @@
+# Two units have a private `release`. The one of the other unit destroys, and the one of this
+# unit only reads, so the use after the call is legal.
+# EXPECT_STDOUT_EXACT: "42\n42\n"
+use "other"
+
+fn release(poke Own@(i32) o) ~:
+    println("{o.get()}")
+
+fn main() i32:
+    let Own@(i32) o = Own.alloc(42)
+    release(poke o)
+    println("{o.get()}")
+    run_other()
+    return 0

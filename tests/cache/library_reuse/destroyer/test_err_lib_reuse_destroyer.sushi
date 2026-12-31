@@ -1,0 +1,15 @@
+# A function of a library unit destroys its `poke` parameter. The second build reuses the
+# unit, so it has no SLIR of the function: the record of the unit gives the answer (#1664).
+# BUILD_LIB: ends.sushi
+# FIXTURE_SUSHI_HOME: home
+# EXPECT_STDOUT_EXACT_BEFORE_REBUILD: "5\n"
+# EXPECT_ERROR_CODES_EXACT: CE2406
+# EXPECT_STDERR_CONTAINS: after.sushi:6:13: error [CE2406]: use of destroyed variable 'o'
+use "after"
+use <lib/ends>
+
+fn main() i32:
+    after()
+    let Own@(i32) o = Own.alloc(5)
+    finish(poke o)
+    return 0

@@ -568,11 +568,21 @@ that backs each rule — are `docs/design/borrowing.md`.
   part that implements `Drop`, and that body can read the destroyed part. So the `destroy` of
   a part of such a value is CE2406, unless the part gets a new value first. The drop of any
   other value is no use: the storage of a destroyed part holds nothing.
-- **Three kinds of place have no `destroy`: [CE2450](../error-catalog.md#ce2450).** The compiler
+- **Four kinds of place have no `destroy`: [CE2450](../error-catalog.md#ce2450).** The compiler
   cannot follow them to the end of their life. An element of a container (the index is not
-  always known), a value that a lambda captured (its next call reads the value), and a part
-  of a unit `var` (each function can read it). `xs.pop()` gives an element that can be
+  always known), a value that a lambda captured (its next call reads the value), a part
+  of a unit `var` (each function can read it), and a part of the state of an `Iterator.new` that
+  its `next()` destroys (the next round reads it). `xs.pop()` gives an element that can be
   destroyed, and a write into the place destroys the old value.
+- **A callee destroys for its caller.** A function that destroys a `poke` parameter, `poke self`
+  or a part of one, and that gives the place no new value before it returns, destroys the place
+  of the argument. The form of the callee changes nothing: free, generic, extension, static,
+  perk, a call in a call. A function that destroys nothing gives no error, whatever the names of
+  other functions are.
+- **A call with no known target takes the union of the possible targets.** A call through a
+  function value destroys what one function destroys whose value the program takes at that type.
+  A perk method through a constraint destroys what one implementation of the method destroys:
+  the template is refused, and the `Self` of a default body is such a constraint.
 
 ## 9. Invariants
 

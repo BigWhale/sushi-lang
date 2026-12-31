@@ -155,6 +155,14 @@ All notable changes to Sushi Lang will be documented in this file.
 
 ### Fixed
 
+- **A use after a call that destroys the value is refused for each form of the callee (#1664).**
+  CE2406 was given only for a direct call of a free function that is not generic. A generic
+  function, an extension method, a static, a perk method, `poke self`, a call in an expression
+  and a call with a part as the argument compiled, and the program stopped with a segmentation
+  fault. A call through a function value, and a perk method through a constraint, destroy what
+  one possible target destroys. A function with the name of a function of another unit no longer
+  gets the answer of that function, and a function that gives the place a new value before it
+  returns destroys nothing.
 - **A use after a `destroy` of a part is refused (#1663).** After `w.o.destroy()`, a use of
   `w.o`, or of a value that holds it (`f(w)`, `w.clone()`), is CE2406; it compiled, and the
   program stopped with a segmentation fault. The rule covers a field, a tuple element, a field

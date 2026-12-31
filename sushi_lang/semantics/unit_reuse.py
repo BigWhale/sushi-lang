@@ -21,7 +21,7 @@ if TYPE_CHECKING:
     from sushi_lang.semantics.tables import SymbolTables
     from sushi_lang.semantics.units import Unit
 
-RECORD_FORMAT = 7
+RECORD_FORMAT = 8
 
 # The key of a unit: (unit, template copies of the program, the `Drop` set) -> digest.
 KeyOf = Callable[["Unit", list, frozenset], str]
@@ -147,6 +147,9 @@ class BodyRecord:
     # method, static): the replay asks them again, so that the copies are cut (#1516).
     defaults: list = field(default_factory=list)
     refusal: Optional[str] = None
+    # What the unit gives the destroy summary, and what it asked of it
+    # (`DestroySummary.record_of`). The SLIR stage writes it after the last body.
+    destroys: dict = field(default_factory=dict)
 
     def instance(self, key: tuple) -> None:
         """A call of the instance (declaring unit, name, type arguments)."""
@@ -203,6 +206,8 @@ class _Decision:
     method_units: tuple[str, ...] = ()
     # What the borrow pass of the unit read of the `var`s that a call can change (#1608).
     var_changes: str = ""
+    # The `BodyRecord.destroys` of a reused unit (#1664).
+    destroys: dict = field(default_factory=dict)
 
 
 class UnitReuse:
@@ -243,19 +248,20 @@ class UnitReuse:
             digest = var_changes(unit.name)
             replay = self._read_record(unit, key, digest)
             if replay is not None and self.object_path(unit, key).is_file():
-                instances, defaults, method_units = replay
+                instances, defaults, method_units, destroys = replay
                 self._decisions[unit.name] = _Decision(key, True, unit.from_library, instances,
                                                        defaults, method_units=method_units,
-                                                       var_changes=digest)
+                                                       var_changes=digest, destroys=destroys)
             else:
                 self._decisions[unit.name] = _Decision(key, False, unit.from_library,
                                                        record=BodyRecord(),
                                                        var_changes=digest)
 
     def _read_record(self, unit: "Unit", key: str,
-                     var_changes: str) -> Optional[tuple[list, list, tuple[str, ...]]]:
-        """The instances and the default questions of the record, and the other units
-        that the object refers to."""
+                     var_changes: str
+                     ) -> Optional[tuple[list, list, tuple[str, ...], dict]]:
+        """The instances and the default questions of the record, the other units that the
+        object refers to, and the part of the destroy summary."""
         try:
             data = json.loads(self.record_path(unit, key).read_text(encoding="utf-8"))
         except (OSError, ValueError):
@@ -265,12 +271,12 @@ class UnitReuse:
         if data.get("var_changes") != var_changes:
             return None
         instances, defaults = data.get("instances"), data.get("defaults")
-        method_units = data.get("method_units")
-        if (not isinstance(instances, list) or not isinstance(defaults, list)
+        method_units, destroys = data.get("method_units"), data.get("destroys")
+        if (not isinstance(destroys, dict) or not isinstance(instances, list) or not isinstance(defaults, list)
                 or not isinstance(method_units, list)
                 or not all(isinstance(name, str) for name in method_units)):
             return None
-        return instances, defaults, tuple(method_units)
+        return instances, defaults, tuple(method_units), destroys
 
     def is_reused(self, unit: "Unit") -> bool:
         """THE predicate: the unit skips its body passes, and its object comes from the
@@ -282,6 +288,11 @@ class UnitReuse:
         """The record that the body passes of the unit fill, or None."""
         decision = self._decisions.get(unit.name)
         return None if decision is None else decision.record
+
+    def destroy_records(self) -> dict[str, dict]:
+        """The part of the destroy summary that each reused unit gives, from its record."""
+        return {name: decision.destroys for name, decision in self._decisions.items()
+                if decision.reused}
 
     def replay(self, unit: "Unit", tables: "SymbolTables") -> Optional[list]:
         """The instance keys of the record of a reused unit, in the types of this build, or
@@ -345,6 +356,7 @@ class UnitReuse:
         return json.dumps({"format": RECORD_FORMAT, "unit": unit.name,
                            "instances": record.instances, "defaults": record.defaults,
                            "var_changes": decision.var_changes,
+                           "destroys": record.destroys,
                            "method_units": sorted(method_units)},
                           indent=1) + "\n"
 

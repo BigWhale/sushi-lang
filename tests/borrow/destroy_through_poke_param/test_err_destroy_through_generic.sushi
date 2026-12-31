@@ -1,0 +1,18 @@
+# A generic function that destroys its `poke` parameter destroys the value of the caller:
+# an instance has the answer of its own body, and an instance of an instance too.
+# EXPECT_ERROR_CODES_EXACT: CE2406, CE2406
+
+fn release@(T)(poke Own@(T) o) ~:
+    o.destroy()
+
+fn through@(T)(poke Own@(T) o) ~:
+    release(poke o)
+
+fn main() i32:
+    let Own@(i32) o = Own.alloc(42)
+    release(poke o)
+    println("{o.get()}")
+    let Own@(i64) p = Own.alloc(42 as i64)
+    through(poke p)
+    println("{p.get()}")
+    return 0

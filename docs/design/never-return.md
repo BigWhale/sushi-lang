@@ -159,9 +159,9 @@ the declared return stays the one home.
 | R6 | `_value`, `passes/types/visit/function_values.py` |
 | R7 | `_check_entrypoint`, `semantics/semantic_analyzer.py` |
 
-The `effects` pass (the destroy summary of the `poke` parameters) needs no change. It is a
-flow-insensitive union over the statements of a body, so a path that ends gives it nothing
-new, and CE0140 refuses a statement after a `!` call.
+The destroy summary (which `poke` parameters a function destroys) needs no change. It reads the
+state at each `return`, so a path that ends in a `!` call gives it nothing, and CE0140 refuses
+a statement after a `!` call.
 
 ## 8. Diagnostics
 

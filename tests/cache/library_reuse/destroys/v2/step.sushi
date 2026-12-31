@@ -1,0 +1,3 @@
+public fn step(poke Own@(i32) o) i32:
+    o.destroy()
+    return 1

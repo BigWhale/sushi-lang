@@ -258,7 +258,10 @@ _LASTING = {
         "give the value to the lambda as a `nom` or a `poke` parameter"),
     Lasting.UNIT_VAR: (
         "it is a part of a unit variable, and each function can read it later",
-        "write a new value into the unit variable: the write destroys the old value")}
+        "write a new value into the unit variable: the write destroys the old value"),
+    Lasting.ITERATOR: (
+        "the `next()` of the iterator destroys it, and the next round reads it",
+        "give the part a new value in `next()`, or let the drop of the iterator destroy it")}
 
 
 def report_destroys(reporter: Reporter, function: SlirFunction, faults: Sequence[DestroyFault],
@@ -568,6 +571,8 @@ def _name_of_part(function: SlirFunction, place: p.Place, lines: list[str],
     steps = p.with_bases(place)[::-1]
     start = next(at for at, each in enumerate(steps) if each == p.root_of(place))
     name = _name_of_place(function, place, lines, span)
+    if re.search(r"\s", name) and len(steps) > start + 1:
+        name = ""  # A temporary that the span of its statement spells: the part names itself.
     for step in steps[start + 1:]:
         if isinstance(step, p.Downcast):
             break
@@ -582,7 +587,7 @@ def _name_of_part(function: SlirFunction, place: p.Place, lines: list[str],
                 continue
             fields = held.fields if isinstance(held, StructType) else ()
             name += f".{fields[step.index][0] if step.index < len(fields) else step.index}"
-    return name
+    return name.lstrip(".") or "a temporary value"
 
 
 def _name_of_index(function: SlirFunction, index: p.Operand) -> str:

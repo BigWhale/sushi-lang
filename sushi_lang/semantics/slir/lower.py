@@ -48,11 +48,13 @@ the module of the unit that holds its body.
 from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
-from typing import TYPE_CHECKING, Callable, Optional, TypeAlias
+from typing import TYPE_CHECKING, Callable, Iterator, Optional, TypeAlias
 
 from sushi_lang.internals import errors as er
 from sushi_lang.internals.report import Reporter, Span
+from sushi_lang.semantics.ast import FuncDef
 from sushi_lang.semantics.drop_set import drop_type_names
+from sushi_lang.semantics.generics.extension_targets import method_of_template, perk_of_template
 from sushi_lang.semantics.ownership import Ownership
 from sushi_lang.semantics.param_modes import Convention
 from sushi_lang.semantics.places import NAMED_PLACES, Step, walk_place
@@ -68,6 +70,7 @@ from sushi_lang.semantics.shir.ids import LocalId as ShirLocalId
 from sushi_lang.semantics.shir.ids import ShirId
 from sushi_lang.semantics.shir.literals import negated_int_literal
 from sushi_lang.semantics.shir.typeck import TypeckResults
+from sushi_lang.semantics.shir.walk import walk
 from sushi_lang.semantics.slir import constants as k
 from sushi_lang.semantics.slir import lower_aggregate as agg
 from sushi_lang.semantics.slir import lower_arrays as arrays
@@ -88,6 +91,7 @@ from sushi_lang.semantics.slir import places as p
 from sushi_lang.semantics.slir import rvalues as r
 from sushi_lang.semantics.slir import statements as st
 from sushi_lang.semantics.slir import terminators as tm
+from sushi_lang.semantics.slir.lower_calls import promised_by
 from sushi_lang.semantics.slir.drops import DropPlacement, FlowState
 from sushi_lang.semantics.unit_reuse import object_label
 from sushi_lang.semantics.slir.function import (
@@ -95,14 +99,15 @@ from sushi_lang.semantics.slir.function import (
 )
 from sushi_lang.semantics.slir.ids import BlockId, LocalId
 from sushi_lang.semantics.slir.lower_control import LoopFrame
-from sushi_lang.semantics.slir.lower_signature import return_type_of, symbol_of
+from sushi_lang.semantics.slir.lower_signature import perk_impl_of, return_type_of, symbol_of
 from sushi_lang.semantics.slir.lower_values import (
     CallValue, Learned, ShortCircuit, Value, ViewValue, holds, moves_of, root_of_move,
     until_stable)
-from sushi_lang.semantics.slir.borrowck.destroys import Destroys, check_destroys, no_destroy
+from sushi_lang.semantics.slir.borrowck.destroys import check_destroys
 from sushi_lang.semantics.slir.borrowck.moves import check_moves, one_error_per_move
 from sushi_lang.semantics.slir.borrowck.report import (
     of_a_walk, report, report_destroys, report_moves)
+from sushi_lang.semantics.slir.borrowck.summary import Contract, DestroySummary
 from sushi_lang.semantics.slir.borrowck.views import check_views
 from sushi_lang.semantics.slir.place_types import runs_a_drop, type_of_place
 from sushi_lang.semantics.slir.verify import SlirVerifier
@@ -151,8 +156,9 @@ class SlirStage:
     var_changes: Optional[VarChangeSummary] = None
     #: The changes that the check of a view told, for all the units of the program.
     told: set[tuple[object, ...]] = field(default_factory=set)
-    #: The places that the callee of a call destroys (`passes/effects.py`).
-    destroys: Optional[Destroys] = None
+    #: The functions whose values the initializers of the program take: the type of the
+    #: value, the symbol and the unit, for the destroy summary.
+    initial_values: list[tuple[Optional[Type], str, str]] = field(default_factory=list)
 
     def queue_body(self, decl: object, body: ShirBody, *, tables: SymbolTables,
                    filename: Optional[str]) -> None:
@@ -160,29 +166,37 @@ class SlirStage:
         constant or a `var` never lowers: the global takes the value of the constant
         evaluator (ir.md 8.2)."""
         if isinstance(body.origin, Initializer):
+            self.initial_values.extend((ty, symbol, self.unit)
+                                       for ty, symbol in initializer_values(body, self.shir))
             return
         state = self.reporter.body_state() if self.reporter is not None else ()
         self.queue.append(SlirJob(self, decl, body, tables, filename, state))
 
-    def lower_body(self, decl: object, body: ShirBody, *, tables: SymbolTables,
-                   filename: Optional[str]) -> None:
-        """Lower the SHIR body of `decl`, check its views and its moves, and record the
-        outcome.
+    def lower_body(self, job: SlirJob) -> SlirFunction:
+        """The SLIR of the body of `job`, with the functions cut from its lambdas."""
+        return lower_function(job.decl, self.shir.tables_of(job.body), decls=self.shir.decls,
+                              name=self.shir.decls.name_of(job.body.fn_id), unit=self.unit,
+                              tables=job.tables, drops=drop_type_names(job.tables.perk_impls),
+                              label=object_label(job.filename or "<input>"),
+                              overflow=self.overflow)
 
-        The check of a view (`borrowck/`) runs on the function and on each function cut
-        from its lambdas, and reports each fault. A function with a fault is not recorded. The verifier
-        checks any other function (ir.md 8.13), and the program keeps it for the emitter.
+    def check_body(self, job: SlirJob, function: SlirFunction, summary: DestroySummary
+                   ) -> None:
+        """Check the views and the moves of `function`, the SLIR of `job`, and record it.
+
+        The checks (`borrowck/`) run on the function and on each function cut from its
+        lambdas, and report each fault. `summary` holds the whole program, so each body is
+        lowered before the first one is checked. A function with a fault is not recorded. The
+        verifier checks any other function (ir.md 8.13), and the program keeps it for the
+        emitter.
         """
-        name = self.shir.decls.name_of(body.fn_id)
+        tables = job.tables
         drops = drop_type_names(tables.perk_impls)
-        function = lower_function(decl, self.shir.tables_of(body), decls=self.shir.decls,
-                                  name=name, unit=self.unit, tables=tables, drops=drops,
-                                  label=object_label(filename or "<input>"),
-                                  overflow=self.overflow)
         faulty = False
         for each in (function, *function.lifted):
-            refused = check_destroys(each, self.destroys or no_destroy)
-            moves = check_moves(each, self.destroys, runs_a_drop(each, drops))
+            destroys = summary.destroys_in(each)
+            refused = check_destroys(each, destroys)
+            moves = check_moves(each, destroys, runs_a_drop(each, drops))
             faults = check_views(each, var_changes=_var_rows(each, self.var_changes),
                                  owns=_owns_place(each, drops))
             moves, reads = one_error_per_move(moves, [
@@ -198,8 +212,39 @@ class SlirStage:
         if faulty:
             return
         for each in (function, *function.lifted):
-            self.verifier.verify(each, tables=tables, drops=drops, filename=filename)
-        self.slir.record(body.fn_id, function)
+            self.verifier.verify(each, tables=tables, drops=drops, filename=job.filename)
+        self.slir.record(job.body.fn_id, function)
+
+
+def contract_of(job: SlirJob) -> Optional[Contract]:
+    """The perk method that the body of `job` implements: a method of a perk implementation,
+    of the template of one, or a default body of a perk."""
+    decl, origin, perks = job.decl, job.body.origin, job.tables.perks
+    if not isinstance(decl, FuncDef):
+        return None
+    if isinstance(origin, TemplateCheck):
+        held = perk_of_template(origin.template)
+    else:
+        impl = perk_impl_of(decl, job.tables.perk_impls)
+        held = None if impl is None else impl.perk_name
+    perk = None if held is None else promised_by(perks, (held,), decl.name)
+    return None if perk is None else Contract(perk, decl.name)
+
+
+def template_name_of(job: SlirJob) -> Optional[str]:
+    """The name that a call in a template has for the body of `job`, when it is a template."""
+    origin = job.body.origin
+    return (method_of_template(origin.template, getattr(job.decl, "name", ""))
+            if isinstance(origin, TemplateCheck) else None)
+
+
+def initializer_values(job_body: ShirBody, shir: LoweredProgram
+                       ) -> Iterator[tuple[Optional[Type], str]]:
+    """Each function whose value the initializer of a constant or a `var` takes."""
+    typeck = shir.typeck_of(job_body)
+    for _path, node in walk(job_body.block, "block"):
+        if isinstance(node, e.GlobalRef) and typeck.callee_of(node.shir_id) is not None:
+            yield typeck.type_of(node.shir_id), closures.value_symbol(node, typeck, shir.decls)
 
 
 VarRows: TypeAlias = Callable[[st.SlirStatement], tuple[tuple[p.Place, bool], ...]]

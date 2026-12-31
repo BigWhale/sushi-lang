@@ -58,8 +58,11 @@ _add(ErrorMessage("CE2406", Severity.ERROR,
     "one path counts after the join, and a `destroy` in a loop counts in the next round. A "
     "rebind of the part, or of a value that holds it, makes it valid again. The `drop()` of "
     "a type that implements `Drop` reads the fields, so a part of such a value needs a new "
-    "value before the scope ends. A function that destroys its `poke` parameter destroys the "
-    "value of the caller."))
+    "value before the scope ends. A function that destroys its `poke` parameter, or a part of "
+    "it, destroys that place of the caller, whatever its form is (free, generic, extension, "
+    "static, perk, `poke self`). A call with no known target takes the union of the possible "
+    "targets (#1664): a function value, each function whose value the program takes at its "
+    "type; a perk method through a constraint, each implementation of the method."))
 
 _add(ErrorMessage("CE2407", Severity.ERROR,
     "cannot have peek and poke borrows of '{name}' simultaneously",
@@ -492,13 +495,14 @@ _add(ErrorMessage("CE2450", Severity.ERROR,
     "cannot destroy '{name}': {reason}",
     Category.BORROW,
     "A use after a `destroy()` is CE2406, so the compiler must follow the destroyed place to "
-    "the end of its life. It cannot follow three kinds of place, and the `destroy()` itself "
+    "the end of its life. It cannot follow four kinds of place, and the `destroy()` itself "
     "is refused there. An element of a container (`xs[i].destroy()`, a field of an element, "
     "a `poke` item of a `foreach`, the slot that `get_or_insert` answers): the index is not "
     "always known at compile time, so no later `xs[j]` could be judged. Rust has the same "
     "rule for a move out of an index (E0507). A value that a lambda captured: the lambda "
     "keeps it, and its next call reads it. A part of a unit `var` (a payload of a "
-    "`Maybe`): each function of the program can read it later. The rule is the same when a "
+    "`Maybe`): each function of the program can read it later. A part of the state of an "
+    "`Iterator.new`, when its `next()` destroys it: the next round reads it. The rule is the same when a "
     "function destroys its `poke` parameter and the argument is such a place. Take the "
     "element out of its container first and destroy the value that you get (`xs.pop()`), or "
     "write a new value into the place: the write destroys the old value. To destroy the "

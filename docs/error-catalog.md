@@ -2145,7 +2145,7 @@ Attempted to borrow a variable whose ownership has been transferred elsewhere: `
 
 **Message:** `use of destroyed variable '{name}'`
 
-A `destroy()` frees what a value holds, so the value is no longer valid. The rule is for a place: a variable, or a part of it (`w.o`, `t.0`, `self.o`, a payload that a `poke` binder names, a place that a `let poke` names). After `w.o.destroy()`, a use of `w.o`, of a part of it, and of a value that holds it (`f(w)`, `w.clone()`, a move of `w`, a `match` on it) is this error, with a note at the `destroy()`. A part that does not overlap it stays valid. A `destroy()` on one path counts after the join, and a `destroy()` in a loop counts in the next round. A rebind of the part, or of a value that holds it, makes it valid again. The `drop()` of a type that implements `Drop` reads the fields, so a part of such a value needs a new value before the scope ends. A function that destroys its `poke` parameter destroys the value of the caller. Some places have no `destroy()` at all: see [CE2450](#ce2450).
+A `destroy()` frees what a value holds, so the value is no longer valid. The rule is for a place: a variable, or a part of it (`w.o`, `t.0`, `self.o`, a payload that a `poke` binder names, a place that a `let poke` names). After `w.o.destroy()`, a use of `w.o`, of a part of it, and of a value that holds it (`f(w)`, `w.clone()`, a move of `w`, a `match` on it) is this error, with a note at the `destroy()`. A part that does not overlap it stays valid. A `destroy()` on one path counts after the join, and a `destroy()` in a loop counts in the next round. A rebind of the part, or of a value that holds it, makes it valid again. The `drop()` of a type that implements `Drop` reads the fields, so a part of such a value needs a new value before the scope ends. A function that destroys its `poke` parameter, or a part of it, destroys that place of the caller, whatever its form is: free, generic, extension, static, perk or `poke self`. A call with no known target takes the union of the possible targets: for a function value, each function whose value the program takes at its type; for a perk method through a constraint, each implementation of the method. Some places have no `destroy()` at all: see [CE2450](#ce2450).
 
 ```sushi
 struct Wrap:
@@ -2596,13 +2596,14 @@ With `fn count@(T)(T items) i32`, `count(names.iter())` is CE2449. A constructio
 
 **Message:** `cannot destroy '{name}': {reason}`
 
-**Help:** `take the element out of its container first, then destroy the value that you get`, `` give the value to the lambda as a `nom` or a `poke` parameter ``, or `write a new value into the unit variable: the write destroys the old value`
+**Help:** `take the element out of its container first, then destroy the value that you get`, `` give the value to the lambda as a `nom` or a `poke` parameter ``, `write a new value into the unit variable: the write destroys the old value`, or `` give the part a new value in `next()`, or let the drop of the iterator destroy it ``
 
-A use after a `destroy()` is [CE2406](#ce2406), so the compiler must follow the destroyed place to the end of its life. It cannot follow three kinds of place, and the `destroy()` itself is refused there:
+A use after a `destroy()` is [CE2406](#ce2406), so the compiler must follow the destroyed place to the end of its life. It cannot follow four kinds of place, and the `destroy()` itself is refused there:
 
 - An element of a container: `xs[i].destroy()`, a field of an element, a `poke` item of a `foreach`, the slot that `get_or_insert` answers. The index is not always known at compile time.
 - A value that a lambda captured, or a part of it. The lambda keeps the value, and its next call reads it.
 - A part of a unit `var`, such as the payload of a `Maybe`. Each function of the program can read it later.
+- A part of the state of an `Iterator.new`, when its `next()` destroys the part. The next round reads it.
 
 The rule is the same when a function destroys its `poke` parameter and the argument is such a place. To destroy the whole container (`xs.destroy()`) is legal.
 

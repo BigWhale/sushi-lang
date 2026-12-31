@@ -1,0 +1,17 @@
+# The value of a unit variable is a function value that the initializer takes.
+# EXPECT_ERROR_CODES_EXACT: CE2406
+
+fn release(poke Own@(i32) o) bool:
+    o.destroy()
+    return true
+
+var fn(poke Own@(i32)) -> bool chosen = release
+
+fn call(fn(poke Own@(i32)) -> bool f, poke Own@(i32) o) bool:
+    return f(poke o)
+
+fn main() i32:
+    let Own@(i32) o = Own.alloc(42)
+    println("{call(chosen, poke o)}")
+    println("{o.get()}")
+    return 0

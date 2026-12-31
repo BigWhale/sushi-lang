@@ -27,7 +27,7 @@ each named for the stage it runs.
 | `finite-types` | reject a type that contains itself by value ([CE2095](../error-catalog.md#ce2095)) | `semantics/passes/finite_types.py` |
 | `derive` | auto-derive `hash()` and `clone()` (not `Eq`, `Ord` or `Display`: the contract walk answers those) | `semantics/passes/derive.py` |
 | `shadowing` | reject an extension method that collides with a built-in or with a stdlib method on a built-in type, an extension static or a perk static with the name of a built-in static, and a perk method (written, or an omitted default) that a built-in answers before a perk ([CE2097](../error-catalog.md#ce2097)); warn where a unit's own extension hides an imported public one ([CW3007](../error-catalog.md#cw3007)) | `semantics/semantic_analyzer.py` |
-| `effects` | which functions destroy a `poke` parameter, and which unit `var`s a call can change, transitively; on the AST | `semantics/passes/effects.py`, `semantics/passes/var_changes.py` |
+| `effects` | which unit `var`s a call can change, transitively; on the AST | `semantics/passes/var_changes.py` |
 | `scope` | scope and variable analysis; on the AST | `semantics/passes/scope.py` |
 | `typecheck` | type validation and inference; each generic template is checked one time, where it is written, with its type parameters opaque; on SHIR, into `TypeckResults` | `semantics/passes/types/` |
 | `lift` | the symbol and the environment of each lambda; on SHIR, into `LiftResults` | `semantics/passes/lift.py` |
@@ -48,7 +48,7 @@ the body through a table of its own (`borrow/arms.py`); both tables read one dis
 the constraints, the header of each body, the mode of each parameter) still reads the AST,
 in 8 modules that a gate pins (`tests/unit/test_body_passes_import_no_ast.py`). `borrow` and
 `lift` read no AST. `scope` and `effects` stay on the AST; `effects` runs
-before the loop, because `borrow` reads its two summaries. A construct that a pass does not
+before the loop, because `borrow` reads its summary. A construct that a pass does not
 handle is an internal error; after an error of the program, the walk of the body ends
 there, and the error is the diagnostic. `borrow` gives each body that
 it finished to the SLIR lowering (`semantics/slir/lower.py`), which is not a pass: it makes
@@ -1127,21 +1127,19 @@ unit of the call, a private extension of another unit is
 not import is [`CE3022`](../error-catalog.md#ce3022), and two imported public ones are
 [`CE3023`](../error-catalog.md#ce3023).
 
-## The `effects` pass: the destroy-effect summary and the `var` changes
+## The `effects` pass: the `var` changes
 
-**Files:** `semantics/passes/effects.py`, `semantics/passes/var_changes.py`,
+**Files:** `semantics/passes/var_changes.py`,
 `semantics/passes/var_change_facts.py`
 
-Which functions destroy a `poke` parameter, transitively. The `borrow` pass reads
-the summary to decide whether a call invalidates the caller's value.
-
-Computed ONCE over EVERY unit, because `borrow` runs per unit: a per-unit summary would
-make a cross-unit callee invisible. The destroy summary is an UNDER-approximation: it can
-miss a destroy and never invents one.
+Which unit `var`s a call can change, transitively. Computed ONCE over EVERY unit, because
+`borrow` runs per unit: a per-unit summary would make a cross-unit callee invisible. The other
+whole-program summary, which places a call destroys, is no part of this pass: it is made on
+SLIR (`semantics/slir/borrowck/summary.py`, [the IR design](../design/ir.md), 8.13).
 
 ### The `var`s that a call can change
 
-The second summary is an OVER-approximation, because a missed change is a read of freed
+The summary is an OVER-approximation, because a missed change is a read of freed
 memory (#1608). The rule and the answer for each kind of callee are in
 [unit storage](../design/unit-storage.md).
 
@@ -1221,12 +1219,18 @@ diagnostic to show.
   It names each other unit that the object refers to (`method_units`), so a build that
   reuses the unit keeps each method unit that its body calls
   (`drop_unreached_method_units`). The list depends only on the source of the unit and
-  on the compiler, and both are in the key. The last field is `var_changes`, the digest of
+  on the compiler, and both are in the key. The field `var_changes` is the digest of
   what the borrow pass of the unit read of the `var`s that a call can change
   (`VarChangeSummary.digest_of`). A function of the program can be the target of a function
   value that the unit calls, so a body outside the unit can change the digest with no change
   of the key. A record with another digest is not read: the body passes run, report a fault,
   and write the record again. The digest is empty for a unit that names no `var` that owns.
+  The field `destroys` is the part of the unit in the destroy summary
+  (`DestroySummary.record_of`): what its functions destroy, the function values that it
+  takes, and each question that its bodies asked about a target outside the unit, with the
+  answer. The analyzer compares the answers after it lowered the other units
+  (`_lower_to_slir`). A unit with another answer falls back: its body passes run, its bodies
+  are lowered, and the summary is made again.
 - **The replay.** In the place of the body passes of a reused unit, the analyzer asks
   again for each instance of the record (`_replay`, through `_request_function_instance`),
   and for each default question of the record (`get_method`, which cuts the copy on a miss).

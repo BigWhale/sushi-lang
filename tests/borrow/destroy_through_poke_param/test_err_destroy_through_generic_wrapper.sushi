@@ -1,0 +1,21 @@
+# A generic function that calls one that destroys. The check of a template reads the summary
+# too: `uses` has no instance, and its body is refused.
+# EXPECT_ERROR_CODES_EXACT: CE2406, CE2406
+
+fn release(poke Own@(i32) o) ~:
+    o.destroy()
+
+fn outer@(T: Display)(poke Own@(i32) o, T tag) ~:
+    println("{tag}")
+    release(poke o)
+
+fn uses@(T: Display)(T tag) ~:
+    let Own@(i32) o = Own.alloc(1)
+    outer(poke o, tag)
+    println("{o.get()}")
+
+fn main() i32:
+    let Own@(i32) o = Own.alloc(42)
+    outer(poke o, 1)
+    println("{o.get()}")
+    return 0

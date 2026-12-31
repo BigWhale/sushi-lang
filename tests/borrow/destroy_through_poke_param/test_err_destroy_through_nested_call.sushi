@@ -1,0 +1,41 @@
+# The summary follows each call of a body, not only the first call of a statement: an operand,
+# a condition, an argument, a return, and two levels of calls.
+# EXPECT_ERROR_CODES_EXACT: CE2406, CE2406, CE2406, CE2406, CE2406
+
+fn release(poke Own@(i32) o) i32:
+    o.destroy()
+    return 1
+
+fn operand(poke Own@(i32) o) ~:
+    let i32 n = release(poke o) + 1
+    println("{n}")
+
+fn condition(poke Own@(i32) o) ~:
+    if (release(poke o) == 1):
+        println("one")
+
+fn argument(poke Own@(i32) o) ~:
+    println("{release(poke o)}")
+
+fn answer(poke Own@(i32) o) i32:
+    return release(poke o)
+
+fn two_levels(poke Own@(i32) o) i32:
+    return 1 + answer(poke o)
+
+fn main() i32:
+    let Own@(i32) a = Own.alloc(42)
+    operand(poke a)
+    println("{a.get()}")
+    let Own@(i32) b = Own.alloc(42)
+    condition(poke b)
+    println("{b.get()}")
+    let Own@(i32) c = Own.alloc(42)
+    argument(poke c)
+    println("{c.get()}")
+    let Own@(i32) d = Own.alloc(42)
+    println("{two_levels(poke d)}")
+    println("{d.get()}")
+    let Own@(i32) e = Own.alloc(42)
+    println("{release(poke e) + e.get()}")
+    return 0

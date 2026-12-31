@@ -562,8 +562,8 @@ The new codes are in `internals/errors/result.py`, the module that owns their ra
   wrapper (#548) hands the error over in the same way.
 - **Libraries.** A manifest gets a `conversions` row (source, target). `--lib-info` and
   `slib-info` print it.
-- **`effects`.** The destroy summary reads the `poke` parameters of free functions. A
-  conversion has none, so the hidden call at a `??` adds no edge.
+- **The destroy summary.** It reads the `poke` parameters and the `poke self` of each function.
+  A conversion has none, so the hidden call at a `??` asks nothing.
 - **Lints.** A conversion is an `extend` block, so `--warn-unused` treats it as a root.
   Under `--warn-missing-docs`, an `error` declaration and a conversion take a doc block,
   as an `enum` and an extension method do.

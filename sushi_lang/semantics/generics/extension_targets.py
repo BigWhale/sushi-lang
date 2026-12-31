@@ -682,7 +682,13 @@ def owner_text(base_type_name: str) -> str:
 def extension_template_id(record: Any) -> TemplateId:
     """The identity of an extension template: one per (base, method) in a program."""
     return TemplateId(record.unit_name,
-                      f"{owner_text(record.base_type_name)}.{record.name}")
+                      template_method_name(record.base_type_name, record.name))
+
+
+def template_method_name(base_type_name: str, method: str) -> str:
+    """The name of a method of a template, by the base of its target: the name of
+    `extension_template_id`, for a method of a perk template too."""
+    return f"{owner_text(base_type_name)}.{method}"
 
 
 def perk_template_id(template: Any) -> TemplateId:
@@ -692,6 +698,20 @@ def perk_template_id(template: Any) -> TemplateId:
     """
     return TemplateId(template.unit_name,
                       f"{owner_text(template.base_type_name)}.with.{template.impl.perk_name}")
+
+
+def perk_of_template(template: TemplateId) -> Optional[str]:
+    """The perk whose method a template of `perk_template_id` or `perk_default_template_id`
+    holds."""
+    _base, written, perk = template.name.rpartition(".with.")
+    return perk if written else template.name.rpartition(".")[0] or None
+
+
+def method_of_template(template: TemplateId, method: str) -> str:
+    """The `template_method_name` of the method `method` of `template`, or the name of the
+    template itself when it holds one body."""
+    base, written, _perk = template.name.rpartition(".with.")
+    return f"{base}.{method}" if written else template.name
 
 
 def perk_copy_key(target: Type, perk: str, method: str) -> tuple:
