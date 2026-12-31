@@ -15,7 +15,7 @@ from sushi_lang.semantics.slir import rvalues as r
 from sushi_lang.semantics.slir import statements as st
 from sushi_lang.semantics.slir.borrowck.destroys import (
     DestroyFault, Destroyer, Destroyers, Lasting, no_destroyer)
-from sushi_lang.semantics.slir.borrowck.moves import MoveFault
+from sushi_lang.semantics.slir.borrowck.moves import MoveFault, Use
 from sushi_lang.semantics.slir.borrowck.touches import Touch
 from sushi_lang.semantics.slir.borrowck.views import Fault
 from sushi_lang.semantics.slir.function import SlirFunction, Walk, address_locals
@@ -104,7 +104,7 @@ def _emit(reporter: Reporter, function: SlirFunction, faults: list[Fault],
     head = items[0]
     event = "move" if first.change.is_move else "change"
     if isinstance(head, MoveFault):
-        in_place = head.how != "element"
+        in_place = head.how is not Use.ELEMENT
     else:
         in_place = first.change.is_move and not (
             _is_named(function, head) or _answers(lines, head)) and (
@@ -123,10 +123,10 @@ def _emit(reporter: Reporter, function: SlirFunction, faults: list[Fault],
         if isinstance(item, MoveFault):
             reader = _reader_at(lines, item.use)
             readers.append(reader)
-            use = "taken" if item.how in ("taken", "receiver") else "read"
+            use = "taken" if item.how in (Use.TAKEN, Use.RECEIVER) else "read"
             when = ("when the interpolation joins its holes" if reader is None
                     else f"by `{reader}`")
-            event = "change" if item.how == "element" else "move"
+            event = "change" if item.how is Use.ELEMENT else "move"
             diag.note_at(f"'{_text(lines, item.use) or owner}' is {use} here, {when}, after "
                          f"the {event}", item.use)
             continue
@@ -253,7 +253,7 @@ def _emit_destroyed(reporter: Reporter, function: SlirFunction, fault: MoveFault
     name = _name_of_part(function, place, lines, fault.use)
     diag = er.emit_with(reporter, er.ERR.CE2406, fault.use, name=name)
     destroyer = None if fault.call is None else destroyers(*fault.call)
-    if fault.how == "drop":
+    if fault.how is Use.DROP:
         held = None if fault.holder is None else type_of_place(function, fault.holder)
         held = None if held is None else deref_type(held)
         owner = "a value" if held is None else f"'{display_type(held)}'"
@@ -349,7 +349,7 @@ def _emit_read_after_move(reporter: Reporter, function: SlirFunction,
         told.add(key)
     lines = _lines(reporter)
     name = _name_of(function, first.local, lines, first.moved_at)
-    viewed = first.how == "element"
+    viewed = first.how is Use.ELEMENT
     reader = _reader_at(lines, first.use)
     diag = (er.emit_with(reporter, er.ERR.CE2412, first.moved_at, owner=name,
                          name=reader or _text(lines, first.use)) if viewed
@@ -361,8 +361,8 @@ def _emit_read_after_move(reporter: Reporter, function: SlirFunction,
         readers.append(reader)
         when = ("when the interpolation joins its holes" if reader is None
                 else f"by `{reader}`")
-        use = "taken" if fault.how == "taken" else "read"
-        event = "change" if fault.how == "element" else "move"
+        use = "taken" if fault.how is Use.TAKEN else "read"
+        event = "change" if fault.how is Use.ELEMENT else "move"
         diag.note_at(f"'{place}' is {use} here, {when}, after the {event}", fault.use)
     if viewed:
         diag.help("put the change on its own line before the statement, or keep the old "

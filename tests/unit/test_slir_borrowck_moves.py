@@ -14,7 +14,7 @@ from sushi_lang.semantics.slir import places as p
 from sushi_lang.semantics.slir import rvalues as r
 from sushi_lang.semantics.slir import statements as st
 from sushi_lang.semantics.slir.borrowck.destroys import Lasting, check_destroys
-from sushi_lang.semantics.slir.borrowck.moves import check_moves
+from sushi_lang.semantics.slir.borrowck.moves import Use, check_moves
 from sushi_lang.semantics.slir.ids import LocalId
 from sushi_lang.semantics.typesys import DynamicArrayType, StructType
 
@@ -167,7 +167,7 @@ def test_the_drop_of_a_holder_is_a_use_only_when_a_drop_method_runs():
         _block(0, _ret(), _destroy(_field(1, 0)), _drop(1)), params=((1, OWNED),))
     assert check_moves(function) == []
     faults = check_moves(function, runs_drop=lambda place: place == _local(1))
-    assert [(f.code, f.use, f.how) for f in faults] == [("CE2406", MOVED, "drop")]
+    assert [(f.code, f.use, f.how) for f in faults] == [("CE2406", MOVED, Use.DROP)]
 
 
 def test_a_destroy_of_an_element_is_refused_and_ends_nothing():

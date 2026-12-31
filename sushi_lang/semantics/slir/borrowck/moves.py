@@ -3,6 +3,7 @@
 of the paths to each point. The rules are in docs/design/ir.md 8.13."""
 from __future__ import annotations
 
+import enum
 from dataclasses import dataclass, field, replace
 from typing import Callable, Iterable, Iterator, Mapping, Optional, TypeAlias
 
@@ -25,31 +26,38 @@ from sushi_lang.semantics.slir.terminators import successors
 RunsDrop: TypeAlias = Callable[[p.Place], bool]
 
 
+class Use(enum.Enum):
+    """What a use of a local does (`MoveFault.how`)."""
+    #: It reads the local.
+    READ = enum.auto()
+    #: It reads a part of an element, which views the storage of its array.
+    ELEMENT = enum.auto()
+    #: It stores into a part of the local.
+    STORE = enum.auto()
+    #: The SLIR statement reads it with no operand of its own (a bound check, a length).
+    STATEMENT = enum.auto()
+    #: It takes the local.
+    TAKEN = enum.auto()
+    #: It takes the local as a `nom self` receiver.
+    RECEIVER = enum.auto()
+    #: The `drop()` of `MoveFault.holder`, a value that holds the place, can read it, and
+    #: `MoveFault.use` is the `destroy`.
+    DROP = enum.auto()
+
+
 @dataclass(frozen=True, slots=True)
 class MoveFault:
     """A use at `use` of `local` after the event at `moved_at`: a move, or a `destroy` of
     `place` by `call`, which names the place as the source does. `method` is the `nom self`
     method of CE2435, and `statement` the span of the source statement of the move, when
-    lowering knows it. `apart` is false when the use and the move are one SLIR statement.
-
-    `how` is what the use does:
-
-    - it reads the local, it takes it (`taken`), or it takes it as a `nom self` receiver
-      (`receiver`);
-    - `element`: it reads a part of an element, which views the storage of its array;
-    - `store`: it stores into a part of the local;
-    - `statement`: the SLIR statement reads it with no operand of its own (a bound check, a
-      length);
-    - `drop`: the `drop()` of `holder`, a value that holds the place, can read it, and `use` is
-      the `destroy`.
-    """
+    lowering knows it. `apart` is false when the use and the move are one SLIR statement."""
     code: str
     use: Span
     moved_at: Span
     local: LocalId
     method: Optional[str] = None
     statement: Optional[Span] = field(default=None, compare=False)
-    how: str = "read"
+    how: Use = Use.READ
     apart: bool = True
     place: Optional[p.Place] = None
     holder: Optional[p.Place] = None
@@ -84,7 +92,7 @@ def one_error_per_move(faults: list[MoveFault],
     for local, span, loan in told:
         loans.setdefault((local, _at(span)), []).extend(() if loan is None else (loan,))
     early = [fault for fault in faults if fault.code == er.ERR.CE2405.code and fault.apart
-             and fault.how not in ("store", "statement")
+             and fault.how not in (Use.STORE, Use.STATEMENT)
              and _inside(fault.use, fault.statement)
              and (fault.use.end_line, fault.use.end_col) <= (fault.moved_at.line,
                                                              fault.moved_at.col)]
@@ -240,7 +248,7 @@ class _Moves:
             dropped = (holders[:holders.index(stmt.place) + 1] if stmt.place in holders else ())
             holder = next((each for each in dropped if self.runs_drop(each)), None)
             if holder is not None:
-                self.fault(event, root.id, event.span, "drop", holder)
+                self.fault(event, root.id, event.span, Use.DROP, holder)
 
     def storage(self, held: _State, stmt: st.StorageLive | st.StorageDead) -> None:
         self.end(held, stmt.local)
@@ -258,16 +266,17 @@ class _Moves:
         if isinstance(part, p.Move):
             self.move(held, part, span)
         elif isinstance(part, p.Copy):
-            self.read(held, part.place, part.span or span, "" if part.span else "statement")
+            self.read(held, part.place, part.span or span,
+                      None if part.span else Use.STATEMENT)
         else:
-            self.read(held, part, span, "statement")
+            self.read(held, part, span, Use.STATEMENT)
 
     def indexes(self, held: _State, place: p.Place, span: Span) -> None:
         """The local of each index of `place`, read before the place."""
         for local in p.locals_read(place)[1:]:
             self.used(held, p.Local(local), span)
 
-    def read(self, held: _State, place: p.Place, span: Span, how: str = "",
+    def read(self, held: _State, place: p.Place, span: Span, how: Optional[Use] = None,
              dropped: bool = False) -> None:
         self.indexes(held, place, span)
         root = p.root_of(place)
@@ -277,7 +286,7 @@ class _Moves:
         if self.taken_in.get(local) == self.step and self.another_part(held, local, place):
             return
         self.used(held, place, span,
-                  how or ("element" if p.in_an_element(place) else "read"), dropped)
+                  how or (Use.ELEMENT if p.in_an_element(place) else Use.READ), dropped)
 
     def move(self, held: _State, operand: p.Move, span: Span) -> None:
         place = operand.place
@@ -290,7 +299,7 @@ class _Moves:
             self.parts[local].append(place)
             return
         at = operand.span or span
-        self.used(held, place, at, "taken" if operand.method is None else "receiver")
+        self.used(held, place, at, Use.TAKEN if operand.method is None else Use.RECEIVER)
         marks = held.get(local.index, frozenset({_HELD}))
         if _HELD in marks:
             marks = (marks - {_HELD}) | {self.event(
@@ -318,7 +327,7 @@ class _Moves:
         for each in (place, *targets):
             self.renew(held, each)
         if not isinstance(place, p.Local):
-            self.read(held, place, span, "store")
+            self.read(held, place, span, Use.STORE)
 
     def renew(self, held: _State, place: p.Place) -> None:
         """`place` holds a new value: each `destroy` of it, or of a part of it, ends."""
@@ -370,7 +379,7 @@ class _Moves:
             self.events.append(event)
         return known
 
-    def used(self, held: _State, place: p.Place, span: Span, how: str = "read",
+    def used(self, held: _State, place: p.Place, span: Span, how: Use = Use.READ,
              dropped: bool = False) -> None:
         """A use of `place` at `span`: a fault for the first event of a path that reaches
         it. A drop (`dropped`) meets no `destroy`."""
@@ -393,7 +402,7 @@ class _Moves:
             if event.place is None or not dropped and p.overlaps(event.place, place):
                 yield event
 
-    def fault(self, event: _Event, local: LocalId, span: Span, how: str,
+    def fault(self, event: _Event, local: LocalId, span: Span, how: Use,
               holder: Optional[p.Place] = None) -> None:
         key = (local, span.line, span.col, span.end_line, span.end_col)
         if key in self.seen:
