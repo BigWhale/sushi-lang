@@ -26,14 +26,14 @@ is: the answer can view each inline array of its element type in a source that g
 from __future__ import annotations
 from typing import TYPE_CHECKING, Iterable, Optional, cast
 
-from sushi_lang.semantics.borrowed_return import RECEIVER_POSITION, call_sources, ok_payload
+from sushi_lang.semantics.borrowed_return import (
+    RECEIVER_POSITION, call_sources, points_into, viewed_item)
 from sushi_lang.semantics.method_effects import can_answer_the_payload
 from sushi_lang.semantics.places import Step, is_place_call, slot_receiver, walk_place
 from sushi_lang.semantics.shir import exprs as e
 from sushi_lang.semantics.shir.callee import Builtin, Method
-from sushi_lang.semantics.type_walk import walk_named_types
 from sushi_lang.semantics.typesys import (
-    ArrayType, DynamicArrayType, IteratorType, ReferenceType, Type, deref_type)
+    ArrayType, DynamicArrayType, ReferenceType, Type, deref_type)
 
 from .borrows import BY_ADDRESS
 from .iterators import is_producer, iterator_inputs
@@ -143,23 +143,11 @@ def _by_address(checker: 'BorrowChecker', call: e.Call, position: int) -> bool:
 
 def _can_point_into(checker: 'BorrowChecker', item: Optional[Type],
                     held: Optional[Type]) -> bool:
-    """Can a view of items `item` point into the inline storage of a value of type `held`? A
-    slice has the element type of its array. An adapter changes the item of an iterator, so
-    an iterator (`item` is an `IteratorType`) can walk each inline array."""
-    return any(isinstance(inner, ArrayType)
-               and (isinstance(item, IteratorType)
-                    or checker.types.resolve_named(inner.base_type) == item)
-               for inner in walk_named_types(held, inline_only=True,
-                                             resolve=checker.types.resolve_named))
+    return points_into(item, held, checker.types.resolve_named)
 
 
 def _item_of(checker: 'BorrowChecker', ty: Optional[Type]) -> Optional[Type]:
-    """What a view of type `ty`, or a `Result` with one in its `Ok`, points at: the element of
-    a `T[]`, or the iterator type itself. None for a type that views no inline array."""
-    held = checker.types.resolve_named(ok_payload(ty))
-    if isinstance(held, DynamicArrayType):
-        return checker.types.resolve_named(held.base_type)
-    return held if isinstance(held, IteratorType) else None
+    return viewed_item(ty, checker.types.resolve_named)
 
 
 def _unmarked(value: e.ShirExpr) -> e.ShirExpr:

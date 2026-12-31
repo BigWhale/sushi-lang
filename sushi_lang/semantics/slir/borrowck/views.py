@@ -26,6 +26,7 @@ from sushi_lang.semantics.slir import statements as st
 from sushi_lang.semantics.typesys import BorrowMode
 from sushi_lang.semantics.slir import terminators as tm
 from sushi_lang.semantics.slir.borrowck.liveness import killed_by, live_after, uses
+from sushi_lang.semantics.slir.borrowck.storage import restarts
 from sushi_lang.semantics.slir.borrowck.touches import (
     Touch, address_defs, places_of, through, touches)
 from sushi_lang.semantics.slir.function import SlirBlock, SlirFunction
@@ -72,10 +73,10 @@ def check_views(function: SlirFunction, *,
         for at, stmt in enumerate(block.statements) if isinstance(stmt, st.BeginBorrow)}
     if not begins:
         return aliases
+    blocks = {block.id: block for block in function.blocks}
     views = frozenset(begin.view for begin in begins.values())
     address_locals = frozenset(local for local, _ in defs.values())
     live = live_after(function, views, address_locals)
-    blocks = {block.id: block for block in function.blocks}
     bindings = frozenset(local for local in address_locals
                          if function.locals[local.index].name is not None)
     bound = _bound(function, bindings, begins, every_address, var_changes)
@@ -148,7 +149,21 @@ def check_views(function: SlirFunction, *,
                     faults.append(Fault(CHANGED_WHILE_VIEWED, hit[0], view, hit[1].span, reads))
             worlds = frozenset(_apply(world, node, (block.id.index, index), defs)
                                for world in worlds)
-    return sorted([*_one_fault_each(faults), *aliases], key=lambda fault: _key(fault.change.span))
+    return sorted([*_one_fault_each(faults), *aliases,
+                   *_stored_again(function, blocks, live, frozenset(seen))], key=lambda fault: _key(fault.change.span))
+
+
+def _stored_again(function: SlirFunction, blocks: dict[BlockId, SlirBlock],
+                  live: Callable[[BlockId, int], frozenset[LocalId]],
+                  known: frozenset[LocalId]) -> list[Fault]:
+    """A later round of a loop writes the hidden storage of the array that a slice reads, while
+    a view of an earlier round is live (#1685): the change is the answer that it stores.
+    A view of `known` has a fault already."""
+    return [Fault(CHANGED_WHILE_VIEWED,
+                  Touch(p.Local(again.storage), False, False, again.span, None), again.view,
+                  again.given, _reads_after(blocks, again.block, again.index, again.view))
+            for again in restarts(function)
+            if again.view not in known and again.view in live(again.block, again.index)]
 
 
 def _first_of_its_owner(seen: dict[LocalId, set[p.Place]], view: LocalId,

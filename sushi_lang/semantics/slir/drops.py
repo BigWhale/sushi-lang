@@ -33,7 +33,7 @@ locals.
 from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
-from typing import Sequence
+from typing import Optional, Sequence
 
 from sushi_lang.internals import errors as er
 from sushi_lang.internals.report import Span
@@ -138,9 +138,11 @@ class DropPlacement:
         """A statement, or a part of one: its temporaries die at its end (L12)."""
         self._scopes.append(_Scope(statement=True))
 
-    def declare(self, local: LocalId, owning: bool) -> None:
-        """A local of the newest block. It holds its value: it is live."""
-        blocks = [scope for scope in self._scopes if not scope.statement]
+    def declare(self, local: LocalId, owning: bool, beside: Optional[LocalId] = None) -> None:
+        """A local of the newest block, or of the block that holds `beside`. It holds its
+        value: it is live."""
+        blocks = [scope for scope in self._scopes if not scope.statement
+                  and (beside is None or beside in scope.locals)]
         if not blocks:
             er.raise_internal_error("CE0000", detail="a SLIR local outside every block")
         self._add(blocks[-1], local, owning)
@@ -163,6 +165,10 @@ class DropPlacement:
         if not self._scopes or not self._scopes[-1].statement:
             er.raise_internal_error("CE0000", detail="a SLIR temporary outside every statement")
         self._add(self._scopes[-1], local, owning)
+
+    def is_temporary(self, local: LocalId) -> bool:
+        """Whether the storage of `local` ends with a statement that lowering is in."""
+        return any(scope.statement and local in scope.locals for scope in self._scopes)
 
     def detach(self, local: LocalId) -> None:
         """`local` leaves the newest scope: from here on lowering ends its storage itself

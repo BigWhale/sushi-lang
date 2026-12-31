@@ -383,6 +383,11 @@ class Lowering:
     loops: list[LoopFrame] = field(default_factory=list)
     declared: Optional[LocalId] = None
     holder: Optional[ShirId] = None
+    # The view local that lowering rebinds now: the storage that its new value reads lives in
+    # the block of the local.
+    rebound: Optional[LocalId] = None
+    # The nodes whose temporary a view can hold an address of (`lower_calls.viewed_answer`).
+    viewed: set[ShirId] = field(default_factory=set)
     found_flags: set[ShirLocalId] = field(default_factory=set)
     found_unknown: set[tuple[ShirId, ShirLocalId]] = field(default_factory=set)
     found_loans: set[BackEdgeLoan] = field(default_factory=set)
@@ -658,14 +663,18 @@ class Lowering:
         for root in dict.fromkeys(root_of_move(moved) for moved in moves):
             self.placement.move(root, span)
 
-    def temporary(self, value: Value, ty: Type, span: Span, held: bool = False) -> LocalId:
+    def temporary(self, value: Value, ty: Type, span: Span, held: bool = False,
+                  beside: Optional[LocalId] = None) -> LocalId:
         """A new temporary of the statement that holds `value`, or with `held` a hidden
-        owner local of the block. A view goes into a view local, in a region over its owners;
+        owner local of the block (of the block that holds `beside`). A view goes into a view local, in a region over its owners;
         the region of the view of a call that changes a source starts after the call."""
         view = isinstance(value, ViewValue)
         ident = self.new_local(ty, None, None, view)
-        (self.placement.declare if held else self.placement.temporary)(
-            ident, self.owns(ty) and not view)
+        owning = self.owns(ty) and not view
+        if held:
+            self.placement.declare(ident, owning, beside)
+        else:
+            self.placement.temporary(ident, owning)
         self.emit([st.StorageLive(ident, span)])
         if isinstance(value, ViewValue) and views.changes_a_source(value.value):
             self.write(p.Local(ident), value, span)
@@ -749,6 +758,10 @@ class Lowering:
             dispatch.unhandled(STAGE, expr)
         return arm(self, expr)
 
+    def new_value(self, expr: e.ShirExpr) -> Value:
+        """The value of `expr` for a temporary of its own."""
+        return calls.viewed_answer(self, expr) if expr.shir_id in self.viewed else self.value(expr)
+
     def operand(self, expr: e.ShirExpr, *, in_place: bool = False) -> p.Operand:
         """The operand of `expr`, from its `Ownership` row and its shape (ir.md 7.9). A
         literal and a name of a constant are a constant with any other row: an `adopt` of a
@@ -783,7 +796,7 @@ class Lowering:
             return p.Const(k.of_literal(literal, self.typeck, expr))
         if isinstance(expr, e.ConstRef):
             return p.Const(self.constant(expr))
-        temp = self.temporary(self.value(expr), self.type_of(expr), expr.loc,
+        temp = self.temporary(self.new_value(expr), self.type_of(expr), expr.loc,
                               held=expr.shir_id == self.holder)
         moves = row is Ownership.ADOPT and not self.locals[temp.index].view
         return p.Move(p.Local(temp)) if moves else p.Copy(p.Local(temp))

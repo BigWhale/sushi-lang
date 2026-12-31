@@ -1,0 +1,98 @@
+# The storage that a slice of a `peek` answer reads lives as long as the view, in each form: a
+# `let`, a slice of a slice, a field of the answer, an argument, a rebind in an inner block and in
+# a loop, an array whose elements own, a receiver that is an answer (#1685).
+# EXPECT_NO_LEAKS
+# EXPECT_STDOUT_EXACT: "1792\n20 30\n20 30\n20 30\n20 30\n20 30\n20 30\n30 40\n20 40\n40 1\nzz\nb2 c3\nc3 d4\n30\n"
+struct Grid:
+    i32[4] cells
+    string name
+
+struct Words:
+    string[4] cells
+
+fn row(peek Grid g) peek i32[4]:
+    return g.cells
+
+fn same(peek Grid g) peek Grid:
+    return g
+
+fn words(peek Words w) peek string[4]:
+    return w.cells
+
+fn mid(i32[] v) peek i32[]:
+    return v[1..3]
+
+extend Grid middle(peek self) peek i32[]:
+    return self.cells[1..3]
+
+extend i32[4] end(peek self) peek i32[]:
+    return self[2..4]
+
+fn use_stack() i32:
+    let i32[256] z = [7; 256]
+    let i32 sum = 0
+    foreach(i in 0..256):
+        sum := sum + z[i]
+    return sum
+
+fn show(i32[] v) ~:
+    println("{v[0]} {v[1]}")
+
+fn inner_block(peek Grid g, bool twice) ~:
+    let i32[] v = g.cells[0..2]
+    if (twice):
+        let i32 unused = 5
+        v := row(peek g)[1..3]
+        if (unused == 5):
+            v := row(peek g)[1..=3]
+    let i32[4] other = [0; 4]
+    println("{v[0]} {v[2] + other[0]}")
+
+fn in_a_loop(peek Grid g) ~:
+    let i32[] v = g.cells[0..4]
+    while (v.len() > 1):
+        v := row(peek g)[4 - v.len() + 1..4]
+    println("{v[0]} {v.len()}")
+
+fn bound_of_the_old_value(peek Grid g) ~:
+    let i32[] v = row(peek g)[0..3]
+    foreach(_ in 0..3):
+        v := row(peek g)[v[0] / 10..4]
+        if (v.len() == 1):
+            break
+    println(v[0] - 10)
+
+fn owning(peek Words w) ~:
+    let string[] v = words(peek w)[1..3]
+    println("z".concat("z"))
+    println("{v[0]} {v[1]}")
+    foreach(i in 0..3):
+        v := words(peek w)[i..4]
+    println("{v[0]} {v[1]}")
+
+fn main() i32:
+    let Grid g = Grid([10, 20, 30, 40], "n".concat(""))
+    let Words w = Words(["a".concat("1"), "b".concat("2"), "c".concat("3"), "d".concat("4")])
+    let i32[] a = row(peek g)[1..3]
+    let i32[] b = row(peek g)[0..4][1..3]
+    let i32[] c = same(peek g).cells[1..3]
+    let i32[] d = mid(row(peek g)[0..4])
+    let i32[] e = g.cells[0..1]
+    e := row(peek g)[1..3]
+    let i32[] m = same(peek g).middle()
+    let i32[] n = g.cells[0..1]
+    foreach(_ in 0..2):
+        n := row(peek g).end()
+    println(use_stack())
+    show(a)
+    show(b)
+    show(c)
+    show(d)
+    show(e)
+    show(m)
+    show(n)
+    inner_block(peek g, true)
+    in_a_loop(peek g)
+    owning(peek w)
+    bound_of_the_old_value(peek g)
+    return 0

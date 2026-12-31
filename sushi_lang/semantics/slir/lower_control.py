@@ -555,13 +555,14 @@ def learn_back_edges(low: Lowering, stmt: s.Loop | s.Expand,
                      back_edges: Sequence[FlowState]) -> None:
     """Record what the back edges of a loop bring to its header (`header_state`) and the
     header does not know: another state of a local, and a loan of a view that the loop
-    rebinds. A temporary has no source name, so no statement changes it: its loan stays out."""
+    rebinds. A temporary has no source name, so no statement changes it: its loan stays out. A
+    view with no source name is written before each read, so it stays out too."""
     among, at_header = header
     learn(low, at_header.changed_by(back_edges, among), stmt.loc, stmt.shir_id)
     for view, place in at_header.loans_added_by(back_edges):
         root = p.root_of(place)
         owner = low.shir_of.get(root.id) if isinstance(root, p.Local) else None
-        if isinstance(root, p.Local) and owner is None:
+        if isinstance(root, p.Local) and owner is None or view not in low.shir_of:
             continue
         low.found_loans.add(BackEdgeLoan(
             stmt.shir_id, low.shir_of[view], owner,

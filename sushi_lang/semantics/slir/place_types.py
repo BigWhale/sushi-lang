@@ -1,7 +1,7 @@
 """The type of a SLIR place, and what the drop of a value of that type runs."""
 from __future__ import annotations
 
-from typing import AbstractSet, Callable, Optional
+from typing import TYPE_CHECKING, AbstractSet, Callable, Optional, TypeAlias
 
 from sushi_lang.semantics.slir import places as p
 from sushi_lang.semantics.slir.function import SlirFunction
@@ -9,8 +9,23 @@ from sushi_lang.semantics.typesys import (
     ArrayType, DynamicArrayType, EnumType, PointerType, ReferenceType, StructType, Type,
     deref_type)
 
+if TYPE_CHECKING:
+    from sushi_lang.semantics.slir.lower import Lowering
 
-def type_of_place(function: SlirFunction, place: p.Place) -> Optional[Type]:
+#: What holds the locals of a place: a finished function, or the lowering of one.
+HasLocals: TypeAlias = "SlirFunction | Lowering"
+
+
+def is_inline(function: HasLocals, place: p.Place) -> bool:
+    """Whether `place` is in the storage of its root local: each step is a field, a payload,
+    or an element of a fixed array."""
+    return isinstance(p.root_of(place), p.Local) and all(
+        isinstance(type_of_place(function, each.base), ArrayType)
+        if isinstance(each, p.Index) else not isinstance(each, p.Deref)
+        for each in p.with_bases(place))
+
+
+def type_of_place(function: HasLocals, place: p.Place) -> Optional[Type]:
     """The type of each kind of place: a local, a `var`, a field or a captured value, an
     element of an array, the payload of a variant, and the value behind a pointer, a
     reference or an address local (whose type is the type of its place), also a part of
