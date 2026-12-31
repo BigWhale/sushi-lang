@@ -4179,7 +4179,7 @@ error = "starts_x_changes/test_err_mx_s15_c4.sushi"
 success = "starts_x_changes/test_mx_s15_c4.sushi"
 expect = "CE2412"
 reason = ""
-ruling = "liveness on SLIR"
+ruling = ""
 note = "a whole `peek names` argument is taken at the call, after the call of pop() returned, so f(peek names, names.pop().is_some()) is legal; the error program views a part, f(names[0], ...), as S7xC4"
 
 [[cell]]

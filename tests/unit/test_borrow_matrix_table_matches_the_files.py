@@ -2,7 +2,8 @@
 (tests/borrow/matrix/README).
 
 Each program that `ROWS.toml` names exists, each fixture has a cell, and the codes of a cell
-are the codes that its error program expects. A cell states only what is true of the
+are the codes that its error program expects. The header of a fixture names the cells that
+name the file. A cell states only what is true of the
 language, so its fields are a closed set. One program is one file: two cells with the same
 program name the same file.
 """
@@ -20,6 +21,7 @@ _REQUIRED_FIELDS = {"id", "lists", "error", "success", "expect", "reason", "ruli
 _OPTIONAL_FIELDS = {"also"}
 
 _EXACT_LINE = re.compile(r"^# EXPECT_ERROR_CODES_EXACT:(.*)$", re.MULTILINE)
+_CELL_LINE = re.compile(r"^# (?:Matrix|Also matrix) cell (\w+)([.,])", re.MULTILINE)
 
 
 def _programs(cell: dict) -> list[str]:
@@ -28,7 +30,7 @@ def _programs(cell: dict) -> list[str]:
 
 def _fixtures() -> list[str]:
     return sorted(path.relative_to(_MATRIX).as_posix()
-                  for path in _MATRIX.rglob("test_*.sushi"))
+                  for path in _MATRIX.rglob("*.sushi"))
 
 
 def _text(path: str) -> str:
@@ -46,8 +48,8 @@ def _expected_codes(path: str) -> Counter[str]:
 
 
 def _program_text(path: str) -> str:
-    return "\n".join(line for line in _text(path).splitlines()
-                     if not line.startswith("#")).strip()
+    lines = (line.rstrip() for line in _text(path).splitlines())
+    return "\n".join(line for line in lines if line and not line.lstrip().startswith("#"))
 
 
 def test_the_table_and_the_fixtures_are_read():
@@ -79,6 +81,23 @@ def test_each_fixture_has_a_cell():
     named = {path for cell in _CELLS for path in _programs(cell)}
     unnamed = [path for path in _fixtures() if path not in named]
     assert not unnamed, f"fixtures that no cell names: {unnamed}"
+
+
+def test_the_header_of_a_fixture_names_its_cells():
+    """The id of a cell ends with a full stop in the header of its error or success program,
+    and with a comma, before the words of the variant, in the header of an `also` program."""
+    named = defaultdict(list)
+    for cell in _CELLS:
+        for path in filter(None, (cell["error"], cell["success"])):
+            named[path].append((cell["id"], "."))
+        for path in cell.get("also", []):
+            named[path].append((cell["id"], ","))
+    wrong = []
+    for path in _fixtures():
+        header = _CELL_LINE.findall(_text(path))
+        if sorted(header) != sorted(named[path]):
+            wrong.append(f"{path}: the header names {header}, the table {named[path]}")
+    assert not wrong, "\n".join(wrong)
 
 
 def test_the_codes_of_a_cell_are_the_codes_of_its_error_program():
