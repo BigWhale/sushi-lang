@@ -113,8 +113,15 @@ or the reverse, is **[CE2407](../error-catalog.md#ce2407)** — the two codes `a
 here at the binding instead of the statement. For these two rules a binding holds its owner
 to the end of its block, also after its last use; a change of its owner on any path ends it
 before that, because a later use of the binding is CE2412. A `poke` argument of a call meets a live
-binding only. `check_let_reference` in `passes/borrow/references.py` states the facts of the
-binding, and `_second_reference` in `slir/borrowck/views.py` is the one check.
+binding only. Two `peek` references share. A reference that reaches its place through the live
+reference, also through a view, is derived from it, and is no second reference. A new reference has
+one error: a live reference is reported before a binding after its last use, and a reference that
+was refused holds no borrow. When the statement of the second reference also changes the live one,
+the change (CE2412) is the one error (#1640). A binding is held when a path begins it and no path
+ends it. Each statement that touches a place of its loans ends it, also a write that frees nothing,
+but not a write through the binding (`_bound`). `check_let_reference` in
+`passes/borrow/references.py` states the facts of the binding, and
+`_second_reference` in `slir/borrowck/views.py` is the one check.
 
 **4 — the pattern value binding** is compiled as a copy of the payload, so a write through
 it could never reach the owner. The copy is SHALLOW: it holds the owner's descriptor and

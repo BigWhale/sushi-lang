@@ -1713,7 +1713,9 @@ In a `foreach`, the item of each round is a new value, so no fact about it cross
 edge (`FlowFacts.without`). A change of what the walk reads is the check of a view on SLIR,
 with a note at the walk. The
 facts that go round are `owns_no_heap` and the views of the frame; the moves are not facts of
-the pass (rule 7).
+the pass (rule 7). `owns_no_heap` grants a permission, so a join takes the INTERSECTION: the fact
+is true after the join only when it is true on every path. An intersection has no empty identity,
+so `FlowFacts.join` reads the list of the paths that reach the join.
 
 7. **The pass gives no error for a use after a move**
 

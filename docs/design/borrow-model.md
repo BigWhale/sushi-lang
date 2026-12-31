@@ -680,7 +680,19 @@ Two rulings decide what a view reads:
 - **R5: each view is exact to the part that it reads.** A change of another field does not
   end it. Two elements of one array still overlap, because two indexes can name one slot.
 
-One function answers what a value reads: `loans_of`, in `semantics/passes/borrow/loans.py`.
+One function answers what a value reads: `loans_of`, in `semantics/passes/borrow/loans.py`. It has
+one arm for each class of expression:
+
+| value | loans |
+|---|---|
+| a name | the name at the whole place, and the owners of the name that its kind lends (`KindRow.lends_its_owners`); a name that holds a lent iterator gives what the iterator borrows |
+| a field, an element, a slice, a `??`, a `nom` take | the loans of the root of the place, with the steps of the place |
+| a call with a `peek` return | the loans of its sources |
+| a call whose answer is a view of its receiver | the loans of the receiver |
+| a lent iterator | the loans of its inputs |
+| a literal, a constant | none: the program keeps the storage |
+| any other value | a temporary, which is freed at the end of its statement |
+
 One function writes the set of a binding: `record_loans`, in
 `semantics/passes/borrow/state.py`. The check of a view on SLIR reads it as the loans of the
 view (`slir/borrowck/`), and it is the one check of the order: a change of an owner before a

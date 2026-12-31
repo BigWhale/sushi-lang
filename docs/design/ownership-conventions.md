@@ -236,6 +236,13 @@ It is a **relational** error, so it carries a second location per the tier-3 rul
 the use, and the binding site it borrows from (or the owner's declaration, for a direct read like
 `h.inner`). Rendering it with one location is a bug.
 
+**The help names only an escape that compiles** (`escape_help`, `passes/borrow/diagnostics.py`).
+A type that declares or holds a resource has no clone ([CE2431](../error-catalog.md#ce2431)), so
+its second owner is `.share()`, when the type has a `share` with no argument that answers the same
+type. A type parameter has a clone only when a constraint promises `Clone`
+([CE4018](../error-catalog.md#ce4018)), so the help names that constraint. A `nom` parameter is no
+escape for a write through a pattern binding. The help of a refused write follows the same rule.
+
 **Mutating through a binding needs no new code for the `peek`/`poke`-parameter case.** A
 reference parameter is read-only/exclusive per the ordinary borrow rules, so a write through a
 `peek` one is **[CE2408](../error-catalog.md#ce2408)** ("cannot modify through peek reference"). The rule is total: the same
