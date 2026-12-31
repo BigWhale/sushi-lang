@@ -5,7 +5,7 @@ a loan of a view overlaps (`touches.py`), while a later read of the view can com
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Callable, Iterable, Mapping, Optional
+from typing import Callable, Iterable, Mapping, Optional, TypeVar
 
 from sushi_lang.internals import errors as er
 from sushi_lang.internals.report import Span
@@ -18,7 +18,7 @@ from sushi_lang.semantics.typesys import BorrowMode
 from sushi_lang.semantics.slir import terminators as tm
 from sushi_lang.semantics.slir.borrowck.storage import restarts
 from sushi_lang.semantics.slir.borrowck.touches import (
-    Touch, address_defs, places_of, through, touches)
+    Touch, VarChanges, address_defs, places_of, through, touches)
 from sushi_lang.semantics.slir.function import SlirBlock, SlirFunction
 from sushi_lang.semantics.slir.ids import BlockId, LocalId
 from sushi_lang.semantics.slir.liveness import killed_by, live_after, uses
@@ -48,11 +48,8 @@ class Fault:
     reads: tuple[Span, ...]
 
 
-def check_views(function: SlirFunction, *,
-                var_changes: Callable[[st.SlirStatement],
-                                       tuple[tuple[p.Place, bool], ...]],
-                owns: Optional[Callable[[p.Place], bool]] = None
-                ) -> list[Fault]:
+def check_views(function: SlirFunction, *, var_changes: VarChanges,
+                owns: Optional[Callable[[p.Place], bool]] = None) -> list[Fault]:
     """Each fault of `function`, in the order of its blocks and statements. `owns` says
     whether the value of a place owns storage; with none, each place owns."""
     defs = address_defs(function)
@@ -63,96 +60,166 @@ def check_views(function: SlirFunction, *,
         for at, stmt in enumerate(block.statements) if isinstance(stmt, st.BeginBorrow)}
     if not begins:
         return aliases
-    blocks = {block.id: block for block in function.blocks}
-    views = frozenset(begin.view for begin in begins.values())
-    address_locals = frozenset(local for local, _ in defs.values())
-    live = live_after(function, views, address_locals)
-    bindings = frozenset(local for local in address_locals
-                         if function.locals[local.index].name is not None)
-    bound = _bound(function, bindings, begins, every_address, var_changes)
-    at_top = _worlds_at_top(function, defs)
-    faults: list[Fault] = []
-    seen: dict[LocalId, set[p.Place]] = {}
-    reported: set[LocalId] = set()
-    readers = _Readers.in_function(begins, every_address)
+    check = _ViewCheck.of(function, defs, every_address, begins, var_changes, owns)
+    check.run()
+    return sorted([*_one_fault_each(check.faults), *aliases,
+                   *_stored_again(function, check.blocks, check.live, frozenset(check.seen))],
+                  key=lambda fault: _key(fault.change.span))
 
-    def can_fault(node: st.SlirStatement | tm.SlirTerminator, at: _At) -> bool:
+
+@dataclass(frozen=True, slots=True)
+class _Moment:
+    """One node in one world: what it changes (`changes`), the region of a `poke` reference
+    that it begins (`taken`), its writes through an address local (`written`), the locals that
+    its callee reads (`during`), and the live views after it (`live`)."""
+    node: st.SlirStatement | tm.SlirTerminator
+    block: BlockId
+    index: int
+    path: _Path
+    changes: list[Touch]
+    taken: list[Touch]
+    written: _Written
+    during: frozenset[LocalId]
+    live: frozenset[LocalId]
+
+
+@dataclass(slots=True)
+class _ViewCheck:
+    """The check of the views of one function. `run` fills `faults`; `seen` holds the owners
+    that the faults of each view name, and `reported` the refused second references."""
+    function: SlirFunction
+    defs: _Defs
+    every_address: dict[LocalId, tuple[p.Place, ...]]
+    begins: dict[_At, st.BeginBorrow]
+    var_changes: VarChanges
+    owns: Optional[Callable[[p.Place], bool]]
+    blocks: dict[BlockId, SlirBlock]
+    address_locals: frozenset[LocalId]
+    #: The reference bindings: the address locals that have a name.
+    bindings: frozenset[LocalId]
+    live: Callable[[BlockId, int], frozenset[LocalId]]
+    bound: Callable[[BlockId, int], frozenset[LocalId]]
+    readers: _Readers
+    faults: list[Fault] = field(default_factory=list)
+    seen: dict[LocalId, set[p.Place]] = field(default_factory=dict)
+    reported: set[LocalId] = field(default_factory=set)
+
+    @staticmethod
+    def of(function: SlirFunction, defs: _Defs,
+           every_address: dict[LocalId, tuple[p.Place, ...]],
+           begins: dict[_At, st.BeginBorrow], var_changes: VarChanges,
+           owns: Optional[Callable[[p.Place], bool]]) -> _ViewCheck:
+        address_locals = frozenset(local for local, _ in defs.values())
+        bindings = frozenset(local for local in address_locals
+                             if function.locals[local.index].name is not None)
+        return _ViewCheck(
+            function, defs, every_address, begins, var_changes, owns,
+            blocks={block.id: block for block in function.blocks},
+            address_locals=address_locals, bindings=bindings,
+            live=live_after(function, frozenset(begin.view for begin in begins.values()),
+                            address_locals),
+            bound=_bound(function, bindings, begins, every_address, var_changes),
+            readers=_Readers.in_function(begins, every_address))
+
+    def run(self) -> None:
+        at_top = _worlds_at_top(self.function, self.defs)
+        for block in self.function.blocks:
+            if block.id not in at_top:
+                continue
+            paths = [_Path.of(world, self.begins, self.defs, self.every_address)
+                     for world in at_top[block.id]]
+            for index, node in enumerate([*block.statements, block.terminator]):
+                if self.can_fault(node, block.id, index):
+                    for path in _distinct(paths):
+                        self.at(node, block.id, index, path)
+                for path in paths:
+                    path.step(node, (block.id.index, index))
+
+    def can_fault(self, node: st.SlirStatement | tm.SlirTerminator, block: BlockId,
+                  index: int) -> bool:
         """Whether `node` can make a fault on some path: a reference begins, or the node
         changes a place that a view reads, and the node or a later read reads the view."""
         if isinstance(node, st.BeginBorrow):
-            return node.view in address_locals
-        changes = list(touches(node, addresses=every_address, var_changes=var_changes))
-        viewers = readers.of(changes)
+            return node.view in self.address_locals
+        viewers = self.readers.of(list(touches(
+            node, addresses=self.every_address, var_changes=self.var_changes)))
         return bool(viewers) and not viewers.isdisjoint(_used_views(
-            node, live(BlockId(at[0]), at[1]), _through_the_view(node, every_address)))
+            node, self.live(block, index), _through_the_view(node, self.every_address)))
 
-    for block in function.blocks:
-        if block.id not in at_top:
-            continue
-        paths = [_Path.of(world, begins, defs, every_address) for world in at_top[block.id]]
-        nodes = [*block.statements, block.terminator]
-        for index, node in enumerate(nodes):
-            for path in _distinct(paths) if can_fault(node, (block.id.index, index)) else ():
-                addresses = path.addresses
-                changes = list(touches(node, addresses=addresses, var_changes=var_changes))
-                second: list[Fault] = []
-                if isinstance(node, st.BeginBorrow) and node.view in address_locals:
-                    second = _second_reference(
-                        node, path, address_locals, live(block.id, index),
-                        (bound(block.id, index) if node.view in bindings else frozenset()),
-                        seen, frozenset(reported))
-                    if second:
-                        reported.add(node.view)
-                    faults.extend(second)
-                taken = [] if second else _taken_by_a_writer(node, address_locals, addresses,
-                                                             owns)
-                if not changes and not taken:
-                    continue
-                during = _read_by_the_callee(node)
-                live_here = live(block.id, index)
-                written = _through_the_view(node, addresses)
-                viewers = readers.of([*changes, *taken])
-                for view in path.open_views(viewers & _used_views(node, live_here, written)):
-                    regions = path.regions(view)
-                    if view in seen and not any(change.is_move for change in changes):
-                        continue
-                    every = changes if view in address_locals or view == getattr(
-                        node, "view", None) else [*changes, *taken]
-                    mine = _without(every, [
-                        place for other in sorted(reported - {view})
-                        for place in _own_writes(written, other) or ()])
-                    own = _own_writes(written, view)
-                    if own is not None:
-                        found = [change for change in _without(mine, own)
-                                 if change.frees or change.is_move]
-                    elif killed_by(node) == view and view not in during:
-                        continue
-                    elif view in live_here and killed_by(node) != view:
-                        found = mine
-                    elif view in during:
-                        found = [change for change in mine if change.frees or change.is_move]
-                    else:
-                        continue
-                    if not found:
-                        continue
-                    spine = all(begins[at].spine for at in regions)
-                    if spine:
-                        found = [] if _keeps_the_storage(node) else [
-                            change for change in found if change.frees or change.is_move]
-                    hit = _first_hit(found, [begins[at] for at in sorted(regions)], path,
-                                     spine)
-                    if hit is None or not _first_of_its_owner(seen, view, hit[0]):
-                        continue
-                    reads = _reads_after(blocks, block.id, index, view)
-                    if view in during or own is not None:
-                        reads = tuple(sorted([node.span, *(read for read in reads
-                                                           if read != node.span)], key=_key))
-                    faults.append(Fault(CHANGED_WHILE_VIEWED, hit[0], view, hit[1].span, reads))
-            for path in paths:
-                path.step(node, (block.id.index, index))
-    return sorted([*_one_fault_each(faults), *aliases,
-                   *_stored_again(function, blocks, live, frozenset(seen))],
-                  key=lambda fault: _key(fault.change.span))
+    def at(self, node: st.SlirStatement | tm.SlirTerminator, block: BlockId, index: int,
+           path: _Path) -> None:
+        """The faults of `node` in the world of `path`: a second reference that begins, and a
+        change under each view that is read after it."""
+        changes = list(touches(node, addresses=path.addresses, var_changes=self.var_changes))
+        second = self.second_reference(node, block, index, path)
+        taken = [] if second else _taken_by_a_writer(node, self.address_locals, path.addresses,
+                                                     self.owns)
+        if not changes and not taken:
+            return
+        moment = _Moment(node, block, index, path, changes, taken,
+                         _through_the_view(node, path.addresses), _read_by_the_callee(node),
+                         self.live(block, index))
+        viewers = self.readers.of([*changes, *taken])
+        for view in path.open_views(viewers & _used_views(node, moment.live, moment.written)):
+            if view in self.seen and not any(change.is_move for change in changes):
+                continue
+            found = self.changes_of(view, moment)
+            fault = self.fault_of(view, found, moment) if found else None
+            if fault is not None:
+                self.faults.append(fault)
+
+    def second_reference(self, node: st.SlirStatement | tm.SlirTerminator, block: BlockId,
+                         index: int, path: _Path) -> bool:
+        """Whether `node` begins a second reference of a storage (`_second_reference`). Its
+        fault goes on the list."""
+        if not isinstance(node, st.BeginBorrow) or node.view not in self.address_locals:
+            return False
+        found = _second_reference(
+            node, path, self.address_locals, self.live(block, index),
+            self.bound(block, index) if node.view in self.bindings else frozenset(),
+            self.seen, frozenset(self.reported))
+        if found:
+            self.reported.add(node.view)
+        self.faults.extend(found)
+        return bool(found)
+
+    def changes_of(self, view: LocalId, at: _Moment) -> list[Touch]:
+        """The changes of `at` that `view` meets. A change through the view itself is a use of
+        it, and so is a change through a refused second reference. While the callee reads the
+        view, or a part of it changes through the view, only a change that frees or moves
+        storage counts."""
+        every = (at.changes if view in self.address_locals
+                 or view == getattr(at.node, "view", None) else [*at.changes, *at.taken])
+        mine = _without(every, [
+            place for other in sorted(self.reported - {view})
+            for place in _own_writes(at.written, other) or ()])
+        own = _own_writes(at.written, view)
+        if own is not None:
+            return _freed_or_moved(_without(mine, own))
+        if view in at.live and killed_by(at.node) != view:
+            return mine
+        return _freed_or_moved(mine) if view in at.during else []
+
+    def fault_of(self, view: LocalId, found: list[Touch], at: _Moment) -> Optional[Fault]:
+        """The fault of `view` for the first change of `found` that reaches one of its loans,
+        or None. The call that makes the change is a read of the view too, when its callee
+        reads the view or writes through it."""
+        begins = [self.begins[each] for each in sorted(at.path.regions(view))]
+        spine = all(begin.spine for begin in begins)
+        if spine:
+            found = [] if _keeps_the_storage(at.node) else _freed_or_moved(found)
+        hit = _first_hit(found, begins, at.path, spine)
+        if hit is None or not _first_of_its_owner(self.seen, view, hit[0]):
+            return None
+        reads = _reads_after(self.blocks, at.block, at.index, view)
+        if view in at.during or _own_writes(at.written, view) is not None:
+            reads = tuple(sorted([at.node.span, *(read for read in reads
+                                                  if read != at.node.span)], key=_key))
+        return Fault(CHANGED_WHILE_VIEWED, hit[0], view, hit[1].span, reads)
+
+
+def _freed_or_moved(changes: list[Touch]) -> list[Touch]:
+    return [change for change in changes if change.frees or change.is_move]
 
 
 def _stored_again(function: SlirFunction, blocks: dict[BlockId, SlirBlock],
@@ -246,82 +313,121 @@ def _second_reference(node: st.BeginBorrow, path: _Path, address_locals: frozens
 
 def _bound(function: SlirFunction, bindings: frozenset[LocalId],
            begins: dict[_At, st.BeginBorrow], addresses: dict[LocalId, tuple[p.Place, ...]],
-           var_changes: Callable[[st.SlirStatement], tuple[tuple[p.Place, bool], ...]]
-           ) -> Callable[[BlockId, int], frozenset[LocalId]]:
+           var_changes: VarChanges) -> Callable[[BlockId, int], frozenset[LocalId]]:
     """The reference bindings that are still bound before the node `index` of a block, also
     after their last use (docs/design/borrowing.md 3b). It is a forward dataflow of two sets,
     `begun` and `ended`, each met by union: a binding is bound when a path begins it and no path
     ends it."""
     if not bindings:
         return lambda _ident, _index: frozenset()
-    loans: dict[LocalId, list[p.Place]] = {}
-    by_root: dict[p.Place, set[LocalId]] = {}
-    for begin in begins.values():
-        if begin.view in bindings:
-            found = [each for loan in begin.loans
-                     for each in _closure(loan, addresses, lambda _: ())]
-            loans.setdefault(begin.view, []).extend(found)
-            for each in found:
-                by_root.setdefault(_blind(p.root_of(each)), set()).add(begin.view)
-
-    def step(node: st.SlirStatement | tm.SlirTerminator, begun: set[LocalId],
-             ended: set[LocalId]) -> None:
-        if isinstance(node, (st.StorageLive, st.StorageDead)):
-            begun.discard(node.local)
-            ended.discard(node.local)
-            return
-        bound = begun - ended
-        if bound:
-            changes = list(touches(node, addresses=addresses, var_changes=var_changes))
-            reached = bound.intersection(set().union(*(
-                by_root.get(_blind(p.root_of(change.place)), ()) for change in changes)))
-            written = _through_the_view(node, addresses) if reached else []
-            for binding in reached:
-                own = _own_writes(written, binding)
-                if any(same_storage(change.place, loan)
-                       for change in (_without(changes, own) if own else changes)
-                       for loan in loans.get(binding, ())):
-                    ended.add(binding)
-        if isinstance(node, st.BeginBorrow) and node.view in bindings:
-            begun.add(node.view)
-            ended.discard(node.view)
-
-    _Facts = tuple[frozenset[LocalId], frozenset[LocalId]]
+    loans = _LoansOfBindings.of(bindings, begins, addresses, var_changes)
     blocks = {block.id: block for block in function.blocks}
-    at_top: dict[BlockId, _Facts] = {function.entry: (frozenset(), frozenset())}
-    work = [function.entry]
-    while work:
-        block = blocks[work.pop()]
-        begun, ended = set(at_top[block.id][0]), set(at_top[block.id][1])
+    nothing_yet: _BoundFacts = (frozenset(), frozenset())
+
+    def after(block: SlirBlock, facts: _BoundFacts) -> _BoundFacts:
+        begun, ended = set(facts[0]), set(facts[1])
         for node in [*block.statements, block.terminator]:
-            step(node, begun, ended)
-        for target in successors(block.terminator):
-            known = at_top.get(target)
-            met = ((frozenset(begun), frozenset(ended)) if known is None
-                   else (known[0] | begun, known[1] | ended))
-            if met != known:
-                at_top[target] = met
-                work.append(target)
+            loans.step(node, begun, ended)
+        return frozenset(begun), frozenset(ended)
+
+    at_top = forward(function, nothing_yet, after,
+                     lambda one, other: (one[0] | other[0], one[1] | other[1]))
     before: dict[BlockId, list[frozenset[LocalId]]] = {}
 
     def answer(ident: BlockId, index: int) -> frozenset[LocalId]:
         if ident not in before:
-            top = at_top.get(ident, (frozenset(), frozenset()))
+            top = at_top.get(ident, nothing_yet)
             begun, ended = set(top[0]), set(top[1])
             found = []
             for node in [*blocks[ident].statements, blocks[ident].terminator]:
                 found.append(frozenset(begun - ended))
-                step(node, begun, ended)
+                loans.step(node, begun, ended)
             before[ident] = found
         return before[ident][index]
 
     return answer
 
 
+#: The bindings that a path began, and the bindings that a path ended.
+_BoundFacts = tuple[frozenset[LocalId], frozenset[LocalId]]
+
+
+@dataclass(frozen=True, slots=True)
+class _LoansOfBindings:
+    """The loans of each reference binding, and the bindings with a loan of each root."""
+    bindings: frozenset[LocalId]
+    addresses: dict[LocalId, tuple[p.Place, ...]]
+    var_changes: VarChanges
+    loans: dict[LocalId, list[p.Place]]
+    by_root: dict[p.Place, set[LocalId]]
+
+    @staticmethod
+    def of(bindings: frozenset[LocalId], begins: dict[_At, st.BeginBorrow],
+           addresses: dict[LocalId, tuple[p.Place, ...]],
+           var_changes: VarChanges) -> _LoansOfBindings:
+        loans: dict[LocalId, list[p.Place]] = {}
+        by_root: dict[p.Place, set[LocalId]] = {}
+        for begin in begins.values():
+            if begin.view in bindings:
+                found = [each for loan in begin.loans
+                         for each in _closure(loan, addresses, lambda _: ())]
+                loans.setdefault(begin.view, []).extend(found)
+                for each in found:
+                    by_root.setdefault(_blind(p.root_of(each)), set()).add(begin.view)
+        return _LoansOfBindings(bindings, addresses, var_changes, loans, by_root)
+
+    def step(self, node: st.SlirStatement | tm.SlirTerminator, begun: set[LocalId],
+             ended: set[LocalId]) -> None:
+        """Give `begun` and `ended` the facts after `node`: a change of the storage of a binding
+        that is not a write through it ends the binding."""
+        if isinstance(node, (st.StorageLive, st.StorageDead)):
+            begun.discard(node.local)
+            ended.discard(node.local)
+            return
+        ended |= self.changed(node, begun - ended)
+        if isinstance(node, st.BeginBorrow) and node.view in self.bindings:
+            begun.add(node.view)
+            ended.discard(node.view)
+
+    def changed(self, node: st.SlirStatement | tm.SlirTerminator,
+                bound: set[LocalId]) -> set[LocalId]:
+        """The bindings of `bound` whose storage `node` changes by another way."""
+        if not bound:
+            return set()
+        changes = list(touches(node, addresses=self.addresses, var_changes=self.var_changes))
+        reached = bound.intersection(set().union(*(
+            self.by_root.get(_blind(p.root_of(change.place)), ()) for change in changes)))
+        written = _through_the_view(node, self.addresses) if reached else []
+        return {binding for binding in reached if any(
+            same_storage(change.place, loan)
+            for change in _without(changes, _own_writes(written, binding) or [])
+            for loan in self.loans.get(binding, ()))}
+
+
+_Fact = TypeVar("_Fact")
+
+
+def forward(function: SlirFunction, entry: _Fact, step: Callable[[SlirBlock, _Fact], _Fact],
+            meet: Callable[[_Fact, _Fact], _Fact]) -> dict[BlockId, _Fact]:
+    """The fact at the top of each block that a path reaches. `entry` is the fact at the top of
+    the entry block, `step` gives the fact after a block, and `meet` joins two paths."""
+    blocks = {block.id: block for block in function.blocks}
+    at_top = {function.entry: entry}
+    work = [function.entry]
+    while work:
+        block = blocks[work.pop()]
+        after = step(block, at_top[block.id])
+        for target in successors(block.terminator):
+            known = at_top.get(target)
+            met = after if known is None else meet(known, after)
+            if met != known:
+                at_top[target] = met
+                work.append(target)
+    return at_top
+
+
 def _changed_while_taken(function: SlirFunction, addresses: dict[LocalId, tuple[p.Place, ...]],
-                         var_changes: Callable[[st.SlirStatement],
-                                               tuple[tuple[p.Place, bool], ...]]
-                         ) -> list[Fault]:
+                         var_changes: VarChanges) -> list[Fault]:
     """A call that takes a `var` by address, or an owning `var` where it is, while its body
     changes the `var` by its name. One fault for each call, with no view: the argument is the
     view."""
