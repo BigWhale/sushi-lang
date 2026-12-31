@@ -24,10 +24,11 @@ from sushi_lang.semantics.generics.perk_copies import template_base
 from sushi_lang.semantics.generics.types import TypeParameter
 from sushi_lang.semantics.generics.primitives import FLOOR_DIVISION_METHODS
 from sushi_lang.semantics.generics.iterators import (
-    ITERATOR_BASE, NEXT, answers_an_iterator, is_lazy_adapter, produces_an_iterator)
+    ITERATOR_BASE, NEXT, answers_an_iterator, holds_an_iterator, is_lazy_adapter,
+    produces_an_iterator)
 from sushi_lang.semantics.method_effects import (
     CONTRACT_FAMILIES, ITERATOR_FAMILY, PRIMITIVE_FAMILY, answers_view, effect_of,
-    is_string_get, receiver_convention)
+    is_string_get, maps_a_wrapper, receiver_convention)
 from sushi_lang.semantics.param_modes import Convention
 from sushi_lang.semantics.shir import exprs as e
 from sushi_lang.semantics.shir.body import TemplateCheck
@@ -102,6 +103,11 @@ def call(low: Lowering, node: e.Call) -> Value:
     if sources is not None and answers_an_iterator(low.type_of(node)):
         return replace(value, lent_owners=_walked_by_the_answer(
             low, node, value, sources, isinstance(resolved.callee, Method)))
+    if (isinstance(resolved.callee, Builtin) and maps_a_wrapper(resolved.callee.method)
+            and holds_an_iterator(low.type_of(node))):
+        return replace(value, lent_owners=tuple(dict.fromkeys(
+            owner for operand, _ in value.args if isinstance(operand, p.Move)
+            for owner in low.taken_owners(operand.place))))
     return value
 
 

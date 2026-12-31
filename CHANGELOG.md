@@ -161,6 +161,12 @@ All notable changes to Sushi Lang will be documented in this file.
   two names could free the environment two times. `let (c, d) = (pick(k), 1)` had the same fault
   when an earlier tuple of the same type held a named function. `(f, n) := (plain, 1)` in a program
   with no written type for that tuple was the internal error CE0158, and it compiles now.
+- **A lent iterator in a `Result` or a `Maybe` keeps its borrow through `clone`, `realise` and
+  `map_err` (#1673).** `match r.clone():` over a `Result` of a lent iterator, a walk of
+  `r.realise(text.split_whitespace())` and `match view(peek text).map_err(...)` lost the borrow
+  of the text: a change of `text` in the arm or in the body compiled, and the iterator read
+  freed memory. Each is CE2412 now. The compiler also refuses, as an internal error, each view
+  that it makes with no record of its owner.
 - **A use after a call that destroys the value is refused for each form of the callee (#1664).**
   CE2406 was given only for a direct call of a free function that is not generic. A generic
   function, an extension method, a static, a perk method, `poke self`, a call in an expression

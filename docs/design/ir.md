@@ -2778,7 +2778,7 @@ declaration in `lower_signature.py`), the drop
 placement of 8.10 (`drops.py`, the one module that builds a `Drop` or a `DropIfSet`, the
 drop of the old part of a field write or an element write included; gate:
 `tests/unit/test_slir_drop_placement_is_one.py`), the verifier of 8.13 (`verify.py`,
-`verify_calls.py`, `verify_arrays.py`, `verify_flow.py`, `verify_regions.py` and
+`verify_calls.py`, `verify_arrays.py`, `verify_flow.py`, `verify_regions.py`, `verify_loans.py` and
 `verify_rules.py`), the checks of a move and of a view (`borrowck/`, 8.6, 8.13) and the
 printer of `--dump-slir`
 (`printer.py`). Every class is a slotted dataclass, and every statement and terminator has
@@ -4521,6 +4521,15 @@ The verifier checks:
   nothing from the owner, so an `Owned` argument takes it. The regions of a view local are the
   `BeginBorrow`s that name it (`view`, 8.6). Which write of a view local is legal, and where
   its region ends, are the check of a view (`borrowck/`), not rules of the verifier
+- a loan of each view: the check of a view (8.6) reads the loans that the lowering wrote, and
+  a view with no loan is silent there. So each value of a view that a statement reads has a
+  `BeginBorrow` of the view, before the write or between the write and the first read, that
+  names an owner of each place that the value reads. A view is a view local, an address local
+  or a lent iterator (also in a `Result` or a `Maybe`). `NO_OWNER` of `verify_loans.py` has
+  one row, with its reason, for each owner that needs no loan: a constant, a temporary, and
+  an iterator that a call with no owner argument answers. The answer of a
+  step of a walk has no region: the region of each binder names the iterator. The rule is
+  CE0158 (`a loan of each view`, `VIEW_LOAN`)
 - an address local (8.2): ONE `Ref` writes it on each path, and a `Ref` writes a local,
   never a part of one. It is never the place of a `DropIfSet` as a
   whole and never `Move`d, at its root or at a part; the write of an owning part drops the
@@ -4584,7 +4593,8 @@ the rules of a view local and of an address local (rules `a view` and `an addres
 view local owns nothing, and one `Ref` writes an address local on each path, before each
 use. Where a region ends, and a change of an owner in a region, are the check of a view
 (`slir/borrowck/`, 8.6), not rules of the verifier. It runs after the structure check and
-before the dataflow of the moves and the drops, which does not read a view local. `verify_values.py` holds the checks of a function value and of an iterator
+before the dataflow of the moves and the drops, which does not read a view local.
+`verify_loans.py` holds the rule `a loan of each view`, right after it. `verify_values.py` holds the checks of a function value and of an iterator
 value: the conventions of an `Indirect` call, the capture places, the parts of an
 `AggClosure` and of an `AggIterator`, and the stack-state iterator. `verify_rules.py` holds
 the names of the rules, which the six others share. The
@@ -4625,6 +4635,7 @@ verifier does not check. A projection of a `Global` is checked against the type
 that the `Global` carries. The negative case of each
 rule is a pytest test over a hand-built function (`tests/unit/test_slir_verifier.py`,
 `tests/unit/test_slir_verify_regions.py` for the view locals and the address locals,
+`tests/unit/test_slir_verify_loans.py` for the loans of the views,
 `tests/unit/test_slir_verifier_globals.py` for the drop of a `Global`, and
 `tests/unit/test_slir_verifier_libraries.py` for a library callee), because a correct
 lowering makes none.

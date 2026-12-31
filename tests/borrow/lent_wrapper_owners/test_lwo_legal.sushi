@@ -1,0 +1,34 @@
+# A change after the last read of a lent payload is legal, and so is a change of a text that no
+# iterator walks (#1673).
+# EXPECT_STDOUT_EXACT: alpha\nbeta\nalpha\nbeta\nalpha\nbeta\ngamma delta\n
+# EXPECT_NO_LEAKS
+# EXPECT_NO_OVERREAD
+use <collections/iter>
+
+fn view(peek string s) peek Iterator@(peek string) | StdError:
+    return Result.Ok(s.split_whitespace())
+
+fn show(nom Iterator@(peek string) it) ~:
+    foreach(w in it):
+        println(w)
+
+fn words(string t) Iterator@(peek string):
+    return t.concat("").split_whitespace()
+
+fn main() i32:
+    let string text = "alpha beta".concat("")
+    let string free = "free".concat("")
+    let Result@(Iterator@(peek string), StdError) r = view(peek text)
+    match r.clone():
+        Result.Ok(nom j) ->
+            free := "gamma".concat("")
+            show(nom j)
+        Result.Err(_) -> println("none")
+    foreach(w in r.clone().realise(words("z"))):
+        free := "gamma".concat("")
+        println(w)
+    let Maybe@(Iterator@(peek string)) none = Maybe.None
+    show(nom none.realise(text.split_whitespace()))
+    text := "delta".concat("")
+    println("{free} {text}")
+    return 0

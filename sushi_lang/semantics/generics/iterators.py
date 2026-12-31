@@ -208,6 +208,13 @@ def answers_an_iterator(ty: Any) -> bool:
                                             and isinstance(result_ok_err(ty)[0], IteratorType))
 
 
+def holds_an_iterator(ty: Any) -> bool:
+    """Is `ty` an iterator, or a `Result` or a `Maybe` whose success payload is one?"""
+    from sushi_lang.semantics.type_predicates import is_instance_of
+    return answers_an_iterator(ty) or (
+        is_instance_of(ty, "Maybe") and isinstance(ty.generic_args[0], IteratorType))
+
+
 def lends_items(ty: Any) -> bool:
     """Is `ty`, under a reference, an iterator that lends a part of an item, or a `Result` of
     such an iterator?"""

@@ -174,7 +174,7 @@ def can_answer_the_payload(method: BuiltinMethod) -> bool:
     """Whether the answer of `method` can hold the payload of its receiver or of an argument:
     a method of a `Result` or a `Maybe` (`realise`, `expect`, `map_err`, `or_err`), and the
     `clone` of an enum. The type of the answer says whether it does."""
-    return method.family in (RESULT_FAMILY, MAYBE_FAMILY, CLONE_FAMILY)
+    return maps_a_wrapper(method) or method.family == CLONE_FAMILY
 
 
 def is_string_get(method: BuiltinMethod) -> bool:
@@ -186,6 +186,12 @@ def is_string_get(method: BuiltinMethod) -> bool:
 def is_string_byte_view(method: BuiltinMethod) -> bool:
     """Whether `method` is `string.as_bytes()`, the read-only byte view of a string."""
     return method.family == STRING_FAMILY and method.name == "as_bytes"
+
+
+def maps_a_wrapper(method: BuiltinMethod) -> bool:
+    """Whether `method` is a method of a `Result` or a `Maybe`: an answer that holds the type
+    of the payload holds the payload itself (`map_err`, `or_err`)."""
+    return method.family in (RESULT_FAMILY, MAYBE_FAMILY)
 
 
 def steps_a_cursor(method: BuiltinMethod) -> bool:

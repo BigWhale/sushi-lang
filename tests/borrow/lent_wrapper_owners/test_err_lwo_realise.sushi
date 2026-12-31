@@ -1,0 +1,41 @@
+# The answer of `realise` walks the text of the receiver or of the default: a walk of it and an
+# argument beside a call that changes a `var` borrow both (#1673).
+# EXPECT_ERROR_CODES_EXACT: CE2412, CE2412, CE2412
+use <collections/iter>
+
+fn view(peek string s) peek Iterator@(peek string) | StdError:
+    return Result.Ok(s.split_whitespace())
+
+var string kept = "alpha beta"
+
+fn change_kept() i32:
+    kept := "gamma".concat("")
+    return 1
+
+fn show(nom Iterator@(peek string) it, i32 n) ~:
+    foreach(w in it):
+        println("{w} {n}")
+
+fn receiver() ~:
+    let string text = "alpha beta".concat("")
+    let string other = "delta".concat("")
+    foreach(w in view(peek text).realise(other.split_whitespace())):
+        text := "gamma".concat("")
+        println(w)
+
+fn default() ~:
+    let string text = "alpha beta".concat("")
+    let Maybe@(Iterator@(peek string)) none = Maybe.None
+    foreach(w in none.realise(text.split_whitespace())):
+        text := "gamma".concat("")
+        println(w)
+
+fn argument() ~:
+    let Maybe@(Iterator@(peek string)) none = Maybe.None
+    show(nom none.realise(kept.split_whitespace()), change_kept())
+
+fn main() i32:
+    receiver()
+    default()
+    argument()
+    return 0
