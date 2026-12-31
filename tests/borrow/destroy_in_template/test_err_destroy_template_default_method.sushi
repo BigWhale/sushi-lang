@@ -1,0 +1,26 @@
+# A default method of a perk on a generic target, called in a template: each copy of the
+# default has its own body, and the copy of `f` knows it.
+# EXPECT_ERROR_CODES_EXACT: CE2406
+# EXPECT_STDERR_CONTAINS: "the copy 'f@(i32)' is required by the call here"
+perk Killer:
+    fn own() i32
+    fn kill(poke Own@(i32) o) ~:
+        println("{self.own()}")
+        o.destroy()
+
+struct Box@(T):
+    T v
+
+extend@(T) Box@(T) with Killer:
+    fn own() i32:
+        return 1
+
+fn f@(T)(nom T x) ~:
+    let Box@(T) b = Box(x)
+    let Own@(i32) o = Own.alloc(42)
+    b.kill(poke o)
+    println("{o.get()}")
+
+fn main() i32:
+    f(nom 1)
+    return 0

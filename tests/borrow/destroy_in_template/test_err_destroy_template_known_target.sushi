@@ -1,0 +1,37 @@
+# The template knows the target of these calls: its own `destroy`, a function, a generic
+# function and a method of a generic target. The template is refused, with no copy.
+# EXPECT_ERROR_CODES_EXACT: CE2406, CE2406, CE2406, CE2406
+struct Box@(T):
+    Own@(T) o
+
+extend@(T) Box@(T) end(poke self) ~:
+    self.o.destroy()
+
+fn release(poke Own@(i32) o) ~:
+    o.destroy()
+
+fn release_any@(T)(poke Own@(T) o) ~:
+    o.destroy()
+
+fn own_destroy@(T: Display)(nom T x) ~:
+    let Own@(T) o = Own.alloc(x)
+    o.destroy()
+    println("{o.get()}")
+
+fn function@(T: Display)(T x) ~:
+    let Own@(i32) o = Own.alloc(1)
+    release(poke o)
+    println("{o.get()} {x}")
+
+fn generic@(T: Display)(nom T x) ~:
+    let Own@(T) o = Own.alloc(x)
+    release_any(poke o)
+    println("{o.get()}")
+
+fn method@(T: Display)(nom T x) ~:
+    let Box@(T) b = Box(Own.alloc(x))
+    b.end()
+    println("{b.o.get()}")
+
+fn main() i32:
+    return 0

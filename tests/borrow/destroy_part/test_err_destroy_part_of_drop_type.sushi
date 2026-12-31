@@ -1,0 +1,18 @@
+# The `drop()` of a value reads its fields, so a destroyed part of a `Drop` value is used at
+# the end of the scope.
+# EXPECT_ERROR_CODES_EXACT: CE2406
+# EXPECT_STDERR_CONTAINS: use of destroyed variable 'w.o'
+# EXPECT_STDERR_CONTAINS: 'drop()'
+
+struct Wrap:
+    Own@(i32) o
+
+extend Wrap with Drop:
+    fn drop(poke self) ~:
+        println("{self.o.get()}")
+
+fn main() i32:
+    let Wrap w = Wrap(Own.alloc(42))
+    w.o.destroy()
+    println("end")
+    return 0

@@ -227,10 +227,3 @@ def _shir_step(node: ShirNode) -> Optional[tuple[Step, e.ShirExpr]]:
         case e.Try():
             return Step.TRY, node.inner
     return None
-
-
-def unwrap_try(expr: Optional[Expr]) -> Optional[Expr]:
-    """Strip every `??` from an expression, leaving what it actually evaluates."""
-    while isinstance(expr, TryExpr):
-        expr = expr.expr
-    return expr

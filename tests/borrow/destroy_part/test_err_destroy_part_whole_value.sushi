@@ -1,0 +1,22 @@
+# A use of the whole value that holds a destroyed part is CE2406: a borrow, a clone, a
+# `poke self` receiver and a move.
+# EXPECT_ERROR_CODES_EXACT: CE2406, CE2406, CE2406, CE2406
+
+struct Wrap:
+    Own@(i32) o
+
+extend Wrap touch(poke self) ~:
+    println("{self.o.get()}")
+
+fn read(Wrap w) ~:
+    println("{w.o.get()}")
+
+fn main() i32:
+    let Wrap w = Wrap(Own.alloc(42))
+    w.o.destroy()
+    read(w)
+    let Wrap c = w.clone()
+    w.touch()
+    let Wrap v = w
+    println("{c.o.get()} {v.o.get()}")
+    return 0

@@ -1,0 +1,68 @@
+# A callee that destroys nothing gives no error, whatever other functions of its name, of its
+# method name or of another type do: a method on another type, another perk, a function value
+# of another type, and a function that gives the place a new value.
+# EXPECT_STDOUT_EXACT: "1\n2\n3\n4\n5\n6\n"
+# EXPECT_NO_LEAKS: true
+
+struct Keeper:
+    i32 n
+
+struct Tool:
+    i32 n
+
+perk Reads:
+    fn use_it(poke Own@(i32) o) ~
+
+perk Ends:
+    fn use_it(poke Own@(i32) o) ~
+
+extend Keeper with Reads:
+    fn use_it(poke Own@(i32) o) ~:
+        println("{o.get() + self.n}")
+
+extend Tool with Ends:
+    fn use_it(poke Own@(i32) o) ~:
+        println("{self.n}")
+        o.destroy()
+
+extend Keeper touch(poke Own@(i32) o) ~:
+    println("{o.get() + self.n}")
+
+extend Tool touch(poke Own@(i32) o) ~:
+    println("{self.n}")
+    o.destroy()
+
+fn renew(poke Own@(i32) o) ~:
+    o.destroy()
+    o := Own.alloc(4)
+
+fn end(poke Own@(i32) o) i64:
+    o.destroy()
+    return 1
+
+fn keep(poke Own@(i32) o) i32:
+    return o.get()
+
+fn run@(T: Reads)(T t) ~:
+    let Own@(i32) o = Own.alloc(1)
+    t.use_it(poke o)
+    o := Own.alloc(2)
+    println("{o.get()}")
+
+fn main() i32:
+    let Keeper k = Keeper(0)
+    run(k)
+    let Own@(i32) o = Own.alloc(3)
+    k.touch(poke o)
+    renew(poke o)
+    println("{o.get()}")
+    o := Own.alloc(5)
+    let fn(poke Own@(i32)) -> i32 f = keep
+    let fn(poke Own@(i32)) -> i64 g = end
+    println("{f(poke o)}")
+    o := Own.alloc(6)
+    println("{o.get()}")
+    let i64 n = g(poke o)
+    if (n == 0):
+        println("never")
+    return 0

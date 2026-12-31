@@ -106,18 +106,33 @@ def display_type_name(name: str) -> str:
 
 
 
-_INNERMOST_TUPLE = re.compile(r"\$Tuple<([^<>]*)>")
-
-
 def _display_tuples_in_name(name: str) -> str:
     """A bare identity name that spells a tuple: `$Tuple<i32, string>` reads `(i32, string)`.
 
-    The innermost tuple is rewritten first, so a tuple nested in a tuple, in a generic
-    argument or in a function type reads as written.
+    Each tuple is rewritten with its matching bracket, so a tuple that holds a tuple or a
+    generic type, and a tuple in a generic argument, read as written. A name with a tuple
+    that has no closing bracket is returned as it is.
     """
-    while True:
-        rewritten = _INNERMOST_TUPLE.sub(r"(\1)", name)
-        if rewritten == name:
-            break
-        name = rewritten
-    return display_type_name(name)
+    rewritten = _tuples_as_written(name)
+    return name if rewritten is None else display_type_name(rewritten)
+
+
+_TUPLE_OPENING = re.compile(r"\$Tuple<")
+
+
+def _tuples_as_written(name: str) -> str | None:
+    opening = _TUPLE_OPENING.search(name)
+    if opening is None:
+        return name
+    start, inside = opening.start(), opening.end()
+    depth, at = 1, inside
+    while at < len(name) and depth:
+        depth += {"<": 1, ">": -1}.get(name[at], 0)
+        at += 1
+    if depth:
+        return None
+    inner = _tuples_as_written(name[inside:at - 1])
+    rest = _tuples_as_written(name[at:])
+    if inner is None or rest is None:
+        return None
+    return f"{name[:start]}({inner}){rest}"

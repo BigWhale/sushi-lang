@@ -1,0 +1,10 @@
+fn end(poke Own@(i32) o) ~:
+    o.destroy()
+
+public fn finish(poke Own@(i32) o) ~:
+    end(poke o)
+
+public fn read_after(fn(poke Own@(i32)) -> i32 f) ~:
+    let Own@(i32) o = Own.alloc(5)
+    println(f(poke o))
+    println(o.get())

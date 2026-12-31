@@ -1,0 +1,16 @@
+# A function that destroys a part of its `poke` parameter destroys that part of the value
+# of the caller.
+# EXPECT_ERROR_CODES_EXACT: CE2406
+# EXPECT_STDERR_CONTAINS: use of destroyed variable 'w.o'
+
+struct Wrap:
+    Own@(i32) o
+
+fn release(poke Wrap w) ~:
+    w.o.destroy()
+
+fn main() i32:
+    let Wrap w = Wrap(Own.alloc(42))
+    release(poke w)
+    println("{w.o.get()}")
+    return 0

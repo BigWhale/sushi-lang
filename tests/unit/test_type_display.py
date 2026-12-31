@@ -123,3 +123,14 @@ def test_display_type_name_refuses_ambiguous_input():
     assert display_type_name("Weird<i32") == "Weird<i32"
     assert display_type_name("fn(i32) -> i32") == "fn(i32) -> i32"
     assert display_type_name("List<fn(i32) -> i32>") == "List<fn(i32) -> i32>"
+
+
+def test_display_type_name_reads_a_tuple_that_holds_a_generic_type():
+    assert display_type_name("$Tuple<i32, string>") == "(i32, string)"
+    assert display_type_name("$Tuple<i32, $Tuple<u8, bool>>") == "(i32, (u8, bool))"
+    assert display_type_name("same<$Tuple<i32, Iterator<i32>>>") == "same@((i32, Iterator@(i32)))"
+    assert display_type_name("$Tuple<List<$Tuple<i32, u8>>, i32>") == "(List@((i32, u8)), i32)"
+
+
+def test_display_type_name_keeps_a_tuple_with_no_closing_bracket():
+    assert display_type_name("$Tuple<i32") == "$Tuple<i32"

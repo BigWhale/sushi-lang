@@ -18,17 +18,16 @@ from dataclasses import dataclass, field
 from typing import Callable, Iterable, Mapping, Optional
 
 from sushi_lang.internals.report import Span
-from sushi_lang.semantics.method_effects import (ADDRESS_OF, EFFECT_FAMILIES, gives_an_address,
-                                                  effect_of)
+from sushi_lang.semantics.method_effects import (ADDRESS_OF, EFFECT_FAMILIES, effect_of)
 from sushi_lang.semantics.param_modes import Convention
 from sushi_lang.semantics.shir.callee import BuiltinMethod
 from sushi_lang.semantics.slir import places as p
-from sushi_lang.semantics.slir import rvalues as r
 from sushi_lang.semantics.slir import statements as st
 from sushi_lang.semantics.typesys import BorrowMode
 from sushi_lang.semantics.slir import terminators as tm
 from sushi_lang.semantics.slir.borrowck.liveness import killed_by, live_after, uses
-from sushi_lang.semantics.slir.borrowck.touches import Touch, through, touches
+from sushi_lang.semantics.slir.borrowck.touches import (
+    Touch, address_defs, places_of, through, touches)
 from sushi_lang.semantics.slir.function import SlirBlock, SlirFunction
 from sushi_lang.semantics.slir.ids import BlockId, LocalId
 from sushi_lang.semantics.slir.rows import nothing, row_of
@@ -64,8 +63,8 @@ def check_views(function: SlirFunction, *,
                 ) -> list[Fault]:
     """Each fault of `function`, in the order of its blocks and statements. `owns` says
     whether the value of a place owns storage; with none, each place owns."""
-    defs = _address_defs(function)
-    every_address = _places_of(defs.values())
+    defs = address_defs(function)
+    every_address = places_of(defs.values())
     aliases = _changed_while_taken(function, every_address, var_changes)
     begins: dict[_At, st.BeginBorrow] = {
         (block.id.index, at): stmt for block in function.blocks
@@ -363,32 +362,6 @@ def _facts(world: _World, kind: int) -> dict[LocalId, list[_At]]:
     for each, local, at in world:
         if each == kind:
             found.setdefault(local, []).append(at)
-    return found
-
-
-def _places_of(defs: Iterable[tuple[LocalId, p.Place]]) -> dict[LocalId, tuple[p.Place, ...]]:
-    found: dict[LocalId, tuple[p.Place, ...]] = {}
-    for local, place in defs:
-        found[local] = tuple(dict.fromkeys((*found.get(local, ()), place)))
-    return found
-
-
-def _address_defs(function: SlirFunction) -> dict[_At, tuple[LocalId, p.Place]]:
-    """Each statement that gives an address local its address, with the local and the place:
-    the place of a `Ref`, or any slot of the container of an `address_of` row."""
-    found: dict[_At, tuple[LocalId, p.Place]] = {}
-    for block in function.blocks:
-        for at, stmt in enumerate(block.statements):
-            if (isinstance(stmt, st.Assign) and isinstance(stmt.rvalue, r.Ref)
-                    and isinstance(stmt.place, p.Local)):
-                found[(block.id.index, at)] = (stmt.place.id, stmt.rvalue.place)
-            elif (isinstance(stmt, st.Call) and isinstance(stmt.dest, p.Local)
-                    and isinstance(stmt.callee, st.Builtin)
-                    and isinstance(stmt.callee.method, BuiltinMethod)
-                    and gives_an_address(stmt.callee.method) and stmt.args
-                    and isinstance(stmt.args[0][0], p.Copy)):
-                found[(block.id.index, at)] = (
-                    stmt.dest.id, p.Index(stmt.args[0][0].place, p.ANY_SLOT))
     return found
 
 

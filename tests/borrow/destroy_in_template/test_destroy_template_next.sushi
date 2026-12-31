@@ -1,0 +1,31 @@
+# A `next()` of a generic type that gives the destroyed part a new value: each round reads a
+# valid part, in a `foreach` and in an `Iterator.new`.
+# EXPECT_STDOUT_EXACT: "5\n4\n5\n4\n"
+# EXPECT_NO_LEAKS: true
+use <collections/iter>
+
+struct St@(T):
+    Own@(T) o
+    i32 n
+
+extend@(T: Clone) St@(T) next(poke self) Maybe@(i32):
+    if (self.n == 3):
+        return Maybe.None()
+    let T held = self.o.get().clone()
+    self.o.destroy()
+    self.o := Own.alloc(held)
+    let i32 now = self.n
+    self.n := self.n - 1
+    return Maybe.Some(now)
+
+fn f@(T: Clone)(nom T x, nom T y) ~:
+    let St@(T) s = St(Own.alloc(x), 5)
+    foreach(z in s):
+        println("{z}")
+    let St@(T) t = St(Own.alloc(y), 5)
+    foreach(z in Iterator.new(nom t)):
+        println("{z}")
+
+fn main() i32:
+    f(nom 1, nom 2)
+    return 0

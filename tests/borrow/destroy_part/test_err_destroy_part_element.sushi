@@ -1,0 +1,16 @@
+# A `destroy` of an element of an array is refused: the index is not always known at
+# compile time. A field of an element is a part of the element.
+# EXPECT_ERROR_CODES_EXACT: CE2450, CE2450
+# EXPECT_STDERR_CONTAINS: cannot destroy 'xs[0]'
+# EXPECT_STDERR_CONTAINS: xs.pop()
+
+struct Wrap:
+    Own@(i32) o
+
+fn main() i32:
+    let Own@(i32)[] xs = from([Own.alloc(42)])
+    xs[0].destroy()
+    println("{xs[0].get()}")
+    let Wrap[] ws = from([Wrap(Own.alloc(1))])
+    ws[0].o.destroy()
+    return 0

@@ -1,0 +1,36 @@
+# The argument is a part: the callee destroys that part of the value. An element or a captured
+# value as the argument is refused at the call.
+# EXPECT_ERROR_CODES_EXACT: CE2406, CE2406, CE2450, CE2450
+
+struct Inner:
+    Own@(i32) o
+
+struct Outer:
+    Inner a
+    Own@(i32) b
+
+extend Inner clear(poke self) ~:
+    self.o.destroy()
+
+fn clear_a(poke Outer w) ~:
+    w.a.clear()
+
+fn release(poke Own@(i32) o) i32:
+    o.destroy()
+    return 1
+
+fn main() i32:
+    let Outer w = Outer(Inner(Own.alloc(1)), Own.alloc(2))
+    clear_a(poke w)
+    println("{w.b.get()}")
+    println("{w.a.o.get()}")
+    let Outer v = Outer(Inner(Own.alloc(1)), Own.alloc(2))
+    println("{release(poke v.b)}")
+    println("{v.b.get()}")
+    let Inner[] xs = from([Inner(Own.alloc(1))])
+    foreach(poke x in xs.iter()):
+        x.clear()
+    let Own@(i32) kept = Own.alloc(3)
+    let fn(i32) -> i32 f = |i32 n| release(poke kept) + n
+    println("{f(1)}")
+    return 0

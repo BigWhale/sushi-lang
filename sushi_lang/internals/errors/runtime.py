@@ -74,12 +74,11 @@ _add(ErrorMessage("RE2021", Severity.ERROR,
 # HashMap probe exhaustion
 _add(ErrorMessage("RE2022", Severity.ERROR,
     "insert into an unusable HashMap: no free bucket",
-    Category.RUNTIME, "HashMap.insert() probed every bucket without finding a slot. A live map "
-    "always resizes below a 0.75 load factor, so this means the map has no buckets at all -- it "
-    "was destroyed. Using a destroyed map is CE2406, which now also catches a destroy through a "
-    "`poke` parameter (#168). This trap remains as defense-in-depth for the destroy-effect "
-    "summary's deliberate under-approximation: a generic callee, an extension method destroying "
-    "its implicit `self`, a library callee, or an argument that is not a bare name."))
+    Category.RUNTIME, "`HashMap.insert()` or `get_or_insert()` probed every bucket without "
+    "finding a slot. A live map always resizes below a 0.75 load factor, so this means the map "
+    "has no buckets at all: it was destroyed. A use of a destroyed map is CE2406 at compile "
+    "time, and no program is known that reaches this trap. It is a second line of defence: it "
+    "stops a program in which the compiler missed the `destroy()`."))
 
 # Pattern match exhaustion
 _add(ErrorMessage("RE2023", Severity.ERROR,

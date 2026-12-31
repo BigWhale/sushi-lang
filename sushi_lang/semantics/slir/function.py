@@ -69,7 +69,8 @@ class SlirFunction:
     the SLIR of a template body and of its lambdas: no code is made from it, and a type
     parameter in it is an owning type with an unknown drop. `capture_names` holds the source
     name of each capture of a function cut from a lambda, and `walks` each walk of a
-    `foreach`, for a diagnostic."""
+    `foreach`, for a diagnostic. `loc` is where the source declares the function: the name,
+    or the lambda."""
     symbol: str
     name: str
     unit: str
@@ -82,6 +83,7 @@ class SlirFunction:
     check_only: bool = False
     capture_names: tuple[str, ...] = ()
     walks: tuple[Walk, ...] = ()
+    loc: Optional[Span] = None
 
 
 def address_locals(function: SlirFunction) -> frozenset[LocalId]:

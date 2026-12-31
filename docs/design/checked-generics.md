@@ -599,19 +599,24 @@ Some facts exist only for a concrete type. They stay per instance (R7):
 | E3 | section 7 |
 | a lambda parameter that owns for this type argument ([CE2094](../error-catalog.md#ce2094)) | `\|T y\|` owns when `T` is a `List@(i32)`; `\|List@(T) y\|` owns for every `T` and is refused at the template |
 | a call that gives an iterator, or a `Result` of one, to a `peek T` return ([CE2447](../error-catalog.md#ce2447)) | a view answers each other type, but an iterator owns its state. The signature is sufficient, so the call is refused and no copy is cut; a call in the body of a copy is refused in that copy |
+| what a call destroys, when only the copy knows the target ([CE2406](../error-catalog.md#ce2406), [CE2450](../error-catalog.md#ce2450)) | the target of `t.close()` for `T: Closer`, of a function value or of a default method is the body that the copy calls (#1664). A `destroy` whose target the template knows is refused at the template. A generic function or method of a consumed library has no check body, so a call of it is judged in the copy too |
 | `self` of a receiver that lends its items, given to a written `Iterator@(T)` in a method of `extend@(T) Iterator@(T)` ([CE2136](../error-catalog.md#ce2136)) | the template checks a `self` with owned items. A binding of `self` has the type of `self` in each copy (#1657) |
 | a function value that leaves the copy, at a parameter written as `T` that is an iterator in this copy ([CE2093](../error-catalog.md#ce2093)) | the template sees no iterator type. A call of the value outside the copy can give it a lent iterator, and no call can refuse one there. A value that the copy binds to one name and only calls stays in the copy, and is legal |
 
 Every other rule runs once, on the template. A copy of a clean, checked template reports
 only the remainder:
 
-- an ERROR of the copy is E3 ([CE2084](../error-catalog.md#ce2084)), the lambda-parameter rule ([CE2094](../error-catalog.md#ce2094),
-  through `owns_resource(..., opaque_owns=False)` at the template), a call that gives an
-  iterator to a `peek T` return ([CE2447](../error-catalog.md#ce2447)), a function value that
-  leaves the copy at an iterator type ([CE2093](../error-catalog.md#ce2093)), a type mismatch of `self`
-  in the copy for a receiver that lends its items ([CE2136](../error-catalog.md#ce2136)). Any other error of such
-  a copy is the internal error [CE0149](../error-catalog.md#ce0149): the template check missed a fault, and the
-  message keeps the code and the text that the copy reported;
+- an ERROR of the copy is E3 ([CE2084](../error-catalog.md#ce2084)), the lambda-parameter rule
+  ([CE2094](../error-catalog.md#ce2094), through `owns_resource(..., opaque_owns=False)` at the
+  template), a call that gives an iterator to a `peek T` return
+  ([CE2447](../error-catalog.md#ce2447)), a function value that leaves the copy at an iterator
+  type ([CE2093](../error-catalog.md#ce2093)), a type mismatch of `self` in the copy for a
+  receiver that lends its items ([CE2136](../error-catalog.md#ce2136)), a use after a call that
+  destroys the value ([CE2406](../error-catalog.md#ce2406)) and a call that destroys a place
+  that no check can follow ([CE2450](../error-catalog.md#ce2450)), each with a note at the call
+  that asked for the copy. Any other error of such a copy is the internal error
+  [CE0149](../error-catalog.md#ce0149): the template check missed a fault, and the message keeps
+  the code and the text that the copy reported;
 - a WARNING of the copy is dropped only when it repeats a warning of the template at the
   same code and span. Another warning stays: for example [CW2001](../error-catalog.md#cw2001), a discarded
   `Result`, where `T` is a `Result` in this copy.

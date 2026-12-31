@@ -3,10 +3,17 @@
 A dataflow over the CFG gives each local, at each point, the set of the events that the
 paths to that point can give it: no event (it holds its value), a move, or a `destroy`. A
 join takes the union. A read, a move or a drop of a part of a local that a path moved is a
-fault (CE2405, or CE2435 when the move is the receiver of a `nom self` method), and so is a
-use after a `destroy` of it (CE2406). A write of the whole local, its `StorageLive` and its
-`StorageDead` give it no event again. The `Drop` and the `DropIfSet` of a whole local are
-no use: the drop placement drops a local by its state.
+fault (CE2405, or CE2435 when the move is the receiver of a `nom self` method). A write of
+the whole local, its `StorageLive` and its `StorageDead` give it no event again. The `Drop`
+and the `DropIfSet` of a whole local are no use: the drop placement drops a local by its
+state.
+
+The event of a `destroy` names its PLACE: the local or a part of it, and through a reference
+the place that the reference names. A use of a place that overlaps it is CE2406: the part, a
+part of it, or a value that holds it. A sibling part stays valid. A write of the place, or of
+a value that holds it, ends the event. A drop of the place is no use (the storage holds no
+value), but a drop of a value that holds it is one when a `drop()` that the program declares
+runs there. `destroys.py` refuses the `destroy` of a place that this check cannot follow.
 
 A `Move` of a part moves its root. A later `Move` of a disjoint part of that root in the same
 block is the same take, and so is a read of a disjoint part in the statement of the take; a
@@ -23,23 +30,25 @@ a later use names the first move, as the use after it does.
 from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
-from typing import AbstractSet, Callable, Iterable, Mapping, Optional, TypeAlias
+from typing import Callable, Iterable, Iterator, Mapping, Optional, TypeAlias
 
 from sushi_lang.internals import errors as er
 from sushi_lang.internals.report import Span
-from sushi_lang.semantics.param_modes import Convention
 from sushi_lang.semantics.slir import places as p
 from sushi_lang.semantics.slir import rvalues as r
 from sushi_lang.semantics.slir import statements as st
 from sushi_lang.semantics.slir import terminators as tm
+from sushi_lang.semantics.slir.borrowck.destroys import (
+    CallSite, Destroys, call_of, destroyed_by, lasts, no_destroy)
+from sushi_lang.semantics.slir.borrowck.touches import (
+    Addresses, address_defs, makes_an_address, places_of, through)
 from sushi_lang.semantics.slir.function import SlirBlock, SlirFunction
 from sushi_lang.semantics.slir.ids import BlockId, LocalId
 from sushi_lang.semantics.slir.rows import none, row_of
 from sushi_lang.semantics.slir.verify_flow import overlaps, successors
 
-#: The callee of a call that destroys an argument: the indexes of the arguments that it
-#: destroys.
-Destroys: TypeAlias = Callable[[st.Call], tuple[int, ...]]
+#: Whether the drop of the value of a place runs a `drop()` that the program declares.
+RunsDrop: TypeAlias = Callable[[p.Place], bool]
 
 
 @dataclass(frozen=True, slots=True)
@@ -49,9 +58,13 @@ class MoveFault:
     of the source statement of the move, when lowering knows it. `how` is what the use does:
     it reads the local, it takes it (`taken`), or a `nom self` method takes it as its
     receiver (`receiver`), it reads a part of an element (`element`), which views the
-    storage of its array, it stores into a part of the local (`store`), or the SLIR
-    statement reads it with no operand of its own (`statement`: a bound check, a length). `apart` is false when the use and the move are one SLIR
-    statement: two takes of one call."""
+    storage of its array, it stores into a part of the local (`store`), the SLIR
+    statement reads it with no operand of its own (`statement`: a bound check, a length), or
+    the `drop()` of a value that holds it can read it (`drop`: `use` is then the `destroy`,
+    and `holder` the value whose type has the `drop()`).
+    `apart` is false when the use and the move are one SLIR statement: two takes of one call.
+    `place` is the place that a `destroy` ended, and `call` the call that ended it, with the
+    place as the call names it."""
     code: str
     use: Span
     moved_at: Span
@@ -60,6 +73,9 @@ class MoveFault:
     statement: Optional[Span] = field(default=None, compare=False)
     how: str = "read"
     apart: bool = True
+    place: Optional[p.Place] = None
+    holder: Optional[p.Place] = None
+    call: Optional[tuple[CallSite, p.Place]] = field(default=None, compare=False)
 
 
 @dataclass(frozen=True, slots=True)
@@ -69,6 +85,9 @@ class _Event:
     method: Optional[str]
     statement: Optional[Span]
     at: int = field(default=0, compare=False)
+    #: The place that a `destroy` ended; a move ends its whole local.
+    place: Optional[p.Place] = None
+    call: Optional[tuple[CallSite, p.Place]] = field(default=None, compare=False)
 
 
 #: The events of a local on each path: an index into the events, or `_HELD` for no event.
@@ -93,8 +112,8 @@ def one_error_per_move(faults: list[MoveFault],
     of a view tells, or a move with a read in place, gives no error for a later use in the
     same statement, nor for a use that comes round the back edge of the walk of a `foreach`
     (a use that the source writes before the move, or the move itself): the walk tells the
-    move (#995). A use after a `destroy` is an error in each round. A move of the next round of any other loop, and a use in a later statement,
-    are errors of their own."""
+    move (#995). A use after a `destroy` is an error in each round. A move of the next round
+    of any other loop, and a use in a later statement, are errors of their own."""
     loans: dict[tuple[LocalId, tuple[int, int, int, int]], list[Span]] = {}
     for local, span, loan in told:
         loans.setdefault((local, _at(span)), []).extend(() if loan is None else (loan,))
@@ -132,32 +151,40 @@ def _inside(span: Span, outer: Optional[Span]) -> bool:
                                   <= (outer.end_line, outer.end_col))
 
 
-def _no_destroy(_call: st.Call) -> tuple[int, ...]:
-    return ()
-
-
-def destroyed_arguments(effects: Mapping[str, AbstractSet[int]], call: st.Call
-                        ) -> tuple[int, ...]:
-    """The arguments that `call` destroys: the destroy summary of the `effects` pass, keyed
-    by the written name of a free function, names each `poke` parameter that its body
-    destroys (#168)."""
-    if not isinstance(call.callee, st.Direct):
-        return ()
-    return tuple(sorted(effects.get(call.callee.name, ())))
+def _no_drop(_place: p.Place) -> bool:
+    return False
 
 
 def check_moves(function: SlirFunction,
-                destroys: Optional[Destroys] = None) -> list[MoveFault]:
+                destroys: Optional[Destroys] = None,
+                runs_drop: RunsDrop = _no_drop) -> list[MoveFault]:
     """Each use of a local of `function` after a move or a `destroy` of it on some path, in
-    the order of the blocks. `destroys` names the arguments that a call destroys, by the
-    effects of its callee."""
-    return _Moves(function, destroys or _no_destroy).run()
+    the order of the blocks. `destroys` names the places that a call destroys, by the
+    effects of its callee, and `runs_drop` the values whose drop runs a `drop()`."""
+    return _Moves(function, destroys or no_destroy, runs_drop,
+                  places_of(address_defs(function).values())).run()
+
+
+def destroyed_at_return(function: SlirFunction, destroys: Destroys) -> tuple[p.Place, ...]:
+    """The places of the locals of `function` that a `destroy` ended on some path to a
+    `return`, with no new value after it."""
+    moves = _Moves(function, destroys, _no_drop,
+                   places_of(address_defs(function).values()))
+    states = moves.flow()
+    return tuple(dict.fromkeys(
+        place for block in function.blocks
+        if isinstance(block.terminator, tm.Return) and block.id in states
+        for marks in moves.through(block, states[block.id]).values()
+        for mark in marks if mark != _HELD
+        and (place := moves.events[mark].place) is not None))
 
 
 @dataclass(slots=True)
 class _Moves:
     function: SlirFunction
     destroys: Destroys
+    runs_drop: RunsDrop
+    addresses: Addresses
     events: list[_Event] = field(default_factory=list)
     keys: dict[tuple[object, ...], int] = field(default_factory=dict)
     faults: list[MoveFault] = field(default_factory=list)
@@ -168,7 +195,8 @@ class _Moves:
     step: int = 0
     now: int = 0
 
-    def run(self) -> list[MoveFault]:
+    def flow(self) -> dict[BlockId, _State]:
+        """The state at the top of each block that a path reaches."""
         blocks = {block.id: block for block in self.function.blocks}
         states: dict[BlockId, _State] = {self.function.entry: {}}
         work = [self.function.entry]
@@ -176,8 +204,8 @@ class _Moves:
             block = blocks[work.pop()]
             out = self.through(block, states[block.id])
             term = block.terminator
-            reach = ((term.moves_reach,) if isinstance(term, tm.Trap) and term.moves_reach is not None
-                     else ())
+            reach = ((term.moves_reach,) if isinstance(term, tm.Trap)
+                     and term.moves_reach is not None else ())
             for target in (*successors(term), *reach):
                 old = states.get(target)
                 new = out if old is None else {
@@ -186,6 +214,10 @@ class _Moves:
                 if new != old:
                     states[target] = new
                     work.append(target)
+        return states
+
+    def run(self) -> list[MoveFault]:
+        states = self.flow()
         self.report = True
         for block in self.function.blocks:
             if block.id in states:
@@ -210,7 +242,7 @@ class _Moves:
     def assign(self, held: _State, stmt: st.Assign) -> None:
         for part in r.operands_of(stmt.rvalue):
             self.operand(held, part, stmt.span)
-        self.write(held, stmt.place, stmt.span)
+        self.write(held, stmt.place, stmt.span, address=makes_an_address(stmt))
 
     def call(self, held: _State, stmt: st.Call) -> None:
         parts = list(st.call_operands(stmt.callee, stmt.args))
@@ -218,14 +250,31 @@ class _Moves:
             parts.append(parts.pop(0))
         for part in parts:
             self.operand(held, part, stmt.span)
-        self.write(held, stmt.dest, stmt.span)
+        self.write(held, stmt.dest, stmt.span, address=makes_an_address(stmt))
         self.destroy(held, stmt)
 
     def drop(self, held: _State, stmt: st.Drop | st.DropIfSet) -> None:
+        self.run_drop(held, stmt)
         if isinstance(stmt.place, p.Local):
             self.end(held, stmt.place.id, keep=True)
         else:
-            self.read(held, stmt.place, stmt.span)
+            self.read(held, stmt.place, stmt.span, dropped=True)
+
+    def run_drop(self, held: _State, stmt: st.Drop | st.DropIfSet) -> None:
+        """The drop of a value that holds a destroyed part, and that runs a `drop()` of the
+        value or of a part that holds the destroyed one: the `drop()` can read it."""
+        root = p.root_of(stmt.place)
+        if not isinstance(root, p.Local) or not self.report:
+            return
+        for mark in sorted(held.get(root.id.index, frozenset()) - {_HELD}):
+            event = self.events[mark]
+            if event.place is None:
+                continue
+            holders = p.with_bases(event.place)[1:]
+            dropped = (holders[:holders.index(stmt.place) + 1] if stmt.place in holders else ())
+            holder = next((each for each in dropped if self.runs_drop(each)), None)
+            if holder is not None:
+                self.fault(event, root.id, event.span, "drop", holder)
 
     def storage(self, held: _State, stmt: st.StorageLive | st.StorageDead) -> None:
         self.end(held, stmt.local)
@@ -250,9 +299,10 @@ class _Moves:
     def indexes(self, held: _State, place: p.Place, span: Span) -> None:
         """The local of each index of `place`, read before the place."""
         for local in p.locals_read(place)[1:]:
-            self.used(held, local, span)
+            self.used(held, p.Local(local), span)
 
-    def read(self, held: _State, place: p.Place, span: Span, how: str = "") -> None:
+    def read(self, held: _State, place: p.Place, span: Span, how: str = "",
+             dropped: bool = False) -> None:
         self.indexes(held, place, span)
         root = p.root_of(place)
         if not isinstance(root, p.Local):
@@ -260,8 +310,8 @@ class _Moves:
         local = root.id
         if self.taken_in.get(local) == self.step and self.another_part(held, local, place):
             return
-        self.used(held, local, span,
-                  how or ("element" if p.in_an_element(place) else "read"))
+        self.used(held, place, span,
+                  how or ("element" if p.in_an_element(place) else "read"), dropped)
 
     def move(self, held: _State, operand: p.Move, span: Span) -> None:
         place = operand.place
@@ -274,7 +324,7 @@ class _Moves:
             self.parts[local].append(place)
             return
         at = operand.span or span
-        self.used(held, local, at, "taken" if operand.method is None else "receiver")
+        self.used(held, place, at, "taken" if operand.method is None else "receiver")
         marks = held.get(local.index, frozenset({_HELD}))
         if _HELD in marks:
             marks = (marks - {_HELD}) | {self.event(
@@ -292,11 +342,29 @@ class _Moves:
         return (taken is not None and _HELD not in held.get(local.index, frozenset({_HELD}))
                 and not any(overlaps(one, place) for one in taken))
 
-    def write(self, held: _State, place: p.Place, span: Span) -> None:
+    def write(self, held: _State, place: p.Place, span: Span, address: bool = False) -> None:
+        """A new value in `place`, or the address of a local that takes one (`address`). A
+        write through a reference that names one place is a write of that place."""
+        targets = [] if address else through(place, self.addresses)
+        if any(len(self.addresses.get(root.id, ())) > 1 for each in (place, *targets)
+               if isinstance(root := p.root_of(each), p.Local)):
+            targets = []
+        for each in (place, *targets):
+            self.renew(held, each)
+        if not isinstance(place, p.Local):
+            self.read(held, place, span, "store")
+
+    def renew(self, held: _State, place: p.Place) -> None:
+        """`place` holds a new value: each `destroy` of it, or of a part of it, ends."""
         if isinstance(place, p.Local):
             self.end(held, place.id)
             return
-        self.read(held, place, span, "store")
+        root = p.root_of(place)
+        if isinstance(root, p.Local) and root.id.index in held:
+            held[root.id.index] = frozenset(
+                mark for mark in held[root.id.index]
+                if mark == _HELD or (ended := self.events[mark].place) is None
+                or place not in p.with_bases(ended))
 
     def end(self, held: _State, local: LocalId, keep: bool = False) -> None:
         """The take of `local` ends; without `keep` the local holds a new value, or none."""
@@ -306,44 +374,68 @@ class _Moves:
             held.pop(local.index, None)
 
     def destroy(self, held: _State, call: st.Call) -> None:
-        """A `destroy` of its receiver, or of an argument that the callee destroys: each
-        later use of the local is CE2406."""
-        indexes = self.destroys(call)
-        if call.destroys_receiver or (
-                isinstance(call.callee, st.Builtin) and getattr(call.callee.method, "name", None)
-                == "destroy" and call.args and call.args[0][1] is Convention.INOUT):
-            indexes = (0, *indexes)
-        for index in indexes:
-            if index >= len(call.args):
-                continue
-            operand = call.args[index][0]
-            if isinstance(operand, p.Copy) and isinstance(operand.place, p.Local):
-                held[operand.place.id.index] = frozenset({self.event(
-                    _Event(er.ERR.CE2406.code, call.span, None, None, self.now))})
+        """Each place that the call destroys: a later use of it is CE2406. A place that
+        `check_destroys` refuses gives no second error."""
+        site = call_of(call)
+        if site is None:
+            return
+        for place in destroyed_by(site, self.destroys):
+            if lasts(place, self.addresses) is None:
+                for each in (place, *through(place, self.addresses)):
+                    self.ended(held, each, (site, place))
+
+    def ended(self, held: _State, place: p.Place,
+              call: tuple[CallSite, p.Place]) -> None:
+        root = p.root_of(place)
+        if not isinstance(root, p.Local):
+            return
+        mark = self.event(_Event(er.ERR.CE2406.code, call[0].span, None, None, self.now,
+                                 place, call))
+        held[root.id.index] = frozenset({mark}) | (
+            frozenset() if place == root else held.get(root.id.index, frozenset({_HELD})))
 
     def event(self, event: _Event) -> int:
         span = event.span
-        key = (event.code, span.line, span.col, span.end_line, span.end_col, event.method)
+        key = (event.code, span.line, span.col, span.end_line, span.end_col, event.method,
+               event.place)
         known = self.keys.get(key)
         if known is None:
             known = self.keys[key] = len(self.events)
             self.events.append(event)
         return known
 
-    def used(self, held: _State, local: LocalId, span: Span, how: str = "read") -> None:
-        """A use of `local` at `span`: a fault for the first event of a path that gives it
-        one."""
-        marks = [mark for mark in held.get(local.index, ()) if mark != _HELD]
-        if not marks or not self.report:
+    def used(self, held: _State, place: p.Place, span: Span, how: str = "read",
+             dropped: bool = False) -> None:
+        """A use of `place` at `span`: a fault for the first event of a path that reaches
+        it. A drop (`dropped`) meets no `destroy`."""
+        root = p.root_of(place)
+        if not isinstance(root, p.Local) or not self.report:
             return
-        event = min((self.events[mark] for mark in marks),
+        event = min(self.reached(held, root.id, place, dropped), default=None,
                     key=lambda each: (each.span.line, each.span.col))
+        if event is not None:
+            self.fault(event, root.id, span, how)
+
+    def reached(self, held: _State, local: LocalId, place: p.Place,
+                dropped: bool) -> Iterator[_Event]:
+        """The events of `local` that a use of `place` meets: each move, and each `destroy` of
+        a place that overlaps it, unless `place` is `dropped`."""
+        for mark in held.get(local.index, ()):
+            if mark == _HELD:
+                continue
+            event = self.events[mark]
+            if event.place is None or not dropped and overlaps(event.place, place):
+                yield event
+
+    def fault(self, event: _Event, local: LocalId, span: Span, how: str,
+              holder: Optional[p.Place] = None) -> None:
         key = (local, span.line, span.col, span.end_line, span.end_col)
         if key in self.seen:
             return
         self.seen.add(key)
         self.faults.append(MoveFault(event.code, span, event.span, local, event.method,
-                                     event.statement, how, event.at != self.now))
+                                     event.statement, how, event.at != self.now,
+                                     event.place, holder, event.call))
 
 
 #: The row of each class in the dataflow of the moves (`_Moves.through`).

@@ -1,0 +1,66 @@
+# The copy for `Tool` knows each target: a method of a constraint, a method of its superperk, a
+# static method of it, and a method that a default body calls on `self`. The copies for
+# `Keeper` of the same templates are legal.
+# EXPECT_ERROR_CODES_EXACT: CE2406, CE2406, CE2406, CE2406
+# EXPECT_STDERR_CONTAINS: "the copy 'Tool.read_after' is required by the call here"
+perk Releaser:
+    fn release(poke Own@(i32) o) ~
+    fn read_after() i32:
+        let Own@(i32) o = Own.alloc(1)
+        self.release(poke o)
+        return o.get()
+
+perk Maker: Releaser:
+    static fn make(poke Own@(i32) o) i32
+
+struct Keeper:
+    i32 n
+
+struct Tool:
+    i32 n
+
+extend Keeper with Releaser:
+    fn release(poke Own@(i32) o) ~:
+        println("{o.get() + self.n}")
+
+extend Keeper with Maker:
+    static fn make(poke Own@(i32) o) i32:
+        return o.get()
+
+extend Tool with Releaser:
+    fn release(poke Own@(i32) o) ~:
+        println("{self.n}")
+        o.destroy()
+
+extend Tool with Maker:
+    static fn make(poke Own@(i32) o) i32:
+        o.destroy()
+        return 1
+
+fn run@(T: Releaser)(T t) ~:
+    let Own@(i32) o = Own.alloc(42)
+    t.release(poke o)
+    println("{o.get()}")
+
+fn build@(T: Maker)(T t) ~:
+    let Own@(i32) o = Own.alloc(42)
+    println("{T.make(poke o) + t.read_after()}")
+    println("{o.get()}")
+
+fn super@(T: Maker)(T t) ~:
+    let Own@(i32) o = Own.alloc(42)
+    t.release(poke o)
+    println("{o.get()}")
+
+fn main() i32:
+    let Keeper k = Keeper(1)
+    let Tool t = Tool(1)
+    run(k)
+    build(k)
+    super(k)
+    println("{k.read_after()}")
+    run(t)
+    build(t)
+    super(t)
+    println("{t.read_after()}")
+    return 0

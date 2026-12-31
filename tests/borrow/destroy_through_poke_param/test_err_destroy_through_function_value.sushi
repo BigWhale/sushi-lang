@@ -1,0 +1,37 @@
+# A call through a function value destroys what one function of the type can destroy: a named
+# function, a lambda and a value in a field. `g` holds `keep`, but `release` has its type.
+# EXPECT_ERROR_CODES_EXACT: CE2406, CE2406, CE2406, CE2406
+
+struct Job:
+    fn(poke Own@(i32)) -> i64 run
+
+fn release(poke Own@(i32) o) i32:
+    o.destroy()
+    return 1
+
+fn keep(poke Own@(i32) o) i32:
+    return o.get()
+
+fn end(poke Own@(i32) o) i64:
+    o.destroy()
+    return 1
+
+fn main() i32:
+    let fn(poke Own@(i32)) -> i32 f = release
+    let fn(poke Own@(i32)) -> i32 g = keep
+    let Own@(i32) o = Own.alloc(42)
+    println("{f(poke o)}")
+    let Own@(i32) p = Own.alloc(42)
+    println("{g(poke p)}")
+    println("{o.get()}")
+    println("{p.get()}")
+    let fn(poke Own@(i32)) -> ~ h = |poke Own@(i32) x|:
+        x.destroy()
+    let Own@(i32) q = Own.alloc(42)
+    h(poke q)
+    println("{q.get()}")
+    let Job job = Job(end)
+    let Own@(i32) r = Own.alloc(42)
+    println("{job.run(poke r)}")
+    println("{r.get()}")
+    return 0

@@ -553,6 +553,46 @@ last two — a by-value parameter is redeclared `poke T`, and a receiver `poke s
 The mechanisms themselves — the six ways a borrow is created, their extents, and the gate
 that backs each rule — are `docs/design/borrowing.md`.
 
+## 8.7 The end of a value: `destroy`
+
+`P.destroy()` ends the value of the place `P`: a local, a field, a tuple element, a field of
+`self`, the payload that a `poke` binder names, or the place that a `let poke` names.
+
+- **A use after it is [CE2406](../error-catalog.md#ce2406).** A use is a use of `P`, of a part
+  of `P`, or of a value that holds `P` (`f(w)`, a clone, a move, a `match`, a `poke self`
+  call after `w.o.destroy()`): the reader can read the destroyed part. A second `destroy` is a
+  use. A part that does not overlap `P` stays valid.
+- **A new value ends the rule.** A rebind of `P`, or of a value that holds `P`, makes it valid.
+  A `destroy` on one path counts after the join, and one in a loop counts in the next round.
+- **The `next()` of a `foreach` is called in a loop.** So a `next()` that destroys a part of its
+  iterator is refused at the `foreach`, also when it does so only in the round that answers
+  `Maybe.None()`: the check does not read that no round comes after the `None`. The way out is
+  to leave the part to the scope exit of the iterator, which frees it, or to give the part a new
+  value.
+- **A `drop()` is a use.** The scope exit of a value runs the `drop()` of its type and of each
+  part that implements `Drop`, and that body can read the destroyed part. So the `destroy` of
+  a part of such a value is CE2406, unless the part gets a new value first. The drop of any
+  other value is no use: the storage of a destroyed part holds nothing.
+- **Four kinds of place have no `destroy`: [CE2450](../error-catalog.md#ce2450).** The compiler
+  cannot follow them to the end of their life. An element of a container (the index is not
+  always known), a value that a lambda captured (its next call reads the value), a part
+  of a unit `var` (each function can read it), and a part of the state of an `Iterator.new` that
+  its `next()` destroys (the next round reads it). A write into the place destroys the old
+  value, and `match xs.pop():` gives an element that its arm can destroy
+  (`Maybe.Some(nom x) -> x.destroy()`).
+- **A callee destroys for its caller.** A function that destroys a `poke` parameter, `poke self`
+  or a part of one, and that gives the place no new value before it returns, destroys the place
+  of the argument. The form of the callee changes nothing: free, generic, extension, static,
+  perk, a call in a call. A function that destroys nothing gives no error, whatever the names of
+  other functions are.
+- **A call through a function value takes the union of the possible targets.** It destroys what
+  one function destroys whose value the program takes at that type.
+- **In a template, the copies decide.** The template does not know the target of a method that a
+  constraint gives (the `Self` of a default body is such a constraint), of a function value, of
+  the `next()` of a generic type or of a `drop()` of its type argument. So the check of the
+  template gives no error for it. Each copy knows the target, and an unsafe copy is refused, with
+  a note at the call that asked for it. A safe copy of the same template stays legal.
+
 ## 9. Invariants
 
 **Table completeness.** Each consuming use of a body has its `Ownership` row when the borrow pass

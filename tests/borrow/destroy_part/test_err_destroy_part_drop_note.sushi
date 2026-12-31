@@ -1,0 +1,30 @@
+# The note of a use by a `drop()` stands at that `drop()`: of the value itself, and of an outer
+# value that holds the destroyed part. The `drop()` reads nothing, but it can.
+# EXPECT_ERROR_CODES_EXACT: CE2406, CE2406
+# EXPECT_STDERR_CONTAINS: "the 'drop()' of 'Inner', which holds 'a.o', runs later and can read it"
+# EXPECT_STDERR_CONTAINS: "the 'drop()' of 'Outer', which holds 'b.held.o', runs later and can read it"
+# EXPECT_STDERR_CONTAINS: "test_err_destroy_part_drop_note.sushi:12:8"
+# EXPECT_STDERR_CONTAINS: "test_err_destroy_part_drop_note.sushi:22:8"
+struct Inner:
+    Own@(i32) o
+
+extend Inner with Drop:
+    fn drop(poke self) ~:
+        println("inner")
+
+struct Plain:
+    Own@(i32) o
+
+struct Outer:
+    Plain held
+
+extend Outer with Drop:
+    fn drop(poke self) ~:
+        println("outer")
+
+fn main() i32:
+    let Inner a = Inner(Own.alloc(1))
+    a.o.destroy()
+    let Outer b = Outer(Plain(Own.alloc(2)))
+    b.held.o.destroy()
+    return 0

@@ -1,0 +1,26 @@
+# A `destroy` on one path: in one arm of an `if`, and in one arm of a `match`.
+# EXPECT_ERROR_CODES_EXACT: CE2406, CE2406
+
+struct Wrap:
+    Own@(i32) o
+
+fn in_if(bool b) ~:
+    let Wrap w = Wrap(Own.alloc(42))
+    if (b):
+        w.o.destroy()
+    println("{w.o.get()}")
+
+fn in_match(Maybe@(i32) m) ~:
+    let Wrap w = Wrap(Own.alloc(42))
+    match m:
+        Maybe.Some(n) ->
+            println("{n}")
+            w.o.destroy()
+        Maybe.None() ->
+            println("none")
+    println("{w.o.get()}")
+
+fn main() i32:
+    in_if(true)
+    in_match(Maybe.Some(1))
+    return 0

@@ -1,0 +1,14 @@
+# A static method that destroys its `poke` parameter.
+# EXPECT_ERROR_CODES_EXACT: CE2406
+
+struct Tool:
+    i32 n
+
+extend Tool static release(poke Own@(i32) o) ~:
+    o.destroy()
+
+fn main() i32:
+    let Own@(i32) o = Own.alloc(42)
+    Tool.release(poke o)
+    println("{o.get()}")
+    return 0

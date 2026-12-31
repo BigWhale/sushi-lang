@@ -33,9 +33,9 @@ from sushi_lang.semantics.passes.lift import LiftPass
 from sushi_lang.semantics.passes.types import (
     TypeValidator, validate_perk_implementation_method)
 from sushi_lang.semantics.slir.gate import LoweringGate
-from sushi_lang.semantics.slir.borrowck.moves import destroyed_arguments
-from sushi_lang.semantics.slir.function import SlirProgram
-from sushi_lang.semantics.slir.lower import SlirJob, SlirStage
+from sushi_lang.semantics.slir.borrowck.summary import DestroySummary
+from sushi_lang.semantics.slir.function import SlirFunction, SlirProgram
+from sushi_lang.semantics.slir.lower import SlirJob, SlirStage, display_name, written_as
 from sushi_lang.semantics.overflow_mode import OverflowMode
 from sushi_lang.semantics.units import UnitManager, Unit
 from sushi_lang.semantics.unit_reuse import UnitReuse
@@ -216,11 +216,11 @@ class SemanticAnalyzer:
         # The SLIR of each body that the borrow pass finished (docs/design/ir.md 8.2).
         # `--dump-slir` prints it.
         self.slir = SlirProgram()
-        # Which functions destroy a `poke` parameter, transitively: the summary of the
-        # `effects` pass, which the borrow pass reads.
-        self.destroy_effects: dict = {}
+        # The functions whose values the initializers of the program take, for the destroy
+        # summary of the SLIR stage.
+        self.initial_values: list[tuple] = []
         # Which unit `var`s each call can change, through its own calls too (#1608): the
-        # second summary of the `effects` pass.
+        # summary of the `effects` pass.
         self.var_changes = VarChangeSummary()
         self.slir_told: set[tuple[object, ...]] = set()
         # The bodies that the borrow pass finished, in the order it finished them. The SLIR
@@ -264,8 +264,7 @@ class SemanticAnalyzer:
                           built-in answers first, then warn where
                           an own extension hides an imported
                           one (C3)                               _warn_hidden_imported_extensions  here
-            effects       destroy-effect summary, and the `var`s _compute_effects                  passes/effects.py
-                          that a call can change (AST)                                             passes/var_changes.py
+            effects       which `var`s a call can change (AST)   _compute_effects                  passes/var_changes.py
             scope         scope and variable analysis (AST)      _check_units                      passes/scope.py
             lowering      the SHIR body of each declaration      _check_units                      shir/lowering.py
             typecheck     type validation and inference (SHIR)   _check_units                      passes/types/
@@ -277,8 +276,9 @@ class SemanticAnalyzer:
             slir          SHIR to SLIR, one SlirFunction for     _lower_to_slir                    slir/lower.py
                           each body that the gate lets lower,                                      slir/gate.py
                           after the copies (not a pass), then
-                          the check of a move and of a view on                                     slir/borrowck/
-                          SLIR, then the verifier                                                  slir/verify.py
+                          the destroy summary, the check of a                                      slir/borrowck/
+                          move and of a view, then the
+                          verifier                                                                 slir/verify.py
 
         From the switch to SHIR (docs/design/ir.md 7.9), `scope`, lowering, `typecheck`,
         `lift` and `borrow` run per unit, in one loop, and `borrow` queues each body for the
@@ -301,7 +301,7 @@ class SemanticAnalyzer:
         of a move and the check of a view on SLIR are the one check of the order of a use:
         a use after a move, and a change of an owner while a view of it is live
         (docs/design/ir.md 7.9, 8.6, 8.13).
-        `effects` runs on the AST before the loop, because `borrow` reads its summaries.
+        `effects` runs on the AST before the loop, because `borrow` reads its summary.
         `refuse_mismatched_methods` (not a pass) also runs before the loop: it records each
         perk method that CE4004 or CE0133 refuses, so that no call of it in any unit adds a
         diagnostic (#1511). A
@@ -468,7 +468,7 @@ class SemanticAnalyzer:
         if self.reuse is not None:
             self.reuse.decide(compilation_order, self.tables, self.monomorphized_extensions,
                               drop_type_names(self.tables.perk_impls),
-                              self.var_changes.digest_of)
+                              self.var_changes)
         # A method that CE4004 or CE0133 refuses is recorded for the whole program before
         # the first unit, so no call of it adds a diagnostic (#1511).
         from sushi_lang.semantics.passes.types.perks import refuse_mismatched_methods
@@ -478,28 +478,30 @@ class SemanticAnalyzer:
         self._check_array_extensions(compilation_order, monomorphizer)
         self._reject_opaque_in_program_tables()
         reject_receiver_in_tables(self.tables)
-        self._lower_to_slir(compilation_order, loop_start)
+        self._lower_to_slir(compilation_order, loop_start, monomorphizer)
 
-    def _lower_to_slir(self, compilation_order: list[Unit], loop_start: int) -> None:
-        """slir: lower each queued body that the gate lets lower, and check it
-        (`slir/gate.py`). The gate reads the diagnostics of the whole program, so the
+    def _lower_to_slir(self, compilation_order: list[Unit], loop_start: int,
+                       monomorphizer) -> None:
+        """slir: lower each queued body that the gate lets lower, find the destroy summary of
+        the whole program, then check each body (`slir/gate.py`, `slir/borrowck/`). The gate
+        reads the diagnostics of the whole program, so the
         answer does not depend on the order of the units or of the bodies. The diagnostics
         of the checks go to the reporter of the unit of the body, and then into the program
         reporter: the diagnostics of the body passes and of the checks are put in source
         order together, one file at a time."""
         items = self.reporter.items
-        gate = LoweringGate.of(items[:loop_start], items[loop_start:],
-                               [(str(unit.file_path), unit.ast) for unit in compilation_order
-                                if unit.ast is not None])
+        lowered: list[tuple[SlirJob, SlirFunction]] = []
+        while True:
+            lowered += self._lower_queue(compilation_order, loop_start)
+            summary = self._destroy_summary(lowered, compilation_order)
+            if self.reuse is None or not self._fall_back(
+                    self.reuse.changed(summary, compilation_order), monomorphizer):
+                break
         marks: dict[int, tuple[Reporter, int, Counter[str]]] = {}
-        # A template check lowers first. A fault that its check on SLIR reports refuses the
+        # A template check comes first. A fault that its check on SLIR reports refuses the
         # template, as an error of its typecheck walk does, so its copies report nothing.
-        checks = [job for job in self.slir_queue if isinstance(job.body.origin, TemplateCheck)]
-        for job in (*checks, *(job for job in self.slir_queue
-                               if not isinstance(job.body.origin, TemplateCheck))):
-            if not gate.lowers(job.decl, job.body, self.shir.typeck_of(job.body),
-                               self.shir.decls, job.filename):
-                continue
+        for job, function in sorted(
+                lowered, key=lambda each: not isinstance(each[0].body.origin, TemplateCheck)):
             reporter = job.stage.reporter
             if reporter is not None:
                 if id(reporter) not in marks:
@@ -508,8 +510,7 @@ class SemanticAnalyzer:
                 reporter.restore_body_state(job.state)
             offered = sum(reporter.errors_offered.values()) if reporter is not None else 0
             try:
-                job.stage.lower_body(job.decl, job.body, tables=job.tables,
-                                     filename=job.filename)
+                job.stage.check_body(job, function, summary)
             finally:
                 if reporter is not None:
                     reporter.leave_body()
@@ -517,11 +518,40 @@ class SemanticAnalyzer:
             if (isinstance(origin, TemplateCheck) and reporter is not None
                     and sum(reporter.errors_offered.values()) > offered):
                 self.tables.refused_templates.add(origin.template)
-        self.slir_queue = []
         for reporter, mark, offered in marks.values():
             items.extend(reporter.items[mark:])
             self._offered.update(reporter.errors_offered - offered)
         items[loop_start:] = in_source_order(items[loop_start:])
+        if self.reuse is not None:
+            self.reuse.settle()
+
+    def _lower_queue(self, compilation_order: list[Unit], loop_start: int
+                     ) -> list[tuple[SlirJob, SlirFunction]]:
+        """The SLIR of each queued body that the gate lets lower. The queue is then empty."""
+        items = self.reporter.items
+        gate = LoweringGate.of(items[:loop_start], items[loop_start:],
+                               [(str(unit.file_path), unit.ast) for unit in compilation_order
+                                if unit.ast is not None])
+        queue, self.slir_queue[:] = list(self.slir_queue), []
+        return [(job, job.stage.lower_body(job)) for job in queue
+                if gate.lowers(job.decl, job.body, self.shir.typeck_of(job.body),
+                               self.shir.decls, job.filename)]
+
+    def _destroy_summary(self, lowered: list[tuple[SlirJob, SlirFunction]],
+                         compilation_order: list[Unit]) -> DestroySummary:
+        """The destroy summary of every lowered body, and of the record of each reused unit
+        (`slir/borrowck/summary.py`)."""
+        summary = DestroySummary()
+        if self.reuse is not None:
+            files = {unit.name: str(unit.file_path) for unit in compilation_order}
+            for name, record in self.reuse.records_of(summary.name).items():
+                summary.add_record(name, record, files[name])
+        for job, function in lowered:
+            summary.add(function, written_as(job), job.filename, display_name(job))
+        for ty, symbol, unit in self.initial_values:
+            summary.add_value(ty, symbol, unit)
+        summary.settle()
+        return summary
 
     def unit_references(self, units: list[Unit]) -> dict[str, frozenset[str]]:
         """Each unit of `units`, and the other units of `units` that its object refers to:
@@ -969,15 +999,10 @@ class SemanticAnalyzer:
         register_all_clones(self.tables.structs, self.tables.enums, self.tables.derived_methods)
 
     def _compute_effects(self, compilation_order: list[Unit]) -> None:
-        """effects: which functions destroy a `poke` parameter (#168), and which unit `var`s
-        a call can change (#1608), transitively."""
+        """effects: which unit `var`s a call can change (#1608), transitively."""
         # Computed ONCE across EVERY unit -- the borrow pass runs per unit, so a per-unit
         # summary would make a cross-unit callee invisible.
-        from sushi_lang.semantics.passes.effects import compute_destroy_effects
         from sushi_lang.semantics.passes.var_changes import compute_var_changes
-        self.destroy_effects = compute_destroy_effects(
-            unit.ast for unit in compilation_order if unit.ast is not None
-        )
         self.var_changes = compute_var_changes(compilation_order, self.tables)
 
     def _check_units(self, compilation_order: list[Unit], monomorphizer) -> None:
@@ -1097,7 +1122,8 @@ class SemanticAnalyzer:
                          queue=self.slir_queue,
                          reporter=reporter, var_changes=self.var_changes,
                          told=self.slir_told,
-                         destroys=lambda call: destroyed_arguments(self.destroy_effects, call))
+                         initial_values=self.initial_values,
+                         asked_by=monomorphizer.asked_by)
         borrow = BorrowChecker(reporter, tables=self.tables, shir=self.shir,
                                next_stage=slir.queue_body,
                                var_changes=self.var_changes, namespaces=namespaces,

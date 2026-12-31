@@ -1,0 +1,30 @@
+# `A` destroys a field and `B` does not. The one copy of `twice` is for `B`, so it compiles.
+# EXPECT_STDOUT_EXACT: "3\n"
+perk Clo:
+    fn clo(poke self) ~
+
+struct A:
+    i32[] a
+
+struct B:
+    i32[] a
+
+extend A with Clo:
+    fn clo(poke self) ~:
+        self.a.destroy()
+
+extend B with Clo:
+    fn clo(poke self) ~:
+        self.a.push(1)
+
+fn twice@(T: Clo)(poke T t) ~:
+    t.clo()
+    t.clo()
+
+fn main() i32:
+    let B b = B(from([1]))
+    twice(poke b)
+    println("{b.a.len()}")
+    let A a = A(from([1]))
+    a.clo()
+    return 0

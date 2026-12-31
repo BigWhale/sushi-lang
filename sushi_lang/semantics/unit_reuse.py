@@ -13,15 +13,33 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Callable, Iterable, Optional
+from typing import TYPE_CHECKING, Any, Callable, ClassVar, Iterable, Optional, Protocol
 
+from sushi_lang.internals import errors as er
 from sushi_lang.internals.report import display_filename
 
 if TYPE_CHECKING:
     from sushi_lang.semantics.tables import SymbolTables
     from sushi_lang.semantics.units import Unit
 
-RECORD_FORMAT = 7
+RECORD_FORMAT = 9
+
+
+class ProgramSummary(Protocol):
+    """A whole-program summary that the check of a body reads. A reused unit skips its
+    checks, and a body in another unit can change what they read with no change of the key.
+    So the record of a unit holds what the unit got from each summary (`record_of`), and the
+    unit is not reused when this program gives another answer (`changed_for`)."""
+    name: ClassVar[str]
+
+    def record_of(self, unit: str, /) -> Any: ...
+
+    def changed_for(self, unit: str, record: Any, /) -> bool: ...
+
+
+#: The name of each summary. The record of a unit holds one entry for each, and
+#: `UnitReuse.settle` refuses a build that did not compare one.
+SUMMARIES = ("var_changes", "destroys")
 
 # The key of a unit: (unit, template copies of the program, the `Drop` set) -> digest.
 KeyOf = Callable[["Unit", list, frozenset], str]
@@ -201,8 +219,8 @@ class _Decision:
     defaults: list = field(default_factory=list)
     record: Optional[BodyRecord] = None
     method_units: tuple[str, ...] = ()
-    # What the borrow pass of the unit read of the `var`s that a call can change (#1608).
-    var_changes: str = ""
+    # The entry of each of `SUMMARIES` in the record of a reused unit.
+    summaries: dict[str, Any] = field(default_factory=dict)
 
 
 class UnitReuse:
@@ -220,6 +238,8 @@ class UnitReuse:
         self.suffix = suffix
         self._decisions: dict[str, _Decision] = {}
         self.fell_back: list[str] = []
+        # Each summary of the program that the reused units were compared with, by its name.
+        self._summaries: dict[str, ProgramSummary] = {}
 
     def _directory(self, unit: "Unit") -> Optional[Path]:
         return self.library_directory if unit.from_library else self.stdlib_directory
@@ -231,46 +251,59 @@ class UnitReuse:
         return self._directory(unit) / f"{unit.name}.{key[:12]}.json"
 
     def decide(self, units: Iterable["Unit"], tables: "SymbolTables", copies: list,
-               drops: frozenset, var_changes: Callable[[str], str]) -> None:
+               drops: frozenset, summary: ProgramSummary) -> None:
         """Before the per-unit loop: each candidate unit is reused when its cache holds its
-        object and its record, and else it records its body. The record must hold the digest
-        that `var_changes` gives the unit: the borrow pass of the unit reads it, and a body
-        in another unit can change it with no change of the key (#1608)."""
+        object and its record, and else it records its body. `summary` is the summary that is
+        complete at that point: a unit that it changed is not reused. `changed` compares each
+        later one."""
+        self._summaries[summary.name] = summary
         for unit in units:
             if self._directory(unit) is None or not _candidate(unit, copies, tables):
                 continue
             key = self.key_of(unit, copies, drops)
-            digest = var_changes(unit.name)
-            replay = self._read_record(unit, key, digest)
-            if replay is not None and self.object_path(unit, key).is_file():
-                instances, defaults, method_units = replay
-                self._decisions[unit.name] = _Decision(key, True, unit.from_library, instances,
-                                                       defaults, method_units=method_units,
-                                                       var_changes=digest)
-            else:
-                self._decisions[unit.name] = _Decision(key, False, unit.from_library,
-                                                       record=BodyRecord(),
-                                                       var_changes=digest)
+            held = self._read_record(unit, key)
+            if (held is None or not self.object_path(unit, key).is_file()
+                    or summary.changed_for(unit.name, held.summaries[summary.name])):
+                held = _Decision(key, False, unit.from_library, record=BodyRecord())
+            self._decisions[unit.name] = held
 
-    def _read_record(self, unit: "Unit", key: str,
-                     var_changes: str) -> Optional[tuple[list, list, tuple[str, ...]]]:
-        """The instances and the default questions of the record, and the other units
-        that the object refers to."""
+    def changed(self, summary: ProgramSummary, units: Iterable["Unit"]) -> list["Unit"]:
+        """Each reused unit whose record holds another answer than `summary` gives now."""
+        self._summaries[summary.name] = summary
+        return [unit for unit in units if self.is_reused(unit) and summary.changed_for(
+            unit.name, self._decisions[unit.name].summaries[summary.name])]
+
+    def records_of(self, summary: str) -> dict[str, Any]:
+        """The entry of `summary` in the record of each reused unit."""
+        return {name: decision.summaries[summary]
+                for name, decision in self._decisions.items() if decision.reused}
+
+    def settle(self) -> None:
+        """After the last check: the reused units were compared with each summary."""
+        missing = [name for name in SUMMARIES if name not in self._summaries]
+        if missing:
+            er.raise_internal_error("CE0000", detail="no reused unit was compared with the "
+                                                     f"summary {', '.join(missing)}")
+
+    def _read_record(self, unit: "Unit", key: str) -> Optional[_Decision]:
+        """The decision to reuse `unit` with its record: the instances, the default
+        questions, the other units that the object refers to and the summaries. None with no
+        record in this format."""
         try:
             data = json.loads(self.record_path(unit, key).read_text(encoding="utf-8"))
         except (OSError, ValueError):
             return None
         if not isinstance(data, dict) or data.get("format") != RECORD_FORMAT:
             return None
-        if data.get("var_changes") != var_changes:
-            return None
         instances, defaults = data.get("instances"), data.get("defaults")
-        method_units = data.get("method_units")
+        method_units, summaries = data.get("method_units"), data.get("summaries")
         if (not isinstance(instances, list) or not isinstance(defaults, list)
+                or not isinstance(summaries, dict) or set(summaries) != set(SUMMARIES)
                 or not isinstance(method_units, list)
                 or not all(isinstance(name, str) for name in method_units)):
             return None
-        return instances, defaults, tuple(method_units)
+        return _Decision(key, True, unit.from_library, instances, defaults,
+                         method_units=tuple(method_units), summaries=summaries)
 
     def is_reused(self, unit: "Unit") -> bool:
         """THE predicate: the unit skips its body passes, and its object comes from the
@@ -315,8 +348,11 @@ class UnitReuse:
         return questions
 
     def fall_back(self, unit: "Unit") -> None:
-        """The unit runs its body passes after all, and its object is built."""
-        self._decisions.pop(unit.name, None)
+        """The unit runs its body passes after all. They fill a new record, which takes the
+        place of the old one, so the next build can reuse the unit."""
+        held = self._decisions[unit.name]
+        self._decisions[unit.name] = _Decision(held.base_key, False, held.library,
+                                               record=BodyRecord())
         self.fell_back.append(unit.name)
 
     def drifted(self, units: Iterable["Unit"], copies: list, drops: frozenset) -> list:
@@ -344,7 +380,8 @@ class UnitReuse:
         record = decision.record
         return json.dumps({"format": RECORD_FORMAT, "unit": unit.name,
                            "instances": record.instances, "defaults": record.defaults,
-                           "var_changes": decision.var_changes,
+                           "summaries": {name: self._summaries[name].record_of(unit.name)
+                                         for name in SUMMARIES},
                            "method_units": sorted(method_units)},
                           indent=1) + "\n"
 

@@ -1,0 +1,14 @@
+# The body of a library unit uses a value after a call of a function value. In the second
+# build the function of the program destroys it, with no change in the library, so the key of
+# the library unit is the same. The record of the unit holds the answers that its bodies got
+# of the destroy summary, so the unit is not reused and the fault is reported (#1664).
+# BUILD_LIB: hold.sushi
+# FIXTURE_SUSHI_HOME: home
+# EXPECT_STDOUT_EXACT_BEFORE_REBUILD: "6\n5\n"
+# EXPECT_ERROR_CODES_EXACT: CE2406
+use <lib/hold>
+use "step"
+
+fn main() i32:
+    read_after(step)
+    return 0

@@ -1,0 +1,24 @@
+# A `destroy` of a field of a field: a use of the part, of the field that holds it and of
+# the whole value is CE2406.
+# EXPECT_ERROR_CODES_EXACT: CE2406, CE2406, CE2406
+
+struct Inner:
+    Own@(i32) o
+
+struct Outer:
+    Inner a
+    i32 n
+
+fn read(Inner a) ~:
+    println("{a.o.get()}")
+
+fn read_all(Outer w) ~:
+    println("{w.a.o.get()}")
+
+fn main() i32:
+    let Outer w = Outer(Inner(Own.alloc(42)), 1)
+    w.a.o.destroy()
+    println("{w.a.o.get()}")
+    read(w.a)
+    read_all(w)
+    return 0

@@ -155,6 +155,31 @@ All notable changes to Sushi Lang will be documented in this file.
 
 ### Fixed
 
+- **A use after a call that destroys the value is refused for each form of the callee (#1664).**
+  CE2406 was given only for a direct call of a free function that is not generic. A generic
+  function, an extension method, a static, a perk method, `poke self`, a call in an expression
+  and a call with a part as the argument compiled, and the program stopped with a segmentation
+  fault. A call through a function value destroys what one function destroys whose value the
+  program takes at that type, and the error names that function. A call in a generic template
+  with a target that only a copy knows, for example a perk method through a constraint, is
+  judged in each copy, and the error has a note at the call that asked for the copy. A function
+  with the name of a function of another unit no longer gets the answer of that function, and a
+  function that gives the place a new value before it returns destroys nothing.
+- **A use after a `destroy` of a part is refused (#1663).** After `w.o.destroy()`, a use of
+  `w.o`, or of a value that holds it (`f(w)`, `w.clone()`), is CE2406; it compiled, and the
+  program stopped with a segmentation fault. The rule covers a field, a tuple element, a field
+  of `self`, a payload that a `poke` binder names, and the place that a `let poke` names. A
+  sibling part stays valid, and a new value makes the part valid again. A part of a value whose
+  type implements `Drop` needs a new value before the scope ends, because `drop()` can read it.
+  The `destroy` of an element of a container, of a value that a lambda captured, and of a part
+  of a unit `var` is the new error CE2450: write a new value into the element, or take it out
+  first (`match xs.pop():`). CE2406 has a note at the `destroy`.
+- **A warm build refuses what a clean build refuses when a library starts to destroy its argument
+  (#1665).** A reused unit of a source library was not checked again when a new version of
+  another library destroyed the argument of a function that it calls. The build succeeded, and
+  the program stopped with a segmentation fault. The record of the unit now holds the answers
+  that its bodies read. A unit that is checked again writes a new record, so the next build
+  reuses it.
 - **A `let` of a part of the payload of `call()??` compiles.** `let string n = get_w()??.name`,
   `get_ww()??.inner`, `get_r()??[0].name` and a destructure of such a part were the internal
   error CE0158. The `let` holds the payload to the end of its block, as it does for `r??.name`.

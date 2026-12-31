@@ -1,0 +1,6 @@
+fn release(poke Own@(i32) o) ~:
+    o.destroy()
+
+public fn run_other() ~:
+    let Own@(i32) o = Own.alloc(7)
+    release(poke o)

@@ -13,6 +13,7 @@ from sushi_lang.semantics.slir import constants as k
 from sushi_lang.semantics.slir import places as p
 from sushi_lang.semantics.slir import rvalues as r
 from sushi_lang.semantics.slir import statements as st
+from sushi_lang.semantics.slir.borrowck.destroys import Lasting, check_destroys
 from sushi_lang.semantics.slir.borrowck.moves import check_moves
 from sushi_lang.semantics.slir.ids import LocalId
 from sushi_lang.semantics.typesys import DynamicArrayType, StructType
@@ -23,6 +24,7 @@ from tests.unit.test_slir_verifier import (
     _switch, _text, _two)
 
 MOVED = Span(3, 5, 3, 9)
+BLANK_SPAN = Span(9, 1, 9, 2)
 STRINGS = DynamicArrayType(STRING)
 
 
@@ -119,6 +121,64 @@ def test_a_use_after_a_destroy_is_ce2406():
         _block(0, _ret(), destroy, _set(3, r.Len(_local(1)), BAD)),
         params=((1, OWNED),)))
     assert [(f.code, f.use, f.moved_at) for f in faults] == [("CE2406", BAD, MOVED)]
+
+
+def _destroy(place: p.Place, span: Span = MOVED) -> st.Call:
+    method = st.Builtin(BuiltinMethod("own", "destroy", nom_self=False), ())
+    return st.Call(_local(2), method, ((p.Copy(place), Convention.INOUT),), span)
+
+
+def _field(local: int, index: int) -> p.Field:
+    return p.Field(_local(local), index)
+
+
+def test_a_destroy_of_a_part_reaches_the_part_and_its_holder_and_no_sibling():
+    faults = check_moves(_function(
+        [BLANK, TWO, BLANK, I32, I32, I32],
+        _block(0, _ret(), _destroy(_field(1, 0)), _set(3, r.Len(_field(1, 1)), SPAN),
+               _set(4, r.Len(_field(1, 0)), BAD), _set(5, r.Len(_local(1)), BLANK_SPAN)),
+        params=((1, OWNED),)))
+    assert [(f.code, f.use, f.place) for f in faults] == [
+        ("CE2406", BAD, _field(1, 0)), ("CE2406", BLANK_SPAN, _field(1, 0))]
+
+
+def test_a_write_of_the_destroyed_part_or_of_its_holder_ends_the_event():
+    for place in (_field(1, 0), _local(1)):
+        assert check_moves(_function(
+            [BLANK, TWO, BLANK, I32, TWO],
+            _block(0, _ret(), _destroy(_field(1, 0)),
+                   st.Assign(place, r.Use(p.Move(_local(4))), SPAN),
+                   _set(3, r.Len(_local(1)), BAD)),
+            params=((1, OWNED), (4, OWNED)))) == []
+
+
+def test_a_move_of_a_sibling_after_a_destroy_still_moves_the_local():
+    faults = check_moves(_function(
+        [BLANK, TWO, BLANK, STRING, I32],
+        _block(0, _ret(), _destroy(_field(1, 0), SPAN), _set(3, r.Use(_piece(1, 1, MOVED))),
+               _set(4, r.Len(_field(1, 1)), BAD)),
+        params=((1, OWNED),)))
+    assert [(f.code, f.use) for f in faults] == [("CE2405", BAD)]
+
+
+def test_the_drop_of_a_holder_is_a_use_only_when_a_drop_method_runs():
+    function = _function(
+        [BLANK, TWO, BLANK],
+        _block(0, _ret(), _destroy(_field(1, 0)), _drop(1)), params=((1, OWNED),))
+    assert check_moves(function) == []
+    faults = check_moves(function, runs_drop=lambda place: place == _local(1))
+    assert [(f.code, f.use, f.how) for f in faults] == [("CE2406", MOVED, "drop")]
+
+
+def test_a_destroy_of_an_element_is_refused_and_ends_nothing():
+    element = p.Index(_local(1), p.Const(k.Int(0, I32)))
+    function = _function(
+        [BLANK, STRINGS, BLANK, I32],
+        _block(0, _ret(), _destroy(element), _set(3, r.Len(_local(1)), BAD)),
+        params=((1, OWNED),))
+    assert [(f.span, f.place, f.why) for f in check_destroys(function)] == [
+        (MOVED, element, Lasting.ELEMENT)]
+    assert check_moves(function) == []
 
 
 def test_two_moves_of_the_disjoint_parts_of_one_root_in_one_block_are_one_take():

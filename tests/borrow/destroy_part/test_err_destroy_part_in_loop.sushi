@@ -1,0 +1,15 @@
+# A `destroy` in the body of a loop: the next round uses the part again. The `destroy`
+# itself is a use too.
+# EXPECT_ERROR_CODES_EXACT: CE2406, CE2406
+
+struct Wrap:
+    Own@(i32) o
+
+fn main() i32:
+    let Wrap w = Wrap(Own.alloc(42))
+    let i32 i = 0
+    while (i < 2):
+        println("{w.o.get()}")
+        w.o.destroy()
+        i := i + 1
+    return 0

@@ -1,0 +1,27 @@
+# A function that calls itself, and two that call each other.
+# EXPECT_ERROR_CODES_EXACT: CE2406, CE2406
+
+fn again(poke Own@(i32) o, i32 n) ~:
+    if (n == 0):
+        o.destroy()
+    else:
+        again(poke o, n - 1)
+
+fn left(poke Own@(i32) o, i32 n) ~:
+    if (n > 0):
+        right(poke o, n - 1)
+
+fn right(poke Own@(i32) o, i32 n) ~:
+    if (n == 0):
+        o.destroy()
+    else:
+        left(poke o, n)
+
+fn main() i32:
+    let Own@(i32) o = Own.alloc(3)
+    again(poke o, 3)
+    println("{o.get()}")
+    let Own@(i32) p = Own.alloc(3)
+    left(poke p, 3)
+    println("{p.get()}")
+    return 0

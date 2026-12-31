@@ -1,0 +1,6 @@
+use <lib/ends>
+
+public fn after() ~:
+    let Own@(i32) o = Own.alloc(5)
+    println(o.get())
+    finish(poke o)

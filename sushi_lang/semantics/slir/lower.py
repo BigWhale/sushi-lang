@@ -48,11 +48,13 @@ the module of the unit that holds its body.
 from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
-from typing import TYPE_CHECKING, Callable, Optional, TypeAlias
+from functools import partial
+from typing import TYPE_CHECKING, Callable, Iterator, Optional, Sequence, TypeAlias
 
 from sushi_lang.internals import errors as er
 from sushi_lang.internals.report import Reporter, Span
 from sushi_lang.semantics.drop_set import drop_type_names
+from sushi_lang.semantics.generics.extension_targets import called_as, copy_name
 from sushi_lang.semantics.ownership import Ownership
 from sushi_lang.semantics.param_modes import Convention
 from sushi_lang.semantics.places import NAMED_PLACES, Step, walk_place
@@ -68,6 +70,7 @@ from sushi_lang.semantics.shir.ids import LocalId as ShirLocalId
 from sushi_lang.semantics.shir.ids import ShirId
 from sushi_lang.semantics.shir.literals import negated_int_literal
 from sushi_lang.semantics.shir.typeck import TypeckResults
+from sushi_lang.semantics.shir.walk import walk
 from sushi_lang.semantics.slir import constants as k
 from sushi_lang.semantics.slir import lower_aggregate as agg
 from sushi_lang.semantics.slir import lower_arrays as arrays
@@ -99,15 +102,19 @@ from sushi_lang.semantics.slir.lower_signature import return_type_of, symbol_of
 from sushi_lang.semantics.slir.lower_values import (
     CallValue, Learned, ShortCircuit, Value, ViewValue, holds, moves_of, root_of_move,
     until_stable)
-from sushi_lang.semantics.slir.borrowck.moves import Destroys, check_moves, one_error_per_move
-from sushi_lang.semantics.slir.borrowck.report import of_a_walk, report, report_moves
+from sushi_lang.semantics.slir.borrowck.destroys import check_destroys
+from sushi_lang.semantics.slir.borrowck.moves import check_moves, one_error_per_move
+from sushi_lang.semantics.slir.borrowck.report import (
+    Asked, of_a_walk, report, report_destroys, report_moves)
+from sushi_lang.semantics.slir.borrowck.summary import DestroySummary, Written
 from sushi_lang.semantics.slir.borrowck.views import check_views
+from sushi_lang.semantics.slir.place_types import runs_a_drop, type_of_place
 from sushi_lang.semantics.slir.verify import SlirVerifier
 from sushi_lang.semantics.generics.types import TypeParameter
 from sushi_lang.semantics.passes.var_changes import VarChangeSummary
 from sushi_lang.semantics.typesys import (
-    ArrayType, BorrowMode, BuiltinType, DynamicArrayType, IteratorType, PointerType,
-    ReferenceType, StructType, Type, UnknownType, deref_type, owns_resource)
+    BorrowMode, BuiltinType, IteratorType, ReferenceType, Type, UnknownType, deref_type,
+    owns_resource)
 from sushi_lang.semantics.unit_symbols import declaring_unit
 
 if TYPE_CHECKING:
@@ -149,8 +156,11 @@ class SlirStage:
     var_changes: Optional[VarChangeSummary] = None
     #: The changes that the check of a view told, for all the units of the program.
     told: set[tuple[object, ...]] = field(default_factory=set)
-    #: The arguments that the callee of a call destroys (`passes/effects.py`).
-    destroys: Optional[Destroys] = None
+    #: The functions whose values the initializers of the program take: the type of the
+    #: value, the symbol and the unit, for the destroy summary.
+    initial_values: list[tuple[Optional[Type], str, str]] = field(default_factory=list)
+    #: The notes of a fault that only a copy has, by its key (`Monomorphizer.asked_by`).
+    asked_by: Optional[Callable[[tuple], Sequence[Asked]]] = None
 
     def queue_body(self, decl: object, body: ShirBody, *, tables: SymbolTables,
                    filename: Optional[str]) -> None:
@@ -158,28 +168,37 @@ class SlirStage:
         constant or a `var` never lowers: the global takes the value of the constant
         evaluator (ir.md 8.2)."""
         if isinstance(body.origin, Initializer):
+            self.initial_values.extend((ty, symbol, self.unit)
+                                       for ty, symbol in initializer_values(body, self.shir))
             return
         state = self.reporter.body_state() if self.reporter is not None else ()
         self.queue.append(SlirJob(self, decl, body, tables, filename, state))
 
-    def lower_body(self, decl: object, body: ShirBody, *, tables: SymbolTables,
-                   filename: Optional[str]) -> None:
-        """Lower the SHIR body of `decl`, check its views and its moves, and record the
-        outcome.
+    def lower_body(self, job: SlirJob) -> SlirFunction:
+        """The SLIR of the body of `job`, with the functions cut from its lambdas."""
+        return lower_function(job.decl, self.shir.tables_of(job.body), decls=self.shir.decls,
+                              name=self.shir.decls.name_of(job.body.fn_id), unit=self.unit,
+                              tables=job.tables, drops=drop_type_names(job.tables.perk_impls),
+                              label=object_label(job.filename or "<input>"),
+                              overflow=self.overflow)
 
-        The check of a view (`borrowck/`) runs on the function and on each function cut
-        from its lambdas, and reports each fault. A function with a fault is not recorded. The verifier
-        checks any other function (ir.md 8.13), and the program keeps it for the emitter.
+    def check_body(self, job: SlirJob, function: SlirFunction, summary: DestroySummary
+                   ) -> None:
+        """Check the views and the moves of `function`, the SLIR of `job`, and record it.
+
+        The checks (`borrowck/`) run on the function and on each function cut from its
+        lambdas, and report each fault. `summary` holds the whole program, so each body is
+        lowered before the first one is checked. A function with a fault is not recorded. The
+        verifier checks any other function (ir.md 8.13), and the program keeps it for the
+        emitter.
         """
-        name = self.shir.decls.name_of(body.fn_id)
+        tables = job.tables
         drops = drop_type_names(tables.perk_impls)
-        function = lower_function(decl, self.shir.tables_of(body), decls=self.shir.decls,
-                                  name=name, unit=self.unit, tables=tables, drops=drops,
-                                  label=object_label(filename or "<input>"),
-                                  overflow=self.overflow)
         faulty = False
         for each in (function, *function.lifted):
-            moves = check_moves(each, self.destroys)
+            destroys = summary.destroys_in(each)
+            refused = check_destroys(each, destroys)
+            moves = check_moves(each, destroys, runs_a_drop(each, drops))
             faults = check_views(each, var_changes=_var_rows(each, self.var_changes),
                                  owns=_owns_place(each, drops))
             moves, reads = one_error_per_move(moves, [
@@ -188,14 +207,52 @@ class SlirStage:
                 for fault in faults
                 if isinstance(root := p.root_of(fault.change.place), p.Local)])
             if self.reporter is not None:
-                report_moves(self.reporter, each, moves, self.told)
+                asked = self._asked(job) if moves or refused else ()
+                report_destroys(self.reporter, each, refused, self.told, asked)
+                report_moves(self.reporter, each, moves, self.told, asked,
+                             partial(_drop_site, tables), summary.destroyers_in(each))
                 report(self.reporter, each, faults, self.told, drops, reads)
-            faulty = faulty or bool(faults) or bool(moves)
+            faulty = faulty or bool(faults or moves or refused)
         if faulty:
             return
         for each in (function, *function.lifted):
-            self.verifier.verify(each, tables=tables, drops=drops, filename=filename)
-        self.slir.record(body.fn_id, function)
+            self.verifier.verify(each, tables=tables, drops=drops, filename=job.filename)
+        self.slir.record(job.body.fn_id, function)
+
+    def _asked(self, job: SlirJob) -> Sequence[Asked]:
+        """The notes of a fault in the body of `job`, when it is a copy of a template."""
+        key = getattr(job.decl, "instance_key", None)
+        return () if key is None or self.asked_by is None else self.asked_by(key)
+
+
+def _drop_site(tables: SymbolTables, ty: Type) -> tuple[Optional[Span], Optional[str]]:
+    """The place and the file of the `drop()` that the program declares for `ty`."""
+    name = getattr(ty, "name", "")
+    held = next(tables.perk_impls.methods_of(name, name="drop", perk="Drop"), None)
+    return (None if held is None else held.method.name_span,
+            tables.perk_impls.file_of(name, "Drop"))
+
+
+def display_name(job: SlirJob) -> Optional[str]:
+    """The name of the body of `job` in a diagnostic, when it is a copy: `gen@(i32)`."""
+    key = getattr(job.decl, "instance_key", None)
+    return None if key is None else copy_name(key)
+
+
+def written_as(job: SlirJob) -> Optional[Written]:
+    """What a call in a template has for the body of `job`, when it is a template."""
+    origin = job.body.origin
+    return (called_as(origin.template, getattr(job.decl, "name", ""))
+            if isinstance(origin, TemplateCheck) else None)
+
+
+def initializer_values(job_body: ShirBody, shir: LoweredProgram
+                       ) -> Iterator[tuple[Optional[Type], str]]:
+    """Each function whose value the initializer of a constant or a `var` takes."""
+    typeck = shir.typeck_of(job_body)
+    for _path, node in walk(job_body.block, "block"):
+        if isinstance(node, e.GlobalRef) and typeck.callee_of(node.shir_id) is not None:
+            yield typeck.type_of(node.shir_id), closures.value_symbol(node, typeck, shir.decls)
 
 
 VarRows: TypeAlias = Callable[[st.SlirStatement], tuple[tuple[p.Place, bool], ...]]
@@ -216,7 +273,7 @@ def _var_rows(function: SlirFunction, summary: Optional[VarChangeSummary]) -> Va
         if (not isinstance(node, (st.Drop, st.DropIfSet)) or summary is None
                 or summary.is_empty or not homes):
             return ()
-        ty = _type_of_place(function, node.place)
+        ty = type_of_place(function, node.place)
         if ty is None:
             return tuple((home, True) for home in homes.values())
         changes = summary.of(summary.drops_of(deref_type(ty)))
@@ -248,42 +305,9 @@ def _owns_place(function: SlirFunction, drops: frozenset[str]) -> Callable[[p.Pl
     """Whether the value of a place of `function` owns storage: a place whose type SLIR does
     not hold owns it (the worst case)."""
     def owns(place: p.Place) -> bool:
-        ty = _type_of_place(function, place)
+        ty = type_of_place(function, place)
         return ty is None or owns_resource(deref_type(ty), drops)
     return owns
-
-
-def _type_of_place(function: SlirFunction, place: p.Place) -> Optional[Type]:
-    """The type of each kind of place: a local, a `var`, a field or a captured value, an
-    element of an array, the payload of a variant, and the value behind a pointer, a
-    reference or an address local (whose type is the type of its place), also a part of
-    it. None when SLIR
-    does not hold the type (an element of a `List@(T)`): the caller then assumes the
-    worst."""
-    if isinstance(place, p.Local):
-        return function.locals[place.id.index].ty
-    if isinstance(place, (p.Global, p.Static)):
-        return place.ty
-    if isinstance(place, p.Field) and isinstance(place.base, p.Downcast):
-        enum = _type_of_place(function, place.base.base)
-        variant = next((each for each in getattr(enum, "variants", ())
-                        if each.name == place.base.variant), None)
-        types = variant.associated_types if variant is not None else ()
-        return types[place.index] if 0 <= place.index < len(types) else None
-    base = _type_of_place(function, place.base) if isinstance(
-        place, (p.Field, p.Index, p.Deref)) else None
-    if isinstance(place, (p.Field, p.Index)) and isinstance(base, ReferenceType):
-        base = base.referenced_type
-    if isinstance(place, p.Field):
-        fields = base.fields if isinstance(base, StructType) else ()
-        return fields[place.index][1] if 0 <= place.index < len(fields) else None
-    if isinstance(place, p.Index):
-        return base.base_type if isinstance(base, (ArrayType, DynamicArrayType)) else None
-    if isinstance(place, p.Deref):
-        if isinstance(base, ReferenceType):
-            return base.referenced_type
-        return base.pointee_type if isinstance(base, PointerType) else base
-    return None
 
 
 @dataclass(slots=True)
@@ -335,7 +359,8 @@ def lower_function(decl: object, answers: BodyTables, *, decls: DeclNames, name:
     return SlirFunction(symbol, name, unit if home is None else home, params,
                         tuple(lowering.locals), blocks, blocks[0].id,
                         lifted=tuple(replace(each, check_only=check_only) for each in lifted),
-                        check_only=check_only, walks=tuple(lowering.walks))
+                        check_only=check_only, walks=tuple(lowering.walks),
+                        loc=getattr(decl, "name_span", None) or getattr(decl, "loc", None))
 
 
 @dataclass(slots=True)

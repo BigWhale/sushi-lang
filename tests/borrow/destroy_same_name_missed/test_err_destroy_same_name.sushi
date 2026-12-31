@@ -1,0 +1,15 @@
+# Two units have a private `release`. The one of this unit destroys, so the use after the call
+# is CE2406; the one of the other unit only reads, so the other unit has no error.
+# EXPECT_ERROR_CODES_EXACT: CE2406
+# EXPECT_STDERR_CONTAINS: test_err_destroy_same_name.sushi:13:15: error [CE2406]
+use "other"
+
+fn release(poke Own@(i32) o) ~:
+    o.destroy()
+
+fn main() i32:
+    let Own@(i32) o = Own.alloc(42)
+    release(poke o)
+    println("{o.get()}")
+    run_other()
+    return 0

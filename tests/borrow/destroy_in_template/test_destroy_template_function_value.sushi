@@ -1,0 +1,26 @@
+# The program takes no value of `unrelated` at the type `fn(poke Own@(i32)) -> ~`: its value
+# has another type. So no copy of `ap` refuses its second call.
+# EXPECT_STDOUT_EXACT: "1\n1\n7\n7\n"
+fn keep(poke Own@(i32) o) ~:
+    println("{o.get()}")
+
+fn unrelated(poke Own@(i64) o) ~:
+    o.destroy()
+
+fn ap@(T)(fn(poke Own@(T)) -> ~ f, nom T x) ~:
+    let Own@(T) o = Own.alloc(x)
+    f(poke o)
+    f(poke o)
+
+fn twice@(U)(fn(poke U) -> ~ f, poke U x) ~:
+    f(poke x)
+    f(poke x)
+
+fn main() i32:
+    let fn(poke Own@(i64)) -> ~ u = unrelated
+    let Own@(i64) o = Own.alloc(1)
+    u(poke o)
+    ap(keep, nom 1)
+    let Own@(i32) p = Own.alloc(7)
+    twice(keep, poke p)
+    return 0

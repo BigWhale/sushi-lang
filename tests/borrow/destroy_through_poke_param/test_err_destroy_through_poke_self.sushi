@@ -1,0 +1,22 @@
+# `poke self`: a method that destroys its receiver, or a part of it, whatever its name is.
+# EXPECT_ERROR_CODES_EXACT: CE2406, CE2406, CE2406
+# EXPECT_STDERR_CONTAINS: use of destroyed variable 'w.o'
+
+struct Wrap:
+    Own@(i32) o
+
+extend Own@(i32) release(poke self) ~:
+    self.destroy()
+
+extend Wrap clear(poke self) ~:
+    self.o.release()
+
+fn main() i32:
+    let Own@(i32) o = Own.alloc(42)
+    o.release()
+    println("{o.get()}")
+    let Wrap w = Wrap(Own.alloc(42))
+    w.clear()
+    println("{w.o.get()}")
+    w.clear()
+    return 0

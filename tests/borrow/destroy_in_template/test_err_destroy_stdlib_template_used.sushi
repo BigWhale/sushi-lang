@@ -1,0 +1,23 @@
+# The program makes a `BufReader@(Sink)` and reads from it: `fill()` calls `read_bytes()` in a
+# loop, and `read_bytes()` can destroy a field of the handle. The error names the copy.
+# EXPECT_ERROR_CODES_EXACT: CE2406
+# EXPECT_STDERR_CONTAINS: "the copy 'BufReader@(Sink).read_line' is required by the call here"
+use <io/buf>
+use <io/contracts>
+use <io/fs>
+
+struct Sink:
+    i32[] buf
+
+extend Sink with Reader:
+    fn read_bytes(poke self, i64 max) u8[] | IoError:
+        if (max == 0):
+            self.buf.destroy()
+        return Result.Ok(from([]))
+
+fn main() i32:
+    let BufReader@(Sink) r = BufReader.new(nom Sink(from([1])), 16)
+    match r.read_line():
+        Result.Ok(_) -> println("ok")
+        Result.Err(_) -> println("e")
+    return 0

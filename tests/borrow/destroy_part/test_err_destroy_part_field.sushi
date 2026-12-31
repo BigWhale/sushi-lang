@@ -1,0 +1,14 @@
+# A `destroy` of a field ends the value of the field: a later use of it is CE2406, with a
+# note at the `destroy`.
+# EXPECT_ERROR_CODES_EXACT: CE2406
+# EXPECT_STDERR_CONTAINS: test_err_destroy_part_field.sushi:13:15: error [CE2406]: use of destroyed variable 'w.o'
+# EXPECT_STDERR_CONTAINS: 'w.o' was destroyed here
+
+struct Wrap:
+    Own@(i32) o
+
+fn main() i32:
+    let Wrap w = Wrap(Own.alloc(42))
+    w.o.destroy()
+    println("{w.o.get()}")
+    return 0

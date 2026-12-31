@@ -1,0 +1,37 @@
+# A perk method: a written one, a default body that calls it, and one of an implementation on
+# a generic target.
+# EXPECT_ERROR_CODES_EXACT: CE2406, CE2406, CE2406
+
+perk Releaser:
+    fn release(poke Own@(i32) o) ~
+    fn twice(poke Own@(i32) o) ~:
+        self.release(poke o)
+
+struct Tool:
+    i32 n
+
+struct Box@(T):
+    T v
+
+extend Tool with Releaser:
+    fn release(poke Own@(i32) o) ~:
+        println("{self.n}")
+        o.destroy()
+
+extend@(T) Box@(T) with Releaser:
+    fn release(poke Own@(i32) o) ~:
+        o.destroy()
+
+fn main() i32:
+    let Tool t = Tool(1)
+    let Own@(i32) o = Own.alloc(42)
+    t.release(poke o)
+    println("{o.get()}")
+    let Own@(i32) p = Own.alloc(42)
+    t.twice(poke p)
+    println("{p.get()}")
+    let Box@(i32) b = Box(1)
+    let Own@(i32) q = Own.alloc(42)
+    b.release(poke q)
+    println("{q.get()}")
+    return 0

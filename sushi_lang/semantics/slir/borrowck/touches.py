@@ -19,6 +19,7 @@ from sushi_lang.semantics.slir import places as p
 from sushi_lang.semantics.slir import rvalues as r
 from sushi_lang.semantics.slir import statements as st
 from sushi_lang.semantics.slir import terminators as tm
+from sushi_lang.semantics.slir.function import SlirFunction
 from sushi_lang.semantics.slir.ids import LocalId
 from sushi_lang.semantics.slir.rows import nothing, row_of
 
@@ -61,7 +62,7 @@ def _of_write(node: st.Assign | st.Call, addresses: Addresses,
         if isinstance(part, p.Move):
             yield from _each(part.place, False, True, part.span or node.span, origin, addresses)
     written = node.place if isinstance(node, st.Assign) else node.dest
-    if _makes_an_address(node):
+    if makes_an_address(node):
         yield Touch(written, False, False, node.span, origin)
     else:
         yield from _each(written, False, False, node.span, origin, addresses)
@@ -97,13 +98,40 @@ def _each(place: p.Place, frees: bool, is_move: bool, span: Span,
         yield Touch(target, frees, is_move, span, origin)
 
 
-def _makes_an_address(node: st.Assign | st.Call) -> bool:
+def makes_an_address(node: st.Assign | st.Call) -> bool:
     """Whether `node` writes an address local with its address (a `Ref`, or the call of an
     `address_of` row): that is no write through it."""
     if isinstance(node, st.Assign):
         return isinstance(node.rvalue, r.Ref)
     return (isinstance(node.callee, st.Builtin) and isinstance(node.callee.method, BuiltinMethod)
             and gives_an_address(node.callee.method))
+
+
+def places_of(defs: Iterable[tuple[LocalId, p.Place]]) -> dict[LocalId, tuple[p.Place, ...]]:
+    """The places of each address local, on every path: the values of `address_defs`."""
+    found: dict[LocalId, tuple[p.Place, ...]] = {}
+    for local, place in defs:
+        found[local] = tuple(dict.fromkeys((*found.get(local, ()), place)))
+    return found
+
+
+def address_defs(function: SlirFunction) -> dict[tuple[int, int], tuple[LocalId, p.Place]]:
+    """Each statement that gives an address local its address, with the local and the place:
+    the place of a `Ref`, or any slot of the container of an `address_of` row."""
+    found: dict[tuple[int, int], tuple[LocalId, p.Place]] = {}
+    for block in function.blocks:
+        for at, stmt in enumerate(block.statements):
+            if (isinstance(stmt, st.Assign) and isinstance(stmt.rvalue, r.Ref)
+                    and isinstance(stmt.place, p.Local)):
+                found[(block.id.index, at)] = (stmt.place.id, stmt.rvalue.place)
+            elif (isinstance(stmt, st.Call) and isinstance(stmt.dest, p.Local)
+                    and isinstance(stmt.callee, st.Builtin)
+                    and isinstance(stmt.callee.method, BuiltinMethod)
+                    and gives_an_address(stmt.callee.method) and stmt.args
+                    and isinstance(stmt.args[0][0], p.Copy)):
+                found[(block.id.index, at)] = (
+                    stmt.dest.id, p.Index(stmt.args[0][0].place, p.ANY_SLOT))
+    return found
 
 
 def through(place: p.Place, addresses: Mapping[LocalId, tuple[p.Place, ...]],

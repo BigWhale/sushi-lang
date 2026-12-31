@@ -1,0 +1,22 @@
+# A type whose `read_bytes` destroys a field breaks no stdlib template: the program makes no
+# copy of one for the type.
+# EXPECT_STDOUT_EXACT: "ok\n"
+use <io/buf>
+use <io/contracts>
+use <io/fs>
+
+struct Sink:
+    i32[] buf
+
+extend Sink with Reader:
+    fn read_bytes(poke self, i64 max) u8[] | IoError:
+        if (max == 0):
+            self.buf.destroy()
+        return Result.Ok(from([]))
+
+fn main() i32:
+    let Sink s = Sink(from([1]))
+    match s.read_bytes(4):
+        Result.Ok(_) -> println("ok")
+        Result.Err(_) -> println("e")
+    return 0
