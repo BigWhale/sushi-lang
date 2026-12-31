@@ -1,0 +1,2 @@
+public fn release(poke Own@(i32) o) ~:
+    println("{o.get() + 1}")

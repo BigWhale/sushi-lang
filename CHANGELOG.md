@@ -172,6 +172,12 @@ All notable changes to Sushi Lang will be documented in this file.
   The `destroy` of an element of a container, of a value that a lambda captured, and of a part
   of a unit `var` is the new error CE2450: take the element out first (`xs.pop()`). CE2406 has
   a note at the `destroy`.
+- **A warm build refuses what a clean build refuses when a library starts to destroy its argument
+  (#1665).** A reused unit of a source library was not checked again when a new version of
+  another library destroyed the argument of a function that it calls. The build succeeded, and
+  the program stopped with a segmentation fault. The record of the unit now holds the answers
+  that its bodies read. A unit that is checked again writes a new record, so the next build
+  reuses it.
 - **A `let` of a part of the payload of `call()??` compiles.** `let string n = get_w()??.name`,
   `get_ww()??.inner`, `get_r()??[0].name` and a destructure of such a part were the internal
   error CE0158. The `let` holds the payload to the end of its block, as it does for `r??.name`.

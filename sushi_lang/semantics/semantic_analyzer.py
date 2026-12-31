@@ -468,7 +468,7 @@ class SemanticAnalyzer:
         if self.reuse is not None:
             self.reuse.decide(compilation_order, self.tables, self.monomorphized_extensions,
                               drop_type_names(self.tables.perk_impls),
-                              self.var_changes.digest_of)
+                              self.var_changes)
         # A method that CE4004 or CE0133 refuses is recorded for the whole program before
         # the first unit, so no call of it adds a diagnostic (#1511).
         from sushi_lang.semantics.passes.types.perks import refuse_mismatched_methods
@@ -494,10 +494,8 @@ class SemanticAnalyzer:
         while True:
             lowered += self._lower_queue(compilation_order, loop_start)
             summary = self._destroy_summary(lowered)
-            changed = [unit for unit in compilation_order
-                       if (record := self._destroy_records().get(unit.name)) is not None
-                       and summary.changed_for(record)]
-            if not self._fall_back(changed, monomorphizer):
+            if self.reuse is None or not self._fall_back(
+                    self.reuse.changed(summary, compilation_order), monomorphizer):
                 break
         marks: dict[int, tuple[Reporter, int, Counter[str]]] = {}
         # A template check comes first. A fault that its check on SLIR reports refuses the
@@ -524,10 +522,8 @@ class SemanticAnalyzer:
             items.extend(reporter.items[mark:])
             self._offered.update(reporter.errors_offered - offered)
         items[loop_start:] = in_source_order(items[loop_start:])
-        for unit in compilation_order if self.reuse is not None else ():
-            record = self.reuse.recording(unit)
-            if record is not None:
-                record.destroys = summary.record_of(unit.name)
+        if self.reuse is not None:
+            self.reuse.settle()
 
     def _lower_queue(self, compilation_order: list[Unit], loop_start: int
                      ) -> list[tuple[SlirJob, SlirFunction]]:
@@ -541,15 +537,13 @@ class SemanticAnalyzer:
                 if gate.lowers(job.decl, job.body, self.shir.typeck_of(job.body),
                                self.shir.decls, job.filename)]
 
-    def _destroy_records(self) -> dict[str, dict]:
-        return {} if self.reuse is None else self.reuse.destroy_records()
-
     def _destroy_summary(self, lowered: list[tuple[SlirJob, SlirFunction]]) -> DestroySummary:
         """The destroy summary of every lowered body, and of the record of each reused unit
         (`slir/borrowck/summary.py`)."""
         summary = DestroySummary()
-        for name, record in self._destroy_records().items():
-            summary.add_record(name, record)
+        if self.reuse is not None:
+            for name, record in self.reuse.records_of(summary.name).items():
+                summary.add_record(name, record)
         for job, function in lowered:
             summary.add(function, contract_of(job), template_name_of(job))
         for ty, symbol, unit in self.initial_values:

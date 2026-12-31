@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import hashlib
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Callable, Iterable, NamedTuple, Optional, cast
+from typing import TYPE_CHECKING, Callable, ClassVar, Iterable, NamedTuple, Optional, cast
 
 from sushi_lang.semantics.ast_walk import bodied_with_owner, declared_type_params
 from sushi_lang.semantics.drop_set import drop_type_names
@@ -213,6 +213,7 @@ class ProgramTypes:
 
 class VarChangeSummary:
     """The `var`s that each call of the program can change: the answer of the pass."""
+    name: ClassVar[str] = "var_changes"
 
     def __init__(self, types: Optional[ProgramTypes] = None) -> None:
         self.types = types
@@ -347,11 +348,11 @@ class VarChangeSummary:
                     work.append(caller)
         self._changes = {each: frozenset(found) for each, found in reached.items()}
 
-    def digest_of(self, unit: str) -> str:
-        """What the borrow pass of `unit` can read here: each call that its bodies make, with
-        the changes of the `var`s that they name. A reused unit skips that pass, so its
-        record keeps the digest (`unit_reuse.py`). Empty for a unit that names no such
-        `var`."""
+    def record_of(self, unit: str) -> str:
+        """The digest of what the borrow pass of `unit` can read here: each call that its
+        bodies make, with the changes of the `var`s that they name. A reused unit skips that
+        pass, so its record keeps the digest (`unit_reuse.SUMMARIES`). Empty for a unit that
+        names no such `var`."""
         facts = self.units.get(unit)
         if facts is None or self.is_empty or not facts.named:
             return ""
@@ -359,6 +360,10 @@ class VarChangeSummary:
                         for each in self.declarations_of(target)
                         for change in self._changes.get(each, ()) if change.symbol in facts.named})
         return hashlib.sha256("\n".join(lines).encode()).hexdigest() if lines else ""
+
+    def changed_for(self, unit: str, record: str) -> bool:
+        """Whether the digest of `unit` is another one than its record holds."""
+        return self.record_of(unit) != record
 
 
 @dataclass

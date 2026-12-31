@@ -1,0 +1,17 @@
+# The new version of the library `low` destroys the argument of `release`, and `mid` calls it.
+# Neither the source nor the key of `mid` changes. The record of `mid` holds the answers that
+# its bodies got of the destroy summary, so the warm build checks `mid` again and refuses it,
+# as a clean build does (#1665). `mid` is built with the first version of `low` each time
+# (`low_first`), so only `low.slib` is new in the warm build.
+# BUILD_LIB: low_first.sushi -> low.slib
+# BUILD_LIB: mid.sushi
+# BUILD_LIB: low.sushi -> low.slib
+# FIXTURE_SUSHI_HOME: home
+# EXPECT_STDOUT_EXACT_BEFORE_REBUILD: "42\n42\n"
+# EXPECT_ERROR_CODES_EXACT: CE2406
+# EXPECT_STDERR_CONTAINS: "mid.sushi:6:15: error [CE2406]: use of destroyed variable 'o'"
+use <lib/mid>
+
+fn main() i32:
+    run_it()
+    return 0

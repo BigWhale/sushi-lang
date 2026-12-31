@@ -111,5 +111,5 @@ def test_a_record_gives_the_answers_and_tells_a_changed_one():
     reused.add(_function("b$step", _destroy(), unit="b"))
     reused.settle()
     assert reused.answer(Named("lib")) == {(0, ())}
-    assert not reused.changed_for(record)
-    assert program(False).changed_for(record)
+    assert not reused.changed_for("a", record)
+    assert program(False).changed_for("a", record)

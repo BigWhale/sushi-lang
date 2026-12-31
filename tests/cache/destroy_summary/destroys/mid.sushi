@@ -1,0 +1,6 @@
+use <lib/low>
+
+public fn run_it() ~:
+    let Own@(i32) o = Own.alloc(42)
+    release(poke o)
+    println("{o.get()}")

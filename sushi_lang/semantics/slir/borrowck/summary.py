@@ -18,7 +18,7 @@ from __future__ import annotations
 
 from collections import defaultdict
 from dataclasses import astuple, dataclass, field
-from typing import Any, Iterable, Iterator, Optional, TypeAlias
+from typing import Any, ClassVar, Iterable, Iterator, Optional, TypeAlias
 
 from sushi_lang.semantics.param_modes import Convention
 from sushi_lang.semantics.slir import constants as k
@@ -88,6 +88,7 @@ class _Known:
 class DestroySummary:
     """The answers of the whole program. `add`, `add_value` and `add_record` fill it, then
     `settle` finds the fixed point."""
+    name: ClassVar[str] = "destroys"
     known: dict[str, _Known] = field(default_factory=dict)
     values: dict[str, dict[str, bool]] = field(default_factory=dict)
     value_units: set[tuple[str, str, str]] = field(default_factory=set)
@@ -219,7 +220,7 @@ class DestroySummary:
             held = self.values.setdefault(ty, {})
             held[key] = held.get(key, True) and in_template
 
-    def changed_for(self, record: dict[str, Any]) -> bool:
+    def changed_for(self, _unit: str, record: dict[str, Any]) -> bool:
         """Whether a question of the record has another answer in this program."""
         return any(self.answer(_QUESTIONS[kind](*parts)) != _effects(answer)
                    for (kind, *parts), answer in record["asked"])

@@ -1219,18 +1219,24 @@ diagnostic to show.
   It names each other unit that the object refers to (`method_units`), so a build that
   reuses the unit keeps each method unit that its body calls
   (`drop_unreached_method_units`). The list depends only on the source of the unit and
-  on the compiler, and both are in the key. The field `var_changes` is the digest of
-  what the borrow pass of the unit read of the `var`s that a call can change
-  (`VarChangeSummary.digest_of`). A function of the program can be the target of a function
-  value that the unit calls, so a body outside the unit can change the digest with no change
-  of the key. A record with another digest is not read: the body passes run, report a fault,
-  and write the record again. The digest is empty for a unit that names no `var` that owns.
-  The field `destroys` is the part of the unit in the destroy summary
-  (`DestroySummary.record_of`): what its functions destroy, the function values that it
-  takes, and each question that its bodies asked about a target outside the unit, with the
-  answer. The analyzer compares the answers after it lowered the other units
-  (`_lower_to_slir`). A unit with another answer falls back: its body passes run, its bodies
-  are lowered, and the summary is made again.
+  on the compiler, and both are in the key.
+- **The summaries in the record** (`summaries`). A check of a body reads two whole-program
+  summaries, and a body outside the unit can change what it reads with no change of the key.
+  `unit_reuse.SUMMARIES` is the ONE list of them, and each is a `ProgramSummary`: `record_of`
+  gives the entry of a unit in its record, and `changed_for` tells whether this program gives
+  another answer. A record with no entry for a summary of the list is not read, and the build
+  stops with an internal error when it did not compare one of them (`UnitReuse.settle`). To add
+  a summary, add its name to the list and compare it where it is complete.
+  - `var_changes`: the digest of what the borrow pass of the unit read of the `var`s that a call
+    can change (`VarChangeSummary`). It is empty for a unit that names no `var` that owns. This
+    summary is complete before the per-unit loop, so `decide` compares it, and a unit with
+    another digest runs its body passes in the loop.
+  - `destroys`: the part of the unit in the destroy summary (`DestroySummary`): what its
+    functions destroy, the function values that it takes, and each question that its bodies
+    asked about a target outside the unit, with the answer. This summary is complete after the
+    other units are lowered, so `_lower_to_slir` compares it (`UnitReuse.changed`). A unit with
+    another answer falls back: its body passes run, its bodies are lowered, and the summary is
+    made again.
 - **The replay.** In the place of the body passes of a reused unit, the analyzer asks
   again for each instance of the record (`_replay`, through `_request_function_instance`),
   and for each default question of the record (`get_method`, which cuts the copy on a miss).
@@ -1242,7 +1248,10 @@ diagnostic to show.
   an extension copy, a perk copy, a dropped implementation that a late cut reached, and a
   late function copy. When the fixpoint has nothing more, a reused unit whose key is not
   its base key any more (for example the `Drop` set grew) runs its body passes, and the
-  fixpoint goes on. A unit that fell back builds its object in the project cache.
+  fixpoint goes on. A unit that fell back fills a new record, as a unit that is not reused
+  does. When its final key is its base key (an answer of a summary changed), the new record
+  takes the place of the old one, and the next build reuses the unit (#1665). Else its object
+  goes to the project cache.
 - **The pipeline** takes the object of a reused unit from its cache and builds no module
   for it. A unit whose final key is its base key keeps its object in that cache, and the
   pipeline writes its record when the record is complete. Every other object is in the
