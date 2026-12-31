@@ -43,7 +43,7 @@ from sushi_lang.semantics.shir.ownership_check import views_a_taken_iterator
 from sushi_lang.semantics.shir.paths import reached_statements, terminates
 from sushi_lang.semantics.shir.tuple_scrutinee import (
     Part, in_place_parts, leaf_items, leaves, whole_binders)
-from sushi_lang.semantics.typesys import ReferenceType
+from sushi_lang.semantics.typesys import ReferenceType, Type
 
 from . import arms, frame_storage
 from .bindings import (
@@ -55,7 +55,7 @@ from .borrowed_returns import check_borrowed_return, reject_view_of_temporary
 from .borrows import clear_borrows
 from .consume import (
     bind, binds_a_bare_literal_string, consume, consume_named, decide, reject_part_of_temporary,
-    settle_function_value, settle_rebound_function_value, source_provenance)
+    rebound_type, settle_function_value, source_provenance)
 from .diagnostics import emit_consume_of_borrow, emit_owned_store, spelled
 from .flow import FlowFacts, LoopFrame, restore_flow, snapshot_flow
 from .iterators import adds_owned_storage, is_lent_name
@@ -142,20 +142,23 @@ def _check_rebind(checker: 'BorrowChecker', node: s.Assign, local: LocalId) -> N
     else:
         consume(checker, node.value)
         _reject_owned_store(checker, node.target, node.loc, node.value, offered)
-    state = _holds_a_new_value(checker, local)
-    if state is not None:
-        settle_rebound_function_value(checker, state, node.value)
-        if not isinstance(state.var_type, ReferenceType):
-            frame_storage.note_value(checker, state, node.value)
+    _holds_a_new_value(checker, local, node.value, rebound_type(checker, local, node.value))
 
 
-def _holds_a_new_value(checker: 'BorrowChecker', local: LocalId) -> Optional[BorrowState]:
+def _holds_a_new_value(checker: 'BorrowChecker', local: LocalId, value: e.ShirExpr,
+                       new_type: Optional[Type]) -> None:
     """A rebind of the whole local, in an assignment or in a destructure, gives it a new value:
-    no path to here holds it taken (`BorrowState.taken`). The state of the local."""
+    no path to here holds it taken (`BorrowState.taken`), and each fact about the old value
+    goes. `value` is the new value, or the deepest written value that holds it
+    (`_written_part`). `new_type` is its `rebound_type`, read before the statement writes a
+    local."""
     state = checker.borrow_state.get(local)
-    if state is not None:
-        state.taken = False
-    return state
+    if state is None:
+        return
+    state.taken = False
+    state.var_type = new_type
+    if not isinstance(state.var_type, ReferenceType):
+        frame_storage.note_value(checker, state, value)
 
 
 def _reject_owned_store(checker: 'BorrowChecker', target: e.LocalRef, span: Optional[Span],
@@ -268,11 +271,13 @@ def check_destructure(checker: 'BorrowChecker', node: s.Destructure) -> None:
     A borrowed value in the `let` form makes each binder a borrowed view of its element,
     which freezes the owners of the value while it lives; a binder of an owning element has
     a borrow region. A `let` declares each binder as a local of its own, at any nesting
-    level. A rebind form then rebinds each place from left to right, through the gates of
-    a rebind of a local or of a write of a field, at the span of the place; from a borrowed
-    value, each place of an owning element is the consuming use of a borrow (CE2411). A
-    `let` of the parts of a temporary string is CE2437 (`reject_part_of_temporary`), and of
-    the answer of a borrowed return over a temporary CE2444 (`reject_view_of_temporary`).
+    level; a binder of a function type reads what its part holds, as a plain `let` does
+    (`settle_function_value`). A rebind form then rebinds each place from left to right,
+    through the gates of a rebind of a local or of a write of a field, at the span of the
+    place; from a borrowed value, each place of an owning element is the consuming use of a
+    borrow (CE2411). A `let` of the parts of a temporary string is CE2437
+    (`reject_part_of_temporary`), and of the answer of a borrowed return over a temporary
+    CE2444 (`reject_view_of_temporary`).
     """
     offered = checker.err.errors
     arms.check(checker, node.value)
@@ -291,9 +296,13 @@ def check_destructure(checker: 'BorrowChecker', node: s.Destructure) -> None:
         decide(checker, node.value, Provenance.BORROWED, TypeClass.MOVE)
     else:
         consume(checker, node.value)
+    new_types = {path: rebound_type(checker, target.target.local, _written_part(node.value, path))
+                 for path, target in targets
+                 if isinstance(target, s.Place) and isinstance(target.target, e.LocalRef)}
     for path, target in targets:
         if isinstance(target, s.Place):
-            _rebind_place(checker, target.target)
+            _rebind_place(checker, target.target, _written_part(node.value, path),
+                          new_types.get(path))
             if borrowed:
                 _reject_take_of_a_part(checker, node, path, target.target)
             if isinstance(target.target, e.LocalRef):
@@ -312,6 +321,8 @@ def check_destructure(checker: 'BorrowChecker', node: s.Destructure) -> None:
                                for held in loans_of(checker, node.value)))
             if checker.types.type_class(state.var_type) is TypeClass.MOVE:
                 keep_view(checker, state)
+        else:
+            settle_function_value(checker, state, _written_part(node.value, path))
     clear_borrows(checker)
 
 
@@ -369,10 +380,11 @@ def _declare_binder(checker: 'BorrowChecker', local: LocalId) -> BorrowState:
     return state
 
 
-def _rebind_place(checker: 'BorrowChecker', place: e.ShirExpr) -> None:
-    """A place of a rebind form takes its element: a local is rebound, and a field and an
-    element are written. A place of no other kind is an internal error of typecheck
-    first."""
+def _rebind_place(checker: 'BorrowChecker', place: e.ShirExpr, part: e.ShirExpr,
+                  new_type: Optional[Type]) -> None:
+    """A place of a rebind form takes its element: a local is rebound to `part`
+    (`_holds_a_new_value`), and a field and an element are written. A place of no other kind
+    is an internal error of typecheck first."""
     if isinstance(place, (e.Field, e.Index)):
         _reject_readonly_place_write(checker, place, place.loc)
         arms.check(checker, place)
@@ -382,7 +394,7 @@ def _rebind_place(checker: 'BorrowChecker', place: e.ShirExpr) -> None:
     if not isinstance(place, e.LocalRef):
         arms.unhandled(checker, place)
     _reject_readonly_rebind(checker, place, place.loc, None)
-    _holds_a_new_value(checker, place.local)
+    _holds_a_new_value(checker, place.local, part, new_type)
 
 
 def check_return(checker: 'BorrowChecker', node: s.Return) -> None:

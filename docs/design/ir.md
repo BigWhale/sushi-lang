@@ -2237,7 +2237,11 @@ capture and a write through it are legal, and they stay for the next call.
 **A rebind of a function type.** A local whose `let` holds a named function, or a lambda with
 no capture, owns nothing, and each use copies it. A rebind to a value that can hold an
 environment makes it own on every path after the rebind, so a `let` of it moves
-(`settle_rebound_function_value`). A rebind never takes that answer away. CE2405 stays in
+(`rebound_type`). A rebind never takes that answer away. A place of a destructure is a rebind
+too: its value is the part of the tuple literal at its path, and a part that the source does
+not show (an answer of a call) can hold an environment. The type of each part is read before
+the first place is written, and the two forms give the local its new value in one helper
+(`_holds_a_new_value`, `passes/borrow/statements.py`). CE2405 stays in
 three cases: a second capture of an owning local, a use of a local after a `let`
 moved it from a rebound function value, and the same use when the rebind is in a branch that
 may not run.

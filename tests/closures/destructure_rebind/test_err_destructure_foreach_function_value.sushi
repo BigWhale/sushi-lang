@@ -1,0 +1,29 @@
+# The binders of a protocol item own their parts, so a `let` of `f` moves it.
+# EXPECT_ERROR_CODES_EXACT: CE2405
+fn plain(i32 a) i32:
+    return a
+
+fn pick(string k) fn(i32) -> i32:
+    let string h = k.clone()
+    return |i32 x| x + (h.len() as i32)
+
+fn both(string k) (fn(i32) -> i32, i32):
+    return (pick(k), 1)
+
+struct Gen:
+    i32 left
+
+extend Gen next(poke self) Maybe@((fn(i32) -> i32, i32)):
+    if (self.left == 0):
+        return Maybe.None
+    self.left := self.left - 1
+    return Maybe.Some(both("abc"))
+
+fn main() i32:
+    let Gen it = Gen(2)
+    foreach((f, m) in it):
+        let fn(i32) -> i32 g = f
+        println(g(m))
+        println(f(m))
+    println(plain(0))
+    return 0

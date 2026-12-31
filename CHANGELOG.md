@@ -155,6 +155,12 @@ All notable changes to Sushi Lang will be documented in this file.
 
 ### Fixed
 
+- **A destructure of a function value never gives one environment to two names (#1669).** After
+  `(f, n) := (pick(k), 1)` or `(f, n) := both(k)`, a `let` of `f` moves it when the part can hold
+  an environment, as after `f := pick(k)`, and a later use of `f` is CE2405. It compiled, and the
+  two names could free the environment two times. `let (c, d) = (pick(k), 1)` had the same fault
+  when an earlier tuple of the same type held a named function. `(f, n) := (plain, 1)` in a program
+  with no written type for that tuple was the internal error CE0158, and it compiles now.
 - **A use after a call that destroys the value is refused for each form of the callee (#1664).**
   CE2406 was given only for a direct call of a free function that is not generic. A generic
   function, an extension method, a static, a perk method, `poke self`, a call in an expression

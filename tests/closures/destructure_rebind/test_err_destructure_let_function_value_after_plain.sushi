@@ -1,0 +1,19 @@
+# Two tuples have one type. The first one holds a named function, and the second one an
+# environment, so a `let` of `c` moves it.
+# EXPECT_ERROR_CODES_EXACT: CE2405
+fn plain(i32 a) i32:
+    return a
+
+fn pick(string k) fn(i32) -> i32:
+    let string h = k.clone()
+    return |i32 x| x + (h.len() as i32)
+
+fn main() i32:
+    let string k = "abcdefghijklmnop".repeat(3)
+    let (a, b) = (plain, 1)
+    let (c, d) = (pick(k), 1)
+    let fn(i32) -> i32 g = c
+    println(g(1))
+    println(c(1))
+    println(a(b + d))
+    return 0

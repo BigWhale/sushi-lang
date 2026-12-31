@@ -225,6 +225,9 @@ b := #rb1
 - An owning swap `(s, t) := (t, s)` moves `t` and `s` into the literal, the binders own
   the two values, and each rebind moves a binder into a name that was moved out of. A
   rebind re-initializes the name, so nothing is destroyed and nothing is freed twice.
+- **A function value.** A place of a function type takes the fact "can hold an environment" from
+  its part, as `x := v` takes it from `v` (`docs/design/closures.md`). A part that the source
+  does not show, for example a part of a call answer, can hold one.
 - **The type of each place.** A plain `x := 7` types the literal from `x`. The hidden
   binders have no written type, so the `Let` is marked (`Let.rebinds`), and SHIR lowering
   joins the split again: one `Destructure` with a `Place` for each place
