@@ -1,6 +1,7 @@
 # Matrix cell P6xT5. Path: the view reads the owner through a clone of an iterator. Timing: the change is in the other arm of an `if`.
 # PRELUDE: borrow/matrix/prelude.sushi
 # EXPECT_ERROR_CODES_EXACT: CE2412
+# EXPECT_STDERR_CONTAINS: ":15:13: error [CE2412]"
 
 use <collections/iter>
 

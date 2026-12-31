@@ -1,6 +1,7 @@
 # Matrix cell L2xB2. Part: the change writes the whole owner. Base: B2 (a name in a `match` arm, a move of the owner).
 # PRELUDE: borrow/matrix/prelude.sushi
 # EXPECT_ERROR_CODES_EXACT: CE2412
+# EXPECT_STDERR_CONTAINS: ":17:23: error [CE2412]"
 
 struct R:
     string[] a

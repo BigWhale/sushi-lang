@@ -1,6 +1,7 @@
 # Matrix cell S13xC6. Start: a name in an `Own` pattern. Change: a move of the owner to a `nom` parameter.
 # PRELUDE: borrow/matrix/prelude.sushi
 # EXPECT_ERROR_CODES_EXACT: CE2412
+# EXPECT_STDERR_CONTAINS: ":10:25: error [CE2412]"
 
 fn main() i32:
     let Own@(string)[] names = from([Own.alloc("ann".concat("")), Own.alloc("bob".concat(""))])

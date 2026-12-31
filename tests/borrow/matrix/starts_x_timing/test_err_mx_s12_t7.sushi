@@ -1,6 +1,7 @@
 # Matrix cell S12xT7. Start: a typed variadic parameter, filled by a bloom. Timing: the change is before an early exit.
 # PRELUDE: borrow/matrix/prelude.sushi
 # EXPECT_ERROR_CODES_EXACT: CE2412
+# EXPECT_STDERR_CONTAINS: ":9:9: error [CE2412]"
 
 fn run12(...string args) ~:
     let string x = args[0]

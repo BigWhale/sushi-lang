@@ -1,6 +1,7 @@
 # Matrix cell L2xB3. Part: the change writes the whole owner. Base: B3 (the item of a `foreach`, a method that writes the owner).
 # PRELUDE: borrow/matrix/prelude.sushi
 # EXPECT_ERROR_CODES_EXACT: CE2412
+# EXPECT_STDERR_CONTAINS: ":17:9: error [CE2412]"
 
 struct R:
     string[] a

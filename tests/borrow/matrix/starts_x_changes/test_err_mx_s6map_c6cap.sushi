@@ -2,6 +2,7 @@
 # PRELUDE: borrow/matrix/prelude.sushi
 # PRELUDE: borrow/matrix/prelude_map.sushi
 # EXPECT_ERROR_CODES_EXACT: CE2412
+# EXPECT_STDERR_CONTAINS: ":12:30: error [CE2412]"
 
 use <collections/hashmap>
 

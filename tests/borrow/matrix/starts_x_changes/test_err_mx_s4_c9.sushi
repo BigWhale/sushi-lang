@@ -1,6 +1,7 @@
 # Matrix cell S4xC9. Start: a name of a `let` destructure. Change: a call that rebinds the unit `var` that is the owner.
 # PRELUDE: borrow/matrix/prelude.sushi
 # EXPECT_ERROR_CODES_EXACT: CE2412
+# EXPECT_STDERR_CONTAINS: ":18:5: error [CE2412]"
 
 var (string, string)[] g = from([])
 

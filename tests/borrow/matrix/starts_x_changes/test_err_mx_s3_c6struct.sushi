@@ -1,6 +1,7 @@
 # Matrix cell S3xC6struct. Start: a rebind of a view to a smaller view. Change: a move of the owner into a struct.
 # PRELUDE: borrow/matrix/prelude.sushi
 # EXPECT_ERROR_CODES_EXACT: CE2412
+# EXPECT_STDERR_CONTAINS: ":16:17: error [CE2412]"
 
 struct H:
     string[] xs

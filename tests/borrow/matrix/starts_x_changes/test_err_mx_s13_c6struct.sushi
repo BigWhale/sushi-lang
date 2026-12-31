@@ -1,6 +1,7 @@
 # Matrix cell S13xC6struct. Start: a name in an `Own` pattern. Change: a move of the owner into a struct.
 # PRELUDE: borrow/matrix/prelude.sushi
 # EXPECT_ERROR_CODES_EXACT: CE2412
+# EXPECT_STDERR_CONTAINS: ":16:25: error [CE2412]"
 
 struct H:
     Own@(string)[] xs

@@ -1,6 +1,7 @@
 # Matrix cell S9xC6struct. Start: a `let` in an `expand` body. Change: a move of the owner into a struct.
 # PRELUDE: borrow/matrix/prelude.sushi
 # EXPECT_ERROR_CODES_EXACT: CE2405 CE2405 CE2412
+# EXPECT_STDERR_CONTAINS: ":16:21: error [CE2412]"
 
 struct H:
     string[] xs

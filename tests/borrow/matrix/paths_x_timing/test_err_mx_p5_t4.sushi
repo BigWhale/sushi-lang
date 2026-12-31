@@ -1,6 +1,7 @@
 # Matrix cell P5xT4. Path: the view reads the owner through a name of a `match` or an item of a `foreach`. Timing: the change is in the next round of a loop.
 # PRELUDE: borrow/matrix/prelude.sushi
 # EXPECT_ERROR_CODES_EXACT: CE2412
+# EXPECT_STDERR_CONTAINS: ":14:17: error [CE2412]"
 
 fn main() i32:
     let string[] names = from(["ann".concat(""), "bob".concat("")])

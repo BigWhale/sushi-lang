@@ -1,6 +1,7 @@
 # Matrix cell S4xC2. Start: a name of a `let` destructure. Change: a write of a part of the owner.
 # PRELUDE: borrow/matrix/prelude.sushi
 # EXPECT_ERROR_CODES_EXACT: CE2412
+# EXPECT_STDERR_CONTAINS: ":9:5: error [CE2412]"
 
 fn main() i32:
     let (string, string)[] names = from([("ann".concat(""), "bob".concat(""))])

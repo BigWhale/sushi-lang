@@ -1,6 +1,7 @@
 # Matrix cells P7xB1, P7xT1. Path: the view reads the owner through `??` or the payload of a `Result`. Base: B1 (a `let` of a part, a rebind of the owner).
 # PRELUDE: borrow/matrix/prelude.sushi
 # EXPECT_ERROR_CODES_EXACT: CE2412
+# EXPECT_STDERR_CONTAINS: ":9:5: error [CE2412]"
 
 fn run() i32 | E:
     let string[] names = from(["ann".concat(""), "bob".concat("")])

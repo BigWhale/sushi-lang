@@ -1,6 +1,7 @@
 # Matrix cell S8xC6self. Start: a view with no name, in one expression. Change: a move of the owner to a `nom self` receiver.
 # PRELUDE: borrow/matrix/prelude.sushi
 # EXPECT_ERROR_CODES_EXACT: CE2412
+# EXPECT_STDERR_CONTAINS: ":11:19: error [CE2412]"
 
 extend@(T) T[] gone(nom self) i32:
     return 0

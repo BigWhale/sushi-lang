@@ -1,6 +1,7 @@
 # Matrix cell S4xC11. Start: a name of a `let` destructure. Change: a take of the field that is the owner.
 # PRELUDE: borrow/matrix/prelude.sushi
 # EXPECT_ERROR_CODES_EXACT: CE2412
+# EXPECT_STDERR_CONTAINS: ":13:19: error [CE2412]"
 
 struct Q:
     (string, string)[] xs

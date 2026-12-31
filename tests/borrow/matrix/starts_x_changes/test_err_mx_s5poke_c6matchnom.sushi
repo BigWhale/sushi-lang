@@ -1,6 +1,7 @@
 # Matrix cell S5pokexC6matchnom. Start: a `poke` name in a `match` arm. Change: a move of the owner by `match nom`.
 # PRELUDE: borrow/matrix/prelude.sushi
 # EXPECT_ERROR_CODES_EXACT: CE2412
+# EXPECT_STDERR_CONTAINS: ":14:23: error [CE2412]"
 
 enum V:
     A(string)

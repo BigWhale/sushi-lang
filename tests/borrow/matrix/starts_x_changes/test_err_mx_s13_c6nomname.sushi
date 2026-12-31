@@ -1,6 +1,7 @@
 # Matrix cell S13xC6nomname. Start: a name in an `Own` pattern. Change: a move of the owner by a `nom` name of a `match`.
 # PRELUDE: borrow/matrix/prelude.sushi
 # EXPECT_ERROR_CODES_EXACT: CE2412
+# EXPECT_STDERR_CONTAINS: ":10:23: error [CE2412]"
 
 fn main() i32:
     let W names = W.A(Own.alloc("ann".concat("")))
