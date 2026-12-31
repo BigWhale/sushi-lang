@@ -30,6 +30,8 @@ WHITELIST: tuple[tuple[str, str, str], ...] = (
     ("sushi_lang/internals/indenter.py", "*_types",
      "the Lark Indenter protocol reads these class attributes"),
     ("sushi_lang/backend/llvm_optimization.py", "data_layout", _LLVMLITE),
+    ("sushi_lang/backend/runtime/freeze.py", "descr",
+     "llvmlite calls this method of an instruction when it prints the module"),
     ("sushi_lang/compiler/cli.py", "__cause__",
      "Python reads the cause of an exception when it chains it"),
     # -- a string annotation reads it ------------------------------------------------

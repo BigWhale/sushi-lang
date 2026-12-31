@@ -155,6 +155,9 @@ All notable changes to Sushi Lang will be documented in this file.
 
 ### Fixed
 
+- **A long chain of `trim()`, `tleft()` or `tright()` calls builds fast at `O2` and `O3` (#1559).**
+  The build time grew much faster than the length of the chain: 80 `tleft()` calls took about 12
+  seconds, and they take less than one second now.
 - **The body of a method named `destroy` decides what a call ends (#1682).** A call of an own
   `destroy(poke self)` on a local ended the whole local, also when the body destroys nothing: a
   later use was CE2406. The name has no meaning now, as for each other method: the call ends the
