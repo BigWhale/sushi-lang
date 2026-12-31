@@ -137,6 +137,10 @@ Each step has a runner test under `tests/unit/runner/`.
   `EXPECT_COMPILER_STDOUT_CONTAINS` (a text of the stdout of the last compilation, for
   example the `Front end:` line);
   `OUTPUT_PATH: rel` (the `-o` path inside the copy; the one way a fixture spells `--lib`).
+- `PRELUDE: <path under tests/>` compiles the text of the fixture followed by the text of a
+  file of shared declarations, as one program with the name of the fixture. The directive
+  can repeat. `python tests/show_fixture.py <fixture>` prints that program, to give it to
+  `./sushic`. The join is in one place, `fixture_program` (`tests/test_metadata.py`).
 - The overflow mode of the corpus is `trap`: the runner adds `--overflow=trap` to each
   build of a fixture (its build, the second build of a rebuild fixture, each library build)
   whose flags do not spell `--overflow`. The compiler default is `wrap` (ADR 0004).

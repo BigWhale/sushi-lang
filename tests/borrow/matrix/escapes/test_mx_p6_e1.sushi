@@ -1,33 +1,9 @@
-# Matrix cell P6xE1. Path: a clone of a view of an iterator over a field of a `peek` parameter. Escape: a `peek` return of the clone (issue #1659).
-# The clone owns a copy of the storage, so the return is legal.
+# Matrix cell P6xE1. Path: a clone of an iterator. Escape: a `peek` return of the clone.
+# PRELUDE: borrow/matrix/prelude.sushi
 # EXPECT_STDOUT_EXACT: "1\n2\n3\n4\n"
 # EXPECT_NO_LEAKS: true
 
 use <collections/iter>
-
-struct P:
-    string n
-    string m
-
-fn eat(nom string[] xs) i32:
-    return xs.len() as i32
-
-fn grow(poke string[] xs) ~:
-    xs.push("eve".concat(""))
-
-fn two(string a, i32 b) ~:
-    assert(b >= 0)
-    println(a)
-
-fn two2(i32 b, string a) ~:
-    assert(b >= 0)
-    println(a)
-
-fn fresh() string[]:
-    return from(["zed".concat("")])
-
-fn pick(peek string[] xs) peek string:
-    return xs[0]
 
 struct R:
     i32[4] a

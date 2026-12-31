@@ -1,31 +1,7 @@
 # Matrix cell E3xB2. Escape: the view leaves the function as an owned value. Base: B2 (a name in a `match` arm, a move of the owner).
-# The function returns a clone, so the program is legal.
+# PRELUDE: borrow/matrix/prelude.sushi
 # EXPECT_STDOUT_EXACT: "ann\n"
 # EXPECT_NO_LEAKS: true
-
-struct P:
-    string n
-    string m
-
-fn eat(nom string[] xs) i32:
-    return xs.len() as i32
-
-fn grow(poke string[] xs) ~:
-    xs.push("eve".concat(""))
-
-fn two(string a, i32 b) ~:
-    assert(b >= 0)
-    println(a)
-
-fn two2(i32 b, string a) ~:
-    assert(b >= 0)
-    println(a)
-
-fn fresh() string[]:
-    return from(["zed".concat("")])
-
-fn pick(peek string[] xs) peek string:
-    return xs[0]
 
 fn own(string[] xs) string:
     match xs.get(0):

@@ -1,38 +1,6 @@
 # Matrix cell T7xB3. Timing: the change is before an early exit. Base: B3 (the item of a `foreach`, a method that writes the owner).
-# The view is used after the change, so the program is refused.
+# PRELUDE: borrow/matrix/prelude.sushi
 # EXPECT_ERROR_CODES_EXACT: CE2412
-
-struct P:
-    string n
-    string m
-
-fn eat(nom string[] xs) i32:
-    return xs.len() as i32
-
-fn grow(poke string[] xs) ~:
-    xs.push("eve".concat(""))
-
-fn two(string a, i32 b) ~:
-    assert(b >= 0)
-    println(a)
-
-fn two2(i32 b, string a) ~:
-    assert(b >= 0)
-    println(a)
-
-fn fresh() string[]:
-    return from(["zed".concat("")])
-
-fn pick(peek string[] xs) peek string:
-    return xs[0]
-
-fn rebind(poke string[] xs) i32:
-    xs := fresh()
-    return 0
-
-fn grow_n(poke string[] xs) i32:
-    xs.push("eve".concat(""))
-    return 0
 
 fn main() i32:
     let string[] names = from(["ann".concat(""), "bob".concat("")])

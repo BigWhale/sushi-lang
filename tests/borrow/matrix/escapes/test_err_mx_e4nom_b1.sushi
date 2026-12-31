@@ -1,33 +1,6 @@
 # Matrix cell E4nomxB1. Escape: the view goes to a `nom` parameter. Base: B1 (a `let` of a part, a rebind of the owner).
-# The view goes to a place that can live longer than its storage, so the program is refused.
+# PRELUDE: borrow/matrix/prelude.sushi
 # EXPECT_ERROR_CODES_EXACT: CE2411
-
-struct P:
-    string n
-    string m
-
-fn eat(nom string[] xs) i32:
-    return xs.len() as i32
-
-fn grow(poke string[] xs) ~:
-    xs.push("eve".concat(""))
-
-fn two(string a, i32 b) ~:
-    assert(b >= 0)
-    println(a)
-
-fn two2(i32 b, string a) ~:
-    assert(b >= 0)
-    println(a)
-
-fn fresh() string[]:
-    return from(["zed".concat("")])
-
-fn pick(peek string[] xs) peek string:
-    return xs[0]
-
-fn eat_s(nom string s) i32:
-    return s.len() as i32
 
 fn main() i32:
     let string[] names = from(["ann".concat(""), "bob".concat("")])

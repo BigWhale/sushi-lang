@@ -1,31 +1,7 @@
-# Matrix cell E1xS2. A function with a `peek` return gives back a `let peek` of a whole parameter; the storage belongs to the caller (ruling R1).
-# A view of a whole value is another name for it, so the return is legal.
+# Matrix cell E1xS2. Escape: a `peek` return of a `let peek` of a whole parameter.
+# PRELUDE: borrow/matrix/prelude.sushi
 # EXPECT_STDOUT_EXACT: "ann\n"
 # EXPECT_NO_LEAKS: true
-
-struct P:
-    string n
-    string m
-
-fn eat(nom string[] xs) i32:
-    return xs.len() as i32
-
-fn grow(poke string[] xs) ~:
-    xs.push("eve".concat(""))
-
-fn two(string a, i32 b) ~:
-    assert(b >= 0)
-    println(a)
-
-fn two2(i32 b, string a) ~:
-    assert(b >= 0)
-    println(a)
-
-fn fresh() string[]:
-    return from(["zed".concat("")])
-
-fn pick(peek string[] xs) peek string:
-    return xs[0]
 
 fn f(peek string s) peek string:
     let peek string y = s

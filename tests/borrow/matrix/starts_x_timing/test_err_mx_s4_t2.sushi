@@ -1,47 +1,6 @@
 # Matrix cell S4xT2. Start: a name of a `let` destructure. Timing: the change is in a later part of the same expression.
-# The view is used after the change, so the program is refused.
+# PRELUDE: borrow/matrix/prelude.sushi
 # EXPECT_ERROR_CODES_EXACT: CE2412
-
-struct P:
-    string n
-    string m
-
-fn eat(nom string[] xs) i32:
-    return xs.len() as i32
-
-fn grow(poke string[] xs) ~:
-    xs.push("eve".concat(""))
-
-fn two(string a, i32 b) ~:
-    assert(b >= 0)
-    println(a)
-
-fn two2(i32 b, string a) ~:
-    assert(b >= 0)
-    println(a)
-
-fn fresh() string[]:
-    return from(["zed".concat("")])
-
-fn pick(peek string[] xs) peek string:
-    return xs[0]
-
-fn fresh_pairs() (string, string)[]:
-    return from([("zed".concat(""), "zoe".concat(""))])
-
-fn eat_pairs(nom (string, string)[] xs) i32:
-    return xs.len() as i32
-
-fn grow_pairs(poke (string, string)[] xs) ~:
-    xs.push(("eve".concat(""), "fay".concat("")))
-
-fn grow_n_pairs(poke (string, string)[] xs) i32:
-    xs.push(("eve".concat(""), "fay".concat("")))
-    return 0
-
-fn rebind_pairs(poke (string, string)[] xs) i32:
-    xs := fresh_pairs()
-    return 0
 
 fn main() i32:
     let (string, string)[] names = from([("ann".concat(""), "bob".concat(""))])

@@ -939,6 +939,39 @@ fixture file itself, because the one set of directives describes both steps.
   wrapper does: it starts the compiler in the checkout and names the fixture's directory
   in `SUSHI_CWD`.
 
+### Shared Declarations
+
+#### PRELUDE
+
+Compiles the fixture together with a file of declarations that many fixtures share.
+
+```sushi
+# PRELUDE: borrow/matrix/prelude.sushi
+```
+
+- The value is the path of one `.sushi` file, relative to `tests/`. The name of the file
+  must not start with `test_`, so the collector never takes a prelude as a fixture.
+- The runner compiles ONE program: the text of the fixture, then the text of the prelude.
+  The program has the file name of the fixture. A line of a diagnostic is the line of the
+  fixture, and a line after the end of the fixture is in the prelude.
+- A prelude file ends with a newline.
+- The prelude comes last, so it cannot hold a `use`: a `use` must stand before each
+  declaration. When a declaration of the prelude needs an import, the fixture has it.
+- The directive can repeat. The runner joins the preludes in written order. The same file
+  may stand once.
+- A declaration that the fixture and the prelude both have is an error of the compiler.
+  Do not put in a prelude what can change a fixture that does not use it: a unit `var`, a
+  `const`, an extension method or a perk implementation.
+- The runner writes the program alone into a directory of the run. A fixture that also
+  uses a file beside it needs `RUN_IN_FIXTURE_DIR`.
+- A path that is not a prelude path, or a file that does not exist, fails the fixture.
+- To get the program for `./sushic`, print it with `tests/show_fixture.py`:
+
+```bash
+python tests/show_fixture.py tests/borrow/matrix/timing/test_mx_c8scope.sushi > /tmp/c8scope.sushi
+./sushic /tmp/c8scope.sushi -o /tmp/c8scope
+```
+
 ## Test File Naming Conventions
 
 Test files must follow naming conventions to indicate expected compilation behavior:

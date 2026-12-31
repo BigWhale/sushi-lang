@@ -26,7 +26,8 @@ from tqdm import tqdm
 from test_metadata import (parse_test_metadata, get_test_category, should_run_runtime_test,
                           TestMetadata, fixture_binary_name, fixture_id,
                           select_fixtures, is_rebuild_fixture, LIB_FLAG, REBUILD_DIR,
-                          FixtureListError, read_fixture_list, this_platform,
+                          FixtureListError, PreludeError, fixture_program,
+                          read_fixture_list, this_platform,
                           with_runner_flags)
 from run_tests import (build_stdlib, build_test_helpers, build_leakcheck,
                        helpers_for_selection, failed_helpers_of,
@@ -903,6 +904,8 @@ class TestRunner:
         A fixture needs one when it is a rebuild fixture, when it runs in its own directory,
         or when it builds a library or registers a stdlib module there. The copy keeps the
         tree clean: the runner writes `v2/`, the libraries and the cache only in the copy.
+        A fixture that has a PRELUDE and no such need gets a copy that holds its joined
+        program alone, and it shares the cache of the run.
         """
         rebuild = is_rebuild_fixture(test_file)
         # A clean build (THEN_CLEAN_CACHE: source) is the second compilation whose unit
@@ -931,19 +934,31 @@ class TestRunner:
                 and should_run_runtime_test(test_file, metadata)):
             return None, (f"✗ Compilation: OUTPUT_PATH with {LIB_FLAG}: a library has no "
                           f"binary to run, so the fixture is a test_err_ or a test_warn_ one")
-        if not (rebuild or metadata.run_in_fixture_dir or metadata.libs_on_the_path
-                or metadata.stdlib_modules or metadata.reads_the_copy):
+        copies_the_directory = (
+            rebuild or metadata.run_in_fixture_dir or metadata.libs_on_the_path
+            or bool(metadata.stdlib_modules) or metadata.reads_the_copy)
+        if not (copies_the_directory or metadata.preludes):
             return None, None
+        try:
+            program = fixture_program(test_file, metadata.preludes, self.tests_dir)
+        except PreludeError as e:
+            return None, f"✗ Compilation: {e}"
 
         home = Path(self.temp_dir) / "work" / fixture_binary_name(test_file, self.tests_dir)
         root = home / "fixture"
-        shutil.copytree(test_file.parent, root,
-                        ignore=shutil.ignore_patterns(REBUILD_DIR, "__sushi_cache__"))
+        cache: Optional[Path] = home / "cache"
+        if copies_the_directory:
+            shutil.copytree(test_file.parent, root,
+                            ignore=shutil.ignore_patterns(REBUILD_DIR, "__sushi_cache__"))
+        else:
+            root.mkdir(parents=True)
+            cache = Path(self.temp_dir) / "cache"
+        if metadata.preludes:
+            (root / test_file.name).write_bytes(program)
         if metadata.fixture_sushi_home is not None:
             _make_private(root / metadata.fixture_sushi_home)
         # In its own directory the compiler picks its own cache, as it does for a user,
         # unless the fixture spells one relative to that directory.
-        cache: Optional[Path] = home / "cache"
         if metadata.run_in_fixture_dir:
             cache = (Path(metadata.fixture_cache_dir)
                      if metadata.fixture_cache_dir is not None else None)

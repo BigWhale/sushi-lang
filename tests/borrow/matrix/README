@@ -2,10 +2,13 @@ The matrix of the borrow check: each cell is one start of a view, one change and
 ROWS.toml has one [[cell]] for each cell. The id joins the list ids with "x" (S1xC1); B1, B2 and B3 are the base programs S1+C1, S5+C6 and S6+C4.
 A cell has an error program (test_err_mx_<id>.sushi: view, change, use) and a success program (test_mx_<id>.sushi: view, last use, change), or one of the two.
 A cell with no error and no success is one that the language cannot write; reason tells why. In a cell with a program, reason tells why the result of the program is correct, when that needs a statement.
-The header of a program names its cell: "# Matrix cell <id>." Two cells whose program is the same text name one file, and its header names the second cell in a line "# Also matrix cell <id>."
-also names more error programs of a cell, each with its own expected codes in its header (the shapes of one rule that the error program does not hold). Its header starts with "# Matrix cell <id>, " and the words of the variant.
-expect is the correct codes of the error program. ruling names what decides a cell: "borrow-model R1" and "borrow-model R5" are the rulings R1 (a view of a whole value is another name for it) and R5 (each view is exact to the part that it reads) of docs/design/borrow-model.md, "borrow-model section 10c" is the section on the field take of the same file, and #N is an issue. note tells why one of the two programs is missing, or why the error program has its form.
-Each program holds the base program and the helpers: struct P, eat, grow, two, two2, fresh, pick. two and two2 read b in an assert, so that no warning stops a success program.
+The header of a program is one comment line, then its directives. The line names the cell and gives a short text: "# Matrix cell <id>. <text>" Cells whose program is the same text name one file, and its line names each of them: "# Matrix cells <id>, <id>. <text>" The text is that of the first cell. ROWS.toml and the legend hold the full description of a cell.
+also names more error programs of a cell, each with its own expected codes in its header (the shapes of one rule that the error program does not hold). Its line is "# Matrix cell <id>, <the words of the variant>. <text>"
+expect is the correct codes of the error program. ruling names what decides a cell: "borrow-model R1" and "borrow-model R5" are the rulings R1 (a view of a whole value is another name for it) and R5 (each view is exact to the part that it reads) of docs/design/borrow-model.md, "borrow-model section 10c" is the section on the field take of the same file, and #N is an issue. note tells why one of the two programs is missing, or why a program has its form.
+A file holds only the declarations of its own program. The shared ones are in prelude.sushi, and the runner joins them to the file (the directive PRELUDE, tests/TEST_METADATA_GUIDE.md). prelude_map.sushi holds the ones that need `use <collections/hashmap>`: a prelude stands after the program, so it cannot hold a `use`.
+A prelude holds a function, a struct, an enum or an error that has one text in all the files and that at least two files use. These stay in the file: a name with more than one text (R, V, Q, H, eat_t, reset, reset_n, whole), what needs such a name (eat_r, eat_h, show9), and what can change a program that does not use it (a unit var, a const, an extension). timing/test_mx_c8try.sushi has a fresh_res of its own, so it uses no prelude and holds each of its declarations.
+Print the full program of a file with: uv run python tests/show_fixture.py <file>
+two and two2 read b in an assert, so that no warning stops a success program.
 A program declares p only when it uses it, because an unused local is a warning. The owner is names, a unit var g (C9), a field q.xs (C11), an enum that holds the array or the map (C6nomname, C6matchnom) or the variadic parameter args (S12).
 Groups: starts_x_changes (list 1 x list 2), paths, timing, parts, escapes (lists 3 to 6 against the bases), starts_x_timing, paths_x_timing (lists 1 and 3 x list 4).
 Run the matrix with: uv run python tests/run_tests.py --filter matrix
@@ -24,7 +27,7 @@ S8: a view with no name, in one expression.
 S9: a `let` in an `expand` body.
 S10: a name of a `foreach` destructure.
 S11: the item of a `foreach` with `??`.
-S12: a typed variadic parameter, filled by a bloom. S12g: the item of an `expand` over a pack parameter.
+S12: a typed variadic parameter, filled by a bloom; in starts_x_timing the callee rebinds its variadic parameter. S12g: the item of an `expand` over a pack parameter.
 S13: a name in an `Own` pattern.
 S14: a view of a constant, which has no owner.
 S15: a parameter of a lambda.
@@ -37,7 +40,7 @@ C4: a method that writes the owner.
 C5: a `poke` argument of the owner.
 C6: a move of the owner to a `nom` parameter. C6self: to a `nom self` receiver. C6ret: by a `return`. C6struct: into a struct. C6tuple: into a tuple. C6cap: into a lambda. C6nomname: by a `nom` name of a `match`. C6matchnom: by `match nom`.
 C7: an explicit free of the owner.
-C8: the free of a temporary owner at the end of its statement. C8scope: at the end of a scope. C8break: at a `break`. C8continue: at a `continue`. C8return: at a `return`. C8try: at a `??`.
+C8: the free of a temporary owner at the end of its statement; no place keeps the temporary after that statement. C8scope: at the end of a scope. C8break: at a `break`. C8continue: at a `continue`. C8return: at a `return`. C8try: at a `??`.
 C9: a call that rebinds the unit `var` that is the owner.
 C10: `next()` on an iterator that owns the storage of its item.
 C11: a take of the field that is the owner.
@@ -71,6 +74,7 @@ E1: out of the function, when the storage is a local.
 E2: into a struct.
 E3: out of the function as an owned value.
 E4lam: into a lambda. E4var: into a unit `var`. E4nom: to a `nom` parameter. The lists field holds E4 for the three.
+In a cell of an escape and a base, the success program of E1 returns a view of storage that belongs to the caller, that of E3 returns a clone, and those of E2 and E4 send a clone.
 
 The bases of lists 3 to 6:
 B1: a `let` of a part, and a rebind of the owner (S1 and C1).

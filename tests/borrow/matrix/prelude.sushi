@@ -1,0 +1,104 @@
+# The declarations that the programs of the matrix share (README).
+
+struct P:
+    string n
+    string m
+
+fn eat(nom string[] xs) i32:
+    return xs.len() as i32
+
+fn grow(poke string[] xs) ~:
+    xs.push("eve".concat(""))
+
+fn grow_n(poke string[] xs) i32:
+    xs.push("eve".concat(""))
+    return 0
+
+fn two(string a, i32 b) ~:
+    assert(b >= 0)
+    println(a)
+
+fn two2(i32 b, string a) ~:
+    assert(b >= 0)
+    println(a)
+
+fn fresh() string[]:
+    return from(["zed".concat("")])
+
+fn rebind(poke string[] xs) i32:
+    xs := fresh()
+    return 0
+
+fn rebind_rows(poke string[][] xs) i32:
+    xs := from([from(["zed".concat("")])])
+    return 0
+
+fn pick(peek string[] xs) peek string:
+    return xs[0]
+
+fn eat_s(nom string s) i32:
+    return s.len() as i32
+
+fn f7n(string a, nom string[] b) ~:
+    println(a)
+    println(b.len())
+
+fn show(...string args) ~:
+    println(args[0])
+
+fn showg@(...Ts: Display)(...Ts args) ~:
+    expand(a in args):
+        println("{a}")
+
+struct Cur:
+    string[] xs
+    i32 i
+
+error E:
+    Fail
+
+fn fresh_res() Result@(string, E)[]:
+    return from([Result.Ok("zed".concat(""))])
+
+fn eat_res(nom Result@(string, E)[] xs) i32:
+    return xs.len() as i32
+
+fn grow_res(poke Result@(string, E)[] xs) ~:
+    xs.push(Result.Ok("eve".concat("")))
+
+fn rebind_res(poke Result@(string, E)[] xs) i32:
+    xs := fresh_res()
+    return 0
+
+enum W:
+    A(Own@(string))
+    B
+
+fn eat_o(nom Own@(string) o) i32:
+    return o.get().len() as i32
+
+fn fresh_own() Own@(string)[]:
+    return from([Own.alloc("zed".concat(""))])
+
+fn eat_own(nom Own@(string)[] xs) i32:
+    return xs.len() as i32
+
+fn grow_own(poke Own@(string)[] xs) ~:
+    xs.push(Own.alloc("eve".concat("")))
+
+fn rebind_own(poke Own@(string)[] xs) i32:
+    xs := fresh_own()
+    return 0
+
+fn fresh_pairs() (string, string)[]:
+    return from([("zed".concat(""), "zoe".concat(""))])
+
+fn eat_pairs(nom (string, string)[] xs) i32:
+    return xs.len() as i32
+
+fn grow_pairs(poke (string, string)[] xs) ~:
+    xs.push(("eve".concat(""), "fay".concat("")))
+
+fn rebind_pairs(poke (string, string)[] xs) i32:
+    xs := fresh_pairs()
+    return 0

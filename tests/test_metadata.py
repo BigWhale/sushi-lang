@@ -92,6 +92,10 @@ class TestMetadata:
     # Extra flags for the SECOND compilation of a rebuild fixture alone.
     rebuild_flags: Optional[List[str]] = None
 
+    # Files whose text the runner puts after the text of the fixture, relative to `tests/`,
+    # in written order.
+    preludes: Optional[List[str]] = None
+
     # Start `sushic` from (a copy of) the fixture's directory, with a relative source path.
     run_in_fixture_dir: bool = False
     # Source `.slib` files the runner builds in the fixture's copy before each compilation.
@@ -166,6 +170,8 @@ class TestMetadata:
             self.lib_flags = []
         if self.rebuild_flags is None:
             self.rebuild_flags = []
+        if self.preludes is None:
+            self.preludes = []
         if self.build_libs is None:
             self.build_libs = []
         if self.build_libs_warns is None:
@@ -653,6 +659,44 @@ def _build_lib_at(metadata: TestMetadata, value: str, test_file: Path) -> None:
             f"BUILD_LIB_AT takes `<source> -> <target>`, not {value!r}")
 
 
+def _prelude(metadata: TestMetadata, value: str, test_file: Path) -> None:
+    text = _unquote(value).strip()
+    path = Path(text)
+    if (len(_split(text)) != 1 or path.is_absolute() or ".." in path.parts
+            or path.suffix != ".sushi" or path.name.startswith("test_")):
+        metadata.directive_errors.append(
+            f"PRELUDE takes the path of one `.sushi` file under `tests/` whose name does "
+            f"not start with `test_`, not {value!r}")
+    else:
+        metadata.preludes.append(text)
+
+
+class PreludeError(ValueError):
+    """A `PRELUDE` names a file that cannot be read, or a file that stands already."""
+
+
+def fixture_program(test_file: Path, preludes: List[str], tests_dir: Path) -> bytes:
+    """The program of a fixture: its own text, then the text of each prelude.
+
+    The one place that joins them, for the runner and for `tests/show_fixture.py`. The
+    fixture is first, because a `use` must stand before each declaration and because a
+    line of a diagnostic is then the line of the fixture.
+    """
+    parts = [Path(test_file).read_bytes()]
+    joined = set()
+    for prelude in preludes:
+        path = (Path(tests_dir) / prelude).resolve()
+        if path in joined:
+            raise PreludeError(f"PRELUDE: {prelude} may stand once")
+        joined.add(path)
+        try:
+            parts.append(path.read_bytes())
+        except OSError as e:
+            raise PreludeError(f"PRELUDE: {prelude} cannot be read under {tests_dir}: "
+                               f"{e.strerror}") from None
+    return b"\n".join(parts)
+
+
 CLEAN_CACHE_FORMS = ("bare", "source")
 
 
@@ -777,6 +821,7 @@ VALUED_DIRECTIVES = {
     'EXPECT_STDOUT_EXACT_BEFORE_REBUILD': _set('expect_stdout_exact_before_rebuild', _text),
     'EXPECT_COMPILER_STDOUT_CONTAINS': _extend('expect_compiler_stdout_contains', _text),
     'REBUILD_FLAGS': _rebuild_flags,
+    'PRELUDE': _prelude,
     'BUILD_LIB': _library_build('build_libs'),
     'BUILD_LIB_WARNS': _build_lib_warns,
     'LIB_FLAGS': _lib_flags,
