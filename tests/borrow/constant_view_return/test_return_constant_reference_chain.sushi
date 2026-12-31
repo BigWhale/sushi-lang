@@ -1,0 +1,51 @@
+# EXPECT_STDOUT_EXACT: t\n2\n3\nt\n1\n2\n3\nt\ngee\nt\ngee\nt\ngee\n
+# EXPECT_NO_LEAKS: true
+# A chain of names of a constant reads the constant, and a reference to a part of a constant
+# is a borrow, as the part itself is (#1666).
+use <collections/iter>
+
+struct Tag:
+    string name
+    i32 n
+
+const i32[3] K = [1, 2, 3]
+const Tag TAG = Tag(name: "gee", n: 1)
+
+fn slice(peek string s) peek i32[]:
+    println(s)
+    let peek i32[3] a = K
+    let peek i32[3] k = a
+    return k[1..3]
+
+fn walk(peek string s) peek Iterator@(i32):
+    println(s)
+    let peek i32[3] a = K
+    let peek i32[3] k = a
+    return k.iter()
+
+fn field(peek string s) peek string:
+    println(s)
+    let peek Tag t = TAG
+    return t.name
+
+fn part(peek string s) peek string:
+    println(s)
+    let peek string n = TAG.name
+    return n
+
+fn part_of_a_name(peek string s) peek string:
+    println(s)
+    let peek Tag t = TAG
+    let peek string n = t.name
+    return n
+
+fn main() i32:
+    let string t = "t".concat("")
+    foreach(i in slice(peek t).iter()):
+        println(i)
+    foreach(i in walk(peek t)):
+        println(i)
+    println(field(peek t))
+    println(part(peek t))
+    println(part_of_a_name(peek t))
+    return 0

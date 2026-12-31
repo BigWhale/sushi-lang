@@ -826,7 +826,8 @@ fn main() i32:
   template a type parameter counts as a type that owns.
 - **The body.** Each returned value must be a borrow of a source: a slice, a field, an
   element, a `let` of one, an iterator over a source, or the answer of another borrowed
-  return. A borrow of a local, of a temporary or of another parameter, and an owned value,
+  return. A view of a constant, or an iterator over one, is legal too, also through a `let`
+  or a `let peek`. A borrow of a local, of a temporary or of another parameter, and an owned value,
   are [`CE2443`](error-catalog.md#ce2443). A fixed array is inline in its value, so a slice of
   a `T[N]` field of a plain parameter or of a `let` copy views the stack frame of the function,
   and it is CE2443 too. Take the parameter with `peek`, or bind the name with `let peek`.

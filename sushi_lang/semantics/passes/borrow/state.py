@@ -133,6 +133,10 @@ class BorrowState:
     extra_owners: tuple[Owner, ...] = ()      # of a reference: the owners of the owner of its place
     # The temporaries that this binding reads out of, itself or through an owner.
     temporaries: tuple[TemporaryOwner, ...] = ()
+    # A `let` of a view that has no loan: it reads only storage that the program keeps for its
+    # whole run (`loans.record_let`). `names_a_constant`: a reference to a whole constant.
+    reads_static: bool = False
+    names_a_constant: bool = False
     lent_value: Optional[ShirExpr] = None        # the value a lent iterator `let` was bound to
     # The parameters that a lent iterator reads only through a clone (`loans.clone_copies`).
     copies: frozenset[Owner] = frozenset()

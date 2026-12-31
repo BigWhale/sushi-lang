@@ -1,0 +1,29 @@
+# EXPECT_ERROR_CODES_EXACT: CE2443, CE2443
+# A view that reads a constant on one path and a local on the other borrows the local, and a
+# copy of a constant is a local (#1666).
+
+const i32[3] K = [1, 2, 3]
+
+fn longer(peek i32[] a, peek i32[] b) peek i32[]:
+    if (a.len() > b.len()):
+        return a
+    return b
+
+fn either(peek string s) peek i32[]:
+    println(s)
+    let i32[3] xs = [4, 5, 6]
+    let i32[] k = longer(peek K[0..2], peek xs[1..3])
+    return k
+
+fn a_copy(peek string s) peek i32[]:
+    println(s)
+    let i32[3] xs = K
+    let peek i32[3] r = xs
+    let i32[] k = r[0..2]
+    return k
+
+fn main() i32:
+    let string t = "t".concat("")
+    println(either(peek t).len())
+    println(a_copy(peek t).len())
+    return 0

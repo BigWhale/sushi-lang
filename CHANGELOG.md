@@ -155,6 +155,11 @@ All notable changes to Sushi Lang will be documented in this file.
 
 ### Fixed
 
+- **A `peek` function can return a view or an iterator of a constant through a name (#1666).** A
+  constant lives for the whole run, so `let peek i32[3] k = K` then `return k.iter()` or
+  `return k[1..3]`, and `let i32[] k = K[1..3]` then `return k`, borrow no local and no
+  temporary. The same is true for a chain of names and for a reference to a part of a constant
+  (`let peek string n = TAG.name`). Each one was CE2443, with a reason that was not true.
 - **A slice of the fixed array that a call with a `peek` return answers borrows the owner of the
   answer (#1685).** After `v := row(peek g)[1..3]`, a move of `g` while `v` lives is CE2412; it
   compiled when the elements own nothing. The array that the slice reads now lives as long as the
