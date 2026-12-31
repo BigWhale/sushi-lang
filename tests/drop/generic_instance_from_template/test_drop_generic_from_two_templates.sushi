@@ -1,0 +1,25 @@
+# The instance comes from a generic function that another generic function calls, and the
+# value goes back up through a `return` (#1681). Each value drops one time.
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_NO_LEAKS: true
+# EXPECT_STDOUT_EXACT: "made 7\nd 7\nmade 8\nd 8\ndone\n"
+struct Held@(T):
+    T t
+    i32 tag
+
+extend@(T) Held@(T) with Drop:
+    fn drop(poke self) ~:
+        println("d {self.tag}")
+
+fn inner@(T)(nom T x, i32 tag) Held@(T):
+    return Held(x, tag)
+
+fn outer@(T)(nom T x, i32 tag) ~:
+    let Held@(T) h = inner(nom x, tag)
+    println("made {h.tag}")
+
+fn main() i32:
+    outer(nom 1, 7)
+    outer(nom from([1, 2]), 8)
+    println("done")
+    return 0

@@ -17,6 +17,10 @@ The backend calls one method of a predefined perk with no call in a body (`drop`
 `compare`, `to_str`, `hash`), so the header cuts that method at once
 (`IMPLICIT_METHODS`).
 
+A reader of the `Drop` set (`semantics/drop_set.py`) looks up no type, so no lookup can
+miss. That reader calls `register_drops` first, which asks about each instance that the
+type tables gained since the last read (#1681).
+
 A cut copy is registered at once, so the lookup that asked answers. Its BODY waits on
 `pending` until the analyzer places it in the home unit of its template and checks it,
 after the per-unit loop, so no body is checked twice.
@@ -36,6 +40,7 @@ from contextlib import contextmanager
 from typing import Any, Dict, Iterator, List, Optional, Set, Tuple
 
 from sushi_lang.semantics.generics.contracts import CONTRACT_METHOD
+from sushi_lang.semantics.generics.extension_targets import perk_copy_key
 from sushi_lang.semantics.typesys import Type
 
 # The one method of each predefined perk that the backend calls with no call in a body:
@@ -106,7 +111,7 @@ class PerkCopies:
         self.substitutor = monomorphizer.substitutor
         self.judges_growth = judges_growth
         # The call that asks now, as ((span, file), key of the asking copy), or None.
-        self.asker: Optional[Tuple[tuple, object]] = None
+        self.asker: Optional[Tuple[Optional[tuple], object]] = None
         # (template, block) pairs of method copies whose body is not placed and checked
         # yet.
         self.pending: List[Tuple[Any, Any]] = []
@@ -117,6 +122,9 @@ class PerkCopies:
         self._asked: Set[Tuple[str, str]] = set()
         # The (type, perk, method) triples already asked about.
         self._cut: Set[Tuple[str, str, str]] = set()
+        # How many names of the struct table and of the enum table `register_drops` read.
+        self._drop_marks: Tuple[int, int] = (0, 0)
+        self._registers_drops = False
 
     def __call__(self, target: Type, *, perk: Optional[str] = None,
                  method: Optional[str] = None) -> bool:
@@ -154,6 +162,66 @@ class PerkCopies:
         if method is not None and self._cut_defaults(target, type_name, method):
             cut = True
         return cut
+
+    def register_drops(self) -> None:
+        """Register the `Drop` of each instance that the type tables gained since the last
+        call, and of each instance that the copy of such a `drop()` names in its turn.
+
+        The growth rule judges the chain of these copies, in an overlay too, where nothing
+        else ends it. An instance that a refused copy names is not asked about.
+        """
+        from sushi_lang.semantics.passes.finite_types import table_marks
+        if (self._registers_drops
+                or self._drop_marks == table_marks(self.tables.structs, self.tables.enums)):
+            return
+        saved, self._registers_drops = self.asker, True
+        try:
+            work: List[Tuple[Any, Optional[tuple]]] = [(ty, None) for ty in self._gained_instances()]
+            while work:
+                ty, parent = work.pop()
+                key = perk_copy_key(ty, "Drop", IMPLICIT_METHODS["Drop"])
+                self.asker = (self._site_of(ty, saved),
+                              parent or self.monomorphizer.parents.get(ty.name))
+                self._ask_for_drop(ty)
+                gained = self._gained_instances()
+                if not self.monomorphizer.was_refused(key):
+                    work += [(each, key) for each in gained]
+        finally:
+            self.asker, self._registers_drops = saved, False
+
+    def _ask_for_drop(self, ty: Any) -> None:
+        """Register the `Drop` of one instance. An instance over an opaque type parameter,
+        which only an overlay holds, gets the header alone: each copy of the template
+        under check has the `Drop`, so the check reads it too, and no `drop()` is cut."""
+        from sushi_lang.semantics.generics.extensions import perk_copy_header
+        from sushi_lang.semantics.generics.opaque import holds_opaque
+        if not holds_opaque(ty):
+            self(ty, perk="Drop")
+            return
+        perk_impls, templates = self.tables.perk_impls, self.tables.generic_perk_impls
+        base, _args = template_base(ty)
+        for template in ([] if base is None else answering_templates(
+                perk_impls, templates, base, perk="Drop")):
+            perk_impls.register(perk_copy_header(template, ty), ty.name,
+                                unit_name=template.unit_name, filename=template.filename)
+
+    def _gained_instances(self) -> List[Any]:
+        """The generic instances that the type tables gained since the last call, last name
+        first."""
+        from sushi_lang.semantics.passes.finite_types import names_since, table_marks
+        structs, enums = self.tables.structs, self.tables.enums
+        new_structs, new_enums = names_since(structs, enums, self._drop_marks)
+        self._drop_marks = table_marks(structs, enums)
+        gained = {name: table.by_name[name]
+                  for table, names in ((structs, new_structs), (enums, new_enums))
+                  for name in names if name in table.by_name}
+        return [gained[name] for name in sorted(gained, reverse=True)
+                if getattr(gained[name], "generic_base", None)]
+
+    def _site_of(self, ty: Any, asker: Optional[Tuple[Optional[tuple], object]]
+                 ) -> Optional[tuple]:
+        """Where the program names the instance `ty`, else where `asker` asks."""
+        return self.monomorphizer.sites.get(ty.name) or (asker[0] if asker else None)
 
     def register_header(self, template: Any, target: Type, type_args: tuple) -> bool:
         """Register the header of the copy of `template` for `target`
@@ -218,10 +286,14 @@ class PerkCopies:
                 cut = True
         return cut
 
+    def _judges(self) -> bool:
+        """Does the growth rule judge a copy that is cut now?"""
+        return self.judges_growth or self._registers_drops
+
     def _record_asker(self, block: Any) -> None:
         """The call that asks now names the copy in `block`: its site, and the copy whose
         body makes the call, the first ones only."""
-        if self.judges_growth and self.asker is not None:
+        if self._judges() and self.asker is not None:
             site, parent = self.asker
             self.monomorphizer.record_copy_site(block.methods[0].instance_key, site, parent)
 
@@ -245,7 +317,7 @@ class PerkCopies:
         """The growth rule (CE0151) for the copy of one method in `block`, as for the copy
         of a generic function: the template is the method of its template. With `force`,
         the copy fixpoint stopped at its bound. True when refused."""
-        if not self.judges_growth:
+        if not self._judges():
             return False
         from sushi_lang.semantics.generics.type_display import display_type
         method = block.methods[0]

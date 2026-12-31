@@ -155,6 +155,13 @@ All notable changes to Sushi Lang will be documented in this file.
 
 ### Fixed
 
+- **The `drop()` of a generic type runs also when only a generic function makes the instance
+  (#1681).** With `extend@(T) H@(T) with Drop`, a `let H@(T) h = H(x)` in `f@(T)` did not run
+  `drop()` at the end of the scope when no other code named `H@(i32)`, and no diagnostic told it.
+  The same is true of an instance that only the copy of a method or of another `drop()` names.
+  Such an instance is a declared resource now: a use after a move is CE2405 and a `.clone()` is
+  CE2431. A `drop()` that names a larger instance of its own type without end is CE0151; the end
+  of that chain had no `drop()`.
 - **A `poke` borrow of a function value does not give one environment to two names (#1684).**
   After `change(poke f)`, `let poke fn(i32) -> i32 r = f` or a `poke` binder over `f`, a
   `let g = f` moves `f`, as after `f := pick(k)`, and a later use of `f` is CE2405. It compiled,

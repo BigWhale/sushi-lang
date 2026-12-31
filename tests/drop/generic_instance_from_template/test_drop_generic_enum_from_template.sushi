@@ -1,0 +1,26 @@
+# A generic enum with a `Drop`, and a move in the template: the new owner drops the value,
+# one time (#1681).
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_NO_LEAKS: true
+# EXPECT_STDOUT_EXACT: "eat\nd\ndone\n"
+enum Slot@(T):
+    Full(T)
+    Empty
+
+extend@(T) Slot@(T) with Drop:
+    fn drop(poke self) ~:
+        println("d")
+
+fn eat@(T)(nom Slot@(T) s) ~:
+    match s:
+        Slot.Full(_) -> println("eat")
+        Slot.Empty -> println("empty")
+
+fn f@(T)(nom T x) ~:
+    let Slot@(T) s = Slot.Full(x)
+    eat(nom s)
+
+fn main() i32:
+    f(nom 1)
+    println("done")
+    return 0

@@ -338,6 +338,7 @@ class SemanticAnalyzer:
         finally:
             # A miss in the backend is a miss: every copy it needs was cut here.
             self.tables.perk_impls.on_perk_miss = None
+            self.tables.perk_impls.on_drop_read = None
             self.tables.perk_impls.on_answer = None
 
     def _report_muted_superperks(self) -> None:
@@ -1204,6 +1205,8 @@ class SemanticAnalyzer:
         while True:
             marks = table_marks(self.tables.structs, self.tables.enums)
             self._drain_pending_array_extensions(monomorphizer, compilation_order)
+            if self.perk_copies is not None:
+                self.perk_copies.register_drops()
             homes = self._pending_homes(compilation_order, monomorphizer,
                                         self.monomorphized_extensions[checked:])
             if self._fall_back(homes, monomorphizer):
@@ -1371,6 +1374,8 @@ class SemanticAnalyzer:
         waits in `late_bodies`, and `_check_array_extensions` puts it in and checks it.
         """
         monomorphizer.late_bodies = []
+        if self.perk_copies is not None:
+            self.tables.perk_impls.on_drop_read = self.perk_copies.register_drops
         self.tables.record_copy_asker = monomorphizer.record_asker
         self.tables.request_function_instance = (
             lambda key, site, parent, reporter: self._request_function_instance(

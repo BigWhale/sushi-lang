@@ -1,0 +1,63 @@
+# The copy of an extension method, of a perk method and of a `drop()` names an instance that
+# no other code names, and so does an inferred call with no annotation (#1681).
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_NO_LEAKS: true
+# EXPECT_STDOUT_EXACT: "method\nd 1\nperk\nd 2\ntag 3\nd 3\nheld\nouter\nd 4\ndone\n"
+struct Held@(T):
+    T t
+    i32 tag
+
+struct Outer@(T):
+    T t
+    i32 tag
+
+struct Box@(T):
+    T v
+
+perk Go:
+    fn go() ~
+
+extend@(T) Held@(T) with Drop:
+    fn drop(poke self) ~:
+        println("d {self.tag}")
+
+extend@(T) Outer@(T) with Drop:
+    fn drop(poke self) ~:
+        println("outer")
+        let Held@(T[]) h = Held(from([]), 4)
+        if (h.tag != 4):
+            println("wrong")
+
+extend@(T: Clone) Box@(T) m() ~:
+    let Held@(T[]) h = Held(from([self.v.clone()]), 1)
+    if (h.tag == 1):
+        println("method")
+
+extend@(T: Clone) Box@(T) with Go:
+    fn go() ~:
+        let Held@(Maybe@(T)) h = Held(Maybe.Some(self.v.clone()), 2)
+        if (h.tag == 2):
+            println("perk")
+
+fn mk@(T)(nom T x, i32 tag) Held@(T):
+    return Held(x, tag)
+
+fn tag@(T)(Held@(T) h) i32:
+    return h.tag
+
+fn holds@(T)(Outer@(T) o) bool:
+    return o.tag == 5
+
+fn wrap@(T)(nom T x) ~:
+    let Outer@(T) o = Outer(x, 5)
+    if (holds(o)):
+        println("held")
+
+fn main() i32:
+    let Box@(i32) b = Box(1)
+    b.m()
+    b.go()
+    println("tag {tag(mk(nom true, 3))}")
+    wrap(nom 1)
+    println("done")
+    return 0

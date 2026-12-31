@@ -1,0 +1,21 @@
+# Only the generic function makes the instance `Held@(i32)`. Its `drop()` runs at the scope
+# exit, as for an instance that a program names (#1681).
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_NO_LEAKS: true
+# EXPECT_STDOUT_EXACT: "use\nd\n"
+struct Held@(T):
+    T t
+    i32 tag
+
+extend@(T) Held@(T) with Drop:
+    fn drop(poke self) ~:
+        println("d")
+
+fn f@(T)(nom T x) ~:
+    let Held@(T) h = Held(x, 1)
+    if (h.tag == 1):
+        println("use")
+
+fn main() i32:
+    f(nom 1)
+    return 0

@@ -1,0 +1,25 @@
+# The type argument owns memory, and only the generic function makes the instance:
+# `drop()` runs one time, and then the fields are freed (#1681).
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_NO_LEAKS: true
+# EXPECT_STDOUT_EXACT: "use\nd 1\ndone\n"
+struct R:
+    i32[] a
+
+struct Held@(T):
+    T t
+    i32 tag
+
+extend@(T) Held@(T) with Drop:
+    fn drop(poke self) ~:
+        println("d {self.tag}")
+
+fn f@(T)(nom T x) ~:
+    let Held@(T) h = Held(x, 1)
+    if (h.tag == 1):
+        println("use")
+
+fn main() i32:
+    f(nom R(from([1])))
+    println("done")
+    return 0
