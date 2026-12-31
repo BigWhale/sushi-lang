@@ -1,22 +1,7 @@
-"""The walks of the borrow pass over SHIR (docs/design/ir.md 7.7, 7.9).
-
-An `IteratorValue` walk and a `Protocol` walk read a value on each round: they share one arm.
-The walk is in place for a `let` that holds a lent iterator and for a place under a `poke`
-reference, and the loop takes any other value. A lent iterator freezes its owners for the
-loop, and its items are read-only views. Any other item is owned by the round, and so is each
-answer of a `next()`.
-
-A `Cursor` or a `HashMapCursor` makes no value. The walk reads the storage of its container
-on each round, so it is a `let`-borrow of the container with a key that no source can spell.
-A change in the body that moves or frees that storage is the check of a view on SLIR (CE2412,
-#956). A walk of the answer of a call with a `peek` return records the owners of its sources.
-A walk of any other temporary reads what only the loop keeps, and it records nothing (#1014).
-
-A bare binder is a read-only view of its element (CE2414): an owning item freezes the
-owner of the container to its last use, and it has a borrow region. A `peek` or a `poke`
-binder is a reference into the element, with the gates of a reference. Each round makes a new
-item, so the facts of the item do not go round the back edge.
-"""
+"""The walks of the borrow pass over SHIR (docs/design/ir.md 7.7, 7.9). An `IteratorValue` and a
+`Protocol` walk share one arm: the walk is in place, or the loop takes the iterator
+(docs/design/iteration.md, ruling 6). A `Cursor` and a `HashMapCursor` walk is a `let`-borrow of
+the container, with a key that no source can spell."""
 
 from __future__ import annotations
 from typing import TYPE_CHECKING, Optional, cast
@@ -32,18 +17,21 @@ from sushi_lang.semantics.typesys import BorrowMode, ReferenceType
 from . import arms, frame_storage
 from .bindings import declare_bare_binders
 from .borrows import clear_borrows
+from .callees import builtin_of, is_producer
 from .consume import consume, decide, source_class
 from .diagnostics import spelled
-from .iterators import (
-    holds_owned_storage, is_lent_iterator_param, is_producer, owns_its_items, walks_in_place)
+from .iterator_calls import is_lent_iterator_param
+from .iterators import owns_its_items, walks_in_place
 from .loans import (
-    clone_copies, is_lent, keep_view, loans_of, names_an_owner, owner_of, place_of)
-from .reads import readonly_view_on_path, reads_a_refused_write
+    clone_copies, holds_owned_storage, is_lent, loans_of, names_an_owner, owner_of, place_of,
+    reads_a_refused_write)
+from .reads import readonly_view_on_path
 from .references import freeze_reference
 from .kinds import BindingKind
 from .state import (
     ANY_SLOT, BorrowState, HeldPlace, Place, TemporaryOwner, owners_of, record_loans)
 from .var_calls import change_by_the_walk
+from .view_rows import keep_view
 from .writes import (
     reject_readonly_write, reject_write_through_view)
 
@@ -141,11 +129,9 @@ def _freeze_owners(checker: 'BorrowChecker', node: s.Loop, iterable: e.ShirExpr,
 def _declare_value_item(checker: 'BorrowChecker', node: s.Loop, source: s.Items,
                         read: frozenset['Owner'], walked: Optional['Owner'], temporaries: bool,
                         dies: bool) -> None:
-    """The binder of a value walk: a read-only view of a lent item, else an owned local of
-    the body. The answer of a `next()` is owned. The item reads the owners `read` of the
-    iterable, and the `temporaries` of an iterable that the loop takes. The item of a walk in
-    place borrows the `walked` iterator too: a write of it in the body (`it.next()`, a
-    rebind) changes it."""
+    """The binder of a value walk: a read-only view of a lent item, else an owned local of the
+    body. The item reads the owners `read` of the iterable, and the `temporaries` of an iterable
+    that the loop takes. The item of a walk in place borrows the `walked` iterator too."""
     binder = checker.locals.get(source.binder)
     at = node.loc if binder is None or binder.loc is None else binder.loc
     if (isinstance(checker.answers().loop_kind_of(node.shir_id), Protocol)
@@ -177,8 +163,7 @@ def _dies_with_the_loop(checker: 'BorrowChecker', iterable: e.ShirExpr) -> bool:
 
 def _receiver(checker: 'BorrowChecker', iterable: e.Call) -> e.ShirExpr:
     """The container of a direct walk: the receiver of its producer."""
-    resolved = checker.answers().callee_of(iterable.shir_id)
-    return cast(Builtin, resolved.callee if resolved is not None else None).recv
+    return cast(Builtin, builtin_of(checker, iterable)).recv
 
 
 def _freeze_owner(checker: 'BorrowChecker', node: s.Loop, receiver: e.ShirExpr,
@@ -198,8 +183,8 @@ def _freeze_owner(checker: 'BorrowChecker', node: s.Loop, receiver: e.ShirExpr,
 
 def _declare_item(checker: 'BorrowChecker', node: s.Loop, source: s.Items,
                   receiver: e.ShirExpr, temporary: bool) -> None:
-    """The binder of the walk, in the state of its mode. A `poke` item is a reference into
-    an element of the container (#1598)."""
+    """The binder of the walk, in the state of its mode. A `poke` item is a reference into an
+    element of the container."""
     binder = checker.locals.get(source.binder)
     at = node.loc if binder is None or binder.loc is None else binder.loc
     if isinstance(source.by, s.Bare):

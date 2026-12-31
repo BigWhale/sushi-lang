@@ -1,0 +1,17 @@
+# An instance that only a generic function makes declares a resource too, so a clone of it
+# is refused (#1681).
+# EXPECT_ERROR_CODE: CE2431
+struct Held@(T):
+    T t
+
+extend@(T) Held@(T) with Drop:
+    fn drop(poke self) ~:
+        println("d")
+
+fn f@(T: Clone)(nom T x) ~:
+    let Held@(T) h = Held(x)
+    let Held@(T) g = h.clone()
+
+fn main() i32:
+    f(nom 1)
+    return 0

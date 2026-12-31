@@ -1,6 +1,7 @@
 # Matrix cell L1xB1. Part: the change writes the part that the view reads. Base: B1 (a `let` of a part, a rebind of the owner).
 # PRELUDE: borrow/matrix/prelude.sushi
 # EXPECT_ERROR_CODES_EXACT: CE2412
+# EXPECT_STDERR_CONTAINS: ":9:5: error [CE2412]"
 
 fn main() i32:
     let P p = P("n".concat(""), "m".concat(""))

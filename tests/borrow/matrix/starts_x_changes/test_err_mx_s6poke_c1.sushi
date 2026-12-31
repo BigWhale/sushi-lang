@@ -1,6 +1,7 @@
 # Matrix cell S6pokexC1. Start: the `poke` item of a `foreach` over an array. Change: a rebind of the owner.
 # PRELUDE: borrow/matrix/prelude.sushi
 # EXPECT_ERROR_CODES_EXACT: CE2412
+# EXPECT_STDERR_CONTAINS: ":9:9: error [CE2412]"
 
 fn main() i32:
     let string[] names = from(["ann".concat(""), "bob".concat("")])

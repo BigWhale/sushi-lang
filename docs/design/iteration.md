@@ -519,7 +519,7 @@ fn main() i32:
   return. It holds the storage of the parameter then, so an item of `next()` borrows it
   (ruling 12). It does not borrow the parameter, so a use of the parameter after the move is
   **[CE2405](../error-catalog.md#ce2405)** and no second error at the next use of `j`
-  (`went_on`, `semantics/passes/borrow/iterators.py`, #1638).
+  (`went_on`, `semantics/passes/borrow/iterator_calls.py`, #1638).
 - **A `peek` return** can give back the parameter, or a lazy adapter over it. The parameter
   is a member of the source set of the `peek` return (`borrow-model.md` §10h). The answer
   borrows the owners of the caller's argument; an owned argument gives no owner.
@@ -543,7 +543,8 @@ stay legal: a step of the cursor (`next()`, a `foreach` in place), a store in a 
 `let`, a store in a part of a container or of a struct (that part is owned), an iterator over a
 string literal, and an iterator that lends no part of an item (`it := 5..7`), because its item
 views nothing. The escape is a function that returns the new iterator. The checks are
-`can_be_lent` and `adds_owned_storage`, `semantics/passes/borrow/iterators.py`.
+`can_be_lent`, `semantics/passes/borrow/loans.py`, and `adds_owned_storage`,
+`semantics/passes/borrow/iterators.py`.
 
 **A type parameter** (ruling of 2026-12-29, #1656). A value that owns itself and
 borrows cannot bind a type parameter. A lent iterator is such a value: it owns its cursor, and
@@ -560,7 +561,7 @@ storage (`0..3`, an iterator over a temporary) is legal there, and so is each va
 borrows nothing. The escape is a parameter written as `Iterator@(...)`, which knows that its
 value borrows. In a copy of a template, a name whose written type binds a type parameter thus
 holds an owned iterator: its clone has no owner, and a store in it has no error
-(`binds_a_type_parameter`, `semantics/passes/borrow/iterators.py`). The check is
+(`binds_a_type_parameter`, `semantics/passes/borrow/iterator_calls.py`). The check is
 `reject_borrowing_value_at_type_parameter`, `semantics/passes/borrow/calls.py`, over the type
 parameter row of the call (`TypeckResults.type_parameters_of`). A construction of a generic
 struct or enum is no such position: a field does not know that its value borrows, so a lent
@@ -580,7 +581,7 @@ parameter is legal while the clone, a `let` or an adapter over it, or an item of
 same: the body can change the parameter. The same is true of a `nom` parameter and of
 `nom self`. An item of the parameter, an iterator over such an item and the answer of a `peek`
 call over the parameter can read the storage of the parameter, so they freeze it (`clone_copies`,
-`semantics/passes/borrow/iterators.py`). A view of a whole iterator (a `let`, a `let peek`, a `let
+`semantics/passes/borrow/loans.py`). A view of a whole iterator (a `let`, a `let peek`, a `let
 poke`, a binder of a `match`, or `r??` of a `Result`) does not change what the clone borrows:
 the owners are those of the parameter or of the lent iterator behind each view (#1636). A
 built-in method that answers the payload of a `Result` or a `Maybe`, or the whole wrapper
@@ -884,7 +885,7 @@ a rebind of a lent `let`, a store through a view of it, and a store in the calle
 `rebind(poke c)` refuse an iterator that can own storage (CE2426, ruling 10).
 
 One predicate decides between the two cases (`item_borrows_iterator`,
-`semantics/passes/borrow/iterators.py`). The borrow pass writes its answer for each call
+`semantics/passes/borrow/loans.py`). The borrow pass writes its answer for each call
 in the item view row, and SLIR lowering reads that row (`view_of_item`).
 
 **A `peek` return of an iterator that owns storage.** The caller knows only the arguments
@@ -1086,12 +1087,12 @@ exists to remove. `File.readln()` stays as the one-line unbuffered read.
 | the lent and the owned iterator in the borrow pass | `semantics/passes/borrow/iterators.py` |
 | a parameter that takes a lent iterator | `holds_lent_iterator`, `semantics/lent_iterator_params.py`; the callee side is `declare_lent_iterator_param`, `semantics/passes/borrow/iterators.py` |
 | the value, the state and the three functions of each source | `backend/runtime/iterators.py` |
-| the producers over a text: their rows, the owners and the delimiter, the SLIR row | `TEXT_ITERATORS`, `semantics/generics/iterators.py`; the `INLINE_SPECS` rows of `<collections/strings>`; `_producer_owners`, `semantics/passes/borrow/iterators.py`; `IterText`, `semantics/slir/rvalues.py`; `emit_text_iterator`, `backend/runtime/iterators.py` |
+| the producers over a text: their rows, the owners and the delimiter, the SLIR row | `TEXT_ITERATORS`, `semantics/generics/iterators.py`; the `INLINE_SPECS` rows of `<collections/strings>`; `_producer_owners`, `semantics/passes/borrow/loans.py`; `IterText`, `semantics/slir/rvalues.py`; `emit_text_iterator`, `backend/runtime/iterators.py` |
 | the HashMap cursor | `bucket_source`, `backend/generics/hashmap/methods/iterators.py` |
 | the walk of a value | SHIR-to-SLIR lowering of the `Loop`, with the C3 group |
 | the adapter signatures and the item mode of `enumerate` and `zip` | `ITERATOR_METHOD_SIGNATURES`, `enumerated`, `zipped`, `semantics/generics/iterators.py` |
 | `it.next()`: its row, the item mode of its answer, its receiver | the `next` row of `ITERATOR_METHOD_SIGNATURES` and `next_lends`, `semantics/generics/iterators.py`; `next_answer`, `semantics/passes/types/iterator_adapters.py`; `WRITING_RECEIVER_METHODS`, `semantics/method_effects.py` |
-| what the item of `it.next()` borrows | the call arm of `loans_of`, `semantics/passes/borrow/loans.py`; the predicates `item_borrows_iterator` and `holds_owned_storage`, `semantics/passes/borrow/iterators.py` |
+| what the item of `it.next()` borrows | the call arm of `loans_of`, and the predicates `item_borrows_iterator` and `holds_owned_storage`, `semantics/passes/borrow/loans.py` |
 | the call of `it.next()` in the backend | `emit_iterator_method`, `backend/slir/iterators.py`; `emit_next`, `backend/runtime/iterators.py` |
 | an `extend Iterator@(...)` target: the read, the classification, the collection | `parse_method_target`, `semantics/ast_builder/types/generics.py`; `classify_iterator_extension_target` and `ITERATOR_BASE_KEY`, `semantics/generics/extension_targets.py`; `_collect_element_extension`, `semantics/passes/collect/functions.py` |
 | the key of a concrete `Iterator@(...)` target: the interned item in its one form | `file_iterator_extensions`, `semantics/passes/collect/functions.py`; `_file_iterator_extensions`, `semantics/semantic_analyzer.py` |

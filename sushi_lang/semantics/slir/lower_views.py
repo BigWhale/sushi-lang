@@ -39,6 +39,7 @@ from sushi_lang.semantics.slir import rvalues as r
 from sushi_lang.semantics.slir import statements as st
 from sushi_lang.semantics.param_modes import Convention
 from sushi_lang.semantics.slir.ids import LocalId
+from sushi_lang.semantics.slir.place_types import is_inline, type_of_place
 from sushi_lang.semantics.slir.function import STAGE
 from sushi_lang.semantics.slir.lower_values import CallValue, Value, ViewValue
 from sushi_lang.semantics.typesys import EnumType, PointerType, ReferenceType, StructType, Type
@@ -86,7 +87,11 @@ def rebind_view(low: Lowering, stmt: s.Assign, target: e.LocalRef) -> None:
     nothing, so nothing drops. The new value has a region of its own, over the owners of
     the places that it reads: the old region is over the old value."""
     ident = low.local_of(target.local, target.loc)
-    written, held = _view_of(low, stmt.value)
+    outer, low.rebound = low.rebound, ident
+    try:
+        written, held = _view_of(low, stmt.value)
+    finally:
+        low.rebound = outer
     owners = list(dict.fromkeys(owner for place in held for owner in owners_of(low, place)))
     low.write(p.Local(ident), written, stmt.loc)
     low.emit(low.placement.begin_region(ident, owners, stmt.loc))
@@ -470,6 +475,22 @@ def address_local(low: Lowering, answer: Type, method: BuiltinMethod,
         st.Builtin(row, ()), ((p.Copy(owner), receiver_convention(row)), *args)), span)
     low.walk_owners[local] = next(iter(_address_owner(low, owner)), p.root_of(owner))
     return local
+
+
+def kept_for_a_view(low: Lowering, place: p.Place, span: Span) -> p.Place:
+    """The place that a view holds an address of: `place`, or its copy in a hidden view local of
+    the block when `place` is inline in a temporary of the statement, because the view can live
+    after the statement. For a rebind, the block is the one of the view (`Lowering.rebound`)."""
+    root = p.root_of(place)
+    if (not isinstance(root, p.Local) or not low.placement.is_temporary(root.id)
+            or not is_inline(low, place)):
+        return place
+    held = low.locals[root.id.index]
+    ty = type_of_place(low, place)
+    if ty is None or low.owns(held.ty) and not held.view:
+        return place
+    copy = ViewValue(r.Use(p.Copy(place)), tuple(owners_of(low, place)))
+    return p.Local(low.temporary(copy, ty, span, held=True, beside=low.rebound))
 
 
 def view_of_item(low: Lowering, call: e.Call, value: CallValue, receiver: e.ShirExpr,

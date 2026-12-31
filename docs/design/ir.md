@@ -1909,7 +1909,7 @@ whose scrutinee has an error (7.8), and a name of a constant whose initializer h
 **The end of a region.** `borrow` writes no last use and no end of a region: no row holds
 them. The SLIR lowering begins the region of a view at its write, over the places of its
 `Loan` rows, and the check of a view on SLIR reads where the region ends from the liveness of
-the view local (`slir/borrowck/liveness.py`). An arm that always leaves the scope of a view (a
+the view local (`slir/liveness.py`). An arm that always leaves the scope of a view (a
 `return`, a `break`, a `continue`) has no later use of the view on its path, so a change of the
 owner there is legal; a use after that change is CE2412. A loop that uses a view, and that
 does not hold its `let`, reads the view again in the next round, so a change that can reach
@@ -2066,7 +2066,7 @@ The rows of `OwnershipResults`:
   no check, also when it is read out of the answer of a call with a `peek` return, unless a
   `poke` binder writes it (`written_leaves`). `match nom` takes each part at its position. A view that reads through a binding or
   a reference, also as a source of a call with a `peek` return, is a use of that binding at
-  the same end (the liveness of the view on SLIR, `slir/borrowck/liveness.py`). So `"{ys[0]} {wipe(poke ys)}"` is
+  the same end (the liveness of the view on SLIR, `slir/liveness.py`). So `"{ys[0]} {wipe(poke ys)}"` is
   CE2412, and `names.push("{names[0]}!")`
   and `xs.push(xs.get(0).realise("-"))` are legal: the join and `realise` (which answers
   an owned copy) end before `push` runs. An argument whose shared borrow already
@@ -2075,8 +2075,12 @@ The rows of `OwnershipResults`:
   that ends at the scope exit would refuse a correct program. SLIR lowering writes the
   `BeginBorrow` of the region from the `Loan` rows, and no end: the check of a view on
   SLIR reads the end from the liveness of the view (8.6). The
-  writer is `write_loans` (`passes/borrow/loans.py`): the pass keeps the loans of each view
-  (`keep_view`), and it writes the rows when the walk of the body ends with no error. A bare
+  writer is `write_loans` (`passes/borrow/view_rows.py`): the pass keeps the loans of each view
+  (`keep_view`), and it writes the rows when the walk of the body ends with no error. In a loop,
+  the first walk of a binder of a pattern or of a destructure, or of a reference, gives its loans.
+  They name each view that the binder reads out of, and the lowering adds the loans that such a
+  view has on each path into the header (8.10, rule 4). The loans of a later round would also hold
+  a value that no path brings to the binder (#1687). A bare
   binder of an owning payload is a view too, and its rows hold the owners of its root. The
   pass finds no last use and no end of a view.
 - The answer of a call of a function or a method with a `peek` return is a view too. Its
@@ -2241,7 +2245,9 @@ environment makes it own on every path after the rebind, so a `let` of it moves
 too: its value is the part of the tuple literal at its path, and a part that the source does
 not show (an answer of a call) can hold an environment. The type of each part is read before
 the first place is written, and the two forms give the local its new value in one helper
-(`_holds_a_new_value`, `passes/borrow/statements.py`). CE2405 stays in
+(`_holds_a_new_value`, `passes/borrow/statements.py`). A `poke` borrow of the local can store
+any value in it, so the local can hold an environment from the borrow on
+(`BorrowState.lend_for_write`, `passes/borrow/state.py`). CE2405 stays in
 three cases: a second capture of an owning local, a use of a local after a `let`
 moved it from a rebound function value, and the same use when the rebind is in a branch that
 may not run.
@@ -2287,6 +2293,14 @@ marker is compared against the declared mode by `typecheck` (CE2427). A `peek x`
 x` argument borrows its place for the statement with the mode that the source writes, so a
 `poke` argument for a `peek` parameter keeps the `InGuaranteed` convention of the parameter
 and is still a `poke` borrow of its place (CE2408 for a read-only place).
+
+The arm of a call has one order (`calls.check_call`). First it reads each operand in the written
+order: a built-in or an extension receiver, or the function value of an indirect call, and then
+the arguments; a `peek` or a `poke` argument borrows its place there. Then an extension receiver
+that is no `nom self` takes its borrow. Then each argument with no `peek` or `poke` marker takes
+its convention by its position: first each implicit shared borrow, and then each `Owned` argument.
+A `nom self` receiver is taken last. So a take and a borrow of one value in one call
+conflict in both orders ([CE2401](../error-catalog.md#ce2401)).
 
 **A constant in `borrow`.** A constant is read-only storage that the program keeps: a
 `ConstRef` has an address and no state of the walk. A `peek` of it, a `poke` of it and the
@@ -2372,9 +2386,10 @@ range once, at the entry, and declares its binder as a read-only view, as a bare
 a match is: a write or a rebind of it is CE2414, with a note at the binder. Then it checks
 its body as a `Cond` loop does. A `Loop` with any other `Items` source walks an iterator
 (`passes/borrow/walks.py`): a direct walk freezes the owner of its container for the loop
-(the owners of its sources for the answer of a call with a `peek` return), each next round is a
-use of a container that is a view,
-and a `Protocol` or an `IteratorValue` walk takes its iterator, or walks it in place (4.4).
+(the owners of its sources for the answer of a call with a `peek` return), and each next round is
+a use of a container that is a view. A walk of any other temporary reads storage that only the
+loop keeps, so it freezes nothing (#1014).
+A `Protocol` or an `IteratorValue` walk takes its iterator, or walks it in place (4.4).
 A `While` loop has no iterator, so it has no walk-in-place row: that row is a fact of a
 `Protocol` or an `IteratorValue` walk alone. `walk_place` (`semantics/places.py`) reads a
 SHIR place through the adapter of its tree, with the same `Step` and `Walked` as the AST
@@ -2456,7 +2471,9 @@ lives is [CE2412](../error-catalog.md#ce2412). The element of `push` and the val
 answer a view of the receiver (`answers_view`), as those of a List do. A refill (`fill`)
 whose argument reads a slot of the owning array that it refills is CE2430
 (`reject_refill_from_own_slot`): an index and a get-out read as any slot, so `xs.fill(xs[0])`
-is refused. `iter()` on an array is a producer: it makes a lent iterator over a place, and
+is refused. The refill frees each slot before it stores the copy, so the slot of the argument is
+freed, and each later slot would copy freed storage. A plain element is read by value, so it is
+legal. `iter()` on an array is a producer: it makes a lent iterator over a place, and
 an owned one over a temporary (`passes/borrow/iterators.py`).
 
 **A `var` in `borrow`.** A `var` is storage that the program keeps for its whole run, with
@@ -2801,7 +2818,7 @@ check body lowers to a check-only function (`check_only`): its symbol is its nam
 parameter in it is an owning type with an unknown drop, a value pack parameter has the type
 `peek Ts`, which owns nothing, and an `Expand` is a header that ends in a
 `Choice` of the body and the exit, with the binder a view local in a region over the pack.
-`SlirProgram` keeps it apart (`check_functions`), and the emitter and the dump never get it. The stage makes one `SlirFunction` from the body and its three
+`SlirProgram` keeps it apart, and the emitter and the dump never get it. The stage makes one `SlirFunction` from the body and its three
 side tables, and `SlirProgram` keeps the outcome of each body, keyed by the `DeclId` of the
 body. The symbol, the unit and the return type of the function are facts of its declaration
 (6.4). The unit is the declaring unit. A function that has none (a lifted lambda) goes into the module of the unit that holds its
@@ -3384,22 +3401,48 @@ line 3 of the borrow rule:
   address local (the place of each of its `Ref`s), and a unit `var` that a call changes
   (the `var` changes row of `borrow`, which the lowering writes on the `Call` as
   `vars_changed`: the field place of the change under the `var`, and whether it frees).
-- `liveness.py` gives the locals that a path reads after a statement (a backward dataflow;
-  a write of the whole local and its storage markers end its life, a `Drop` of the whole
-  local is no read).
+- `slir/liveness.py` gives the locals that a path reads after a statement (a backward dataflow;
+  a write of the whole local and its storage markers end its life). The caller says what a read
+  is. For this check it is a use of the local as a value (`uses`): an operand, a place that a
+  statement writes through a projection of the local, a drop of a part of it, the operand of a
+  switch and the arguments of a trap. A `Drop` of the whole local is no read. The verifier
+  counts each local that a statement names (`verify_flow._named`).
 - `views.py` gives a `Fault` for each change that touches a loan of a view that is live
   after it, with each later read of the view that the change reaches. The loans are those
   of the `BeginBorrow`s that reach the change on a path, and the places of an address local
   are those of the `Ref` that reaches it on THE SAME path: the check keeps the facts of each
   path apart (to 16 paths into a block; past that, their union). So in
   `(poke w, v, 1) | (v, poke w, 2)` a write through `w` reaches no loan of `v`. One overlap rule
-  (`verify_flow.overlaps`, with each index read as any slot, because two indexes can name one
+  (`places.overlaps`, with each index read as any slot, because two indexes can name one
   slot) compares the places, so a change of a sibling field reaches no view (ruling R5). A
   write of a plain part under a loan frees and moves nothing, so the view stays. A
   statement that writes the whole view, and a write through the address local of the region
-  itself, are no change of that view.
+  itself, are no change of that view. A view has ONE fault, at the first change that reaches it
+  in the order of the blocks: a later change of the same view gives no second fault, but a move
+  of another owner of the view does (#1637). A change of the place behind an address local is
+  one change of one owner, the place, and no change of the local too. A second reference beside
+  a live one is a fault of this check too (`borrowing.md`, 3b).
+- A call that takes a `var` by address (`peek` or `poke`) while its body changes the `var` by its
+  name is a `Fault` with no view (`views._changed_while_taken`): the callee reads or writes the
+  `var` through its argument during the change. A `Guaranteed` argument of a `var` that owns
+  reads the `var` where it is, so there a change that frees the storage is a fault. A plain one
+  goes into a temporary first.
+- `storage.py` gives the local storage that each view holds an address in: a slice of a fixed
+  array that is inline in a local, a `Ref`, and the answer of a call that takes such a place by
+  address. A loan does not say this: it names the owner of what the view reads, and the local can
+  be a copy that owns nothing. A slice of a `T[]`, of a string and of a `List@(T)` points at the
+  heap, so it holds the addresses that its base holds. A forward dataflow keeps the addresses of
+  each view at each point, met by union, and the `StorageDead` or the `StorageLive`
+  of a local ends each address in it. The answer of a call can hold an address of an argument
+  only when the regions of the answer name an owner of the argument. A lent iterator is not judged.
+  `views.py` gives a `Fault` when the storage starts again (the next round of a loop)
+  while a view of the earlier value is live (#1685). The value of an element of an array or of
+  a slice owns its storage, so a string or a `T[]` taken out of an element holds no address in
+  the array; a slice of an element that is a fixed array does.
 - `report.py` gives ONE CE2412 for each change, at the change, with a note where each view
-  borrows and at each read (#1443, #1640). The text of the change comes from `origin`, the
+  borrows and at each read (#1443, #1640). A view that no `let` names is a read of a place by a
+  later reader of the statement (#1408): it has one note, at the place, with its reader. The text of
+  the change comes from `origin`, the
   source form that the lowering writes on `Assign`, `Call`, `Drop` and `DropIfSet`
   (`ChangeOrigin`): no rule reads it.
 
@@ -3901,7 +3944,7 @@ backstop of the checker.
 | `Index` read | the index into a local of the statement, `Len` (or the constant `N` of a `T[N]`), the `u32` casts of the index and of the length, `<`, `SwitchInt`, `Trap("RE2020", [index, length])` on the failing edge; then the place `Index`. No check when `unchecked`, nor for a constant index of a `T[N]` that is in range. A base that is a constant with an aggregate value is a `Static` (8.4): the element is a `Copy` of the projection of the `Static`, and nothing is copied. An owning element in a `let` is a view local (8.2) in a region over the array; in a borrowed position (a `Guaranteed` argument, a part of an interpolation) it is a `Copy` of the place |
 | the concat peephole: a rebind `s := s.concat(x)` of a local whose old value the function holds, where the receiver of `concat` is the local itself | `Call(Builtin(string.concat_in_place), [(copy s @inout), (x @guaranteed)])` into a `~` temporary, and NO `Drop` of the old value: the emitter grows the buffer of `s` in place when `s` owns it, and copies it when `s` does not (`string_append`). The argument is evaluated first, and the call reads `s` after it, so an argument that changes `s` is refused ([CE2412](../error-catalog.md#ce2412)), and one that moves it too ([CE2401](../error-catalog.md#ce2401), #1408). The local must hold a value of its own on the straight line: a live local, an `Inout` parameter or a `poke` address local. A local whose state is unknown or moved (a `Guaranteed` parameter before its first rebind) takes the general path (rule 6 of 8.10), and so does a local over which a borrow region is open at the rebind, a rebind whose argument is a view of the local (`s.trim()`, `s.sleft(n)`, `s[0..4]`, `s.split_once(":")??.1`, the answer of a call with a `peek` return over `s`: the view opens a region over the local for the statement), and a field or an element target (`semantics/slir/lower_rebind.py`) |
 | `Index` write (`arr[i] := v`) | the value first (a value that is no constant goes into a temporary), then the index and the same bounds check, then the store into the place `Index`. Over an owning element, rule 6 of 8.10: then `Drop(Index(place, i))` of the old element before the store, which moves the temporary (`part_write`, the drop from `drops.py`) |
-| `Slice` | the bounds into locals of the statement (an inclusive end plus one), `end <= len` and `start <= end` as `u32` compares, `&`, `SwitchInt`, `Trap("RE2028", [start, end, length])` on the failing edge, then the `Slice` into a view local; never unchecked. A check that the constant bounds prove is left out. An open slice `a[i..]` has the length as its end and one compare, `start <= len`, and its trap is `Trap("RE2028", [start, length, length])` |
+| `Slice` | the bounds into locals of the statement (an inclusive end plus one), `end <= len` and `start <= end` as `u32` compares, `&`, `SwitchInt`, `Trap("RE2028", [start, end, length])` on the failing edge, then the `Slice` into a view local; never unchecked. A check that the constant bounds prove is left out. An open slice `a[i..]` has the length as its end and one compare, `start <= len`, and its trap is `Trap("RE2028", [start, length, length])`. A fixed array in a temporary of the statement is copied after the bounds into a hidden view local of the block (of the block of the view, for a rebind), and the `Slice` reads that copy, because the view can live after the statement (`kept_for_a_view`, #1685). The same is true for an operand that goes by address to a call with a `peek` return |
 | `Slice` of a `string`, and `Index` of a `string` | the bounds into locals of the statement (an inclusive end plus one; `s[i]` is `i..i+1`), then ONE `CharRange` into a local of the statement, `SwitchInt` on its third value, and on the failing edge `Len(base, chars)` into a local and `Trap("RE2028", [start, end, length])` (a slice) or `Trap("RE2020", [index, length])` (an index). An open slice `s[a..]` has a `CharRange` with no end, and its trap is `Trap("RE2028", [start, length, length])`. The count of characters for the message is made only on that edge. Then the `Slice` of the two byte offsets into a view local (a slice), or the `CharDecode` of the two byte offsets into a `char` local (an index). An `unchecked` index has no switch. `s.get(i)` is the `CharRange` of an index with no trap: its `SwitchInt` goes to a `None` on the failing edge and to `Some` of the `CharDecode` on the other (`semantics/slir/lower_arrays.py`) |
 | an integer `/` or `%` | the two operands, then `SwitchInt(divisor, [(0, zero_bb)], otherwise: next_bb)`; `zero_bb` ends in `Trap("RE2030", [])`. On a signed type the switch also has `(-1, minus_bb)`, and `minus_bb` is `SwitchInt(dividend, [(MIN, overflow_bb)], otherwise: next_bb)`; `overflow_bb` ends in `Trap("RE2031", [])`. The `-1` case is in `trap` mode alone: in `wrap` mode the backend gives the answer. Then the `Binary` in `next_bb`. The switches read the operands, so the check makes no local. A constant operand that proves a case false leaves out that case, and a switch with no case left is not emitted: a divisor of `-1` goes directly to the switch on the dividend |
 | a method of an array | a `Call` of `Builtin(BuiltinMethod)`: the receiver first (a `Copy` of its place, a constant, or a temporary of the statement), then each argument with the convention of its row (8.3). The emitter gives the family the address of the receiver (8.6), and one emitter of the family serves a `T[N]` and a `T[]` (`backend/types/arrays/dispatcher.py`) |
@@ -4089,6 +4132,11 @@ locals, and the locals that own nothing, and nothing else:
    records the local and lowers the body again, until a walk finds no new local; a local
    whose state at a loop header differs from the state that a path back brings is
    recorded with the loop, and the next walk starts the header with that state unknown.
+   The open borrow regions have the same rule (#1687): a loan that a path back brings to the
+   region of a view, because the loop rebinds the view (S9), is recorded with the loop
+   (`BackEdgeLoan`), and the next walk starts the header with that loan in the region. So a
+   view that the loop makes out of the rebound view has the owners of each path into the
+   header.
    The lowering reads no answer of `borrow` to find a flag: `DropPlacement.join`
    (`slir/drops.py`) is the one place that decides it, and no later pass changes a `Drop`
    into a `DropIfSet`. A local moved on no path gets `Drop`, a local moved on some paths
@@ -4347,11 +4395,40 @@ The check of a move keeps, for each local, the events of each path. A move ends 
 local. A `destroy` ends a PLACE: the event holds the local or the part of it, and a `destroy`
 through an address local ends the place that the reference names too (`touches.through`). A
 use that overlaps the place of the event is CE2406, and a write of the place, or of a value
-that holds it, ends the event. A drop of the place reads nothing. A drop of a value that
+that holds it, ends the event. A sibling part stays valid. A drop of the place reads nothing,
+because the storage holds no value. A drop of a value that
 holds it is a use when a `drop()` of the program runs there. `slir/borrowck/destroys.py`
-answers which places a call destroys, and refuses a place that the dataflow cannot follow:
-an `Index`, a capture, a part of a `Global` and a part of the state of an `Iterator.new`
-([CE2450](../error-catalog.md#ce2450)).
+answers which places a call destroys, and refuses a place that the dataflow cannot follow to the
+end of its life ([CE2450](../error-catalog.md#ce2450)): an `Index`, because the index is not
+always known; a capture, which the next call of the lambda reads; a part of a `Global`, which
+each function can read; and a part of the state of an `Iterator.new`, which the next `next()`
+reads.
+
+A join takes the union of the events. A read, a move or a drop of a PART of a local that a path
+moved is a use too. A write of the whole local, its `StorageLive` and its `StorageDead` end its
+events. The `Drop` and the `DropIfSet` of a whole local are no use, because the drop placement
+drops a local by its state (8.10). A `Move` of a part moves its root, and the disjoint parts of
+one take are legal by the rule of the verifier below. A read that the lowering gives no span of
+its own has the span of its statement: a use inside that span, of the same local after the same
+move, is the one fault there. A move of a local that a path moved is a fault, and in a loop it is
+the move of the next round: the use and the move are one operand. Such a move gives the local no
+new event, so a later use names the first move.
+
+**One move is one error** (`moves.one_error_per_move`, #995, #1443, #1640). A READ IN PLACE is a
+use in the statement of the move that the source writes before the move, and that a later SLIR
+statement makes: it reads or takes the local where it is, after the move ran. Two takes of one
+call, a store after its value, and a read that has only the span of its SLIR statement are no read
+in place (#1620).
+
+- When the check of a view reports the move, its reads in place are notes of that error. The reads
+  in place of any other move make one CE2401.
+- A move or a `destroy` that the check of a view reports, and a move with a read in place, give no
+  error for a later use in the same statement.
+- When the view is the walk of a `foreach`, the error at the walk also stands for a use that comes
+  round the back edge of the loop: a use that the source writes before the move, or the move
+  itself. A use after a `destroy` is an error in each round.
+- A move of the next round of any other loop, and a use in a later statement, are errors of their
+  own.
 
 What a callee destroys is the DESTROY SUMMARY (`slir/borrowck/summary.py`), made one time for
 the whole program, after the last body is lowered and before the first one is checked. The
@@ -4525,10 +4602,14 @@ The verifier checks:
 - a loan of each view: the check of a view (8.6) reads the loans that the lowering wrote, and
   a view with no loan is silent there. So each value of a view that a statement reads has a
   `BeginBorrow` of the view, before the write or between the write and the first read, that
-  names an owner of each place that the value reads. A view is a view local, an address local
+  names an owner of each place that the value reads. When the value reads a view, the
+  region covers each loan that the view has on each path to the statement, the back edges of
+  a loop included (#1687). A view is a view local, an address local
   or a lent iterator (also in a `Result` or a `Maybe`). `NO_OWNER` of `verify_loans.py` has
   one row, with its reason, for each owner that needs no loan: a constant, a temporary, and
-  an iterator that a call with no owner argument answers. The answer of a
+  an iterator that a call with no owner argument answers. A call of a function that answers an
+  iterator with no region is not judged, because SLIR does not say whether such an iterator owns
+  its storage. The answer of a
   step of a walk has no region: the region of each binder names the iterator. The rule is
   CE0158 (`a loan of each view`, `VIEW_LOAN`)
 - an address local (8.2): ONE `Ref` writes it on each path, and a `Ref` writes a local,
@@ -4595,6 +4676,8 @@ view local owns nothing, and one `Ref` writes an address local on each path, bef
 use. Where a region ends, and a change of an owner in a region, are the check of a view
 (`slir/borrowck/`, 8.6), not rules of the verifier. It runs after the structure check and
 before the dataflow of the moves and the drops, which does not read a view local.
+It also refuses a read of a view through a slice or a reference of a local whose storage ended
+on a path (rule `no use of a local outside its storage`, `borrowck/storage.py`, #1685).
 `verify_loans.py` holds the rule `a loan of each view`, right after it. `verify_values.py` holds the checks of a function value and of an iterator
 value: the conventions of an `Indirect` call, the capture places, the parts of an
 `AggClosure` and of an `AggIterator`, and the stack-state iterator. `verify_rules.py` holds

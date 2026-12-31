@@ -30,11 +30,12 @@ def as_type_argument(ty: Type) -> Type:
     ignores `captures`, so the inferred and the written spelling name one instance, and
     the first spelling decided whether the instance owned its closure parameter.
     """
-    return cast(Type, map_named_types(ty, _without_captures))
+    return cast(Type, map_named_types(ty, without_captures))
 
 
-def _without_captures(ty: Type) -> Type:
-    """A function type with no `captures`; every other type unchanged."""
+def without_captures(ty: Type) -> Type:
+    """A function type with no `captures`, so its value can hold an environment; every other
+    type unchanged."""
     if isinstance(ty, FunctionType) and ty.captures is not None:
         return replace(ty, captures=None)
     return ty

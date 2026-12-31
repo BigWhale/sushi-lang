@@ -1,15 +1,11 @@
-"""The diagnostics of the check of a view (docs/design/ir.md 8.6): CE2412, with the texts of
-the borrow pass (`passes/borrow/diagnostics.py`).
-
-One change is ONE diagnostic, at the change, with the notes of each view that it reaches:
-where the view borrows, and each read after the change (#1443, #1640). The wording of the
-change comes from `Touch.origin`, the source form that the lowering wrote. This module is
-the one reader of `origin` (gate `tests/unit/test_slir_change_origin_is_read_by_the_report.py`).
-"""
+"""The diagnostics of the checks on SLIR (docs/design/ir.md 8.6, 8.13): one for each change,
+with a note for each view that it reaches, and one for each use after a move. The wording of a
+change comes from `Touch.origin`, and this module is the one reader of `origin` (gate
+`tests/unit/test_slir_change_origin_is_read_by_the_report.py`)."""
 from __future__ import annotations
 
 import re
-
+from dataclasses import dataclass
 from typing import AbstractSet, Callable, Optional, Sequence, TypeAlias
 
 from sushi_lang.internals import errors as er
@@ -19,7 +15,7 @@ from sushi_lang.semantics.slir import rvalues as r
 from sushi_lang.semantics.slir import statements as st
 from sushi_lang.semantics.slir.borrowck.destroys import (
     DestroyFault, Destroyer, Destroyers, Lasting, no_destroyer)
-from sushi_lang.semantics.slir.borrowck.moves import MoveFault
+from sushi_lang.semantics.slir.borrowck.moves import MoveFault, Use
 from sushi_lang.semantics.slir.borrowck.touches import Touch
 from sushi_lang.semantics.slir.borrowck.views import Fault
 from sushi_lang.semantics.slir.function import SlirFunction, Walk, address_locals
@@ -45,10 +41,9 @@ def report(reporter: Reporter, function: SlirFunction, faults: Sequence[Fault],
            drops: AbstractSet[str] = frozenset(),
            reads: Sequence[MoveFault] = ()) -> None:
     """One error for each change of `faults`, in their order: a statement that changes two
-    owners (a call that changes two `var`s) makes two changes. A change that `told` holds
-    was told for another copy of the same source (a template and its instances carry the
-    spans of the template): it is not told again. `reads` are the reads in place that the
-    check of a move found for a move of `faults`: each is a note of the error of its move."""
+    owners makes two changes. `told` holds the changes that another copy of the same source
+    reported (a template and its instances share their spans). `reads` are the reads in place of
+    a move of `faults`: each is a note of the error of its move."""
     groups: dict[tuple[object, ...], list[Fault]] = {}
     lines = _lines(reporter)
     for fault in faults:
@@ -93,16 +88,11 @@ def _emit_second_reference(reporter: Reporter, function: SlirFunction, fault: Fa
 
 def _emit(reporter: Reporter, function: SlirFunction, faults: list[Fault],
           drops: AbstractSet[str], reads: Sequence[MoveFault] = ()) -> None:
-    """One error with the notes of each fault of one change, and of each read in place
-    (`reads`) that a move of the check of a move reaches. A view that a `let` names has a note
-    where it borrows and a note at each read after the change. A view that no `let` names is
-    a read of a place by a later reader of the statement (#1408): it has one note at the
-    place, with its reader, as the borrow pass spelled it. The first operand in the source
-    order gives the code (#1640): CE2412 for a view, CE2401 for a move of a place that is
-    read, taken or written where it is."""
-    first = faults[0]
+    """One error with the notes of each fault of one change, and of each read in place (`reads`)
+    of a move. The first operand in the source order gives the code (`_head`)."""
+    change = faults[0].change
     lines = _lines(reporter)
-    owner = _name_of_place(function, first.change.place, lines, first.change.span)
+    owner = _name_of_place(function, change.place, lines, change.span)
     faults, walks = _split_walks(function, faults)
     if walks:
         _emit_walk(reporter, function, walks, faults, owner, drops)
@@ -110,79 +100,128 @@ def _emit(reporter: Reporter, function: SlirFunction, faults: list[Fault],
     items: list[Fault | MoveFault] = sorted(
         [*faults, *reads], key=lambda item: _position(
             item.loan_span if isinstance(item, Fault) else item.use))
-    head = items[0]
-    event = "move" if first.change.is_move else "change"
-    if isinstance(head, MoveFault):
-        in_place = head.how != "element"
-    else:
-        in_place = first.change.is_move and not (
-            _is_named(function, head) or _answers(lines, head)) and (
-            _writes(function, head) or _text(lines, head.loan_span) == owner)
-    if in_place:
-        moved = owner if isinstance(head, Fault) and _writes(function, head) else (
-            _text(lines, head.loan_span) if isinstance(head, Fault) else owner)
-        diag = er.emit_with(reporter, er.ERR.CE2401, first.change.span, name=moved)
-    else:
-        name = (_view_name(lines, function, head) if isinstance(head, Fault)
-                else _reader_at(lines, head.use) or _text(lines, head.use))
-        diag = er.emit_with(reporter, er.ERR.CE2412, first.change.span, owner=owner, name=name)
-    during = f"by the call that changes '{owner}'"
+    head = _head(function, lines, change, items[0], owner)
+    diag = (er.emit_with(reporter, er.ERR.CE2401, change.span, name=head.name) if head.in_place
+            else er.emit_with(reporter, er.ERR.CE2412, change.span, owner=owner, name=head.name))
+    event = "move" if change.is_move else "change"
     readers: list[Optional[str]] = []
     for item in items:
         if isinstance(item, MoveFault):
-            reader = _reader_at(lines, item.use)
-            readers.append(reader)
-            use = "taken" if item.how in ("taken", "receiver") else "read"
-            when = ("when the interpolation joins its holes" if reader is None
-                    else f"by `{reader}`")
-            event = "change" if item.how == "element" else "move"
-            diag.note_at(f"'{_text(lines, item.use) or owner}' is {use} here, {when}, after "
-                         f"the {event}", item.use)
-            continue
-        if _is_named(function, item) or _answers(lines, item):
-            _note_view(diag, function, lines, item, owner)
-            continue
-        use = "written" if _writes(function, item) else (
-            "taken" if _taken(function, item) else "read")
-        place = _text(lines, item.loan_span)
-        if item.change.span in item.reads:
-            diag.note_at(f"'{place}' is {use} here, {during}", item.loan_span)
-            continue
-        reader = _reader(lines, item)
-        readers.append(reader)
-        when = ("when the interpolation joins its holes" if reader is None
-                else f"by `{reader}`")
-        diag.note_at(f"'{place}' is {use} here, {when}, after the "
-                     f"{event if place == owner or use == 'written' else 'change'}",
-                     item.loan_span)
-    if in_place:
-        after = ("the interpolation" if readers and all(reader is None for reader in readers)
-                 else "the statement")
-        diag.help(f"move '{moved}' on its own line after {after}")
-        diag.emit()
-        return
-    if isinstance(head, MoveFault):
-        diag.help("put the change on its own line before the statement, or keep the old "
-                  "value in a `let` first")
-        diag.emit()
-        return
-    resource = head.view is not None and holds_declared_resource(
-        function.locals[head.view.index].ty, drops)
-    if head.change.span in head.reads:
-        diag.help(f"'{name}' owns a resource and cannot be cloned, so no call can read it "
-                  f"while it changes '{owner}'" if resource
-                  else f"pass an independent value: `{name}.clone()`")
-    elif _is_named(function, head) or _answers(lines, head):
-        diag.help(f"{_wording(function, head.change)} after the last use of '{name}'"
-                  + (f": '{name}' owns a resource and cannot be cloned" if resource
-                     else ", or bind an independent value with `.clone()`"))
-    else:
-        diag.help("put the change on its own line before the statement, or keep the old "
-                  "value in a `let` first")
+            event = _event_of(item)
+            readers.append(_note_read(diag, lines, item, owner))
+        else:
+            readers += _note_fault(diag, function, lines, item, owner, event)
+    _help(diag, function, lines, head, drops, readers)
     diag.emit()
 
 
-def _note_view(diag: er.DiagnosticBuilder, function: SlirFunction, lines: list[str],
+@dataclass(frozen=True, slots=True)
+class _Head:
+    """The first item of a change in the source order. It gives the code: CE2401 for a move of a
+    place that is read, taken or written where it is (`in_place`), and CE2412 for a view. `name`
+    is the place that moves, or the view."""
+    item: Fault | MoveFault
+    owner: str
+    name: str
+    in_place: bool
+
+
+def _head(function: SlirFunction, lines: list[str], change: Touch, item: Fault | MoveFault,
+          owner: str) -> _Head:
+    if isinstance(item, MoveFault):
+        if item.how is not Use.ELEMENT:
+            return _Head(item, owner, owner, True)
+        return _Head(item, owner, _reader_at(lines, item.use) or _text(lines, item.use), False)
+    writes, place = _writes(function, item), _text(lines, item.loan_span)
+    if (change.is_move and not (_is_named(function, item) or _answers(lines, item))
+            and (writes or place == owner)):
+        return _Head(item, owner, owner if writes else place, True)
+    return _Head(item, owner, _view_name(lines, function, item), False)
+
+
+def _event_of(fault: MoveFault) -> str:
+    """The word for the move that `fault` reads after: a part of an element views the storage of
+    its array, so the move is a change for it."""
+    return "change" if fault.how is Use.ELEMENT else "move"
+
+
+def _when(reader: Optional[str]) -> str:
+    return "when the interpolation joins its holes" if reader is None else f"by `{reader}`"
+
+
+def _note_read(diag: DiagnosticBuilder, lines: list[str], fault: MoveFault,
+               owner: str) -> Optional[str]:
+    """The note of a read in place of a move. The answer is the reader (`_reader_at`)."""
+    reader = _reader_at(lines, fault.use)
+    use = "taken" if fault.how in (Use.TAKEN, Use.RECEIVER) else "read"
+    diag.note_at(f"'{_text(lines, fault.use) or owner}' is {use} here, {_when(reader)}, after "
+                 f"the {_event_of(fault)}", fault.use)
+    return reader
+
+
+def _note_fault(diag: DiagnosticBuilder, function: SlirFunction, lines: list[str], fault: Fault,
+                owner: str, event: str) -> list[Optional[str]]:
+    """The notes of a view that a change reaches. The answer holds the later reader of a
+    temporary view (`_reader`), and is empty for any other view."""
+    if _is_named(function, fault) or _answers(lines, fault):
+        _note_view(diag, function, lines, fault, owner)
+        return []
+    use = "written" if _writes(function, fault) else (
+        "taken" if _taken(function, fault) else "read")
+    place = _text(lines, fault.loan_span)
+    if fault.change.span in fault.reads:
+        diag.note_at(f"'{place}' is {use} here, by the call that changes '{owner}'",
+                     fault.loan_span)
+        return []
+    reader = _reader(lines, fault)
+    diag.note_at(f"'{place}' is {use} here, {_when(reader)}, after the "
+                 f"{event if place == owner or use == 'written' else 'change'}",
+                 fault.loan_span)
+    return [reader]
+
+
+_ON_ITS_OWN_LINE = ("put the change on its own line before the statement, or keep the old value in "
+                    "a `let` first")
+
+
+def _move_after(name: str, readers: list[Optional[str]]) -> str:
+    """The help of a move of a place that `readers` read where it is."""
+    joined = readers and all(reader is None for reader in readers)
+    return (f"move '{name}' on its own line after "
+            f"{'the interpolation' if joined else 'the statement'}")
+
+
+def _help(diag: DiagnosticBuilder, function: SlirFunction, lines: list[str], head: _Head,
+          drops: AbstractSet[str], readers: list[Optional[str]]) -> None:
+    """The help of a change, by the first item that it reaches."""
+    fault, name = head.item, head.name
+    if head.in_place:
+        diag.help(_move_after(name, readers))
+        return
+    if isinstance(fault, MoveFault):
+        diag.help(_ON_ITS_OWN_LINE)
+        return
+    resource = fault.view is not None and holds_declared_resource(
+        function.locals[fault.view.index].ty, drops)
+    if fault.change.origin is st.ChangeOrigin.STORED_AGAIN:
+        diag.note(f"each round of the loop stores the answer of this call again, in the storage "
+                  f"that '{name}' reads")
+        diag.help(f"'{name}' owns a resource and cannot be cloned, so read it only in the round "
+                  f"that made it" if resource
+                  else "bind an independent value with `.clone()`")
+    elif fault.change.span in fault.reads:
+        diag.help(f"'{name}' owns a resource and cannot be cloned, so no call can read it "
+                  f"while it changes '{head.owner}'" if resource
+                  else f"pass an independent value: `{name}.clone()`")
+    elif _is_named(function, fault) or _answers(lines, fault):
+        diag.help(f"{_wording(function, fault.change)} after the last use of '{name}'"
+                  + (f": '{name}' owns a resource and cannot be cloned" if resource
+                     else ", or bind an independent value with `.clone()`"))
+    else:
+        diag.help(_ON_ITS_OWN_LINE)
+
+
+def _note_view(diag: DiagnosticBuilder, function: SlirFunction, lines: list[str],
                fault: Fault, owner: str) -> None:
     """The notes of a view that a `let` names, or of the answer of a call: where it borrows,
     and each read after the change. The read that a walk of the view makes on each round is
@@ -216,12 +255,10 @@ def report_moves(reporter: Reporter, function: SlirFunction, faults: Sequence[Mo
                  told: Optional[set[tuple[object, ...]]] = None,
                  asked: Sequence[Asked] = (), drop_site: DropSite = lambda _ty: None,
                  destroyers: Destroyers = no_destroyer) -> None:
-    """One error for each use after a move or a `destroy`, with the texts of the borrow pass:
-    CE2405 with a note at the move, CE2435 with a note at the `nom self` method that took the
-    value, CE2406 with a note at the `destroy`, or at the `drop()` that `drop_site` gives for
-    a type, and the notes `asked` of a copy. For a call through a function value,
-    `destroyers` gives the function that the note of CE2406 names. A fault that `told`
-    holds was told for another copy of the same source."""
+    """One error for each use after a move or a `destroy` that `told` does not hold, with the
+    notes `asked` of a copy. The note of CE2406 is at the `destroy`, at the `drop()` that
+    `drop_site` gives for a type, or at the function that `destroyers` gives for a call through
+    a function value."""
     moved = [fault for fault in faults if fault.code == er.ERR.CE2401.code]
     for group in {_key(fault.moved_at): [each for each in moved if each.moved_at == fault.moved_at]
                   for fault in moved}.values():
@@ -258,7 +295,7 @@ def _emit_destroyed(reporter: Reporter, function: SlirFunction, fault: MoveFault
     name = _name_of_part(function, place, lines, fault.use)
     diag = er.emit_with(reporter, er.ERR.CE2406, fault.use, name=name)
     destroyer = None if fault.call is None else destroyers(*fault.call)
-    if fault.how == "drop":
+    if fault.how is Use.DROP:
         held = None if fault.holder is None else type_of_place(function, fault.holder)
         held = None if held is None else deref_type(held)
         owner = "a value" if held is None else f"'{display_type(held)}'"
@@ -343,9 +380,8 @@ def _emit_read_after_move(reporter: Reporter, function: SlirFunction,
                           faults: list[MoveFault],
                           told: Optional[set[tuple[object, ...]]]) -> None:
     """One error at a move, with a note at each place that an earlier part of the statement
-    reads where it is, after the move ran (#1408). The first in the source order gives the
-    code: CE2401 for the local or a field of it, CE2412 for a part of an element, which views
-    the storage of its array (#1620)."""
+    reads where it is. The first in the source order gives the code: CE2401 for the local or a
+    field of it, CE2412 for a part of an element, which views the storage of its array."""
     faults = sorted(faults, key=lambda fault: _position(fault.use))
     first = faults[0]
     key = (reporter.filename, *_key(first.moved_at), er.ERR.CE2401.code)
@@ -355,7 +391,7 @@ def _emit_read_after_move(reporter: Reporter, function: SlirFunction,
         told.add(key)
     lines = _lines(reporter)
     name = _name_of(function, first.local, lines, first.moved_at)
-    viewed = first.how == "element"
+    viewed = first.how is Use.ELEMENT
     reader = _reader_at(lines, first.use)
     diag = (er.emit_with(reporter, er.ERR.CE2412, first.moved_at, owner=name,
                          name=reader or _text(lines, first.use)) if viewed
@@ -365,25 +401,17 @@ def _emit_read_after_move(reporter: Reporter, function: SlirFunction,
         place = _text(lines, fault.use) or name
         reader = _reader_at(lines, fault.use)
         readers.append(reader)
-        when = ("when the interpolation joins its holes" if reader is None
-                else f"by `{reader}`")
-        use = "taken" if fault.how == "taken" else "read"
-        event = "change" if fault.how == "element" else "move"
-        diag.note_at(f"'{place}' is {use} here, {when}, after the {event}", fault.use)
-    if viewed:
-        diag.help("put the change on its own line before the statement, or keep the old "
-                  "value in a `let` first")
-    else:
-        after = ("the interpolation" if all(reader is None for reader in readers)
-                 else "the statement")
-        diag.help(f"move '{name}' on its own line after {after}")
+        use = "taken" if fault.how is Use.TAKEN else "read"
+        diag.note_at(f"'{place}' is {use} here, {_when(reader)}, after the {_event_of(fault)}",
+                     fault.use)
+    diag.help(_ON_ITS_OWN_LINE if viewed else _move_after(name, readers))
     diag.emit()
 
 
 def _emit_moved(reporter: Reporter, function: SlirFunction, fault: MoveFault,
                 name: str) -> None:
-    """CE2405 with a note at the move. In a template, a value of a type parameter with no
-    `Clone` moves: the help names the parameter that the fix goes on (#1070, R5)."""
+    """CE2405 with a note at the move. In a template, the help names the type parameter that
+    needs `Clone`."""
     diag = er.emit_with(reporter, er.ERR.CE2405, fault.use, name=name)
     diag.note_at(f"'{name}' was moved here", fault.moved_at)
     param = _opaque_parameter(function, p.Local(fault.local))
@@ -398,10 +426,9 @@ def _emit_moved(reporter: Reporter, function: SlirFunction, fault: MoveFault,
 
 def _emit_walk(reporter: Reporter, function: SlirFunction, walks: list[tuple[Fault, Walk]],
                others: list[Fault], owner: str, drops: AbstractSet[str]) -> None:
-    """CE2412 for a change of the container that a walk of a `foreach` still walks (#956),
-    with the words of the borrow pass: a note at the header of each loop, the notes of each
-    other view that a `let` names, and the help to walk an independent value of a container
-    iterator; in a template, the help names the type parameter that has no clone."""
+    """CE2412 for a change of the container that a `foreach` still walks: a note at the header
+    of each loop, the notes of each other view that a `let` names, and the help to walk an
+    independent value. In a template, the help names the type parameter that has no clone."""
     fault = walks[0][0]
     lines = _lines(reporter)
     texts = [source_text(reporter.body_source(), walk.walked) or "the iterator"
@@ -440,8 +467,7 @@ def _holds_a_resource(function: SlirFunction, place: p.Place, drops: AbstractSet
 
 
 def _opaque_parameter(function: SlirFunction, place: p.Place) -> Optional[TypeParameter]:
-    """The first type parameter in the type of the root of `place` that a template cannot
-    clone, as the borrow pass names it in a help (#1070)."""
+    """The first type parameter in the type of the root of `place` that a template cannot clone."""
     root = p.root_of(place)
     if not isinstance(root, p.Local):
         return None
@@ -507,11 +533,9 @@ def _wording(function: SlirFunction, change: Touch) -> str:
 
 
 def _view_name(lines: list[str], function: SlirFunction, fault: Fault) -> str:
-    """The source name of the view. A temporary view (an operand that a later part of the
-    statement can change) has the name of its reader, as the borrow pass spells it: the
-    spelling of the call, the index or the repeat that reads it, `f(...)`, `xs[...]`, or the
-    place in braces for a hole of an interpolation, `{p.age}`. A temporary of the answer of a
-    call has the text of the call, and one of a view that a `let` names has that name."""
+    """The source name of the view. A temporary view has the spelling of its reader: `f(...)`,
+    `xs[...]`, or `{p.age}` for a hole of an interpolation. A temporary of the answer of a call
+    has the text of the call, and one of a view that a `let` names has that name."""
     if _is_named(function, fault):
         return function.locals[fault.view.index].name or ""  # type: ignore[union-attr]
     if _answers(lines, fault):

@@ -1,34 +1,9 @@
-"""The check of a move on SLIR (docs/design/ir.md 8.13): a use of a local after a move of it.
-
-A dataflow over the CFG gives each local, at each point, the set of the events that the
-paths to that point can give it: no event (it holds its value), a move, or a `destroy`. A
-join takes the union. A read, a move or a drop of a part of a local that a path moved is a
-fault (CE2405, or CE2435 when the move is the receiver of a `nom self` method). A write of
-the whole local, its `StorageLive` and its `StorageDead` give it no event again. The `Drop`
-and the `DropIfSet` of a whole local are no use: the drop placement drops a local by its
-state.
-
-The event of a `destroy` names its PLACE: the local or a part of it, and through a reference
-the place that the reference names. A use of a place that overlaps it is CE2406: the part, a
-part of it, or a value that holds it. A sibling part stays valid. A write of the place, or of
-a value that holds it, ends the event. A drop of the place is no use (the storage holds no
-value), but a drop of a value that holds it is one when a `drop()` that the program declares
-runs there. `destroys.py` refuses the `destroy` of a place that this check cannot follow.
-
-A `Move` of a part moves its root. A later `Move` of a disjoint part of that root in the same
-block is the same take, and so is a read of a disjoint part in the statement of the take; a
-write, the storage or a drop of the root, or the end of the block, ends the take. A `nom self`
-method takes its receiver after its arguments.
-
-A read that lowering gives no span of its own has the span of its statement: a use inside
-that span of the same local after the same move is the one fault there.
-
-A move of a local that a path moved is a fault too. In a loop it is the move of the next
-round: the use and the move are the same operand. Such a move gives the local no new event:
-a later use names the first move, as the use after it does.
-"""
+"""The check of a move on SLIR: a use of a local after a move or a `destroy` of it on some path
+(CE2405, CE2435, CE2406). It is a dataflow over the CFG that keeps, for each local, the events
+of the paths to each point. The rules are in docs/design/ir.md 8.13."""
 from __future__ import annotations
 
+import enum
 from dataclasses import dataclass, field, replace
 from typing import Callable, Iterable, Iterator, Mapping, Optional, TypeAlias
 
@@ -46,33 +21,43 @@ from sushi_lang.semantics.slir.function import SlirBlock, SlirFunction
 from sushi_lang.semantics.slir.ids import BlockId, LocalId
 from sushi_lang.semantics.slir.rows import none, row_of
 from sushi_lang.semantics.slir.terminators import successors
-from sushi_lang.semantics.slir.verify_flow import overlaps
 
 #: Whether the drop of the value of a place runs a `drop()` that the program declares.
 RunsDrop: TypeAlias = Callable[[p.Place], bool]
 
 
+class Use(enum.Enum):
+    """What a use of a local does (`MoveFault.how`)."""
+    #: It reads the local.
+    READ = enum.auto()
+    #: It reads a part of an element, which views the storage of its array.
+    ELEMENT = enum.auto()
+    #: It stores into a part of the local.
+    STORE = enum.auto()
+    #: The SLIR statement reads it with no operand of its own (a bound check, a length).
+    STATEMENT = enum.auto()
+    #: It takes the local.
+    TAKEN = enum.auto()
+    #: It takes the local as a `nom self` receiver.
+    RECEIVER = enum.auto()
+    #: The `drop()` of `MoveFault.holder`, a value that holds the place, can read it, and
+    #: `MoveFault.use` is the `destroy`.
+    DROP = enum.auto()
+
+
 @dataclass(frozen=True, slots=True)
 class MoveFault:
-    """A use at `use` of `local` after the event at `moved_at`: a move (CE2405, CE2435), or a
-    `destroy` (CE2406). `method` is the `nom self` method of CE2435, and `statement` the span
-    of the source statement of the move, when lowering knows it. `how` is what the use does:
-    it reads the local, it takes it (`taken`), or a `nom self` method takes it as its
-    receiver (`receiver`), it reads a part of an element (`element`), which views the
-    storage of its array, it stores into a part of the local (`store`), the SLIR
-    statement reads it with no operand of its own (`statement`: a bound check, a length), or
-    the `drop()` of a value that holds it can read it (`drop`: `use` is then the `destroy`,
-    and `holder` the value whose type has the `drop()`).
-    `apart` is false when the use and the move are one SLIR statement: two takes of one call.
-    `place` is the place that a `destroy` ended, and `call` the call that ended it, with the
-    place as the call names it."""
+    """A use at `use` of `local` after the event at `moved_at`: a move, or a `destroy` of
+    `place` by `call`, which names the place as the source does. `method` is the `nom self`
+    method of CE2435, and `statement` the span of the source statement of the move, when
+    lowering knows it. `apart` is false when the use and the move are one SLIR statement."""
     code: str
     use: Span
     moved_at: Span
     local: LocalId
     method: Optional[str] = None
     statement: Optional[Span] = field(default=None, compare=False)
-    how: str = "read"
+    how: Use = Use.READ
     apart: bool = True
     place: Optional[p.Place] = None
     holder: Optional[p.Place] = None
@@ -99,27 +84,15 @@ _State: TypeAlias = dict[int, frozenset[int]]
 def one_error_per_move(faults: list[MoveFault],
                        told: Iterable[tuple[LocalId, Span, Optional[Span]]]
                        ) -> tuple[list[MoveFault], list[MoveFault]]:
-    """One move is one error (#1443, #1640, #995): the faults to report, and the reads in
-    place that the error of a view gets as notes.
-
-    A use that the source writes before the move (it ends where the move begins, or before),
-    in the same statement, and that a later
-    SLIR statement makes, reads or takes the local where it is after the move ran: it is a
-    read in place. Two takes of one call, a store after its value and a read that has only
-    the span of its SLIR statement are no read in place (#1620). The reads in place
-    of a move that the check of a view tells (`told`: the local, the span of the change, and
-    the header of the walk of a `foreach` when the view is one) are notes of that error; the
-    reads in place of any other move make one CE2401. A move or a `destroy` that the check
-    of a view tells, or a move with a read in place, gives no error for a later use in the
-    same statement, nor for a use that comes round the back edge of the walk of a `foreach`
-    (a use that the source writes before the move, or the move itself): the walk tells the
-    move (#995). A use after a `destroy` is an error in each round. A move of the next round
-    of any other loop, and a use in a later statement, are errors of their own."""
+    """The faults to report, and the reads in place that the error of a view gets as notes: one
+    move is one error (docs/design/ir.md 8.13). `told` holds each move that the check of a view
+    reports: the local, the span of the change, and the header of the walk of a `foreach` when
+    the view is one."""
     loans: dict[tuple[LocalId, tuple[int, int, int, int]], list[Span]] = {}
     for local, span, loan in told:
         loans.setdefault((local, _at(span)), []).extend(() if loan is None else (loan,))
     early = [fault for fault in faults if fault.code == er.ERR.CE2405.code and fault.apart
-             and fault.how not in ("store", "statement")
+             and fault.how not in (Use.STORE, Use.STATEMENT)
              and _inside(fault.use, fault.statement)
              and (fault.use.end_line, fault.use.end_col) <= (fault.moved_at.line,
                                                              fault.moved_at.col)]
@@ -275,7 +248,7 @@ class _Moves:
             dropped = (holders[:holders.index(stmt.place) + 1] if stmt.place in holders else ())
             holder = next((each for each in dropped if self.runs_drop(each)), None)
             if holder is not None:
-                self.fault(event, root.id, event.span, "drop", holder)
+                self.fault(event, root.id, event.span, Use.DROP, holder)
 
     def storage(self, held: _State, stmt: st.StorageLive | st.StorageDead) -> None:
         self.end(held, stmt.local)
@@ -293,16 +266,17 @@ class _Moves:
         if isinstance(part, p.Move):
             self.move(held, part, span)
         elif isinstance(part, p.Copy):
-            self.read(held, part.place, part.span or span, "" if part.span else "statement")
+            self.read(held, part.place, part.span or span,
+                      None if part.span else Use.STATEMENT)
         else:
-            self.read(held, part, span, "statement")
+            self.read(held, part, span, Use.STATEMENT)
 
     def indexes(self, held: _State, place: p.Place, span: Span) -> None:
         """The local of each index of `place`, read before the place."""
         for local in p.locals_read(place)[1:]:
             self.used(held, p.Local(local), span)
 
-    def read(self, held: _State, place: p.Place, span: Span, how: str = "",
+    def read(self, held: _State, place: p.Place, span: Span, how: Optional[Use] = None,
              dropped: bool = False) -> None:
         self.indexes(held, place, span)
         root = p.root_of(place)
@@ -312,7 +286,7 @@ class _Moves:
         if self.taken_in.get(local) == self.step and self.another_part(held, local, place):
             return
         self.used(held, place, span,
-                  how or ("element" if p.in_an_element(place) else "read"), dropped)
+                  how or (Use.ELEMENT if p.in_an_element(place) else Use.READ), dropped)
 
     def move(self, held: _State, operand: p.Move, span: Span) -> None:
         place = operand.place
@@ -325,7 +299,7 @@ class _Moves:
             self.parts[local].append(place)
             return
         at = operand.span or span
-        self.used(held, place, at, "taken" if operand.method is None else "receiver")
+        self.used(held, place, at, Use.TAKEN if operand.method is None else Use.RECEIVER)
         marks = held.get(local.index, frozenset({_HELD}))
         if _HELD in marks:
             marks = (marks - {_HELD}) | {self.event(
@@ -341,7 +315,7 @@ class _Moves:
         part of it, earlier in this block: the parts are disjoint."""
         taken = self.parts.get(local)
         return (taken is not None and _HELD not in held.get(local.index, frozenset({_HELD}))
-                and not any(overlaps(one, place) for one in taken))
+                and not any(p.overlaps(one, place) for one in taken))
 
     def write(self, held: _State, place: p.Place, span: Span, address: bool = False) -> None:
         """A new value in `place`, or the address of a local that takes one (`address`). A
@@ -353,7 +327,7 @@ class _Moves:
         for each in (place, *targets):
             self.renew(held, each)
         if not isinstance(place, p.Local):
-            self.read(held, place, span, "store")
+            self.read(held, place, span, Use.STORE)
 
     def renew(self, held: _State, place: p.Place) -> None:
         """`place` holds a new value: each `destroy` of it, or of a part of it, ends."""
@@ -405,7 +379,7 @@ class _Moves:
             self.events.append(event)
         return known
 
-    def used(self, held: _State, place: p.Place, span: Span, how: str = "read",
+    def used(self, held: _State, place: p.Place, span: Span, how: Use = Use.READ,
              dropped: bool = False) -> None:
         """A use of `place` at `span`: a fault for the first event of a path that reaches
         it. A drop (`dropped`) meets no `destroy`."""
@@ -425,10 +399,10 @@ class _Moves:
             if mark == _HELD:
                 continue
             event = self.events[mark]
-            if event.place is None or not dropped and overlaps(event.place, place):
+            if event.place is None or not dropped and p.overlaps(event.place, place):
                 yield event
 
-    def fault(self, event: _Event, local: LocalId, span: Span, how: str,
+    def fault(self, event: _Event, local: LocalId, span: Span, how: Use,
               holder: Optional[p.Place] = None) -> None:
         key = (local, span.line, span.col, span.end_line, span.end_col)
         if key in self.seen:

@@ -1,0 +1,20 @@
+# A `peek` writes nothing, so `f` stays a plain function and each use copies it.
+# EXPECT_STDOUT_EXACT: "7\n1\n2\n"
+# EXPECT_NO_LEAKS: true
+fn plain(i32 a) i32:
+    return a
+
+fn pick(string k) fn(i32) -> i32:
+    let string h = k.clone()
+    return |i32 x| x + (h.len() as i32)
+
+fn call(peek fn(i32) -> i32 f) i32:
+    return f(7)
+
+fn main() i32:
+    let fn(i32) -> i32 f = plain
+    println(call(peek f))
+    let fn(i32) -> i32 g = f
+    println(g(1))
+    println(f(2))
+    return 0

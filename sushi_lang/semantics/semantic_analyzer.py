@@ -338,6 +338,7 @@ class SemanticAnalyzer:
         finally:
             # A miss in the backend is a miss: every copy it needs was cut here.
             self.tables.perk_impls.on_perk_miss = None
+            self.tables.perk_impls.on_drop_read = None
             self.tables.perk_impls.on_answer = None
 
     def _report_muted_superperks(self) -> None:
@@ -479,6 +480,21 @@ class SemanticAnalyzer:
         self._reject_opaque_in_program_tables()
         reject_receiver_in_tables(self.tables)
         self._lower_to_slir(compilation_order, loop_start, monomorphizer)
+        self._reject_late_drop_bodies()
+
+    def _reject_late_drop_bodies(self) -> None:
+        """CE0015 for a `drop()` that a read of the `Drop` set cut after the copy fixpoint:
+        nothing places or checks its body, so the instance would not run it (#1681). The
+        hook stays armed for the lowering, because the fixpoint runs again when a reused
+        unit falls back, and a read can register a header alone."""
+        if self.perk_copies is None or self.reporter.has_errors:
+            return
+        from sushi_lang.semantics.generics.type_display import display_type
+        for template, block in self.perk_copies.pending:
+            if template.impl.perk_name == "Drop":
+                er.raise_internal_error("CE0015", message=(
+                    f"the drop() of '{display_type(block.target_type)}' was cut after "
+                    "the copy fixpoint, so no pass checked it"))
 
     def _lower_to_slir(self, compilation_order: list[Unit], loop_start: int,
                        monomorphizer) -> None:
@@ -1204,6 +1220,8 @@ class SemanticAnalyzer:
         while True:
             marks = table_marks(self.tables.structs, self.tables.enums)
             self._drain_pending_array_extensions(monomorphizer, compilation_order)
+            if self.perk_copies is not None:
+                self.perk_copies.register_drops()
             homes = self._pending_homes(compilation_order, monomorphizer,
                                         self.monomorphized_extensions[checked:])
             if self._fall_back(homes, monomorphizer):
@@ -1371,6 +1389,8 @@ class SemanticAnalyzer:
         waits in `late_bodies`, and `_check_array_extensions` puts it in and checks it.
         """
         monomorphizer.late_bodies = []
+        if self.perk_copies is not None:
+            self.tables.perk_impls.on_drop_read = self.perk_copies.register_drops
         self.tables.record_copy_asker = monomorphizer.record_asker
         self.tables.request_function_instance = (
             lambda key, site, parent, reporter: self._request_function_instance(

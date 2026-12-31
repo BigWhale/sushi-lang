@@ -1,6 +1,7 @@
 # Matrix cell S1xS5xS6xP6xT2. A chain of three links: a `let` of a name of a `match` of the item of a `foreach` over a clone of a lent iterator. Timing: the change is in a later part of the same expression.
 # PRELUDE: borrow/matrix/prelude.sushi
 # EXPECT_ERROR_CODES_EXACT: CE2412
+# EXPECT_STDERR_CONTAINS: ":15:24: error [CE2412]"
 
 use <collections/iter>
 

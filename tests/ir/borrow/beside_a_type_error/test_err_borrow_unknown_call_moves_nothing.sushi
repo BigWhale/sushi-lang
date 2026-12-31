@@ -2,7 +2,9 @@
 #
 # The call of a method that `string` does not have has no answer of typecheck: no callee
 # and no convention of an argument. The borrow pass reads its receiver and its argument,
-# and it moves nothing, so the use of `s` after the call gives no CE2405.
+# and it gives no second error and no internal error. The check of a move runs on SLIR, and
+# a body with an error of typecheck has no SLIR, so the use of `s` after the call gives no
+# CE2405.
 
 fn main() i32:
     let string s = "Mostly Harmless {42}"

@@ -1,6 +1,7 @@
 # Matrix cell S6itvalxC6tuple. Start: the item of a `foreach` over an iterator value. Change: a move of the owner into a tuple.
 # PRELUDE: borrow/matrix/prelude.sushi
 # EXPECT_ERROR_CODES_EXACT: CE2412
+# EXPECT_STDERR_CONTAINS: ":15:20: error [CE2412]"
 
 use <collections/iter>
 

@@ -1,6 +1,7 @@
 # Matrix cell S5xT3. Start: a bare name in a `match` arm. Timing: the change is in an earlier part of the same expression.
 # PRELUDE: borrow/matrix/prelude.sushi
 # EXPECT_ERROR_CODES_EXACT: CE2412
+# EXPECT_STDERR_CONTAINS: ":10:18: error [CE2412]"
 
 fn main() i32:
     let string[] names = from(["ann".concat(""), "bob".concat("")])

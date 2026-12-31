@@ -1,6 +1,7 @@
 # Matrix cell S3xC9. Start: a rebind of a view to a smaller view. Change: a call that rebinds the unit `var` that is the owner.
 # PRELUDE: borrow/matrix/prelude.sushi
 # EXPECT_ERROR_CODES_EXACT: CE2412
+# EXPECT_STDERR_CONTAINS: ":19:5: error [CE2412]"
 
 var string[] g = from([])
 

@@ -1,6 +1,7 @@
 # Matrix cell S4xC6nomname. Start: a name of a `let` destructure. Change: a move of the owner by a `nom` name of a `match`.
 # PRELUDE: borrow/matrix/prelude.sushi
 # EXPECT_ERROR_CODES_EXACT: CE2412
+# EXPECT_STDERR_CONTAINS: ":15:23: error [CE2412]"
 
 enum V:
     A((string, string)[])

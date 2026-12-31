@@ -1,0 +1,34 @@
+# `f` is not used after the `let` moves it, and one name frees each environment.
+# EXPECT_STDOUT_EXACT: "49\n50\n51\n52\n"
+# EXPECT_NO_LEAKS: true
+fn plain(i32 a) i32:
+    return a
+
+fn pick(string k) fn(i32) -> i32:
+    let string h = k.clone()
+    return |i32 x| x + (h.len() as i32)
+
+fn change(poke fn(i32) -> i32 f, string k) ~:
+    f := pick(k)
+
+fn main() i32:
+    let string k = "abcdefghijklmnop".repeat(3)
+    let fn(i32) -> i32 f = plain
+    if (true):
+        let poke fn(i32) -> i32 r = f
+        r := pick(k)
+    let fn(i32) -> i32 g = f
+    println(g(1))
+    f := plain
+    change(poke f, k)
+    println(f(2))
+    let fn(i32) -> i32 h = f
+    println(h(3))
+    let i32 n = 0
+    f := plain
+    if (true):
+        let poke fn(i32) -> i32 r = f
+        (r, n) := (pick(k), 4)
+    let fn(i32) -> i32 last = f
+    println(last(n))
+    return 0

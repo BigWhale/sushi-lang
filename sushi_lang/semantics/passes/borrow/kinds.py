@@ -1,15 +1,8 @@
-"""The kind of a binding, and the ONE table of what each kind is.
-
-A binding has one `BindingKind`, which the pass sets where it declares the binding. Each
-question that the pass asks of a kind is a column of `KindRow`, and code outside this
-file reads a kind only through `row_of`. A new kind is one row; a new question is one
-column, with a value in each row (gate `tests/unit/test_borrow_kind_table_is_total.py`).
-
-Two columns name a diagnostic row: `write_through` and `rebind_through` give the
-`ReadOnlyReceiver` whose code refuses a write through the name and a rebind of it, and
-`consume_notes` gives the `ConsumeNote` rows that can name the borrow at a CE2411. The
-codes stay separate because each one has its own escape.
-"""
+"""The kind of a binding, and the ONE table of what each kind is. Each question that the pass
+asks of a kind is a column of `KindRow`, or a property that two columns give, read only
+through `row_of`. A new kind is one row; a new question is one column (gate
+`tests/unit/test_borrow_kind_table_is_total.py`). `write_through` and `rebind_through` name the
+`ReadOnlyReceiver` that refuses the write, and `consume_notes` the notes of a CE2411."""
 
 from __future__ import annotations
 import enum
@@ -43,12 +36,17 @@ class BindingKind(enum.Enum):
 
 class IteratorBorrows(enum.Enum):
     """What the iterator that a name holds or views borrows, when it can be lent
-    (`iterators._owners_behind`)."""
+    (`_owners_behind`, with one row of `BEHIND` for each member, `loans.py`)."""
     OWNERS = enum.auto()            # the owners of the name
     OWNERS_AND_VIEWS = enum.auto()  # the owners of the name, and what each view behind it borrows
     ITSELF = enum.auto()            # the name, unless the body can keep a clone of it
     NOTHING = enum.auto()           # nothing: a capture of a lent iterator is refused
     VIEWS = enum.auto()             # what each view behind the name borrows
+
+    @property
+    def borrows_the_owners_of_the_name(self) -> bool:
+        """Does the iterator borrow the owners of the name itself?"""
+        return self in (IteratorBorrows.OWNERS, IteratorBorrows.OWNERS_AND_VIEWS)
 
 
 @dataclass(frozen=True)
@@ -144,7 +142,7 @@ def _self(state: BorrowState) -> Optional[ReadOnlyReceiver]:
 
 
 def _writable(_state: BorrowState) -> None:
-    """The name owns its value: a write through it moves only its own cursor (#1259)."""
+    """The name owns its value: a write through it moves only its own cursor."""
     return None
 
 
@@ -188,23 +186,12 @@ PARAMETER = ConsumeNote(
 
 @dataclass(frozen=True)
 class KindRow:
-    """The answers of one kind. Each column is a fact of the place that declares the name."""
-    # Does a view out of the name freeze the owners of the name too? A view out of any other
-    # name freezes the name only.
-    lends_its_owners: bool
+    """The answers of one kind. Each column is a fact of the place that declares the name. A
+    row writes a column that has a default only when its fact differs."""
     # The receiver whose code refuses a write THROUGH the name, and a REBIND of the name
     # (#590). None: legal. A name with storage of its own can be rebound.
     write_through: Callable[[BorrowState], Optional[ReadOnlyReceiver]]
     rebind_through: Callable[[BorrowState], Optional[ReadOnlyReceiver]]
-    # Does the name own its value and borrow only its owners (a lent iterator, #1259)? The
-    # end of its scope drops the value.
-    owns_value_and_borrows: bool
-    # Can a view out of the name leave the function? An item that the iterator of the loop
-    # owns cannot.
-    may_leave_function: bool
-    # Is the name a `let` that reads storage its owners keep? It is one with no owner name
-    # too: a view of a temporary records none.
-    views_owner_storage: bool
     # Is a use of the name a use of a borrow (`Provenance.BORROWED`)?
     reads_a_borrow: bool
     # Is a return of a view out of the name judged by the owners of the name? Each view kind
@@ -212,88 +199,82 @@ class KindRow:
     judged_by_its_owners: bool
     # The sentences that can name the borrow at a CE2411, most specific first.
     consume_notes: tuple[ConsumeNote, ...]
-    # Is the name `self`, so the escape of a write or a move is `poke self`?
-    through_receiver: bool
-    # Is the name read through the environment of a lambda, at its first use in the body?
-    read_through_environment: bool
     iterator_borrows: IteratorBorrows
+    # Does a view out of the name freeze the owners of the name too? A view out of any other
+    # name freezes the name only.
+    lends_its_owners: bool = False
+    # Can a view out of the name leave the function? An item that the iterator of the loop
+    # owns cannot.
+    may_leave_function: bool = True
+    # Is the name `self`, so the escape of a write or a move is `poke self`?
+    through_receiver: bool = False
+    # Is the name read through the environment of a lambda, at its first use in the body?
+    read_through_environment: bool = False
     # Is the name a lent iterator that borrows itself? The caller answers for its storage.
-    borrows_itself: bool
+    borrows_itself: bool = False
+
+    @property
+    def owns_value_and_borrows(self) -> bool:
+        """Does the name own its value and borrow only its owners (a lent iterator, #1259)? The
+        end of its scope drops the value."""
+        return self.iterator_borrows is IteratorBorrows.OWNERS
+
+    @property
+    def views_owner_storage(self) -> bool:
+        """Is the name a `let` that reads storage its owners keep? It is one with no owner name
+        too: a view of a temporary records none."""
+        return self.lends_its_owners or self.owns_value_and_borrows
 
 
 _NOTES = (BOUND, DECLARED_REFERENCE)
 
-
-def _binder(iterator_borrows: IteratorBorrows = IteratorBorrows.VIEWS, *,
-            may_leave_function: bool = True) -> KindRow:
-    """A bare binder of a pattern or of a walk: a read-only view of a part of its owner."""
-    return KindRow(
-        lends_its_owners=False, write_through=_view(PATTERN_BINDING),
-        rebind_through=_view(PATTERN_BINDING), owns_value_and_borrows=False,
-        may_leave_function=may_leave_function, views_owner_storage=False,
-        reads_a_borrow=True, judged_by_its_owners=True,
-        consume_notes=_NOTES, through_receiver=False, read_through_environment=False,
-        iterator_borrows=iterator_borrows, borrows_itself=False)
-
-
-def _declared_borrow(write_through: Callable[[BorrowState], Optional[ReadOnlyReceiver]],
-                     iterator_borrows: IteratorBorrows,
-                     consume_notes: tuple[ConsumeNote, ...] = (*_NOTES, PARAMETER), *,
-                     through_receiver: bool = False,
-                     read_through_environment: bool = False,
-                     judged_by_its_owners: bool = False) -> KindRow:
-    """A name declared as a borrow of a value that another name owns."""
-    return KindRow(
-        lends_its_owners=False, write_through=write_through, rebind_through=_peek,
-        owns_value_and_borrows=False, may_leave_function=True, views_owner_storage=False,
-        reads_a_borrow=True,
-        judged_by_its_owners=judged_by_its_owners,
-        consume_notes=consume_notes, through_receiver=through_receiver,
-        read_through_environment=read_through_environment,
-        iterator_borrows=iterator_borrows, borrows_itself=False)
-
-
+#: A bare binder of a pattern or of a walk: a read-only view of a part of its owner.
+_MATCH_BINDER = KindRow(
+    write_through=_view(PATTERN_BINDING), rebind_through=_view(PATTERN_BINDING),
+    reads_a_borrow=True, judged_by_its_owners=True, consume_notes=_NOTES,
+    iterator_borrows=IteratorBorrows.VIEWS)
 _LENT_ITERATOR = KindRow(
-    lends_its_owners=False, write_through=_writable, rebind_through=_view(LET_BORROW),
-    owns_value_and_borrows=True, may_leave_function=True, views_owner_storage=True,
-    reads_a_borrow=True, judged_by_its_owners=False,
-    consume_notes=_NOTES, through_receiver=False, read_through_environment=False,
-    iterator_borrows=IteratorBorrows.OWNERS, borrows_itself=False)
-
+    write_through=_writable, rebind_through=_view(LET_BORROW),
+    reads_a_borrow=True, judged_by_its_owners=False, consume_notes=_NOTES,
+    iterator_borrows=IteratorBorrows.OWNERS)
 
 KINDS: dict[BindingKind, KindRow] = {
     BindingKind.OWNED: KindRow(
-        lends_its_owners=False, write_through=_peek, rebind_through=_peek,
-        owns_value_and_borrows=False, may_leave_function=True, views_owner_storage=False,
-        reads_a_borrow=False, judged_by_its_owners=False,
-        consume_notes=_NOTES, through_receiver=False, read_through_environment=False,
-        iterator_borrows=IteratorBorrows.VIEWS, borrows_itself=False),
-    BindingKind.MATCH_BINDER: _binder(),
-    BindingKind.LENT_BINDER: _binder(IteratorBorrows.OWNERS_AND_VIEWS),
-    BindingKind.LOOP_ITEM: _binder(may_leave_function=False),
+        write_through=_peek, rebind_through=_peek,
+        reads_a_borrow=False, judged_by_its_owners=False, consume_notes=_NOTES,
+        iterator_borrows=IteratorBorrows.VIEWS),
+    BindingKind.MATCH_BINDER: _MATCH_BINDER,
+    BindingKind.LENT_BINDER: replace(
+        _MATCH_BINDER, iterator_borrows=IteratorBorrows.OWNERS_AND_VIEWS),
+    BindingKind.LOOP_ITEM: replace(_MATCH_BINDER, may_leave_function=False),
     BindingKind.LET_VIEW: KindRow(
-        lends_its_owners=True, write_through=_view(LET_BORROW),
-        rebind_through=_view(LET_BORROW), owns_value_and_borrows=False,
-        may_leave_function=True, views_owner_storage=True, reads_a_borrow=True,
-        judged_by_its_owners=True, consume_notes=_NOTES,
-        through_receiver=False, read_through_environment=False,
-        iterator_borrows=IteratorBorrows.VIEWS, borrows_itself=False),
+        write_through=_view(LET_BORROW), rebind_through=_view(LET_BORROW),
+        reads_a_borrow=True, judged_by_its_owners=True, consume_notes=_NOTES,
+        iterator_borrows=IteratorBorrows.VIEWS, lends_its_owners=True),
     BindingKind.LENT_ITERATOR: _LENT_ITERATOR,
     BindingKind.LENT_PARAM: replace(_LENT_ITERATOR, borrows_itself=True),
     BindingKind.LET_REFERENCE: KindRow(
-        lends_its_owners=False, write_through=_peek, rebind_through=_peek,
-        owns_value_and_borrows=False, may_leave_function=True, views_owner_storage=False,
-        reads_a_borrow=False, judged_by_its_owners=True,
-        consume_notes=_NOTES, through_receiver=False, read_through_environment=False,
-        iterator_borrows=IteratorBorrows.VIEWS, borrows_itself=False),
-    BindingKind.BORROW_PARAM: _declared_borrow(_param, IteratorBorrows.ITSELF),
-    BindingKind.REFERENCE_BINDER: _declared_borrow(_param, IteratorBorrows.VIEWS,
-                                                   judged_by_its_owners=True),
-    BindingKind.METHOD_RECEIVER: _declared_borrow(
-        _self, IteratorBorrows.ITSELF, (*_NOTES, RECEIVER, PARAMETER), through_receiver=True),
-    BindingKind.CAPTURE: _declared_borrow(
-        _param, IteratorBorrows.NOTHING, (CAPTURED, *_NOTES, PARAMETER),
-        read_through_environment=True),
+        write_through=_peek, rebind_through=_peek,
+        reads_a_borrow=False, judged_by_its_owners=True, consume_notes=_NOTES,
+        iterator_borrows=IteratorBorrows.VIEWS),
+    BindingKind.BORROW_PARAM: KindRow(
+        write_through=_param, rebind_through=_peek,
+        reads_a_borrow=True, judged_by_its_owners=False, consume_notes=(*_NOTES, PARAMETER),
+        iterator_borrows=IteratorBorrows.ITSELF),
+    BindingKind.REFERENCE_BINDER: KindRow(
+        write_through=_param, rebind_through=_peek,
+        reads_a_borrow=True, judged_by_its_owners=True, consume_notes=(*_NOTES, PARAMETER),
+        iterator_borrows=IteratorBorrows.VIEWS),
+    BindingKind.METHOD_RECEIVER: KindRow(
+        write_through=_self, rebind_through=_peek,
+        reads_a_borrow=True, judged_by_its_owners=False,
+        consume_notes=(*_NOTES, RECEIVER, PARAMETER),
+        iterator_borrows=IteratorBorrows.ITSELF, through_receiver=True),
+    BindingKind.CAPTURE: KindRow(
+        write_through=_param, rebind_through=_peek,
+        reads_a_borrow=True, judged_by_its_owners=False,
+        consume_notes=(CAPTURED, *_NOTES, PARAMETER),
+        iterator_borrows=IteratorBorrows.NOTHING, read_through_environment=True),
 }
 
 

@@ -1,6 +1,7 @@
 # Matrix cell S9xC6matchnom. Start: a `let` in an `expand` body. Change: a move of the owner by `match nom`.
 # PRELUDE: borrow/matrix/prelude.sushi
 # EXPECT_ERROR_CODES_EXACT: CE2412 CE2405
+# EXPECT_STDERR_CONTAINS: ":16:27: error [CE2412]"
 
 enum V:
     A(string[])

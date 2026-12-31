@@ -1,24 +1,6 @@
-"""The rule "a loan of each view" of the SLIR verifier (docs/design/ir.md 8.6, 8.13).
-
-The check of a view (`borrowck/views.py`) reads the loans that the lowering wrote. A view
-with no loan is silent there, so this rule refuses it. A VIEW here is one of:
-
-- a view local (`SlirLocal.view`): a `let` of a borrowed value, a binder, a slice, the answer
-  of a call with a `peek` return, a temporary that reads a place where it is;
-- an address local (`address_locals`): a `peek` or `poke` binding or binder;
-- a lent iterator: a local that a lent producer writes, a local with a region that is not a
-  `spine` one, and a local that takes or clones the value of a lent iterator, a `Result` or a
-  `Maybe` around it included.
-
-A statement that gives a view its value has SOURCES (`sources`): the places that the value
-reads. A `BeginBorrow` of the view, before the write or between the write and the first read,
-names an owner of each source. A source with no owner in the function has a row in
-`NO_OWNER`. The answer of a step of a walk has no region: the region of each binder names the
-iterator or the map.
-
-A call of a function that has an iterator as its answer and no region is not judged: SLIR
-does not say whether such an iterator owns its storage.
-"""
+"""The rule "a loan of each view" of the SLIR verifier: a view with no loan is silent in the
+check of a view, so this rule refuses it. The three kinds of a view, the sources of a value
+(`sources`) and the owners that need no loan (`NO_OWNER`) are in docs/design/ir.md 8.13."""
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -31,10 +13,10 @@ from sushi_lang.semantics.slir import places as p
 from sushi_lang.semantics.slir import rvalues as r
 from sushi_lang.semantics.slir import statements as st
 from sushi_lang.semantics.slir import terminators as tm
-from sushi_lang.semantics.slir.borrowck.liveness import uses, written_through_address
 from sushi_lang.semantics.slir.borrowck.touches import address_defs, makes_an_address
 from sushi_lang.semantics.slir.function import address_locals
 from sushi_lang.semantics.slir.ids import BlockId, LocalId
+from sushi_lang.semantics.slir.liveness import uses, written_through_address
 from sushi_lang.semantics.slir.printer import show
 from sushi_lang.semantics.slir.rows import none, nothing, row_of
 from sushi_lang.semantics.slir.terminators import successors
@@ -49,10 +31,12 @@ _Write: TypeAlias = st.Assign | st.Call
 
 @dataclass(frozen=True, slots=True)
 class _Value:
-    """The value of a view on one path. `region` is a region that waits for its write, and
-    `lost` the write whose value has no loan yet: each is an index into `_Loans.nodes`."""
+    """The value of a view on one path. `region` is a region that waits for its write,
+    `lost` the write whose value has no loan yet, and `held` the region that names the owners
+    of the value: each is an index into `_Loans.nodes`."""
     region: Optional[int] = None
     lost: Optional[int] = None
+    held: Optional[int] = None
 
 
 _KNOWN = frozenset({_Value()})
@@ -201,8 +185,8 @@ def _writes(facts: _Loans, values: _Values, stmt: _Write) -> None:
         if value.region is None:
             after.add(_Value(lost=facts.number(stmt)))
         else:
-            _names_each_source(facts, stmt, value.region)
-            after.add(_Value())
+            _names_each_source(facts, values, stmt, value.region)
+            after.add(_Value(held=value.region))
     values[view] = frozenset(after)
 
 
@@ -217,8 +201,8 @@ def _begins(facts: _Loans, values: _Values, region: st.BeginBorrow) -> None:
             continue
         stmt = facts.nodes[value.lost]
         assert isinstance(stmt, (st.Assign, st.Call))
-        _names_each_source(facts, stmt, at)
-        after.add(_Value())
+        _names_each_source(facts, values, stmt, at)
+        after.add(_Value(held=at))
     values[region.view] = frozenset(after)
 
 
@@ -235,8 +219,9 @@ LOANS: Mapping[type, Callable[..., None]] = {
 }
 
 
-def _names_each_source(facts: _Loans, stmt: _Write, at: int) -> None:
-    """The region at `at` names an owner of each source of `stmt`. The loan rows of `borrow`
+def _names_each_source(facts: _Loans, values: _Values, stmt: _Write, at: int) -> None:
+    """The region at `at` names an owner of each source of `stmt`, and covers each loan that
+    a source which is a view local has on a path to here. The loan rows of `borrow`
     name no temporary, so a temporary beside the owner that the region names has no loan."""
     region = facts.nodes[at]
     assert isinstance(region, st.BeginBorrow)
@@ -245,6 +230,53 @@ def _names_each_source(facts: _Loans, stmt: _Write, at: int) -> None:
         if not loans & _behind(facts, source).keys() and not _has_no_owner(facts, None, source):
             facts.check.fail(VIEW_LOAN, f"{show(region)} names no owner of {show(source)}, "
                                         f"which {show(stmt)} reads", stmt.span)
+        named = _with_views(facts, values, region.loans)
+        for loan in _loans_of(facts, values, p.root_of(source)):
+            if not _covered(facts, values, loan, named):
+                facts.check.fail(VIEW_LOAN, f"{show(region)} does not name {show(loan)}, a loan "
+                                            f"of {show(source)} on a path to {show(stmt)}",
+                                 stmt.span)
+
+
+def _loans_of(facts: _Loans, values: _Values, root: p.Place) -> list[p.Place]:
+    """The loans of each region that reaches here for the view local or the address local
+    `root`; none for any other root."""
+    if not isinstance(root, p.Local) or not (
+            facts.check.function.locals[root.id.index].view or root.id in facts.addresses):
+        return []
+    regions = (facts.nodes[at] for value in values.get(root.id, ())
+               for at in (value.held, value.region) if at is not None)
+    return list(dict.fromkeys(loan for region in regions if isinstance(region, st.BeginBorrow)
+                              for loan in region.loans))
+
+
+def _with_views(facts: _Loans, values: _Values, loans: Iterable[p.Place]) -> set[p.Place]:
+    """`loans`, and the loans of each view that they name, as the check of a view reads them."""
+    found: set[p.Place] = set()
+    work = list(loans)
+    while work:
+        loan = work.pop()
+        if loan not in found:
+            found.add(loan)
+            work += _loans_of(facts, values, p.root_of(loan))
+    return found
+
+
+def _covered(facts: _Loans, values: _Values, loan: p.Place, named: set[p.Place]) -> bool:
+    """Whether `named` holds `loan`, a place that `loan` is a part of, or each loan of the
+    view that `loan` names. An owner with a row of `NO_OWNER` needs no loan."""
+    seen: set[p.Place] = set()
+    work = [loan]
+    while work:
+        each = work.pop()
+        if each in seen or not named.isdisjoint(p.with_bases(each)):
+            continue
+        seen.add(each)
+        behind = _loans_of(facts, values, p.root_of(each))
+        if not behind and not _has_no_owner(facts, None, each):
+            return False
+        work += behind
+    return True
 
 
 # -- the sources of a value -------------------------------------------------------------------

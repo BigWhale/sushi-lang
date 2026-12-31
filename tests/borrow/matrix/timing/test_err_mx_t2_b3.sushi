@@ -1,6 +1,7 @@
 # Matrix cell T2xB3. Timing: the change is in a later part of the same expression. Base: B3 (the item of a `foreach`, a method that writes the owner).
 # PRELUDE: borrow/matrix/prelude.sushi
 # EXPECT_ERROR_CODES_EXACT: CE2412
+# EXPECT_STDERR_CONTAINS: ":9:16: error [CE2412]"
 
 fn main() i32:
     let string[] names = from(["ann".concat(""), "bob".concat("")])

@@ -1,0 +1,16 @@
+# The rebind at the end of a round gives `v` a view of `s.b`. From the second round, the walk
+# reads `s.b`, which the body changes (#1687).
+# EXPECT_ERROR_CODES_EXACT: CE2412
+struct S:
+    string a
+    string b
+
+fn main() i32:
+    let S s = S("alpha beta".repeat(3), "gamma delta".repeat(3))
+    let string v = s.a[0..]
+    foreach(_ in 0..3):
+        foreach(w in v.split_whitespace()):
+            s.b := "zeta eta theta".repeat(3)
+            println(w)
+        v := s.b[0..]
+    return 0

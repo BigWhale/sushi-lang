@@ -1,30 +1,7 @@
 """The borrow pass over SHIR (docs/design/ir.md 7.9). The pass object holds the state of one
-body; the sibling modules hold the rules.
-
-The lift pass gives the pass each body that typecheck and lift finished with no error,
-with its `TypeckResults` (`check_body`), and each body whose walk in typecheck reported an
-error. In such a body a node with no answer is UNKNOWN (`reads.unknown`): it has no arm, and
-the pass writes no row of the body. The DECLARATION half reads the declaration of the
-body: the mode of each parameter, the receiver, a borrowed return and its source set. The BODY half walks the
-SHIR body through one table of arms keyed on the SHIR class (`arms.py`), and writes each
-answer as a row of the `OwnershipResults` of the body. The state of the walk is keyed by
-`LocalId`, and a diagnostic names a local by the source name of its `ShirLocal`.
-
-A branch starts each block from the state before it, and the paths that reach the code
-after it JOIN (`flow.py`). A loop body is walked in rounds: the discovery rounds, which
-report nothing and write no row, give the facts that come round the back edge, and the
-last round starts from the fixed point and reports.
-
-A construct that the pass does not check is an internal error; after an error, the walk of
-the body ends there (`AfterAnError`). The body of a constant or `var`
-initializer is walked as any other body: the constant evaluator makes its value, so a
-constant that it names is read, not moved (`consume.source_provenance`). A body that the
-walk finished with no error writes the loans of each view (`loans.write_loans`), has its
-table checked (`check_ownership`, CE0157), and goes to the stage after the pass, the SLIR
-lowering (`slir/lower.py`), where the check of a move and the check of a view run
-(`slir/borrowck/`). A body with
-an error does not go there: it gives only the error of the pass.
-"""
+body, keyed by `LocalId`; the sibling modules hold the rules, and `arms.py` the table of arms.
+The DECLARATION half reads the mode of each parameter, the receiver and a borrowed return. The
+BODY half walks the body and writes each answer as a row of its `OwnershipResults`."""
 
 from __future__ import annotations
 from typing import TYPE_CHECKING, Any, Callable, Dict, Optional, Set
@@ -49,10 +26,10 @@ from .consume import binds_a_bare_literal_string
 from .flow import FlowFacts, LoopFrame
 from .methods import MUTATING_METHODS
 from .iterators import declare_lent_iterator_param, write_heap_decisions
-from .loans import View, write_loans
 from .state import BorrowState
 from .statements import check_block
 from .types import TypeQueries
+from .view_rows import View, write_loans
 from .kinds import READONLY_RECEIVERS, BindingKind
 
 if TYPE_CHECKING:
@@ -107,7 +84,7 @@ class BorrowChecker:
         self.loop_frames: list[LoopFrame] = []
         # The count of the discovery rounds of loops that the walk is in.
         self.discovery_rounds = 0
-        # Each view of the body, with its loans (`loans.keep_view`).
+        # Each view of the body, with its loans (`view_rows.keep_view`).
         self.views: Dict[LocalId, View] = {}
         # Each lent iterator call of the body, True for a state that is on the heap anyway,
         # and the lent calls that leave through a `peek` return (`iterators.py`).
@@ -129,15 +106,10 @@ class BorrowChecker:
 
     def check_body(self, decl: object, body: ShirBody, *, tables: SymbolTables,
                    filename: Optional[str], typecheck_failed: bool = False) -> None:
-        """Walk the SHIR body of `decl`, which lift finished with no error.
-
-        `tables` are the tables that the typecheck pass read the body in. A walk with no
-        error checks the table of the body, and gives the body, with the tables that
-        typecheck read it in, to the next stage, the SLIR lowering. A template check goes too,
-        and lowers to a check-only function (docs/design/ir.md 4.3, 8.2). A body whose walk in typecheck reported an
-        error (`typecheck_failed`) gives only its diagnostics: it writes no row, and it
-        never goes to SLIR (docs/design/ir.md 7.9).
-        """
+        """Walk the SHIR body of `decl`, read in `tables`, the tables of the typecheck pass. A
+        walk with no error checks the table of the body and gives the body to the SLIR lowering.
+        A body whose walk in typecheck reported an error (`typecheck_failed`) gives only its
+        diagnostics: it writes no row, and it never goes to SLIR (docs/design/ir.md 7.9)."""
         self._enter(decl, body, tables)
         self.typecheck_failed = typecheck_failed
         offered = self.reporter.errors_offered.copy()
@@ -244,12 +216,9 @@ class BorrowChecker:
         self.borrow_state[state.local] = state
 
     def _declare_param(self, param: ShirParam, *, has_receiver: bool, located: bool) -> None:
-        """A parameter: every mode but `nom` is a borrow, in every kind of callable.
-
-        A `peek` or a `poke` parameter keeps the reference type, which wires the rules of a
-        reference in by construction (#327). A `nom self` receiver is not a borrow at all:
-        the method owns the value, so every read-only-receiver rule misses it (R25).
-        """
+        """A parameter: every mode but `nom` is a borrow, in every kind of callable. A `peek` or
+        a `poke` parameter keeps the reference type, so the rules of a reference hold for it. A
+        `nom self` receiver is no borrow, because the method owns the value."""
         name = self.name_of(param.local)
         ty = self.local_type(param.local)
         mode = BY_ADDRESS.get(param.convention)

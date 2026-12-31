@@ -1,0 +1,19 @@
+# The type parameter is in no field, so only the `Drop` makes the instance move. The check of
+# the template reports the move, with no copy of the template (#1681).
+# EXPECT_ERROR_CODE: CE2405
+struct Held@(T):
+    i32 other
+    i32 tag
+
+extend@(T) Held@(T) with Drop:
+    fn drop(poke self) ~:
+        println("d")
+
+fn f@(T)(nom T x) ~:
+    let Held@(T) h = Held(2, 1)
+    let Held@(T) g = h
+    println("{h.tag} {g.tag}")
+
+fn main() i32:
+    println("no call")
+    return 0

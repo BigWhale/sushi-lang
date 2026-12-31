@@ -1,18 +1,6 @@
-"""The expression arms of the borrow pass over SHIR (docs/design/ir.md 7.4, 7.9).
-
-A use of a local after a move (CE2405, CE2435) or a destroy (CE2406) is the check of a move
-on SLIR, and a use of a view after a change of its owner is the check of a view on SLIR
-(CE2412). A literal, a constant and a
-`var` read nothing that the body owns. An operator reads its operands after both ran (the
-right operand of `and` and `or` runs on some paths only), a field reads its base, and an element and a slice read
-their array and their index or bounds. An interpolation is a call (`calls.py`). Each field
-of a struct construction, each part of a tuple, each payload of an enum construction and
-each element of an array construction is a consuming use, and so is the operand of a
-`??`: the pass decides its `Ownership` and writes the row (`consume.py`). An element and a
-slice are reads through their array, plain or owning: a position that takes an owning one
-refuses it (CE2411), and a `let` of one is a `let`-borrow of the root. A `Borrow` borrows
-its place for the statement.
-"""
+"""The expression arms of the borrow pass over SHIR (docs/design/ir.md 7.4, 7.9): the reads of a
+place, and each construction, whose parts are consuming uses (`consume.py`). An interpolation
+and a call are in `calls.py`."""
 
 from __future__ import annotations
 from typing import Sequence, TYPE_CHECKING
@@ -144,8 +132,7 @@ def check_tuple_init(checker: 'BorrowChecker', node: e.TupleInit) -> None:
 
 
 def check_enum_init(checker: 'BorrowChecker', node: e.EnumInit) -> None:
-    """A construction consumes each payload by POSITION, marked or not (#134), after it
-    reads them all."""
+    """A construction consumes each payload by POSITION, marked or not, after it reads them all."""
     _take_args(checker, node.payload)
 
 
@@ -182,9 +169,8 @@ def check_take(checker: 'BorrowChecker', node: e.Take) -> None:
 
 
 def check_try(checker: 'BorrowChecker', node: e.Try) -> None:
-    """`r??` is a consuming position of its own: an owned wrapper is spent here (#548), and
-    a use of `r` after it is CE2405 (the check of a move on SLIR). Its operand is the one
-    position of a read-through `or_err`."""
+    """`r??` is a consuming position of its own: an owned wrapper is spent here
+    (`unwrap_place`). Its operand is the one position of a read-through `or_err`."""
     checker.try_operands.add(node.inner.shir_id)
     arms.check(checker, node.inner)
     if is_lent_name(checker, node.inner):

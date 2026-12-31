@@ -1,0 +1,20 @@
+# A later part of the tuple changes `f`, which the tuple reads.
+# EXPECT_ERROR_CODES_EXACT: CE2412
+fn plain(i32 a) i32:
+    return a
+
+fn pick(string k) fn(i32) -> i32:
+    let string h = k.clone()
+    return |i32 x| x + (h.len() as i32)
+
+fn change(poke fn(i32) -> i32 f, string k) i32:
+    f := pick(k)
+    return 1
+
+fn main() i32:
+    let string k = "abcdefghijklmnop".repeat(3)
+    let fn(i32) -> i32 f = plain
+    let (g, n) = (f, change(poke f, k))
+    println(g(n))
+    println(f(2))
+    return 0

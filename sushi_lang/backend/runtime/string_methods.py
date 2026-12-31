@@ -14,6 +14,7 @@ import llvmlite.ir as ir
 
 from sushi_lang.backend.functions.signature import call_signature
 from sushi_lang.backend.memory.allocas import entry_alloca
+from sushi_lang.backend.runtime.freeze import freeze
 from sushi_lang.backend.runtime.text_scan import emit_find_bytes, emit_find_last_bytes, load_word
 from sushi_lang.backend.string_chars import emit_char_count, emit_char_range
 from sushi_lang.backend.string_layout import (
@@ -359,7 +360,8 @@ def _emit_trim(module: ir.Module, method: str, left: bool, right: bool) -> ir.Fu
     func = _method_function(module, method, ("str",))
     text = func.args[0]
     builder = ir.IRBuilder(func.append_basic_block("entry"))
-    data = builder.extract_value(text, 0, name="data")
+    # In a chain of calls, LoopStrengthReduce expands the pointer over each earlier loop (#1559).
+    data = freeze(builder, builder.extract_value(text, 0), name="data")
     start_ptr = entry_alloca(builder, _I64, name="start_ptr")
     end_ptr = entry_alloca(builder, _I64, name="end_ptr")
     builder.store(ir.Constant(_I64, 0), start_ptr)

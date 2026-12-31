@@ -1,19 +1,10 @@
-"""Path-sensitive facts and the branch / loop joins that carry them, keyed by `LocalId`.
-
-The joins read the one path predicate of SHIR (`semantics/shir/paths.py`), which the
-typecheck pass reads too. The pass keeps two facts of a path: `owns_no_heap` (option B) and
-the frame storage that a view holds (`frame_storage.py`). A move and a `destroy` are no fact
-of the pass: the check of a move on SLIR (`slir/borrowck/moves.py`) finds each use after
-one, and the drop placement of SLIR lowering finds each local that is moved on some paths
-(docs/design/ir.md 8.10, rule 4).
-"""
+"""The facts of a path and the joins of a branch and a loop that carry them, keyed by `LocalId`.
+The joins read the one path predicate of SHIR (`semantics/shir/paths.py`). A use after a move or
+a `destroy` is no fact of the pass (docs/design/ir.md 7.9, "Moves")."""
 
 from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
-
-from sushi_lang.semantics.shir.paths import terminates as terminates
-
 
 if TYPE_CHECKING:
     from sushi_lang.semantics.shir.ids import LocalId
@@ -23,14 +14,10 @@ if TYPE_CHECKING:
 
 @dataclass(frozen=True)
 class FlowFacts:
-    """The per-variable facts that must survive a branch join or a loop back edge.
-
-    `owns_no_heap` GRANTS permission, so it joins by INTERSECTION -- believable after the
-    join only if it held on every path; union would be unsound. Because it shrinks, a loop
-    discovers again while it changes (`check_loop_body`). Because intersection has no empty
-    identity, paths go through `join()` over the surviving list, never a fold into a blank
-    `FlowFacts()`.
-    """
+    """The facts of each local that must survive a branch join or a loop back edge.
+    `owns_no_heap` grants a permission, so it joins by INTERSECTION, which has no empty
+    identity: paths go through `join()` over the surviving list, never a fold into a blank
+    `FlowFacts()`."""
     owns_no_heap: frozenset[LocalId] = frozenset()
     # (name, storage): the views that hold an address of the frame (`frame_storage.py`). A
     # rebind of a view reads no other view that a round can rebind: rule S9 freezes it. So
@@ -50,7 +37,7 @@ class FlowFacts:
         )
 
     def without(self, names: frozenset[LocalId]) -> "FlowFacts":
-        """Drop every fact about `names`: bindings a loop RE-CREATES on each pass (#548)."""
+        """Drop every fact about `names`: bindings that a loop makes again on each round."""
         if not names:
             return self
         return FlowFacts(
@@ -78,11 +65,8 @@ def _union_by_name(first: tuple, second: tuple) -> tuple:
 
 @dataclass
 class LoopFrame:
-    """The paths that leave one round of a loop body early (#993).
-
-    A `continue` path goes to the back edge; a `break` path goes to the code after the
-    loop and never to the next round.
-    """
+    """The paths that leave one round of a loop body early. A `continue` path goes to the back
+    edge; a `break` path goes to the code after the loop and never to the next round."""
     breaks: list[FlowFacts] = field(default_factory=list)
     continues: list[FlowFacts] = field(default_factory=list)
 

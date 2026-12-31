@@ -1,0 +1,17 @@
+# A declared `destroy` ends only the part that its body destroys: a sibling field of the
+# receiver stays valid.
+# EXPECT_STDOUT_EXACT: "42\n"
+# EXPECT_NO_LEAKS: true
+
+struct W:
+    Own@(i32) gone
+    Own@(i32) kept
+
+extend W destroy(poke self) ~:
+    self.gone.destroy()
+
+fn main() i32:
+    let W w = W(Own.alloc(41), Own.alloc(42))
+    w.destroy()
+    println("{w.kept.get()}")
+    return 0

@@ -235,7 +235,9 @@ def place_of(low: Lowering,
         place = low.constant_place(root, held=root.shir_id == low.holder)
     elif isinstance(root, ShirNode) and steps:
         base = cast(e.ShirExpr, root)
-        place = p.Local(low.temporary(low.value(base), low.type_of(base), base.loc,
+        if any(isinstance(step, e.Slice) for step in steps):
+            low.viewed.add(base.shir_id)
+        place = p.Local(low.temporary(low.new_value(base), low.type_of(base), base.loc,
                                       held=base.shir_id == low.holder))
     else:
         er.raise_internal_error("CE0000", span=expr.loc, detail="a field of no value")

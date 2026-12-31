@@ -130,6 +130,17 @@ def with_bases(place: Place) -> tuple[Place, ...]:
     return tuple(found)
 
 
+def within(outer: Place, place: Place) -> bool:
+    """Whether `place` is `outer` or a projection of it."""
+    return outer in with_bases(place)
+
+
+def overlaps(one: Place, other: Place) -> bool:
+    """Do `one` and `other` share storage: is one of them the other or a projection of it?
+    A sibling field is no overlap."""
+    return within(one, other) or within(other, one)
+
+
 def rebased(place: Place, old: Place, new: Place) -> Place:
     """`place` with its base `old` replaced by `new`."""
     if place == old:

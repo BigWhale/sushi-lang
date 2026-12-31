@@ -1,0 +1,44 @@
+# The rule holds in each kind of body and for a `var`: a lambda, a template and each copy of it
+# (`expand`), and a call that changes a `var` that the walk reads (#1687). Each function has one
+# fault.
+# EXPECT_ERROR_CODES_EXACT: CE2412, CE2412, CE2412
+struct S:
+    string a
+    string b
+
+var S g = S("alpha beta", "gamma delta")
+
+fn change() ~:
+    g.b := "zeta eta".repeat(3)
+
+fn of_a_var() ~:
+    let string v = g.a[0..]
+    foreach(_ in 0..3):
+        foreach(w in v.split_whitespace()):
+            change()
+            println(w)
+        v := g.b[0..]
+
+fn in_an_expand@(...Ts: Display)(...Ts args) ~:
+    let S s = S("alpha beta".repeat(3), "gamma delta".repeat(3))
+    let string v = s.a[0..]
+    expand(x in args):
+        foreach(w in v.split_whitespace()):
+            s.b := "zeta eta".repeat(3)
+            println("{w} {x}")
+        v := s.b[0..]
+
+fn main() i32:
+    let fn(i32) -> i32 f = |n|:
+        let S s = S("alpha beta".repeat(3), "gamma delta".repeat(3))
+        let string v = s.a[0..]
+        foreach(_ in 0..n):
+            foreach(w in v.split_whitespace()):
+                s.b := "zeta eta".repeat(3)
+                println(w)
+            v := s.b[0..]
+        return n
+    of_a_var()
+    in_an_expand(1, "two")
+    println(f(3))
+    return 0

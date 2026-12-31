@@ -4,6 +4,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Collection, Optional
 
 from sushi_lang.semantics.type_predicates import generic_base_of, is_instance_of
+from sushi_lang.semantics.generics.tuples import is_tuple_type, tuple_elements
 from sushi_lang.semantics.generics.types import GenericTypeRef, TypeParameter
 from sushi_lang.semantics.drop_set import drop_type_names
 from sushi_lang.semantics.ownership import TypeClass, type_class_of
@@ -44,15 +45,10 @@ class TypeQueries:
         self.tables = tables
 
     def resolve_named(self, ty: Optional[Type]):
-        """Resolve an `UnknownType` or a `GenericTypeRef` against the struct/enum tables.
-
-        A `GenericTypeRef` spells its own interned name, so the monomorphized type IS
-        reachable by lookup -- and it has to be. A `let Result@(i32[], StdError) r`
-        keeps the ref as its declared type, and an unresolved ref answers PLAIN: this
-        pass would then classify a Result holding a dynamic array as owning nothing,
-        while the backend, which resolves it, classifies it MOVE. That disagreement is
-        a use after move with no diagnostic in front of it.
-        """
+        """Resolve an `UnknownType` or a `GenericTypeRef` against the struct and enum tables;
+        any other type is itself. The type of a `let` can be a `GenericTypeRef`, which spells
+        its own interned name, and an unresolved one would classify as PLAIN where the lowering
+        moves the value."""
         if not isinstance(ty, (UnknownType, GenericTypeRef)):
             return ty
         name = ty.name if isinstance(ty, UnknownType) else str(ty)
@@ -71,8 +67,6 @@ class TypeQueries:
 
     def tuple_element_types(self, tuple_type: Optional[Type]) -> tuple:
         """The element types of a tuple, or () when the type is not a resolved tuple."""
-        from sushi_lang.semantics.generics.tuples import is_tuple_type, tuple_elements
-
         resolved = self.resolve_named(tuple_type)
         return tuple_elements(resolved) if is_tuple_type(resolved) else ()
 

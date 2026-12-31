@@ -1,14 +1,9 @@
-"""The liveness of locals over the blocks of a SLIR function (docs/design/ir.md 8.6).
-
-A local is live at a point when a path from there reads it before a write of the whole
-local. A read is a use of the local as a value (`uses`): an operand, a place that a statement
-writes through a projection of the local, a drop of a part of it, the operand of a switch or
-the arguments of a trap. A write of the whole local, and its storage markers, end its life.
-A drop of the whole local is no read. It is a backward dataflow over `successors`.
-"""
+"""The liveness of locals over the blocks of a SLIR function: a backward dataflow over
+`successors`. The caller says what a read is (`Reads`): `uses` for the check of a view, each
+local that a statement names for the verifier (docs/design/ir.md 8.6)."""
 from __future__ import annotations
 
-from typing import Callable, Iterable, Iterator, Mapping, Optional
+from typing import Callable, Iterable, Iterator, Mapping, Optional, TypeAlias
 
 from sushi_lang.semantics.method_effects import gives_an_address
 from sushi_lang.semantics.shir.callee import BuiltinMethod
@@ -21,14 +16,29 @@ from sushi_lang.semantics.slir.ids import BlockId, LocalId
 from sushi_lang.semantics.slir.rows import none, nothing, row_of
 from sushi_lang.semantics.slir.terminators import successors
 
+Node: TypeAlias = st.SlirStatement | tm.SlirTerminator
+
+
+def uses(node: Node) -> Iterator[LocalId]:
+    """The locals that `node` reads as a value: each operand, the base of a place that it
+    writes or drops in part, the operand of a switch and the arguments of a trap."""
+    for part in row_of(USES, node, "uses")(node):
+        place = part.place if isinstance(part, (p.Copy, p.Move)) else part
+        if isinstance(place, (p.Local, p.Global, p.Static, p.Field, p.Index, p.Downcast,
+                              p.Deref)):
+            yield from p.locals_read(place)
+
+
+Reads: TypeAlias = Callable[[Node], Iterable[LocalId]]
+
 
 def live_after(function: SlirFunction, locals_: frozenset[LocalId],
-               addresses: frozenset[LocalId] = frozenset()
+               addresses: frozenset[LocalId] = frozenset(), reads: Reads = uses
                ) -> Callable[[BlockId, int], frozenset[LocalId]]:
     """The locals of `locals_` that a path reads after the statement `index` of a block. The
-    index of the terminator is the count of the statements; -1 is the top of the block. A
-    write or a drop of a whole local of `addresses` (an address local) goes through its
-    address: it reads the local, and ends nothing."""
+    index of the terminator is the count of the statements, and -1 is the top of the block. A
+    write or a drop of a whole local of `addresses` goes through its address: it reads the
+    local, and ends nothing."""
     blocks = {block.id: block for block in function.blocks}
     preds: dict[BlockId, list[BlockId]] = {ident: [] for ident in blocks}
     for block in function.blocks:
@@ -46,7 +56,7 @@ def live_after(function: SlirFunction, locals_: frozenset[LocalId],
         block = blocks[ident]
         live = set(at_exit(ident))
         for node in reversed([*block.statements, block.terminator]):
-            _step(node, live, locals_, addresses)
+            _step(node, live, locals_, addresses, reads)
         found = frozenset(live)
         if found != live_in[ident]:
             live_in[ident] = found
@@ -55,19 +65,18 @@ def live_after(function: SlirFunction, locals_: frozenset[LocalId],
     after: dict[BlockId, list[frozenset[LocalId]]] = {}
 
     def of_block(ident: BlockId) -> list[frozenset[LocalId]]:
-        """The live set after each node of the block, and before the first one at the end
-        (index -1): one backward walk for each block."""
+        """The live set after each node of the block: one backward walk for each block."""
         block = blocks[ident]
-        nodes = [*block.statements, block.terminator]
         live = set(at_exit(ident))
-        found = [frozenset(live)]
-        for node in reversed(nodes):
-            _step(node, live, locals_, addresses)
+        found = []
+        for node in reversed([*block.statements, block.terminator]):
             found.append(frozenset(live))
-        found.reverse()
-        return [*found[1:], found[0]]
+            _step(node, live, locals_, addresses, reads)
+        return found[::-1]
 
     def answer(ident: BlockId, index: int) -> frozenset[LocalId]:
+        if index == -1:
+            return live_in[ident]
         if ident not in after:
             after[ident] = of_block(ident)
         return after[ident][index]
@@ -75,20 +84,19 @@ def live_after(function: SlirFunction, locals_: frozenset[LocalId],
     return answer
 
 
-def _step(node: st.SlirStatement | tm.SlirTerminator, live: set[LocalId],
-          locals_: frozenset[LocalId], addresses: frozenset[LocalId] = frozenset()) -> None:
+def _step(node: Node, live: set[LocalId], locals_: frozenset[LocalId],
+          addresses: frozenset[LocalId], reads: Reads) -> None:
     """The locals live before `node`, from those live after it."""
     through = written_through_address(node, addresses)
     killed = killed_by(node)
     if killed is not None and killed != through:
         live.discard(killed)
-    live.update(local for local in uses(node) if local in locals_)
+    live.update(local for local in reads(node) if local in locals_)
     if through is not None and through in locals_:
         live.add(through)
 
 
-def written_through_address(node: st.SlirStatement | tm.SlirTerminator,
-                            addresses: frozenset[LocalId]) -> LocalId | None:
+def written_through_address(node: Node, addresses: frozenset[LocalId]) -> LocalId | None:
     """The address local of `addresses` that `node` writes or drops as a whole, through its
     address. The statement that gives the local its address (a `Ref`, a call that answers
     an address) writes the local itself."""
@@ -120,7 +128,7 @@ WRITES_THROUGH: Mapping[type, Callable[..., Optional[p.Place]]] = {
 }
 
 
-def killed_by(node: st.SlirStatement | tm.SlirTerminator) -> LocalId | None:
+def killed_by(node: Node) -> LocalId | None:
     """The local whose value `node` ends: a write of the whole local, or a storage marker."""
     return row_of(KILLS, node, "killed_by")(node)
 
@@ -137,16 +145,6 @@ KILLS: Mapping[type, Callable[..., Optional[LocalId]]] = {
     tm.Goto: none, tm.SwitchInt: none, tm.Choice: none, tm.Return: none, tm.Trap: none,
     tm.Unreachable: none,
 }
-
-
-def uses(node: st.SlirStatement | tm.SlirTerminator) -> Iterator[LocalId]:
-    """The locals that `node` reads as a value: each operand, the base of a place that it
-    writes or drops in part, the operand of a switch and the arguments of a trap."""
-    for part in row_of(USES, node, "uses")(node):
-        place = part.place if isinstance(part, (p.Copy, p.Move)) else part
-        if isinstance(place, (p.Local, p.Global, p.Static, p.Field, p.Index, p.Downcast,
-                              p.Deref)):
-            yield from p.locals_read(place)
 
 
 _Parts = tuple[p.Operand | p.Place, ...]

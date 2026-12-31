@@ -1,6 +1,7 @@
 # Matrix cells S5xC6, P1xB2, T1xB2. Start: a bare name in a `match` arm. Change: a move of the owner to a `nom` parameter.
 # PRELUDE: borrow/matrix/prelude.sushi
 # EXPECT_ERROR_CODES_EXACT: CE2412
+# EXPECT_STDERR_CONTAINS: ":10:21: error [CE2412]"
 
 fn main() i32:
     let string[] names = from(["ann".concat(""), "bob".concat("")])

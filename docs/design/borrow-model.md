@@ -680,7 +680,19 @@ Two rulings decide what a view reads:
 - **R5: each view is exact to the part that it reads.** A change of another field does not
   end it. Two elements of one array still overlap, because two indexes can name one slot.
 
-One function answers what a value reads: `loans_of`, in `semantics/passes/borrow/loans.py`.
+One function answers what a value reads: `loans_of`, in `semantics/passes/borrow/loans.py`. It has
+one arm for each class of expression:
+
+| value | loans |
+|---|---|
+| a name | the name at the whole place, and the owners of the name that its kind lends (`KindRow.lends_its_owners`); a name that holds a lent iterator gives what the iterator borrows |
+| a field, an element, a slice, a `??`, a `nom` take | the loans of the root of the place, with the steps of the place |
+| a call with a `peek` return | the loans of its sources |
+| a call whose answer is a view of its receiver | the loans of the receiver |
+| a lent iterator | the loans of its inputs |
+| a literal, a constant | none: the program keeps the storage |
+| any other value | a temporary, which is freed at the end of its statement |
+
 One function writes the set of a binding: `record_loans`, in
 `semantics/passes/borrow/state.py`. The check of a view on SLIR reads it as the loans of the
 view (`slir/borrowck/`), and it is the one check of the order: a change of an owner before a
@@ -807,7 +819,9 @@ owner (the root of the place, `walk_place`) is a member of the source set:
 answer of another borrowed return over the sources. A view of a view of a source is a view of the
 source: with `let peek H p = h` or `let poke H p = h`, a `let` of a part (`let string s = p.n`) can
 leave, as `h.n` can (#1647). The check goes on through a `let` only, and not through a binder of a
-`match` or an item of a `foreach`: a `let` of a part of one of these cannot leave. A borrow of a local, of a parameter that
+`match` or an item of a `foreach`: a `let` of a part of one of these cannot leave. A constant lives
+for the whole run, so a view of one, or an iterator over one, borrows nothing and can leave too,
+directly and through each `let` and `let peek` (#1666). A borrow of a local, of a parameter that
 is not a member, or of a temporary, an owned value (`from([1])`), and a lent iterator with
 an owned source in its adapter tree (`xs.iter().chain(nom make().iter())`, #1439), are
 [CE2443](../error-catalog.md#ce2443). The return consumes nothing: the value goes to the

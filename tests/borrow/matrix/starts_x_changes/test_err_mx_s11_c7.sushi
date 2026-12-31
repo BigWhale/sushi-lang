@@ -1,6 +1,7 @@
 # Matrix cell S11xC7. Start: the item of a `foreach` with `??`. Change: an explicit free of the owner.
 # PRELUDE: borrow/matrix/prelude.sushi
 # EXPECT_ERROR_CODES_EXACT: CE2406 CE2412
+# EXPECT_STDERR_CONTAINS: ":9:9: error [CE2412]"
 
 fn run() i32 | E:
     let Result@(string, E)[] names = from([Result.Ok("ann".concat("")), Result.Ok("bob".concat(""))])

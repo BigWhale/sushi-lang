@@ -1,0 +1,18 @@
+# A declared `destroy` whose body destroys nothing keeps a field receiver, as it keeps a
+# local receiver.
+# EXPECT_STDOUT_EXACT: "no free here\n1\n"
+
+struct Res:
+    i32 n
+
+extend Res destroy(poke self) ~:
+    println("no free here")
+
+struct S:
+    Res r
+
+fn main() i32:
+    let S s = S(Res(1))
+    s.r.destroy()
+    println("{s.r.n}")
+    return 0

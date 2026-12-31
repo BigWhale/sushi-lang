@@ -1,0 +1,38 @@
+# Only the template names each holder of the instance: a field of another generic struct,
+# an element of an array and a payload of a `Maybe`. A drop of the holder runs the
+# `drop()` of the held value (#1681).
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_NO_LEAKS: true
+# EXPECT_STDOUT_EXACT: "field\nd 1\narray\nd 2\nd 3\nmaybe\nd 4\ndone\n"
+struct Held@(T):
+    T t
+    i32 tag
+
+struct Outer@(T):
+    Held@(T) inside
+
+extend@(T) Held@(T) with Drop:
+    fn drop(poke self) ~:
+        println("d {self.tag}")
+
+fn in_field@(T)(nom T x) ~:
+    let Outer@(T) o = Outer(Held(x, 1))
+    if (o.inside.tag == 1):
+        println("field")
+
+fn in_array@(T)(nom T x, nom T y) ~:
+    let Held@(T)[] a = from([Held(x, 2), Held(y, 3)])
+    if (a.len() == 2):
+        println("array")
+
+fn in_maybe@(T)(nom T x) ~:
+    let Maybe@(Held@(T)) m = Maybe.Some(Held(x, 4))
+    if (m.is_some()):
+        println("maybe")
+
+fn main() i32:
+    in_field(nom 1 as u8)
+    in_array(nom 1 as i16, nom 2 as i16)
+    in_maybe(nom 1 as i64)
+    println("done")
+    return 0

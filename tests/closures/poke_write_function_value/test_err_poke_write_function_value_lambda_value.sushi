@@ -1,0 +1,19 @@
+# The caller does not see the value that the call stores, so a plain one counts too.
+# EXPECT_ERROR_CODES_EXACT: CE2405
+fn plain(i32 a) i32:
+    return a
+
+fn pick(string k) fn(i32) -> i32:
+    let string h = k.clone()
+    return |i32 x| x + (h.len() as i32)
+
+fn reset(poke fn(i32) -> i32 f) ~:
+    f := |i32 x| x + 1
+
+fn main() i32:
+    let fn(i32) -> i32 f = plain
+    reset(poke f)
+    let fn(i32) -> i32 g = f
+    println(g(1))
+    println(f(2))
+    return 0

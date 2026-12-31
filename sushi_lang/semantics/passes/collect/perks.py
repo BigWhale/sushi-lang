@@ -518,7 +518,7 @@ class PerkImplementationTable:
             defaults={key: list(blocks) for key, blocks in self.defaults.items()},
             default_units=dict(self.default_units),
             cuts={key: list(blocks) for key, blocks in self.cuts.items()},
-            on_perk_miss=None, on_answer=None, **changes)
+            on_perk_miss=None, on_drop_read=None, on_answer=None, **changes)
 
     def owner(self, type_name: str, perk_name: str) -> Optional[str]:
         """The unit that declared this implementation, if a unit declared it."""
@@ -553,6 +553,11 @@ class PerkImplementationTable:
     # installs it for the length of the analysis; with none, a miss is a miss. True when a
     # copy was registered.
     on_perk_miss: Optional[Callable[..., bool]] = field(
+        default=None, repr=False, compare=False)
+    # Registers the `Drop` of each instance that the type tables gained since the last read
+    # of the `Drop` set (`PerkCopies.register_drops`, #1681). The analyzer installs it from
+    # the per-unit loop on: before that, each instance gets its headers in a round.
+    on_drop_read: Optional[Callable[[], None]] = field(
         default=None, repr=False, compare=False)
     # Told of each lookup by type while the body passes of a bundled stdlib unit record
     # (`unit_reuse.BodyRecord.perk_question`). None otherwise.

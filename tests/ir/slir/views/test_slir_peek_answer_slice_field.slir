@@ -1,0 +1,68 @@
+unit test_slir_peek_answer_slice_field
+
+fn same(_1: Grid @in_guaranteed) -> Grid {
+    let _0: Grid view
+
+  bb0:
+    _0 = copy _1
+    return
+}
+
+fn main() -> i32 {
+    let _0: i32
+    let _1: i32[4]
+    let _2: string
+    let _3: Grid                           // g
+    let _4: Grid view
+    let _5: i32[4] view
+    let _6: i32[] view
+    let _7: i32[] view                     // v
+    let _8: i64
+    let _9: u64
+    let _10: bool
+    let _11: ~
+
+  bb0:
+    StorageLive(_1)
+    _1 = [const 10_i32, const 20_i32, const 30_i32, const 40_i32]
+    StorageLive(_2)
+    _2 = call builtin string.concat(const "n" @guaranteed, const "" @guaranteed)
+    StorageLive(_3)
+    _3 = Grid(move _1, move _2)
+    StorageDead(_2)
+    StorageDead(_1)
+    StorageLive(_4)
+    BeginBorrow(b0, [_3], peek, for _4)
+    _4 = call @same(copy _3 @in_guaranteed)
+    StorageLive(_5)
+    BeginBorrow(b1, [_3], peek, for _5)
+    _5 = copy (_4.0)
+    StorageLive(_6)
+    BeginBorrow(b2, [_3], peek, for _6)
+    _6 = slice(_5, const 1_i64, const 3_i64)
+    StorageLive(_7)
+    BeginBorrow(b3, [_3], peek, for _7)
+    _7 = copy _6
+    StorageDead(_6)
+    StorageDead(_4)
+    StorageLive(_8)
+    _8 = len(_7)
+    _9 = copy _8 as u64
+    _10 = const 0_u64 < copy _9
+    switchInt(copy _10) -> [0: bb1, otherwise: bb2]
+
+  bb1:
+    trap RE2020(const 0_i64, copy _8)
+
+  bb2:
+    StorageLive(_11)
+    _11 = call builtin println@(i32)(copy (_7[const 0_i64]) @guaranteed)
+    StorageDead(_11)
+    StorageDead(_8)
+    _0 = const 0_i32
+    StorageDead(_7)
+    StorageDead(_5)
+    Drop(_3)
+    StorageDead(_3)
+    return
+}

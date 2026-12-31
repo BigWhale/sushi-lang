@@ -1,0 +1,13 @@
+# As the fixture beside this one, but the program names the first instance: the end of the
+# chain had no `drop()`, and no diagnostic told it (#1681).
+# EXPECT_ERROR_CODE: CE0151
+struct Held@(T):
+    T t
+
+extend@(T) Held@(T) with Drop:
+    fn drop(poke self) ~:
+        let Held@(T[]) h = Held(from([]))
+
+fn main() i32:
+    let Held@(i32) h = Held(1)
+    return 0

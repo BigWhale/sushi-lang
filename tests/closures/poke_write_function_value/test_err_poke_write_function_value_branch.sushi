@@ -1,0 +1,21 @@
+# A `poke` on one path is enough: `f` can hold an environment after the `if`.
+# EXPECT_ERROR_CODES_EXACT: CE2405
+fn plain(i32 a) i32:
+    return a
+
+fn pick(string k) fn(i32) -> i32:
+    let string h = k.clone()
+    return |i32 x| x + (h.len() as i32)
+
+fn change(poke fn(i32) -> i32 f, string k) ~:
+    f := pick(k)
+
+fn main() i32:
+    let string k = "abcdefghijklmnop".repeat(3)
+    let fn(i32) -> i32 f = plain
+    if (k.len() > 3):
+        change(poke f, k)
+    let fn(i32) -> i32 g = f
+    println(g(1))
+    println(f(2))
+    return 0

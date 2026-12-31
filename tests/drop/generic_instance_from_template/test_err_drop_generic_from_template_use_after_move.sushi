@@ -1,0 +1,19 @@
+# An instance that only a generic function makes moves by its `Drop`, also when its type
+# argument owns nothing (#1681).
+# EXPECT_ERROR_CODE: CE2405
+struct Held@(T):
+    T t
+    i32 tag
+
+extend@(T) Held@(T) with Drop:
+    fn drop(poke self) ~:
+        println("d")
+
+fn f@(T)(nom T x) ~:
+    let Held@(T) h = Held(x, 1)
+    let Held@(T) g = h
+    println("{h.tag} {g.tag}")
+
+fn main() i32:
+    f(nom 1)
+    return 0

@@ -1,7 +1,7 @@
 # EXPECT_ERROR_CODES_EXACT: CE0107
 #
 # The body can reach its end with no `return` (CE0107). The check of a move runs on SLIR,
-# and a program with this error has no SLIR. So the second `nom s` gives no CE2405 until
+# and a body with this error has no SLIR. So the second `nom s` gives no CE2405 until
 # the CE0107 is fixed.
 
 fn eat(nom string s) i32:

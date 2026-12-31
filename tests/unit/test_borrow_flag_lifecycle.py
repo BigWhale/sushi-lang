@@ -13,6 +13,7 @@ from sushi_lang.semantics.shir import exprs as e
 from sushi_lang.semantics.shir import stmts as s
 from sushi_lang.semantics.shir.ids import IdAllocator, LocalId, ShirId
 from sushi_lang.semantics.shir.nodes import ShirBlock
+from sushi_lang.semantics.shir.paths import terminates
 
 A, B, C = (LocalId(index) for index in range(3))
 
@@ -78,18 +79,9 @@ def _if(then: ShirBlock, otherwise: ShirBlock | None) -> s.If:
                 then, otherwise)
 
 
-def test_the_joins_read_the_one_shir_path_predicate():
-    from sushi_lang.semantics.passes.borrow import flow
-    from sushi_lang.semantics.shir import paths
-
-    assert flow.terminates is paths.terminates
-
-
 def test_break_does_not_terminate_a_path():
     """`break` leaves the round of its loop, not the function: it ends a path only for
     the join in a loop body, which asks with `leaves_round`."""
-    from sushi_lang.semantics.passes.borrow.flow import terminates
-
     for jump in (s.Break(_IDS.allocate(), _SPAN), s.Continue(_IDS.allocate(), _SPAN)):
         assert terminates(jump) is False
         assert terminates(jump, leaves_round=True) is True
@@ -97,8 +89,6 @@ def test_break_does_not_terminate_a_path():
 
 def test_an_if_without_an_else_never_terminates():
     """The fall-through path survives, so the branch cannot terminate every path."""
-    from sushi_lang.semantics.passes.borrow.flow import terminates
-
     def returning() -> ShirBlock:
         return _block(s.Return(_IDS.allocate(), _SPAN,
                                e.Lit(_IDS.allocate(), _SPAN, e.BlankConst())))

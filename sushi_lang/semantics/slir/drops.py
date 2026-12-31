@@ -27,13 +27,13 @@ Gate: `tests/unit/test_slir_drop_placement_is_one.py` (no other module builds a 
 The path state holds the borrow regions too (ir.md 8.6): each view local, address local or
 lent iterator of the open scopes whose region began, with the `BorrowId` and the loans of
 its region. No statement ends a region: the check of a view reads where a region ends from
-the reads of its local (`borrowck/liveness.py`). An exit of a scope forgets the regions of its
+the reads of its local (`liveness.py`). An exit of a scope forgets the regions of its
 locals.
 """
 from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
-from typing import Sequence
+from typing import Optional, Sequence
 
 from sushi_lang.internals import errors as er
 from sushi_lang.internals.report import Span
@@ -43,7 +43,6 @@ from sushi_lang.semantics.slir import places as p
 from sushi_lang.semantics.slir import rvalues as r
 from sushi_lang.semantics.slir import statements as st
 from sushi_lang.semantics.slir.ids import BorrowId, LocalId
-from sushi_lang.semantics.slir.verify_flow import overlaps
 from sushi_lang.semantics.typesys import BorrowMode
 
 _LIVE, _MOVED, _UNKNOWN = "live", "moved", "unknown"
@@ -84,6 +83,14 @@ class FlowState:
         of `states` (a back edge) brings with another state."""
         return tuple(local for local in among if self.of(local) != _UNKNOWN
                      and any(state.of(local) != self.of(local) for state in states))
+
+    def loans_added_by(self, states: Sequence[FlowState]) -> tuple[tuple[LocalId, p.Place], ...]:
+        """Each loan that a path of `states` (a back edge) brings to the region of a view and
+        that the region does not have here (a loop header), with the view."""
+        here = {(region.view, owner) for region in self.regions for owner in region.owners}
+        return tuple(dict.fromkeys(
+            (region.view, owner) for state in states for region in state.regions
+            for owner in region.owners if (region.view, owner) not in here))
 
 
 @dataclass(slots=True)
@@ -130,9 +137,11 @@ class DropPlacement:
         """A statement, or a part of one: its temporaries die at its end (L12)."""
         self._scopes.append(_Scope(statement=True))
 
-    def declare(self, local: LocalId, owning: bool) -> None:
-        """A local of the newest block. It holds its value: it is live."""
-        blocks = [scope for scope in self._scopes if not scope.statement]
+    def declare(self, local: LocalId, owning: bool, beside: Optional[LocalId] = None) -> None:
+        """A local of the newest block, or of the block that holds `beside`. It holds its
+        value: it is live."""
+        blocks = [scope for scope in self._scopes if not scope.statement
+                  and (beside is None or beside in scope.locals)]
         if not blocks:
             er.raise_internal_error("CE0000", detail="a SLIR local outside every block")
         self._add(blocks[-1], local, owning)
@@ -155,6 +164,10 @@ class DropPlacement:
         if not self._scopes or not self._scopes[-1].statement:
             er.raise_internal_error("CE0000", detail="a SLIR temporary outside every statement")
         self._add(self._scopes[-1], local, owning)
+
+    def is_temporary(self, local: LocalId) -> bool:
+        """Whether the storage of `local` ends with a statement that lowering is in."""
+        return any(scope.statement and local in scope.locals for scope in self._scopes)
 
     def detach(self, local: LocalId) -> None:
         """`local` leaves the newest scope: from here on lowering ends its storage itself
@@ -196,7 +209,7 @@ class DropPlacement:
         """Whether an open region has an owner that overlaps `place`: a write of `place`
         changes that owner, so a new value that reads the view goes into a temporary before
         the store (ir.md 8.10, rule 6)."""
-        return any(overlaps(place, owner) for region in self._open for owner in region.owners)
+        return any(p.overlaps(place, owner) for region in self._open for owner in region.owners)
 
     def holds_own_value(self, local: LocalId) -> bool:
         """Whether `local` holds a value of its own on every path here: a live owning
@@ -336,6 +349,16 @@ class DropPlacement:
         self._open = [region for region in self._open if region.view != view]
         self._open.append(OpenRegion(view, ident, tuple(owners)))
         return [st.BeginBorrow(ident, tuple(owners), mode, view, span, spine)]
+
+    def add_loan(self, view: LocalId, owner: p.Place) -> None:
+        """At a loop header: a back edge brings a value of `view` that reads `owner`."""
+        at = next((at for at, region in enumerate(self._open) if region.view == view), None)
+        if at is None:
+            er.raise_internal_error("CE0000", detail=f"a back edge brings a loan to the view "
+                                                     f"_{view.index}, which has no region")
+        region = self._open[at]
+        if owner not in region.owners:
+            self._open[at] = replace(region, owners=(*region.owners, owner))
 
     def open_regions(self) -> tuple[OpenRegion, ...]:
         return tuple(self._open)

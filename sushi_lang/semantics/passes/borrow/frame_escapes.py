@@ -1,13 +1,6 @@
-"""The forms that make no copy in the stack frame, for the help of CE2443 (#1649,
-docs/design/borrow-model.md S10h).
-
-A view of a copy (`frame_storage.py`) is legal when the name that holds the copy is a reference
-into the storage of the caller. The help names a `peek` only where that form compiles: a `let`
-of a place (`names_a_place`, `reaches_storage`), a binder of a `match` over a place or a slot, at
-a position that takes a mode (CE2424), and an item of a walk that has storage (`walks_places`).
-The answer of a call is no place, and a binder of a destructure takes no mode (CE6107). A
-reference to another copy views that copy, so each name of the chain needs its `peek`.
-"""
+"""The names that need a `peek` so that a view makes no copy in the stack frame, for the help of
+CE2443. The help names a `peek` only where that form compiles, for each name of the chain
+(docs/design/borrow-model.md 10h, "A copy in the frame")."""
 
 from __future__ import annotations
 from typing import TYPE_CHECKING, Optional, cast
@@ -22,6 +15,7 @@ from sushi_lang.semantics.shir.callee import Builtin
 from sushi_lang.semantics.shir.walk import walk
 
 from .bindings import bare_binders
+from .callees import builtin_of
 from .frame_storage import binder_place, frame_element, frame_place
 from .state import TemporaryOwner
 
@@ -140,6 +134,5 @@ def _takes_a_mode(item: p.ShirPattern | p.PatBinding, local: LocalId,
 def _item(checker: 'BorrowChecker', node: s.Loop, source: s.Items) -> _Reached:
     if not walks_places(checker.answers().loop_kind_of(node.shir_id), source.iterable):
         return None
-    resolved = checker.answers().callee_of(source.iterable.shir_id)
-    container = cast(Builtin, resolved.callee if resolved is not None else None).recv
+    container = cast(Builtin, builtin_of(checker, source.iterable)).recv
     return (frame_element(checker, container, by_reference=True),)

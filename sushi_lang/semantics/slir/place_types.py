@@ -1,32 +1,47 @@
 """The type of a SLIR place, and what the drop of a value of that type runs."""
 from __future__ import annotations
 
-from typing import AbstractSet, Callable, Optional
+from typing import TYPE_CHECKING, AbstractSet, Any, Callable, Optional, TypeAlias
 
+from sushi_lang.semantics.generics.list import parse_list_types
 from sushi_lang.semantics.slir import places as p
 from sushi_lang.semantics.slir.function import SlirFunction
 from sushi_lang.semantics.typesys import (
     ArrayType, DynamicArrayType, EnumType, PointerType, ReferenceType, StructType, Type,
     deref_type)
 
+if TYPE_CHECKING:
+    from sushi_lang.semantics.slir.lower import Lowering
 
-def type_of_place(function: SlirFunction, place: p.Place) -> Optional[Type]:
-    """The type of each kind of place: a local, a `var`, a field or a captured value, an
-    element of an array, the payload of a variant, and the value behind a pointer, a
-    reference or an address local (whose type is the type of its place), also a part of
-    it. None when SLIR does not hold the type (an element of a `List@(T)`): the caller then
-    assumes the worst."""
+#: What holds the locals of a place: a finished function, or the lowering of one.
+HasLocals: TypeAlias = "SlirFunction | Lowering"
+
+
+def is_inline(function: HasLocals, place: p.Place) -> bool:
+    """Whether `place` is in the storage of its root local: each step is a field, a payload,
+    or an element of a fixed array."""
+    return isinstance(p.root_of(place), p.Local) and all(
+        isinstance(type_of_place(function, each.base), ArrayType)
+        if isinstance(each, p.Index) else not isinstance(each, p.Deref)
+        for each in p.with_bases(place))
+
+
+def type_of_place(function: HasLocals, place: p.Place,
+                  tables: Any = None) -> Optional[Type]:
+    """The type of the value at `place`; an address local has the type of its place. None when
+    the type is not known: an element of a `List@(T)` has a type only with the `tables` of the
+    program (what `parse_list_types` reads), and a caller with no tables then assumes the worst."""
     if isinstance(place, p.Local):
         return function.locals[place.id.index].ty
     if isinstance(place, (p.Global, p.Static)):
         return place.ty
     if isinstance(place, p.Field) and isinstance(place.base, p.Downcast):
-        enum = type_of_place(function, place.base.base)
+        enum = type_of_place(function, place.base.base, tables)
         variant = next((each for each in getattr(enum, "variants", ())
                         if each.name == place.base.variant), None)
         types = variant.associated_types if variant is not None else ()
         return types[place.index] if 0 <= place.index < len(types) else None
-    base = type_of_place(function, place.base) if isinstance(
+    base = type_of_place(function, place.base, tables) if isinstance(
         place, (p.Field, p.Index, p.Deref)) else None
     if isinstance(place, (p.Field, p.Index)) and isinstance(base, ReferenceType):
         base = base.referenced_type
@@ -34,6 +49,8 @@ def type_of_place(function: SlirFunction, place: p.Place) -> Optional[Type]:
         fields = base.fields if isinstance(base, StructType) else ()
         return fields[place.index][1] if 0 <= place.index < len(fields) else None
     if isinstance(place, p.Index):
+        if tables is not None and isinstance(base, StructType):
+            return parse_list_types(base, tables)
         return base.base_type if isinstance(base, (ArrayType, DynamicArrayType)) else None
     if isinstance(place, p.Deref):
         if isinstance(base, ReferenceType):

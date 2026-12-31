@@ -1,10 +1,7 @@
-"""The change of a unit `var` by a body that runs inside this one (#1608).
-
-This module names the bodies that a node runs, from the answers of typecheck. The summary
-(`passes/var_changes.py`) gives their changes, and the pass writes them as the `var` rows of
-the node (`OwnershipResults.var_changes_of`). The check of a view on SLIR reads the rows
-(`slir/borrowck/`). The rule is in docs/design/unit-storage.md.
-"""
+"""The change of a unit `var` by a body that runs inside this one. This module names the bodies
+that a node runs, from the answers of typecheck; the summary (`passes/var_changes.py`) gives
+their changes, which are the `var` rows of the node (`OwnershipResults.var_changes_of`). The
+rule is in docs/design/unit-storage.md."""
 from __future__ import annotations
 
 from typing import TYPE_CHECKING, Iterable, Optional

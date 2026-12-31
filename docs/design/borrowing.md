@@ -113,8 +113,15 @@ or the reverse, is **[CE2407](../error-catalog.md#ce2407)** — the two codes `a
 here at the binding instead of the statement. For these two rules a binding holds its owner
 to the end of its block, also after its last use; a change of its owner on any path ends it
 before that, because a later use of the binding is CE2412. A `poke` argument of a call meets a live
-binding only. `check_let_reference` in `passes/borrow/references.py` states the facts of the
-binding, and `_second_reference` in `slir/borrowck/views.py` is the one check.
+binding only. Two `peek` references share. A reference that reaches its place through the live
+reference, also through a view, is derived from it, and is no second reference. A new reference has
+one error: a live reference is reported before a binding after its last use, and a reference that
+was refused holds no borrow. When the statement of the second reference also changes the live one,
+the change (CE2412) is the one error (#1640). A binding is held when a path begins it and no path
+ends it. Each statement that touches a place of its loans ends it, also a write that frees nothing,
+but not a write through the binding (`_bound`). `check_let_reference` in
+`passes/borrow/references.py` states the facts of the binding, and
+`_second_reference` in `slir/borrowck/views.py` is the one check.
 
 **4 — the pattern value binding** is compiled as a copy of the payload, so a write through
 it could never reach the owner. The copy is SHALLOW: it holds the owner's descriptor and
@@ -267,12 +274,12 @@ Each gate turns the next occurrence of its bug class into a red test:
 | `test_peek_write_gate_is_total.py` | its case table covers every method in `MUTATING_METHODS` (the table is `METHOD_EFFECTS`, `semantics/method_effects.py`; it compiles nothing) |
 | `test_readonly_receiver_matrix.py` | every kind of the read-only table has its code |
 | `test_borrow_flag_lifecycle.py` | every `BorrowState` flag x flow event |
-| `test_borrow_kind_table_is_total.py` | one row of columns for each kind of a binding, read only through `row_of` |
+| `test_borrow_kind_table_is_total.py` | one row of columns for each kind of a binding, read only through `row_of`; one row of `BEHIND` for each `IteratorBorrows` |
 | `test_borrow_loans_of_is_total.py` | one arm of `loans_of` for each SHIR expression class; each start of a view gives its answer to `record_loans` |
-| `test_borrow_pass_checks_no_order.py` | the borrow pass states facts only: no change on a path, no region row; the verifier repeats no rule of the check on SLIR |
+| `test_borrow_pass_checks_no_order.py` | the borrow pass states facts only: no change on a path, no region row; the three facts of an order that it keeps, with the functions that use each; the verifier repeats no rule of the check on SLIR |
 | `test_slir_borrowck_*.py` | the check of a view and the check of a move on SLIR, over hand-built functions |
 | `test_borrow_matrix_covers_the_language.py` | each form that the check reads has a cell in `tests/borrow/matrix/` |
-| `test_borrow_matrix_table_matches_the_files.py` | the table of the matrix and its fixtures agree: the files, the header, the codes, the fields of a cell, one file for each program |
+| `test_borrow_matrix_table_matches_the_files.py` | the table of the matrix and its fixtures agree: the files, the header, the codes, the location of each CE2412, the fields of a cell, one file for each program |
 | `test_ownership_table.py` | the 3x2 table, reference rows included |
 | `test_consuming_use_coverage.py` | nothing bypasses the backend seam |
 | `test_enum_payload_layout.py` | the payload offsets mechanism 5 depends on |

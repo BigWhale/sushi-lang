@@ -4,7 +4,7 @@ Two places of one owner overlap when their field places do: one is a prefix of t
 and an element or a slice reads as any part of its base. The `borrow` pass reads the rule as
 `loans.place_of(...).fields` and `state.places_overlap` (two borrows of one statement); SLIR
 reads it as `places.root_of(..., keep_fields=True)` for the owner of a region and
-`verify_flow.overlaps` for a change. This
+`places.overlaps` for a change. This
 gate builds each shape in both trees and asks both rules. No compiler runs.
 """
 from __future__ import annotations
@@ -20,7 +20,6 @@ from sushi_lang.semantics.shir import exprs as e
 from sushi_lang.semantics.shir.ids import LocalId, ShirId
 from sushi_lang.semantics.slir import places as p
 from sushi_lang.semantics.slir.ids import LocalId as SlirLocalId
-from sushi_lang.semantics.slir.verify_flow import overlaps
 
 _SPAN = Span(1, 1, 1, 2)
 _OWNER = LocalId(0)
@@ -71,7 +70,7 @@ _SHAPES = [
 def test_the_borrow_rule_and_the_slir_rule_agree(change, view):
     in_borrow = places_overlap(place_of(None, _shir(change)).fields,
                                place_of(None, _shir(view)).fields)
-    in_slir = overlaps(_slir(change), p.root_of(_slir(view), keep_fields=True))
+    in_slir = p.overlaps(_slir(change), p.root_of(_slir(view), keep_fields=True))
     assert in_borrow == in_slir, (change, view)
 
 

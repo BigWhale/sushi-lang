@@ -38,7 +38,6 @@ from sushi_lang.backend.expressions.enums import emit_enum_variant_into, emit_en
 from sushi_lang.backend.runtime.closures import closure_constant
 from sushi_lang.backend.slir.closures import emit_closure_value
 from sushi_lang.backend.gep_utils import gep_struct_field
-from sushi_lang.backend.generics.list.types import extract_element_type
 from sushi_lang.backend.memory.allocas import entry_alloca
 from sushi_lang.backend.ownership import copy_out, copy_out_into
 from sushi_lang.backend.expressions.operators import (
@@ -56,11 +55,13 @@ from sushi_lang.semantics.chars import is_char_cast
 from sushi_lang.semantics.operators import (
     ARITHMETIC_OPS, BITWISE_OPS, COMPARISON_OPS, SHIFT_OPS, XOR_OP)
 from sushi_lang.semantics.slir import constants as k
+from sushi_lang.semantics.slir import place_types
 from sushi_lang.semantics.slir import places as p
 from sushi_lang.semantics.slir import rvalues as r
-from sushi_lang.semantics.type_predicates import is_instance_of, is_numeric_type
+from sushi_lang.semantics.slir.printer import show
+from sushi_lang.semantics.type_predicates import is_numeric_type
 from sushi_lang.semantics.typesys import (
-    ArrayType, BuiltinType, DynamicArrayType, EnumType, PointerType, ReferenceType,
+    ArrayType, BuiltinType, DynamicArrayType, EnumType, ReferenceType,
     StructType, Type,
 )
 
@@ -84,14 +85,14 @@ def place_address(state: FunctionState, place: p.Place) -> ir.Value:
             return enum_utils.variant_field_address(state.codegen, data, types[index],
                                                     offsets[index])
         case p.Field(base, index):
-            _field_type(state, base, index)
+            type_of_place(state, place)
             return gep_struct_field(state.codegen, place_address(state, base), index,
                                     builder=state.builder)
         case p.Index(base, index):
             return element_address(state.codegen, place_address(state, base),
                                    type_of_place(state, base), operand_value(state, index))
         case p.Deref(base):
-            _pointee_type(state, base)
+            type_of_place(state, place)
             return state.builder.load(place_address(state, base))
     state.unhandled(place)
 
@@ -157,47 +158,12 @@ def _static_name(initializer: str) -> str:
 
 
 def type_of_place(state: FunctionState, place: p.Place) -> Type:
-    match place:
-        case p.Local(local):
-            return state.type_of(local)
-        case p.Global(_, ty) | p.Static(_, ty):
-            return ty
-        case p.Field(p.Downcast(base, variant), index):
-            return _payload_types(state, base, variant, index)[index]
-        case p.Field(base, index):
-            return _field_type(state, base, index)
-        case p.Index(base, _):
-            return _element_type(state, base)
-        case p.Deref(base):
-            return _pointee_type(state, base)
-    state.unhandled(place)
-
-
-def _pointee_type(state: FunctionState, base: p.Place) -> Type:
-    """The type that the pointer in `base` points to: the payload of an `Own@(T)`."""
-    ty = type_of_place(state, base)
-    if not isinstance(ty, PointerType):
-        state.fault(f"{base} of {ty} is no pointer")
-    return ty.pointee_type
-
-
-def _element_type(state: FunctionState, base: p.Place) -> Type:
-    """The type of an element of the array or the `List@(T)` in `base`. A string has no
-    element: SLIR lowers its index to a view."""
-    ty = type_of_place(state, base)
-    if isinstance(ty, StructType) and is_instance_of(ty, "List"):
-        return extract_element_type(ty, state.codegen)
-    if not isinstance(ty, (ArrayType, DynamicArrayType)):
-        state.fault(f"{base} of {ty} has no element")
-    return ty.base_type
-
-
-def _field_type(state: FunctionState, base: p.Place, index: int) -> Type:
-    """The type of the field `index` of the struct or the tuple in `base`."""
-    ty = type_of_place(state, base)
-    if not isinstance(ty, StructType) or not 0 <= index < len(ty.fields):
-        state.fault(f"{base} of {ty} has no field {index}")
-    return ty.fields[index][1]
+    """The one walk of SLIR (`place_types.type_of_place`), with the tables of the code
+    generator. A place with no type is an internal error."""
+    ty = place_types.type_of_place(state.function, place, state.codegen)
+    if ty is None:
+        state.fault(f"the place {show(place)} has no type")
+    return ty
 
 
 def _payload_types(state: FunctionState, base: p.Place, variant: str,

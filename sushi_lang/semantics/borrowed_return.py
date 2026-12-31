@@ -23,7 +23,7 @@ from typing import (
 
 from sushi_lang.internals.report import Reporter, Span
 from sushi_lang.semantics.typesys import (
-    BuiltinType, IteratorType, ReferenceType, Type, UnknownType)
+    ArrayType, BuiltinType, DynamicArrayType, IteratorType, ReferenceType, Type, UnknownType)
 
 if TYPE_CHECKING:
     from sushi_lang.semantics.shir import exprs as e
@@ -32,6 +32,9 @@ if TYPE_CHECKING:
 # The name of the receiver in a source set, and its position in a call (`sources_of`).
 RECEIVER = "self"
 RECEIVER_POSITION = -1
+
+#: The declared type of a type that a table names.
+Resolve = Callable[[Optional[Type]], Optional[Type]]
 
 
 @dataclass(frozen=True)
@@ -134,6 +137,28 @@ def source_positions(record: Optional[BorrowedReturn], param_names: Sequence[str
 def borrowed_return_of(decl: Any) -> Optional[BorrowedReturn]:
     """The record a declaration, a signature or a lifted lambda carries, or None."""
     return getattr(decl, "borrowed_return", None)
+
+
+def viewed_item(ty: Optional[Type], resolve: Resolve = lambda ty: ty) -> Optional[Type]:
+    """What a view of type `ty`, or a `Result` with one in its `Ok`, points at: the element of
+    a `T[]`, or the iterator type itself. None for a type that views no inline array."""
+    held = resolve(ok_payload(ty))
+    if isinstance(held, DynamicArrayType):
+        return resolve(held.base_type)
+    return held if isinstance(held, IteratorType) else None
+
+
+def points_into(item: Optional[Type], held: Optional[Type],
+                resolve: Resolve = lambda ty: ty) -> bool:
+    """Can a view of items `item` point into the inline storage of a value of type `held`? A
+    slice has the element type of its array. An adapter changes the item of an iterator, so
+    an iterator (`item` is an `IteratorType`) can walk each inline array."""
+    from sushi_lang.semantics.type_walk import walk_named_types
+
+    return item is not None and any(
+        isinstance(inner, ArrayType)
+        and (isinstance(item, IteratorType) or resolve(inner.base_type) == item)
+        for inner in walk_named_types(held, inline_only=True, resolve=resolve))
 
 
 def ok_payload(ty: Optional[Type]) -> Optional[Type]:

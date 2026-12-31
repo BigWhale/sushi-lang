@@ -1,16 +1,7 @@
-"""The body walk of the borrow pass over SHIR (docs/design/ir.md 7.9).
-
-ONE table, `ARMS`, gives the arm of each SHIR statement and expression class (gate:
-`tests/unit/test_borrow_dispatch_is_total.py`). Every arm takes the pass and one node
-(`check`). The lookup of an arm is the one dispatch of the SHIR passes
-(`shir/dispatch.py`), which the typecheck pass reads too: a class with no row is an
-internal error at the span of the node, and so is a construct that an arm does not check
-(`unhandled`).
-
-`statements.py` walks a block and holds the statement arms, among them the branch, the
-`match`, the `while` loop, the `break` and the `continue`; `expressions.py` holds the
-expression arms, and `calls.py` the arm of a call.
-"""
+"""The body walk of the borrow pass over SHIR: ONE table, `ARMS`, gives the arm of each SHIR
+statement and expression class (gate `tests/unit/test_borrow_dispatch_is_total.py`). Every arm
+takes the pass and one node (`check`). The lookup is the one dispatch of the SHIR passes
+(`shir/dispatch.py`): a class with no row is an internal error (docs/design/ir.md 7.9)."""
 from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any, Callable, NoReturn
@@ -42,11 +33,9 @@ def unhandled(checker: BorrowChecker, node: Any) -> NoReturn:
 
 
 def check(checker: BorrowChecker, node: Any) -> None:
-    """Check one statement or one expression through its arm. An unknown node of a body with
-    an error of typecheck has no arm (docs/design/ir.md 7.9): an unknown expression reads
-    each expression that it holds, and an unknown statement declares its binders. An
-    unknown interpolation reads its holes through its arm, which reads no answer of the
-    interpolation itself."""
+    """Check one statement or one expression through its arm. An unknown node of a body with an
+    error of typecheck has no arm: an unknown expression reads each expression that it holds,
+    and an unknown statement declares its binders (docs/design/ir.md 7.9)."""
     arm = dispatch.arm_of(ARMS, node, STAGE)
     if unknown(checker, node):
         if isinstance(node, e.Interp):

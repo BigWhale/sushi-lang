@@ -1,27 +1,10 @@
-"""Per-variable borrow state, keyed by the `LocalId` of the local (docs/design/ir.md 7.2),
-or by the symbol of the global of a `var`.
+"""Per-variable borrow state, keyed by the `LocalId` of the local, or by the symbol of the
+global of a `var`. `kind` is read through `kinds.row_of`. The state holds facts of one place in
+the source, and no order of events, which is the check on SLIR (`slir/borrowck/`). Every span
+here is the SECOND location of a relational diagnostic.
 
-A hidden local has no source name, so every fact is keyed by the id, and an owner or a
-binding that a fact names is a `LocalId` too. `name` is the source name, for a
-diagnostic.
-
-The kind of the binding is ONE field, `kind` (`kinds.py`): each question that the pass
-asks of a kind is a column of its row, read through `kinds.row_of`. `borrows_from` is a SET
-of owners, and `places` the places under them that the binding reads. It is not the kind: a
-binding out of a temporary records no owner name.
-
-The state holds facts of one place in the source, and no order of events: whether a change
-of an owner reaches a live view, and whether a use comes after a move, are the checks on
-SLIR (`slir/borrowck/`). Every
-span here is the SECOND location of a relational diagnostic.
-
-The borrows of the statement (`statement_borrows`, `ended_pokes`) clear per statement; each
-one holds its field place (`places_overlap`), so a borrow of one field is no borrow of a
-sibling.
-
-`owns_no_heap` is option B, on the BINDING rather than the type because
-`BuiltinType.STRING` is an enum member with nowhere to put a flag -- do not "fix" it with
-a string subtype. Re-derived on every rebind, never inherited.
+`owns_no_heap` is on the BINDING and not on the type, and each rebind derives it again
+(docs/design/ownership-conventions.md 4.1, "option B").
 """
 
 from __future__ import annotations
@@ -32,6 +15,7 @@ from dataclasses import dataclass, field
 from sushi_lang.semantics.typesys import Type
 from sushi_lang.internals.report import Span
 from sushi_lang.semantics.generics.monomorphize.unroll import WrittenLet
+from sushi_lang.semantics.generics.unify import without_captures
 
 from .kinds import BindingKind
 
@@ -58,7 +42,7 @@ if TYPE_CHECKING:
 def places_overlap(one: tuple[str, ...], other: tuple[str, ...]) -> bool:
     """Do two field places under one owner overlap? A field path that is not a prefix of
     the other is a sibling. The one place rule of the pass (`Place.fields`); SLIR has
-    the same rule (`slir.verify_flow.overlaps`)."""
+    the same rule (`slir.places.overlaps`)."""
     shorter = min(len(one), len(other))
     return one[:shorter] == other[:shorter]
 
@@ -92,14 +76,12 @@ class HeldPlace(NamedTuple):
 
 
 class HeldBorrow(NamedTuple):
-    """One borrow of an owner for the statement: its field place (empty for the whole
-    owner), its mode and its span. `call` is the call that takes it, for a marked argument of
-    the call and for its receiver. The borrow of a read-only receiver (`by_receiver`) ends
-    when the call returns (`borrows.end_receiver_borrow`), and so does the `poke` of a marked
-    argument (`ends_with_the_call`), which the statement keeps as a change
-    (`BorrowState.ended_pokes`). The `poke` of a receiver (`read_after_it`) is a change
-    that ended when its call returned: a read of the owner by another call of the statement is
-    no second borrow, and a later `poke` still is (CE2403)."""
+    """One borrow of an owner for the statement: its field place (empty for the whole owner),
+    its mode and its span. `call` is the call that takes it, for a marked argument and for a
+    receiver. It ends when that call returns for a read-only receiver (`by_receiver`) and for
+    the `poke` of a marked argument (`ends_with_the_call`). After the `poke` of a receiver
+    (`read_after_it`), a read of the owner by another call is no second borrow, and a later
+    `poke` still is."""
     path: tuple[str, ...]
     is_poke: bool
     span: Optional[Span]
@@ -133,6 +115,10 @@ class BorrowState:
     extra_owners: tuple[Owner, ...] = ()      # of a reference: the owners of the owner of its place
     # The temporaries that this binding reads out of, itself or through an owner.
     temporaries: tuple[TemporaryOwner, ...] = ()
+    # A `let` of a view that has no loan: it reads only storage that the program keeps for its
+    # whole run (`loans.record_let`). `names_a_constant`: a reference to a whole constant.
+    reads_static: bool = False
+    names_a_constant: bool = False
     lent_value: Optional[ShirExpr] = None        # the value a lent iterator `let` was bound to
     # The parameters that a lent iterator reads only through a clone (`loans.clone_copies`).
     copies: frozenset[Owner] = frozenset()
@@ -144,9 +130,11 @@ class BorrowState:
     written: Optional[WrittenLet] = None
 
     def lend_for_write(self) -> None:
-        """A `poke` borrow can store any value in the variable, so a literal it was bound
-        to no longer answers for it (`owns_no_heap`, #1594)."""
+        """A `poke` borrow can store any value in the variable, so a literal that it was bound
+        to no longer answers for it, and a function value that it holds can have an environment."""
         self.owns_no_heap = False
+        if self.var_type is not None:
+            self.var_type = without_captures(self.var_type)
 
     @property
     def is_borrowed(self) -> bool:
@@ -187,12 +175,9 @@ def owners_of(loans: Iterable[HeldPlace]) -> tuple[Owner, ...]:
 
 def record_loans(borrow_state: dict[Owner, BorrowState], binding: BorrowState,
                  loans: tuple[HeldPlace, ...]) -> None:
-    """Record each owner that `binding` reads out of (`loans.loans_of`).
-
-    The one writer of `borrows_from`, of `places` and of `temporaries`. A temporary and the
-    temporaries of an owner go to `temporaries`: SLIR makes no region from them. Any other
-    owner with no state is not recorded.
-    """
+    """Record each owner that `binding` reads out of (`loans.loans_of`). The one writer of
+    `borrows_from`, of `places` and of `temporaries`: SLIR makes no region from a temporary. Any
+    other owner with no state is not recorded."""
     if binding.local is None:
         return
     for owner in owners_of(loans):

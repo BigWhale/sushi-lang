@@ -168,6 +168,12 @@ a `List@(T)` reaches it as an argument and as a receiver.
   regions (`docs/design/ir.md` 8.13). The temporary view that a call with a `peek` return
   makes inside the chain is in a region over the owners of the local, not over the local
   (`view_of_sources`), so the write of the local is no change of an owner.
+- **The storage of a fixed array.** A slice of a `T[N]` is an address in the storage of the
+  array. The answer of a call with a `peek` return is a copy in a temporary of the statement, so
+  the lowering copies the array into a hidden local of the block of the view, after the bounds
+  (`kept_for_a_view`, `semantics/slir/lower_views.py`), and the slice borrows the owners of the
+  answer (#1685). A rebind in a loop writes that local in each round, so a read of the view of
+  an earlier round after the write is CE2412 (`semantics/slir/borrowck/storage.py`).
 - **SLIR and the backend.** SLIR lowering (`view`, `semantics/slir/lower_arrays.py`) puts
   the bounds into locals of the statement, adds one to an inclusive end after the check
   `0 <= b < i64::MAX` (`_exclusive_end`, before the `CharRange` of a string), and emits the check

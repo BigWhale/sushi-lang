@@ -46,9 +46,9 @@ from sushi_lang.semantics.slir import places as p
 from sushi_lang.semantics.slir import rvalues as r
 from sushi_lang.semantics.slir import statements as st
 from sushi_lang.semantics.slir import terminators as tm
-from sushi_lang.semantics.slir.borrowck.liveness import killed_by, uses
 from sushi_lang.semantics.slir.function import SlirBlock
 from sushi_lang.semantics.slir.ids import BlockId, LocalId
+from sushi_lang.semantics.slir.liveness import live_after, uses
 from sushi_lang.semantics.slir.printer import show
 from sushi_lang.semantics.slir.rows import none, nothing, row_of
 from sushi_lang.semantics.slir.terminators import successors
@@ -250,8 +250,8 @@ class Flow:
         take drops is not disjoint."""
         taken = self.parts.get(local)
         return (taken is not None and all(s == _MOVED for s, _ in configs[local.index])
-                and all(not _within(one, place) and not _within(place, one)
-                        for one in (*taken, *self.dropped_parts.get(local, ()))))
+                and not any(p.overlaps(one, place)
+                            for one in (*taken, *self.dropped_parts.get(local, ()))))
 
     def write(self, configs: _State, place: p.Place, span: Span,
               value: Optional[r.Rvalue]) -> None:
@@ -260,7 +260,7 @@ class Flow:
             root = p.root_of(place)
             if isinstance(root, p.Local) and root.id in self.dropped_parts:
                 self.dropped_parts[root.id] = [part for part in self.dropped_parts[root.id]
-                                               if not _within(place, part)]
+                                               if not p.within(place, part)]
             return
         local = place.id
         self.end_take(local)
@@ -385,47 +385,24 @@ def _live_plain(check: Check, tracked: frozenset[int]) -> dict[BlockId, frozense
     the entry reaches a read, a move or a drop of the local before a write of it or its
     storage. A local that a statement names counts as read there, so the set holds each
     local whose state a rule can read."""
-    gen: dict[BlockId, frozenset[int]] = {}
-    kill: dict[BlockId, frozenset[int]] = {}
-    preds: dict[BlockId, list[BlockId]] = {block.id: [] for block in check.function.blocks}
-    for block in check.function.blocks:
-        used: set[int] = set()
-        written: set[int] = set()
-        for stmt in block.statements:
-            used |= {index for index in _named(stmt)
-                     if index not in tracked and index not in written}
-            whole = killed_by(stmt)
-            if whole is not None and whole.index not in tracked:
-                written.add(whole.index)
-        used |= {local.index for local in uses(block.terminator)
-                 if local.index not in tracked and local.index not in written}
-        gen[block.id], kill[block.id] = frozenset(used), frozenset(written)
-        for target in successors(block.terminator):
-            preds[target].append(block.id)
-    live: dict[BlockId, frozenset[int]] = {block.id: gen[block.id]
-                                           for block in check.function.blocks}
-    work = [block.id for block in check.function.blocks]
-    while work:
-        block = check.blocks[work.pop()]
-        out = frozenset().union(*(live[target] for target in successors(block.terminator)))
-        new = gen[block.id] | (out - kill[block.id])
-        if new != live[block.id]:
-            live[block.id] = new
-            work.extend(preds[block.id])
-    return live
+    plain = frozenset(local.id for local in check.function.locals
+                      if local.id.index not in tracked)
+    live = live_after(check.function, plain, reads=lambda node: (
+        uses(node) if isinstance(node, tm.SlirTerminator) else _named(node)))
+    return {block.id: frozenset(local.index for local in live(block.id, -1))
+            for block in check.function.blocks}
 
 
-def _read_locals(part: p.Operand | p.Place) -> tuple[int, ...]:
+def _read_locals(part: p.Operand | p.Place) -> tuple[LocalId, ...]:
     if isinstance(part, p.Const):
         return ()
-    place = part.place if isinstance(part, (p.Copy, p.Move)) else part
-    return tuple(local.index for local in p.locals_read(place))
+    return p.locals_read(part.place if isinstance(part, (p.Copy, p.Move)) else part)
 
 
-def _named(stmt: st.SlirStatement) -> list[int]:
+def _named(stmt: st.SlirStatement) -> list[LocalId]:
     """The locals that `stmt` names, but not the local that it writes whole."""
-    return [index for part in row_of(NAMES, stmt, "names")(stmt)
-            for index in _read_locals(part)]
+    return [local for part in row_of(NAMES, stmt, "names")(stmt)
+            for local in _read_locals(part)]
 
 
 def _named_by_a_write(stmt: st.Assign | st.Call) -> tuple[p.Operand | p.Place, ...]:
@@ -442,22 +419,6 @@ NAMES: Mapping[type, Callable[..., Iterable[p.Operand | p.Place]]] = {
     st.DropIfSet: lambda stmt: (stmt.place, p.Local(stmt.flag)),
     st.BeginBorrow: lambda stmt: stmt.loans, st.StorageLive: nothing, st.StorageDead: nothing,
 }
-
-
-def overlaps(one: p.Place, other: p.Place) -> bool:
-    """Do `one` and `other` share storage: is one of them the other or a projection of it?
-    A sibling field is no overlap."""
-    return _within(one, other) or _within(other, one)
-
-
-def _within(outer: p.Place, place: p.Place) -> bool:
-    """Whether `place` is `outer` or a projection of it."""
-    while True:
-        if place == outer:
-            return True
-        if not isinstance(place, (p.Field, p.Index, p.Downcast, p.Deref)):
-            return False
-        place = place.base
 
 
 def _lent_parts(check: Check) -> dict[LocalId, list[p.Place]]:
@@ -484,9 +445,9 @@ def _missing_part(check: Check, place: p.Place, ends: list[p.Place],
                   span: Span) -> Optional[p.Place]:
     """The first owning part of `place` that no place of `ends` holds, and that is not
     split into parts that the places of `ends` hold. None when there is no such part."""
-    if any(_within(end, place) for end in ends):
+    if any(p.within(end, place) for end in ends):
         return None
-    inside = [end for end in ends if _within(place, end)]
+    inside = [end for end in ends if p.within(place, end)]
     if not inside:
         ty = check.operand_type(p.Copy(place), span)
         return place if ty is not None and owns_resource(ty, check.drops) else None
@@ -504,7 +465,7 @@ def _parts_of(check: Check, place: p.Place, inside: list[p.Place],
     ty = check.place(place, span).ty
     if isinstance(ty, EnumType):
         variants = [p.Downcast(place, variant.name) for variant in ty.variants]
-        return [part for part in variants if any(_within(part, end) for end in inside)]
+        return [part for part in variants if any(p.within(part, end) for end in inside)]
     if isinstance(place, p.Downcast):
         enum = check.place(place.base, span).ty
         variant = enum.get_variant(place.variant) if isinstance(enum, EnumType) else None

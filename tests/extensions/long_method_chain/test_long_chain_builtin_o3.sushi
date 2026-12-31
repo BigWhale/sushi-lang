@@ -1,0 +1,15 @@
+# A chain of 80 `tleft()` calls and a chain of 80 `trim()` calls compile at O3 in a few
+# seconds, and run (#1559). The text comes from the command line, so no chain folds.
+# COMPILER_FLAGS: --opt O3
+# COMPILE_TIMEOUT_SECONDS: 5
+# CMD_ARGS: \x20\x20a\x20b\x20\x20
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "[a b  ]\n[a b]\n"
+
+fn main(string[] args) i32:
+    let string s = args[1]
+    let string left = s.tleft().tleft().tleft().tleft().tleft().tleft().tleft().tleft().tleft().tleft().tleft().tleft().tleft().tleft().tleft().tleft().tleft().tleft().tleft().tleft().tleft().tleft().tleft().tleft().tleft().tleft().tleft().tleft().tleft().tleft().tleft().tleft().tleft().tleft().tleft().tleft().tleft().tleft().tleft().tleft().tleft().tleft().tleft().tleft().tleft().tleft().tleft().tleft().tleft().tleft().tleft().tleft().tleft().tleft().tleft().tleft().tleft().tleft().tleft().tleft().tleft().tleft().tleft().tleft().tleft().tleft().tleft().tleft().tleft().tleft().tleft().tleft().tleft().tleft().tleft().tleft().tleft().tleft().tleft().tleft()
+    let string both = s.trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim()
+    println("[{left}]")
+    println("[{both}]")
+    return 0

@@ -6,14 +6,19 @@ from typing import Optional, TYPE_CHECKING
 
 from sushi_lang.internals import errors as er
 from sushi_lang.internals.report import Span
+from sushi_lang.semantics.generics.extensions import (
+    target_copy_substitution, target_methods_of)
 from sushi_lang.semantics.generics.opaque import bound_hint, bound_place, bound_word, note_opaque
 from sushi_lang.semantics.generics.type_display import display_type
 from sushi_lang.semantics.generics.types import TypeParameter, substitute_type_params
 from sushi_lang.semantics.places import Step, walk_place
 from sushi_lang.semantics.shir import exprs as e
 from sushi_lang.semantics.source_text import source_text
-from sushi_lang.semantics.typesys import ReferenceType
+from sushi_lang.semantics.typesys import ReferenceType, holds_declared_resource
 
+from .iterator_calls import lent_source
+from .iterators import lent_iterator_help
+from .loans import is_lent, loans_of, owner_of
 from .reads import read_type
 from .kinds import row_of
 from .state import BorrowState, owners_of
@@ -27,25 +32,16 @@ if TYPE_CHECKING:
 
 
 def refuses_clone(checker: 'BorrowChecker', ty) -> bool:
-    """Is `.clone()` refused on `ty` (CE2431, CE4018)? The one type test of every clone
-    escape.
-
-    A type that declares a resource, or holds one, has no clone (ruling R3), and an
-    opaque type parameter that does not promise `Clone` has none either (#1070, R5). So
-    a help must not offer one there.
-    """
-    from sushi_lang.semantics.typesys import holds_declared_resource
+    """Is `.clone()` refused on `ty` (CE2431, CE4018)? The one type test of every clone escape:
+    a type that declares or holds a resource, and an opaque type parameter with no `Clone`, have
+    no clone, so a help must not offer one."""
     return holds_declared_resource(ty, checker.types.drops,
                                    resolve=checker.types.resolve_named)
 
 
 def opaque_without_clone(checker: 'BorrowChecker', ty) -> Optional[TypeParameter]:
-    """The first opaque type parameter in `ty` that does not promise `Clone`, or None.
-
-    The clone predicate names it (`holds_declared_resource`), so the help of a refused
-    move in a template names the parameter that the fix goes on (#1070, R5).
-    """
-    from sushi_lang.semantics.typesys import holds_declared_resource
+    """The first opaque type parameter in `ty` that does not promise `Clone`, or None: the
+    parameter that the fix of a refused move in a template goes on."""
     found: list = []
     holds_declared_resource(ty, checker.types.drops, resolve=checker.types.resolve_named,
                             found=found)
@@ -53,17 +49,10 @@ def opaque_without_clone(checker: 'BorrowChecker', ty) -> Optional[TypeParameter
 
 
 def answers_share(checker: 'BorrowChecker', ty) -> bool:
-    """Does `x.share()` compile on a value of `ty` and give a second `ty`? (#1023)
-
-    The one type test of every `.share()` escape. It reads the rungs the typecheck pass
-    reads for an instance call (`resolve_method`): a perk implementation first, then an
-    extension method. A generic-target method has no row until a call cuts its copy, so
-    the template that gives the instance the method answers too, with its return type
-    substituted (#1196). A static, a method with arguments, or one that answers another
-    type is no second owner.
-    """
-    from sushi_lang.semantics.generics.extensions import (
-        target_copy_substitution, target_methods_of)
+    """Does `x.share()` compile on a value of `ty` and give a second `ty`? The one type test of
+    every `.share()` escape. It reads the rungs of an instance call (`resolve_method`) and, for
+    a generic instance, the method of its template. A static, a method with arguments, or one
+    that answers another type is no second owner."""
     tables = checker.tables
     types = checker.types
     if isinstance(ty, ReferenceType):
@@ -90,22 +79,15 @@ def answers_share(checker: 'BorrowChecker', ty) -> bool:
 
 @dataclass(frozen=True)
 class CopyUse:
-    """What a consuming position does with the copy that its clone escape takes.
-
-    The help reads "clone it, and <clause>: `<text>.clone()<tail>`". An `as` conversion
-    converts the copy, and a `nom self` call calls its method on the copy.
-    """
+    """What a consuming position does with the copy that its clone escape takes. The help reads
+    "clone it, and <clause>: `<text>.clone()<tail>`"."""
     clause: str
     tail: str
 
 
 def no_clone_reason(checker: 'BorrowChecker', text: str, ty) -> str:
-    """The clause a help gives in place of a clone escape that is refused.
-
-    A type that declares a resource has no clone (CE2431). An opaque type parameter
-    has one when a constraint promises `Clone` (CE4018, #1070), so the clause names that
-    constraint.
-    """
+    """The clause that a help gives in place of a clone escape that is refused: the type owns a
+    resource, or a constraint must promise `Clone`."""
     param = opaque_without_clone(checker, ty)
     if param is not None:
         return (f"'{text}' holds the type parameter '{param.written()}', which has a "
@@ -117,19 +99,11 @@ def no_clone_reason(checker: 'BorrowChecker', text: str, ty) -> str:
 def escape_help(checker: 'BorrowChecker', text: str, ty, value_type=None, *,
                 handover: bool = True, use_of_copy: Optional[CopyUse] = None,
                 through_receiver: bool = False) -> str:
-    """What CE2411 offers as the way out, which depends on WHAT is being consumed.
-
-    `.clone()` for an ordinary owning value. A resource type has no clone (CE2431), so
-    offering one there would be a rejection with no escape -- the exact hole the clone
-    totality gate exists to prevent (HANDLES.md ruling R3). For a resource the second
-    owner is `.share()` when the type of `text` has one (#1023); otherwise the help names
-    only the escapes that compile. `value_type` is the type of `text` when `ty` is the
-    type of its owner. `handover` is False where a `nom` parameter is no escape (a write
-    through a pattern binding). `use_of_copy` is what the position does with the copy:
-    an `as` conversion (docs/design/error-conversion.md section 3.2) or a `nom self` call.
-    `through_receiver` is a place of `self`: the method takes the receiver with
-    `nom self` to own what it reads.
-    """
+    """The way out that CE2411 offers: only an escape that compiles
+    (docs/design/ownership-conventions.md 4.4). `value_type` is the type of `text` when `ty` is
+    the type of its owner. `handover` is False where a `nom` parameter is no escape.
+    `use_of_copy` is what the position does with the copy. `through_receiver` is a place of
+    `self`: the method takes the receiver with `nom self`."""
     param = opaque_without_clone(checker, ty if value_type is None else value_type)
     if param is not None:
         name = param.written()
@@ -158,12 +132,9 @@ def escape_help(checker: 'BorrowChecker', text: str, ty, value_type=None, *,
 
 
 def write_escape(checker: 'BorrowChecker', text: str, ty) -> str:
-    """The escape clause a refused write through a view offers after its own modes.
-
-    The copy escape is the one with the "mutate it, and store it back" tail. A type
-    that owns a resource has no copy (CE2431), so it gets only the escapes that compile
-    (#1033).
-    """
+    """The escape clause that a refused write through a view offers after its own modes: the
+    copy with the "mutate it, and store it back" tail, or only the escapes that compile for a
+    type with no copy."""
     if not refuses_clone(checker, ty):
         return (f"take an independent value with `{text}.clone()`, mutate it, and store "
                 f"it back")
@@ -171,11 +142,8 @@ def write_escape(checker: 'BorrowChecker', text: str, ty) -> str:
 
 
 def parameter_escape(checker: 'BorrowChecker', text: str, ty) -> str:
-    """The tail a refused write through a parameter offers after its `poke` escape.
-
-    The copy escape for a type that can be cloned, and only the escapes that compile for
-    a type that owns a resource (CE2431, #1039).
-    """
+    """The tail that a refused write through a parameter offers after its `poke` escape: the
+    copy, or only the escapes that compile for a type with no copy."""
     if not refuses_clone(checker, ty):
         return f", or take an independent value with `{text}.clone()`"
     return " -- otherwise " + escape_help(checker, text, ty, handover=False)
@@ -187,8 +155,6 @@ def emit_consume_of_read(checker: 'BorrowChecker', expr: e.ShirExpr,
     read spelled as the user wrote it, with a temporary in its short form (`read_spelled`)."""
     text = read_spelled(checker, expr)
     diag = checker.err.emit_with(er.ERR.CE2411, expr.loc, name=text)
-    from .iterators import lent_source
-    from .loans import owner_of
     owner = owner_of(checker, lent_source(checker, expr))
     state = checker.borrow_state.get(owner) if owner is not None else None
     if state is not None and state.declared_at_span is not None:
@@ -202,8 +168,6 @@ def emit_consume_of_read(checker: 'BorrowChecker', expr: e.ShirExpr,
     # `test_own_get_*` files hold the branch honest until it is fixed.
     value_type = read_type(checker, expr)
     _note_opaque_mover(checker, diag, value_type)
-    from .iterators import lent_iterator_help
-    from .loans import is_lent, loans_of
     if is_lent(checker, expr):
         diag.help(lent_iterator_help(checker, owners_of(loans_of(checker, expr)))).emit()
         return
@@ -229,7 +193,6 @@ def emit_consume_of_borrow(checker: 'BorrowChecker', name: str,
             break
     _note_opaque_mover(checker, diag, state.var_type)
     if row.owns_value_and_borrows:
-        from .iterators import lent_iterator_help
         diag.help(lent_iterator_help(checker, state.borrows_from)).emit()
         return
     diag.help(escape_help(checker, name, state.var_type, use_of_copy=use_of_copy,
@@ -250,7 +213,7 @@ def _emit_owned_store(checker: 'BorrowChecker', local: 'Owner', span: Optional[S
 
 def emit_owned_store(checker: 'BorrowChecker', local: 'Owner', span: Optional[Span],
                      value: e.ShirExpr) -> None:
-    """A store of an iterator that can own its storage where a lent one can be (#1643)."""
+    """CE2426: a store of an iterator that can own its storage where a lent one can be."""
     _emit_owned_store(checker, local, span) \
         .note_at("this iterator can own the storage of its items", value.loc) \
         .help("no other name sees the store, so an item can outlive its storage; return the "

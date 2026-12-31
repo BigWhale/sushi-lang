@@ -163,6 +163,8 @@ cleared by every `poke` borrow of the binding (the borrow can store an owned str
 and is invisible to `owns_resource`/`type_class_of`, which always answer MOVE for `BuiltinType.STRING`.
 It is a binding-level fact because `BuiltinType.STRING` is a bare enum member with nowhere to carry
 a per-value flag, unlike `FunctionType`, which is a dataclass and carries `captures` the same way.
+A `poke` borrow of a binding of a function type clears the answer `captures=()` too, in the same
+place (`BorrowState.lend_for_write`).
 One consequence worth stating plainly: **a struct with a string field is a MOVE type**, full stop —
 `Named(name: "hi", id: 1)` handed to a consuming position (`eat(nom n)`) moves, even though the string it was built from is a
 literal, because the option-B flag is a fact about a *bare `string` binding*, not about a value
@@ -233,6 +235,13 @@ error [CE2411]: cannot consume 'copied': another owner keeps this value.
 It is a **relational** error, so it carries a second location per the tier-3 rule in `CLAUDE.md`:
 the use, and the binding site it borrows from (or the owner's declaration, for a direct read like
 `h.inner`). Rendering it with one location is a bug.
+
+**The help names only an escape that compiles** (`escape_help`, `passes/borrow/diagnostics.py`).
+A type that declares or holds a resource has no clone ([CE2431](../error-catalog.md#ce2431)), so
+its second owner is `.share()`, when the type has a `share` with no argument that answers the same
+type. A type parameter has a clone only when a constraint promises `Clone`
+([CE4018](../error-catalog.md#ce4018)), so the help names that constraint. A `nom` parameter is no
+escape for a write through a pattern binding. The help of a refused write follows the same rule.
 
 **Mutating through a binding needs no new code for the `peek`/`poke`-parameter case.** A
 reference parameter is read-only/exclusive per the ordinary borrow rules, so a write through a
@@ -584,7 +593,8 @@ that backs each rule — are `docs/design/borrowing.md`.
   or a part of one, and that gives the place no new value before it returns, destroys the place
   of the argument. The form of the callee changes nothing: free, generic, extension, static,
   perk, a call in a call. A function that destroys nothing gives no error, whatever the names of
-  other functions are.
+  other functions are. The body decides, and not the name: a method of the program named
+  `destroy` ends only what its body destroys.
 - **A call through a function value takes the union of the possible targets.** It destroys what
   one function destroys whose value the program takes at that type.
 - **In a template, the copies decide.** The template does not know the target of a method that a

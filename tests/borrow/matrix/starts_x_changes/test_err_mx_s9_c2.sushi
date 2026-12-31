@@ -1,6 +1,7 @@
 # Matrix cell S9xC2. Start: a `let` in an `expand` body. Change: a write of a part of the owner.
 # PRELUDE: borrow/matrix/prelude.sushi
 # EXPECT_ERROR_CODES_EXACT: CE2412
+# EXPECT_STDERR_CONTAINS: ":10:9: error [CE2412]"
 
 fn run9@(...Ts)(...Ts args) ~:
     let string[] names = from(["ann".concat(""), "bob".concat("")])

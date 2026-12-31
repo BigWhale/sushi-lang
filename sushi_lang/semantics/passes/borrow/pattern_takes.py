@@ -1,11 +1,6 @@
-"""The `nom` binders of a match arm: the arm takes the payload (docs/design/ir.md 7.8, 7.9).
-
-A `nom` binder takes its payload out of the scrutinee, so the match must OWN the
-scrutinee: a temporary, or `match nom r:` (`owns_scrutinee`). Under a match that only
-borrows it, the binder is CE2432. An arm that takes one owning payload takes the variant
-whole, so it must take every owning payload of the path (CE2433, `reject_partial_take`).
-A `nom` binder is an owned local of the arm, with no region.
-"""
+"""The `nom` binders of a match arm: each takes its payload and is an owned local of the arm.
+The match must OWN its scrutinee (CE2432, `owns_scrutinee`), and an arm takes the variant whole
+(CE2433, `reject_partial_take`). The rules are in docs/design/borrow-model.md 10b."""
 
 from __future__ import annotations
 from typing import Iterable, Optional, TYPE_CHECKING
@@ -20,7 +15,7 @@ from sushi_lang.semantics.typesys import Type
 
 from .consume import record_lent_binding, source_provenance
 from .diagnostics import spelled
-from .iterators import holds_an_iterator
+from .iterator_calls import holds_an_iterator
 from .loans import borrowed_call, is_lent, names_an_owner, owner_of
 from .state import BorrowState
 
@@ -80,14 +75,9 @@ def reject_take_from_a_borrow(checker: 'BorrowChecker', local: LocalId,
 
 def reject_partial_take(checker: 'BorrowChecker', pattern: p.ShirPattern | p.PatBinding,
                         ty: Optional[Type]) -> None:
-    """CE2433: an arm that takes one owning payload must take them all.
-
-    All-or-nothing per arm and per scrutinee: what suppresses the free of the match is the
-    WHOLE scrutinee, so a payload left behind in a taking arm is freed by nobody. Each part
-    of a tuple-literal scrutinee is its own scrutinee (ruling 3 of tuples.md), and the
-    caller asks once for each. With `|` alternatives, each path through them is one way the
-    arm can match, and each path takes the rule.
-    """
+    """CE2433: an arm that takes one owning payload must take them all, because a payload that
+    it leaves is freed by nobody. Each path through the `|` alternatives takes the rule. The
+    caller asks once for each part of a tuple-literal scrutinee."""
     for taken, left in _survey(checker, pattern, ty, None):
         if taken and left:
             name, span = left[0]
