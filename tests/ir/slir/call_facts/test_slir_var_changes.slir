@@ -1,0 +1,74 @@
+unit test_slir_var_changes
+
+fn turn() -> ~ {
+    let _0: ~
+    let _1: ~
+
+  bb0:
+    StorageLive(_1)
+    _1 = call builtin array.reverse(copy (@test_slir_var_changes$guide.1) @inout)
+    StorageDead(_1)
+    _0 = const ~
+    return
+}
+
+fn rename() -> ~ {
+    let _0: ~
+    let _1: ~
+
+  bb0:
+    Drop((@test_slir_var_changes$guide.0))
+    (@test_slir_var_changes$guide.0) = const "Marvin"
+    StorageLive(_1)
+    _1 = call @turn()
+    StorageDead(_1)
+    _0 = const ~
+    return
+}
+
+fn main() -> i32 {
+    let _0: i32
+    let _1: ~
+    let _2: Key
+    let _3: Key
+    let _4: bool                           // same
+    let _5: i32
+    let _6: string
+    let _7: ~
+
+  bb0:
+    StorageLive(_1)
+    _1 = call @rename() changes [frees (@test_slir_var_changes$guide.0)]
+    StorageDead(_1)
+    StorageLive(_2)
+    _2 = Key(const 42_i32)
+    StorageLive(_3)
+    _3 = Key(const 42_i32)
+    StorageLive(_4)
+    _4 = user copy _2 == copy _3 changes [frees @test_slir_var_changes$asked]
+    StorageDead(_3)
+    StorageDead(_2)
+    StorageLive(_5)
+    _5 = copy ((@test_slir_var_changes$guide.1)[const 0_i64])
+    StorageLive(_6)
+    _6 = call builtin interp@(i32, string, bool, string, string, string, string)(copy _5 @guaranteed, const " " @guaranteed, copy _4 @guaranteed, const " " @guaranteed, copy (@test_slir_var_changes$guide.0) @guaranteed, const " " @guaranteed, copy @test_slir_var_changes$asked @guaranteed)
+    StorageLive(_7)
+    _7 = call builtin println@(string)(copy _6 @guaranteed)
+    StorageDead(_7)
+    Drop(_6)
+    StorageDead(_6)
+    StorageDead(_5)
+    _0 = const 0_i32
+    StorageDead(_4)
+    return
+}
+
+fn Key.eq(_1: Key @guaranteed, _2: Key @guaranteed) -> bool {
+    let _0: bool
+
+  bb0:
+    Drop(@test_slir_var_changes$asked)
+    @test_slir_var_changes$asked = const "42"
+    _0 = user copy (_1.0) == copy (_2.0)
+    return
+}

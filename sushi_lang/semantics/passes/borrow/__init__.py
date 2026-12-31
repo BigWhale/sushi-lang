@@ -11,9 +11,9 @@ answer as a row of the `OwnershipResults` of the body. The state of the walk is 
 `LocalId`, and a diagnostic names a local by the source name of its `ShirLocal`.
 
 A branch starts each block from the state before it, and the paths that reach the code
-after it JOIN (`flow.py`). A loop body is walked two rounds: a discovery round, which
-reports nothing and writes no row, gives the facts that come round the back edge, and the
-second round starts from the fixed point and reports.
+after it JOIN (`flow.py`). A loop body is walked in rounds: the discovery rounds, which
+report nothing and write no row, give the facts that come round the back edge, and the
+last round starts from the fixed point and reports.
 
 A construct that the pass does not check is an internal error; after an error, the walk of
 the body ends there (`AfterAnError`). The body of a constant or `var`

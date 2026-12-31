@@ -1,0 +1,24 @@
+# A named function, a lambda with no capture and a local that holds one have no
+# environment, so `f` stays a copy.
+# EXPECT_STDOUT_EXACT: "1\n1\n3\n3\n1\n1\n"
+# EXPECT_NO_LEAKS: true
+fn plain(i32 a) i32:
+    return a
+
+fn main() i32:
+    let i32 n = 0
+    let fn(i32) -> i32 f = plain
+    (f, n) := (plain, 1)
+    let fn(i32) -> i32 a = f
+    println(a(1))
+    println(f(1))
+    (f, n) := (|i32 x| x + 2, 1)
+    let fn(i32) -> i32 b = f
+    println(b(1))
+    println(f(1))
+    let fn(i32) -> i32 c = plain
+    (f, n) := (c, 1)
+    let fn(i32) -> i32 d = f
+    println(d(1))
+    println(f(n))
+    return 0

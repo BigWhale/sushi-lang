@@ -107,7 +107,8 @@ def expect(low: Lowering, node: e.Call, callee: Builtin) -> Value:
 def realise(low: Lowering, node: e.Call, callee: Builtin) -> Value:
     """`realise(default)`: the receiver, then the default, then a switch on the tag. The
     success path writes the payload, and the other path writes the default. A temporary
-    drops on each path that does not take it."""
+    drops on each path that does not take it. The answer can walk the storage of a lent
+    iterator of each path, so its region is over the owners of both."""
     ty, answer = low.type_of(callee.recv), low.type_of(node)
     receiver = _wrapper(low, callee.recv)
     wrapper = receiver.operand.place
@@ -117,18 +118,20 @@ def realise(low: Lowering, node: e.Call, callee: Builtin) -> Value:
     tag, payload = ctl.variant_of(ty, success, node.loc)
     takes = receiver.spent and low.owns(payload[0])
     result = _result(low, answer, node.loc)
+    values = (_read(low, receiver, p.Field(p.Downcast(wrapper, success), 0), payload[0]),
+              _read(low, default, None, answer))
+    low.emit(low.placement.begin_region(result, list(dict.fromkeys(
+        owner for value in values for owner in low.lent_owners(value))), node.loc))
     hit, other = _switch(low, wrapper, tag, node.loc)
     among, at_switch = low.placement.in_scope(), low.placement.state()
     low.block = hit
-    low.write(p.Local(result),
-              _read(low, receiver, p.Field(p.Downcast(wrapper, success), 0), payload[0]),
-              node.loc)
+    low.write(p.Local(result), values[0], node.loc)
     spent = [origin for origin, taken in ((default, False), (receiver, takes))
              if origin.spent and not taken]
     arrivals = [_leave(low, spent, node.loc)]
     low.placement.restore(at_switch)
     low.block = other
-    low.write(p.Local(result), _read(low, default, None, answer), node.loc)
+    low.write(p.Local(result), values[1], node.loc)
     arrivals.append(_leave(low, [receiver] if receiver.spent else [], node.loc))
     ctl.meet(low, low.new_block(), arrivals, among, node.loc)
     return _answer(low, result, answer)

@@ -1,6 +1,7 @@
 """The rows of a walk over SLIR: a table with one row for each class of a statement and of a
-terminator, or of a callee (gate `tests/unit/test_slir_borrowck_walks_are_total.py`). A walk
-has no default: a class that does nothing in a walk has the row `nothing` or `none`.
+terminator, of a callee, or of an rvalue (gate
+`tests/unit/test_slir_borrowck_walks_are_total.py`). A walk has no default: a class that does
+nothing in a walk has the row `nothing` or `none`.
 `statements.py` asks its table here, so this module imports the node classes for the type
 checker only."""
 from __future__ import annotations
@@ -18,7 +19,8 @@ _Answer = TypeVar("_Answer")
 
 
 def row_of(table: Mapping[type, Callable[..., _Answer]],
-           node: st.SlirStatement | tm.SlirTerminator | st.SlirCallee | r.IterNew,
+           node: st.SlirStatement | tm.SlirTerminator | st.SlirCallee | r.IterNew
+           | r.Rvalue,
            walk: str) -> Callable[..., _Answer]:
     """The row of `node` in the table of the walk `walk`."""
     row = table.get(type(node))

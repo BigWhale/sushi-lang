@@ -1,0 +1,27 @@
+# A binder of a named function stays a copy. A binder of a value with an environment moves,
+# and one name frees the environment.
+# EXPECT_STDOUT_EXACT: "1\n1\n49\n50\n"
+# EXPECT_NO_LEAKS: true
+fn plain(i32 a) i32:
+    return a
+
+fn pick(string k) fn(i32) -> i32:
+    let string h = k.clone()
+    return |i32 x| x + (h.len() as i32)
+
+fn both(string k) (fn(i32) -> i32, i32):
+    return (pick(k), 1)
+
+fn main() i32:
+    let string k = "abcdefghijklmnop".repeat(3)
+    let (a, b) = (plain, 1)
+    let fn(i32) -> i32 f = a
+    println(f(b))
+    println(a(b))
+    let (c, d) = (pick(k), 1)
+    let fn(i32) -> i32 g = c
+    println(g(d))
+    let (m, n) = both(k)
+    let fn(i32) -> i32 h = m
+    println(h(n + 1))
+    return 0

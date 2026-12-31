@@ -46,10 +46,12 @@ from sushi_lang.semantics.slir import places as p
 from sushi_lang.semantics.slir import rvalues as r
 from sushi_lang.semantics.slir import statements as st
 from sushi_lang.semantics.slir import terminators as tm
+from sushi_lang.semantics.slir.borrowck.liveness import killed_by, uses
 from sushi_lang.semantics.slir.function import SlirBlock
 from sushi_lang.semantics.slir.ids import BlockId, LocalId
 from sushi_lang.semantics.slir.printer import show
 from sushi_lang.semantics.slir.rows import none, nothing, row_of
+from sushi_lang.semantics.slir.terminators import successors
 from sushi_lang.semantics.slir.verify_rules import (
     DROP_ONCE, IN_STORAGE, RETURN_SLOT, SECOND_OWNER,
 )
@@ -88,25 +90,6 @@ def _no_second_owner(check: Check) -> None:
                 check.fail(SECOND_OWNER, f"{show(stmt.place)} takes a copy of the owning "
                                          f"value {show(stmt.rvalue.operand.place)}, and "
                                          f"{show(stmt.place)} gets a drop", stmt.span)
-
-
-def successors(term: tm.SlirTerminator) -> list[BlockId]:
-    """The blocks that `term` can go to, in order."""
-    return list(row_of(SUCCESSORS, term, "successors")(term))
-
-
-def _of_switch(term: tm.SwitchInt) -> list[BlockId]:
-    targets = [target for _, target in term.targets]
-    return targets if term.otherwise is None else [*targets, term.otherwise]
-
-
-#: The row of each terminator class in `successors`. The `moves_reach` of a `Trap` is no
-#: successor: only the check of a move reads it.
-SUCCESSORS: Mapping[type, Callable[..., Iterable[BlockId]]] = {
-    tm.Goto: lambda term: (term.target,), tm.SwitchInt: _of_switch,
-    tm.Choice: lambda term: term.targets,
-    tm.Return: nothing, tm.Trap: nothing, tm.Unreachable: nothing,
-}
 
 
 @dataclass(slots=True)
@@ -411,9 +394,11 @@ def _live_plain(check: Check, tracked: frozenset[int]) -> dict[BlockId, frozense
         for stmt in block.statements:
             used |= {index for index in _named(stmt)
                      if index not in tracked and index not in written}
-            written |= {index for index in _written(stmt) if index not in tracked}
-        used |= {index for index in _named_by(block.terminator)
-                 if index not in tracked and index not in written}
+            whole = killed_by(stmt)
+            if whole is not None and whole.index not in tracked:
+                written.add(whole.index)
+        used |= {local.index for local in uses(block.terminator)
+                 if local.index not in tracked and local.index not in written}
         gen[block.id], kill[block.id] = frozenset(used), frozenset(written)
         for target in successors(block.terminator):
             preds[target].append(block.id)
@@ -439,37 +424,24 @@ def _read_locals(part: p.Operand | p.Place) -> tuple[int, ...]:
 
 def _named(stmt: st.SlirStatement) -> list[int]:
     """The locals that `stmt` names, but not the local that it writes whole."""
-    named = [index for part in st.operands_of(stmt) for index in _read_locals(part)]
-    if isinstance(stmt, (st.Assign, st.Call)):
-        dest = stmt.place if isinstance(stmt, st.Assign) else stmt.dest
-        if not isinstance(dest, p.Local):
-            named.extend(_read_locals(dest))
-    elif isinstance(stmt, st.Drop):
-        named.extend(_read_locals(stmt.place))
-    elif isinstance(stmt, st.BeginBorrow):
-        named.extend(index for loan in stmt.loans for index in _read_locals(loan))
-    elif isinstance(stmt, st.DropIfSet):
-        named.extend((*_read_locals(stmt.place), stmt.flag.index))
-    return named
+    return [index for part in row_of(NAMES, stmt, "names")(stmt)
+            for index in _read_locals(part)]
 
 
-def _written(stmt: st.SlirStatement) -> list[int]:
-    """The local that `stmt` writes whole, or whose storage it starts or ends."""
-    if isinstance(stmt, (st.StorageLive, st.StorageDead)):
-        return [stmt.local.index]
-    if isinstance(stmt, (st.Assign, st.Call)):
-        dest = stmt.place if isinstance(stmt, st.Assign) else stmt.dest
-        if isinstance(dest, p.Local):
-            return [dest.id.index]
-    return []
+def _named_by_a_write(stmt: st.Assign | st.Call) -> tuple[p.Operand | p.Place, ...]:
+    written = st.written_place(stmt)
+    if written is None or isinstance(written, p.Local):
+        return st.operands_of(stmt)
+    return (*st.operands_of(stmt), written)
 
 
-def _named_by(term: tm.SlirTerminator) -> list[int]:
-    if isinstance(term, tm.SwitchInt):
-        return list(_read_locals(term.operand))
-    if isinstance(term, tm.Trap):
-        return [index for arg in term.args for index in _read_locals(arg)]
-    return []
+#: The row of each statement class in `_named`: the operands and the places that it names.
+NAMES: Mapping[type, Callable[..., Iterable[p.Operand | p.Place]]] = {
+    st.Assign: _named_by_a_write, st.Call: _named_by_a_write,
+    st.Drop: lambda stmt: (stmt.place,),
+    st.DropIfSet: lambda stmt: (stmt.place, p.Local(stmt.flag)),
+    st.BeginBorrow: lambda stmt: stmt.loans, st.StorageLive: nothing, st.StorageDead: nothing,
+}
 
 
 def overlaps(one: p.Place, other: p.Place) -> bool:

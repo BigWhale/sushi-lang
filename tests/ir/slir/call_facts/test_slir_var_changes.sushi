@@ -1,0 +1,35 @@
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "3 true Marvin 42\n"
+# EXPECT_DUMP_SLIR: test_slir_var_changes.slir
+#
+# A call names each `var` whose storage its callee changes, also through a second call: a
+# rebind of a `string` frees it. `reverse` keeps the storage, so the call names no change of
+# `guide.pages`. A user operator whose `eq` changes a `var` names it too.
+
+struct Guide:
+    string author
+    i32[3] pages
+
+struct Key:
+    i32 id
+
+var Guide guide = Guide("Ford", [1, 2, 3])
+var string asked = "nothing"
+
+extend Key with Eq:
+    fn eq(Self other) bool:
+        asked := "42"
+        return self.id == other.id
+
+fn turn() ~:
+    guide.pages.reverse()
+
+fn rename() ~:
+    guide.author := "Marvin"
+    turn()
+
+fn main() i32:
+    rename()
+    let bool same = Key(42) == Key(42)
+    println("{guide.pages[0]} {same} {guide.author} {asked}")
+    return 0

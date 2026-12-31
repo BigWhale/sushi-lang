@@ -1,0 +1,23 @@
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "42\n"
+# EXPECT_NO_LEAKS
+# EXPECT_DUMP_SLIR: test_slir_destroys_receiver.slir
+#
+# A `destroy` method that the program declares ends its receiver when that is a whole local:
+# the call says `destroys receiver`. A method with another name does not.
+
+struct Cell:
+    Own@(i32) held
+
+extend Cell destroy(poke self) ~:
+    self.held.destroy()
+
+extend Cell value(peek self) i32:
+    return self.held.get()
+
+fn main() i32:
+    let Cell cell = Cell(Own.alloc(41))
+    cell.destroy()
+    cell := Cell(Own.alloc(42))
+    println("{cell.value()}")
+    return 0

@@ -18,7 +18,7 @@ reads its value, and `x.destroy()` destroys the local `x`.
 An `if` checks each block from the state before it, and the paths that reach the code
 after it join. A `match` reads its scrutinee (`match nom r:` takes it), each arm declares
 its bare binders, and its arms join as the blocks of an `if` do. A `while` loop checks its
-condition and then its body in each of two rounds (`check_loop_body`): the paths of a
+condition and then its body in each round (`check_loop_body`): the paths of a
 `continue` and of the end of the body go round the back edge, and the paths of a `break`
 leave the loop. A counted loop reads the bounds of its range once, and declares its binder
 as a read-only view before its body. A direct walk has its own arm (`walks.py`). A loop over
@@ -43,7 +43,7 @@ from sushi_lang.semantics.shir.ownership_check import views_a_taken_iterator
 from sushi_lang.semantics.shir.paths import reached_statements, terminates
 from sushi_lang.semantics.shir.tuple_scrutinee import (
     Part, in_place_parts, leaf_items, leaves, whole_binders)
-from sushi_lang.semantics.typesys import ReferenceType
+from sushi_lang.semantics.typesys import FunctionType, ReferenceType, Type
 
 from . import arms, frame_storage
 from .bindings import (
@@ -55,7 +55,7 @@ from .borrowed_returns import check_borrowed_return, reject_view_of_temporary
 from .borrows import clear_borrows
 from .consume import (
     bind, binds_a_bare_literal_string, consume, consume_named, decide, reject_part_of_temporary,
-    settle_function_value, settle_rebound_function_value, source_provenance)
+    rebound_type, settle_function_value, source_provenance)
 from .diagnostics import emit_consume_of_borrow, emit_owned_store, spelled
 from .flow import FlowFacts, LoopFrame, restore_flow, snapshot_flow
 from .iterators import adds_owned_storage, is_lent_name
@@ -142,20 +142,23 @@ def _check_rebind(checker: 'BorrowChecker', node: s.Assign, local: LocalId) -> N
     else:
         consume(checker, node.value)
         _reject_owned_store(checker, node.target, node.loc, node.value, offered)
-    state = _holds_a_new_value(checker, local)
-    if state is not None:
-        settle_rebound_function_value(checker, state, node.value)
-        if not isinstance(state.var_type, ReferenceType):
-            frame_storage.note_value(checker, state, node.value)
+    _holds_a_new_value(checker, local, node.value, rebound_type(checker, local, node.value))
 
 
-def _holds_a_new_value(checker: 'BorrowChecker', local: LocalId) -> Optional[BorrowState]:
+def _holds_a_new_value(checker: 'BorrowChecker', local: LocalId, value: e.ShirExpr,
+                       new_type: Optional[Type]) -> None:
     """A rebind of the whole local, in an assignment or in a destructure, gives it a new value:
-    no path to here holds it taken (`BorrowState.taken`). The state of the local."""
+    no path to here holds it taken (`BorrowState.taken`), and each fact about the old value
+    goes. `value` is the new value, or the deepest written value that holds it
+    (`_written_part`). `new_type` is its `rebound_type`, read before the statement writes a
+    local."""
     state = checker.borrow_state.get(local)
-    if state is not None:
-        state.taken = False
-    return state
+    if state is None:
+        return
+    state.taken = False
+    state.var_type = new_type
+    if not isinstance(state.var_type, ReferenceType):
+        frame_storage.note_value(checker, state, value)
 
 
 def _reject_owned_store(checker: 'BorrowChecker', target: e.LocalRef, span: Optional[Span],
@@ -268,11 +271,13 @@ def check_destructure(checker: 'BorrowChecker', node: s.Destructure) -> None:
     A borrowed value in the `let` form makes each binder a borrowed view of its element,
     which freezes the owners of the value while it lives; a binder of an owning element has
     a borrow region. A `let` declares each binder as a local of its own, at any nesting
-    level. A rebind form then rebinds each place from left to right, through the gates of
-    a rebind of a local or of a write of a field, at the span of the place; from a borrowed
-    value, each place of an owning element is the consuming use of a borrow (CE2411). A
-    `let` of the parts of a temporary string is CE2437 (`reject_part_of_temporary`), and of
-    the answer of a borrowed return over a temporary CE2444 (`reject_view_of_temporary`).
+    level; a binder of a function type reads what its part holds, as a plain `let` does
+    (`settle_function_value`). A rebind form then rebinds each place from left to right,
+    through the gates of a rebind of a local or of a write of a field, at the span of the
+    place; from a borrowed value, each place of an owning element is the consuming use of a
+    borrow (CE2411). A `let` of the parts of a temporary string is CE2437
+    (`reject_part_of_temporary`), and of the answer of a borrowed return over a temporary
+    CE2444 (`reject_view_of_temporary`).
     """
     offered = checker.err.errors
     arms.check(checker, node.value)
@@ -291,9 +296,13 @@ def check_destructure(checker: 'BorrowChecker', node: s.Destructure) -> None:
         decide(checker, node.value, Provenance.BORROWED, TypeClass.MOVE)
     else:
         consume(checker, node.value)
+    new_types = {path: rebound_type(checker, target.target.local, _written_part(node.value, path))
+                 for path, target in targets
+                 if isinstance(target, s.Place) and isinstance(target.target, e.LocalRef)}
     for path, target in targets:
         if isinstance(target, s.Place):
-            _rebind_place(checker, target.target)
+            _rebind_place(checker, target.target, _written_part(node.value, path),
+                          new_types.get(path))
             if borrowed:
                 _reject_take_of_a_part(checker, node, path, target.target)
             if isinstance(target.target, e.LocalRef):
@@ -312,6 +321,8 @@ def check_destructure(checker: 'BorrowChecker', node: s.Destructure) -> None:
                                for held in loans_of(checker, node.value)))
             if checker.types.type_class(state.var_type) is TypeClass.MOVE:
                 keep_view(checker, state)
+        else:
+            settle_function_value(checker, state, _written_part(node.value, path))
     clear_borrows(checker)
 
 
@@ -369,10 +380,11 @@ def _declare_binder(checker: 'BorrowChecker', local: LocalId) -> BorrowState:
     return state
 
 
-def _rebind_place(checker: 'BorrowChecker', place: e.ShirExpr) -> None:
-    """A place of a rebind form takes its element: a local is rebound, and a field and an
-    element are written. A place of no other kind is an internal error of typecheck
-    first."""
+def _rebind_place(checker: 'BorrowChecker', place: e.ShirExpr, part: e.ShirExpr,
+                  new_type: Optional[Type]) -> None:
+    """A place of a rebind form takes its element: a local is rebound to `part`
+    (`_holds_a_new_value`), and a field and an element are written. A place of no other kind
+    is an internal error of typecheck first."""
     if isinstance(place, (e.Field, e.Index)):
         _reject_readonly_place_write(checker, place, place.loc)
         arms.check(checker, place)
@@ -382,7 +394,7 @@ def _rebind_place(checker: 'BorrowChecker', place: e.ShirExpr) -> None:
     if not isinstance(place, e.LocalRef):
         arms.unhandled(checker, place)
     _reject_readonly_rebind(checker, place, place.loc, None)
-    _holds_a_new_value(checker, place.local)
+    _holds_a_new_value(checker, place.local, part, new_type)
 
 
 def check_return(checker: 'BorrowChecker', node: s.Return) -> None:
@@ -656,10 +668,11 @@ def check_loop_body(checker: 'BorrowChecker', body: ShirBlock,
     """Check a loop body to a fixed point, so that the back edge is honoured.
 
     The discovery rounds find the facts that come round the back edge: they report no
-    error and write no row. One discovery round is enough for the facts
-    that only grow. `owns_no_heap` only shrinks, and a binding that loses it at the back
-    edge makes a move in the next round, so discovery runs again until `owns_no_heap`
-    holds (#1479). The reporting round starts from the entry joined with the back edges,
+    error and write no row. Discovery runs again while a round takes a local out of one of
+    two sets that decide a move: `owns_no_heap` (#1479), and the locals of a function type
+    that hold no environment (`_without_environment`, #1669). In each of them one round can
+    give the next one a new move. No round puts a local of the entry back into a set, so
+    discovery ends. The reporting round starts from the entry joined with the back edges,
     and reports. The code after the loop sees the fixed point
     (the condition is false) joined with each `break` path of the reporting round (#993).
     `head` is the condition of a `while` loop: it is the first step of each round, and the
@@ -674,16 +687,17 @@ def check_loop_body(checker: 'BorrowChecker', body: ShirBlock,
     checker.err.suppressed = True
     checker.discovery_rounds += 1
     try:
-        start = entry
+        start, plain = entry, _without_environment(checker)
         while True:
             restore_flow(checker, start)
             if head is not None:
                 head()
             first_back, _first_breaks = _check_round(checker, body, per_round, leaves_to_outer)
             fixed_point = start if first_back is None else start | first_back
-            if fixed_point.owns_no_heap == start.owns_no_heap:
+            still_plain = plain & _without_environment(checker)
+            if fixed_point.owns_no_heap == start.owns_no_heap and still_plain == plain:
                 break
-            start = fixed_point
+            start, plain = fixed_point, still_plain
     finally:
         checker.discovery_rounds -= 1
         checker.err.suppressed = suppressed
@@ -694,6 +708,13 @@ def check_loop_body(checker: 'BorrowChecker', body: ShirBlock,
         leaves = snapshot_flow(checker)
     _back, breaks = _check_round(checker, body, per_round, leaves_to_outer, outer)
     restore_flow(checker, leaves if breaks is None else leaves | breaks)
+
+
+def _without_environment(checker: 'BorrowChecker') -> frozenset[Owner]:
+    """The locals of a function type that hold no environment on any path so far."""
+    return frozenset(owner for owner, state in checker.borrow_state.items()
+                     if isinstance(state.var_type, FunctionType)
+                     and state.var_type.captures == ())
 
 
 def _check_round(checker: 'BorrowChecker', body: ShirBlock,

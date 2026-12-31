@@ -1691,19 +1691,21 @@ reference binding adds the WRITE path -- a store through it reaches the owner.
 
 6. **A loop body is checked in rounds, and `break` / `continue` end a path**
 
-`check_loop_body` (`passes/borrow/statements.py`) checks the body of a `while` loop in two
-rounds. The condition runs before the body on every iteration, so it is the first step of
-each round (#1271): a fact that the condition changes comes round the back edge as a fact
-that the body changes does.
+`check_loop_body` (`passes/borrow/statements.py`) checks the body of a loop in one or
+more discovery rounds and one reporting round. The condition of a `while` runs before the body
+on every iteration, so it is the first step of each round (#1271): a fact that the condition
+changes comes round the back edge as a fact that the body changes does.
 
 - `entry`: the facts before the loop.
-- Round 1 is a discovery round: it reports no error and writes no row of `OwnershipResults`
+- A discovery round reports no error and writes no row of `OwnershipResults`
   (`discovery_rounds`).
-- `fixed_point`: `entry` joined with the facts that reach the back edge after round 1 -- the end
-  of the body and every `continue`. Round 2, the reporting round, starts here, so a fact of one
-  round is seen by the next.
-- The exit: the facts after the condition of round 2 (the condition is false) joined with every
-  `break` path of round 2. This is the state after the loop.
+- `fixed_point`: `entry` joined with the facts that reach the back edge after a discovery round
+  -- the end of the body and every `continue`. Discovery runs again from here while a round takes
+  a local out of `owns_no_heap`, or gives a local of a function type a value that can hold an
+  environment (#1669). A local goes only one time out of each set, so this ends. The reporting
+  round starts from the last `fixed_point`.
+- The exit: the facts after the condition of the reporting round (the condition is false) joined
+  with every `break` path of that round. This is the state after the loop.
 
 A `break` or a `continue` ends its path for the joins of an `if` inside the body
 (`terminates(..., leaves_round=True)`, the one path predicate of SHIR, `semantics/shir/paths.py`).

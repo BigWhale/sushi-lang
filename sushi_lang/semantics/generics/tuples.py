@@ -52,9 +52,11 @@ def intern_tuple(struct_table: Any, enum_table: Any, elements: Iterable[Type]) -
     """Intern the tuple of `elements` in `struct_table`, or answer the one already there.
 
     `enum_table` resolves an enum element and carries the compilation's derived-method
-    table. An abstract tuple, whose elements still name a template's type parameter, is
-    handed back and kept OUT of the table, as `intern_wrapper_enum` keeps an abstract
-    `Result` out; so is a tuple whose element names an instance not built yet.
+    table. The type holds for each value of the tuple, so an element of a function type can
+    hold an environment (`as_type_argument`). An abstract tuple, whose elements still name a
+    template's type parameter, is handed back and kept OUT of the table, as
+    `intern_wrapper_enum` keeps an abstract `Result` out; so is a tuple whose element names
+    an instance not built yet.
     """
     from sushi_lang.semantics.generics.results import names_an_unbuilt_instance
     from sushi_lang.semantics.passes.derive import derive_for_struct
@@ -64,9 +66,10 @@ def intern_tuple(struct_table: Any, enum_table: Any, elements: Iterable[Type]) -
     structs = struct_table.by_name if struct_table is not None else {}
     enums = enum_table.by_name if enum_table is not None else {}
     from sushi_lang.semantics.generics.iterators import settle_in_tables
+    from sushi_lang.semantics.generics.unify import as_type_argument
     resolved = tuple(
-        settle_in_tables(resolve_type_recursively(
-            intern_tuples_in(t, struct_table, enum_table), structs, enums), enum_table)
+        as_type_argument(settle_in_tables(resolve_type_recursively(
+            intern_tuples_in(t, struct_table, enum_table), structs, enums), enum_table))
         for t in elements)
     name = interned_name(TUPLE_BASE, resolved)
 

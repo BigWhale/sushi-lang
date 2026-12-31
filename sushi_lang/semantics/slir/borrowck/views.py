@@ -31,7 +31,8 @@ from sushi_lang.semantics.slir.borrowck.touches import (
 from sushi_lang.semantics.slir.function import SlirBlock, SlirFunction
 from sushi_lang.semantics.slir.ids import BlockId, LocalId
 from sushi_lang.semantics.slir.rows import nothing, row_of
-from sushi_lang.semantics.slir.verify_flow import overlaps, successors
+from sushi_lang.semantics.slir.terminators import successors
+from sushi_lang.semantics.slir.verify_flow import overlaps
 
 #: The code of a change of an owner while a view of it is live.
 CHANGED_WHILE_VIEWED = "CE2412"

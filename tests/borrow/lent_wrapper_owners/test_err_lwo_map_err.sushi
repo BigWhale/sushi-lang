@@ -1,0 +1,33 @@
+# `map_err` moves a lent iterator from one `Result` into the other: the answer walks the same
+# text (#1673).
+# EXPECT_ERROR_CODES_EXACT: CE2412, CE2412
+use <collections/iter>
+
+fn view(peek string s) peek Iterator@(peek string) | StdError:
+    return Result.Ok(s.split_whitespace())
+
+fn show(nom Iterator@(peek string) it) ~:
+    foreach(w in it):
+        println(w)
+
+fn answer() ~:
+    let string text = "alpha beta".concat("")
+    match view(peek text).map_err(|nom StdError e| e):
+        Result.Ok(nom j) ->
+            text := "gamma".concat("")
+            show(nom j)
+        Result.Err(_) -> println("none")
+
+fn cloned() ~:
+    let string text = "alpha beta".concat("")
+    let Result@(Iterator@(peek string), StdError) r = view(peek text)
+    match r.clone().map_err(|nom StdError e| e):
+        Result.Ok(nom j) ->
+            text := "gamma".concat("")
+            show(nom j)
+        Result.Err(_) -> println("none")
+
+fn main() i32:
+    answer()
+    cloned()
+    return 0

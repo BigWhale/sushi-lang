@@ -1,0 +1,20 @@
+# The environment goes through two names before it reaches `f`.
+# EXPECT_STDOUT_EXACT: "0\n1\n2\n51\n52\n"
+# EXPECT_NO_LEAKS: true
+fn plain(i32 a) i32:
+    return a
+
+fn pick(string k) fn(i32) -> i32:
+    let string h = k.clone()
+    return |i32 x| x + (h.len() as i32)
+
+fn main() i32:
+    let string k = "abcdefghijklmnop".repeat(3)
+    let fn(i32) -> i32 f = plain
+    let fn(i32) -> i32 a = plain
+    let fn(i32) -> i32 b = plain
+    foreach(i in 0..5):
+        let fn(i32) -> i32 g = f
+        println(g(i))
+        (f, a, b) := (a, b, pick(k))
+    return 0

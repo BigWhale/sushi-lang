@@ -58,7 +58,7 @@ from sushi_lang.semantics.generics.extension_targets import called_as, copy_name
 from sushi_lang.semantics.ownership import Ownership
 from sushi_lang.semantics.param_modes import Convention
 from sushi_lang.semantics.places import NAMED_PLACES, Step, walk_place
-from sushi_lang.semantics.generics.iterators import answers_an_iterator
+from sushi_lang.semantics.generics.iterators import answers_an_iterator, holds_an_iterator
 from sushi_lang.semantics.overflow_mode import OverflowMode
 from sushi_lang.semantics.shir import dispatch
 from sushi_lang.semantics.shir import exprs as e
@@ -113,7 +113,7 @@ from sushi_lang.semantics.slir.verify import SlirVerifier
 from sushi_lang.semantics.generics.types import TypeParameter
 from sushi_lang.semantics.passes.var_changes import VarChangeSummary
 from sushi_lang.semantics.typesys import (
-    BorrowMode, BuiltinType, IteratorType, ReferenceType, Type, UnknownType, deref_type,
+    BorrowMode, BuiltinType, ReferenceType, Type, UnknownType, deref_type,
     owns_resource)
 from sushi_lang.semantics.unit_symbols import declaring_unit
 
@@ -671,22 +671,23 @@ class Lowering:
         if isinstance(value, ViewValue):
             self.emit(self.placement.begin_region(ident, value.owners, span))
         else:
-            self.emit(self.placement.begin_region(ident, self._lent_owners(value), span))
+            self.emit(self.placement.begin_region(ident, self.lent_owners(value), span))
         self.write(p.Local(ident), value, span)
         return ident
 
-    def _lent_owners(self, value: Value) -> list[p.Place]:
+    def lent_owners(self, value: Value) -> list[p.Place]:
         """The owners of the container of a lent producer, and of the delimiter that a lent
         `split` reads on each step: its temporary reads their storage after the statement
         goes on, so it has a region over them. The clone of a lent
-        iterator walks the same storage: its region is over the owners of the iterator. A
+        iterator, or of a `Result` or a `Maybe` that holds one, walks the same storage: its
+        region is over the owners of the iterator. A
         call that answers a lent iterator names the owners that it walks (`lent_owners`). An
         adapter, and a move into a temporary, walk the owners of each iterator that they
         move."""
-        if (isinstance(value, r.Clone) and isinstance(value.operand, p.Copy)
-                and isinstance(value.operand.place, p.Local)
-                and isinstance(self.locals[value.operand.place.id.index].ty, IteratorType)):
-            return self.owners_of_a_lent(value.operand.place.id)
+        if isinstance(value, r.Clone) and isinstance(value.operand, p.Copy):
+            root = p.root_of(value.operand.place)
+            holds = isinstance(root, p.Local) and holds_an_iterator(self.locals[root.id.index].ty)
+            return self.taken_owners(root) if holds else []
         if isinstance(value, CallValue):
             return list(value.lent_owners)
         if isinstance(value, r.Use) and isinstance(value.operand, p.Move):

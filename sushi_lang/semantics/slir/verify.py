@@ -30,7 +30,8 @@ other than a `string` into an `Owned` argument, and a registered `RExxxx` for a 
 one operand of the type that each printf conversion of its text takes. The type of a place
 also gives its root local, so a `Move` of a projection is a `Move` of its root.
 
-Then `verify_regions.py` checks the view locals and the address locals, and the dataflow of
+Then `verify_regions.py` checks the view locals and the address locals, `verify_loans.py`
+that each view has a loan of its owner, and the dataflow of
 `verify_flow.py` refuses a second owner by a copy and checks the moves and the drops of
 each local on each path. A view local
 owns nothing, so the rule of the drops does not read it. The checks of a call are in
@@ -75,10 +76,12 @@ from sushi_lang.semantics.slir.verify_calls import (
 from sushi_lang.semantics.slir.verify_arrays import (
     array_value, char_range_target, length_or_slice, part_drop,
 )
-from sushi_lang.semantics.slir.verify_flow import Flow, successors
+from sushi_lang.semantics.slir.terminators import successors
+from sushi_lang.semantics.slir.verify_flow import Flow
 from sushi_lang.semantics.slir.verify_globals import drops_a_global, global_drops
 from sushi_lang.semantics.slir.verify_quarantine import check_ptr_quarantine, is_public_function
 from sushi_lang.semantics.slir.borrowck.touches import touches
+from sushi_lang.semantics.slir.verify_loans import check_loans
 from sushi_lang.semantics.slir.verify_regions import check_regions
 from sushi_lang.semantics.slir.verify_values import (
     capture_places, closure_value, copies_with_no_transfer, iterator_value, stack_iterators)
@@ -145,6 +148,7 @@ def verify_function(function: SlirFunction, *, drops: frozenset[str],
     capture_places(check, function)
     stack_iterators(check, function)
     check_regions(check, function)
+    check_loans(check)
     Flow(check).run()
 
 

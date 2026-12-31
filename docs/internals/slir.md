@@ -210,18 +210,18 @@ not unwind, so a call needs no unwind edge and `Call` is a statement.
 | Class | Fields | Meaning |
 |---|---|---|
 | `Assign` | `place`, `rvalue`, `span`, `origin` | Write an rvalue into a place. |
-| `Call` | `dest`, `callee`, `args`, `span`, `origin` | Call. `args` is a tuple of `(Operand, Convention)`. The result goes into `dest`. |
+| `Call` | `dest`, `callee`, `args`, `span`, `origin`, `vars_changed`, `destroys_receiver` | Call. `args` is a tuple of `(Operand, Convention)`. The result goes into `dest`. `vars_changed` holds the place of each unit `var` whose storage the callee can change, with whether the change frees there (a `Binary` of a user operator has the same field). `destroys_receiver` is true for a `destroy` method of the program on a whole local. |
 | `Drop` | `place`, `span`, `origin` | An unconditional drop (RAII). |
 | `DropIfSet` | `place`, `flag`, `span`, `origin` | The drop of a conditionally moved local. `flag` is a `bool` local. |
 | `BeginBorrow` | `id`, `loans`, `mode`, `view`, `span`, `spine` | The begin of the borrow region of the local `view` over the places `loans`. No statement ends it: it is open while a later read of `view` can come. A `spine` region reads the length of its loans only (the length local of a walk). |
+| `StorageLive` | `local`, `span` | The storage of the local begins. |
+| `StorageDead` | `local`, `span` | The storage of the local ends. |
 
 `origin` (`ChangeOrigin`, default None) is the source form of a change (a rebind, a write of
 a place, a method, a `poke` argument, a move, the end of a scope or of a statement, a call
 that changes a `var`). It is for the text of CE2412 only: it takes no part in the identity
 of a statement, and only `borrowck/touches.py` and `borrowck/report.py` read it (gate
 `tests/unit/test_slir_change_origin_is_read_by_the_report.py`).
-| `StorageLive` | `local`, `span` | The storage of the local begins. |
-| `StorageDead` | `local`, `span` | The storage of the local ends. |
 
 `operands_of(statement)` and `call_operands(callee, args)` list what a statement reads.
 
@@ -244,7 +244,7 @@ call is not a terminator.
 | `SwitchInt` | `operand`, `targets`, `otherwise`, `span` | Jump by an integer or a `bool`. `targets` is a tuple of `(int, BlockId)`. `otherwise` is None when no other value can reach the switch. |
 | `Choice` | `targets`, `span` | Jump to one of `targets`, with no condition. The analysis follows each target. Only a check-only function holds it; the emitter refuses it with an internal error. |
 | `Return` | `span` | Return the value in `_0`. |
-| `Trap` | `code`, `args`, `span` | A run-time trap: a registered `RExxxx` code and the values that its text prints. |
+| `Trap` | `code`, `args`, `span`, `moves_reach` | A run-time trap: a registered `RExxxx` code and the values that its text prints. `moves_reach` is the block where the check of a move sees the moves of the trap block, or None. No code goes there. |
 | `Unreachable` | `span` | No path reaches this point. |
 
 ## A template body
@@ -309,10 +309,10 @@ The error is a fault in the compiler, not in the program. The code is registered
 `sushi_lang/internals/errors/internal.py`. The tests are
 `tests/unit/test_slir_verifier.py`, `test_slir_verifier_arrays.py`,
 `test_slir_verifier_globals.py`, `test_slir_verifier_libraries.py`,
-`test_slir_verifier_values.py` and `test_slir_verify_regions.py`.
+`test_slir_verifier_values.py`, `test_slir_verify_regions.py` and `test_slir_verify_loans.py`.
 
 The order of the checks in `verify_function` is: the structure, the `ptr` quarantine (a
-public function only), the capture places, the stack iterators, the regions, and the
+public function only), the capture places, the stack iterators, the regions, the loans, and the
 dataflow. The names of the rules are the constants of `verify_rules.py`.
 
 | Rule | Module | What it refuses |
@@ -352,6 +352,7 @@ dataflow. The names of the rules are the constants of `verify_rules.py`.
 | a written return slot | `verify_flow.py` | A `return` on a path that did not write `_0`. |
 | one drop or move on every path | `verify_flow.py` | An owning local must be dropped or moved one time on each path. The verifier refuses:<br>A drop two times.<br>A drop after a move.<br>A read after a drop.<br>A drop of a local that holds no value.<br>A write or a `StorageDead` while the local holds a value.<br>A `return` while the local holds a value.<br>An `inout` parameter that holds no value at a `return`.<br>A move of a parameter that the function does not own.<br>A drop of a borrowed parameter.<br>A drop flag that does not agree with the state of its local.<br>A take that leaves an owning part with no `Drop`. |
 | a view | `verify_regions.py` (and `verify.py`, `verify_arrays.py`) | A view local that is written by no copy, that drops or moves, or that gives an owning part to an owned argument: a view owns nothing. Which write of a view local is legal is the check of a view (`borrowck/`). |
+| a loan of each view | `verify_loans.py` | A value of a view that a statement reads and that no `BeginBorrow` names an owner of. See [The loan of a view](#the-loan-of-a-view). |
 | an address local | `verify_regions.py` | A `Ref` that does not come before each use, or an address local that moves or drops as a whole. |
 | no ptr at a public signature | `verify_quarantine.py` | A `ptr`, or a type that holds one, in a public signature. |
 
@@ -361,6 +362,39 @@ the verifier and reports CE2412 to the user; a function with a fault goes to no 
 The verifier has no rule of a use after a move either: that is the check of a move
 (`semantics/slir/borrowck/moves.py`), which runs before the check of a view and reports
 CE2405, CE2435 or CE2406.
+
+### The loan of a view
+
+The check of a view reads the loans that the lowering wrote, so a view with no loan is silent
+there. The rule "a loan of each view" (`verify_loans.py`) refuses such a view. A view is:
+
+- a view local (`SlirLocal.view`);
+- an address local (a local that a `Ref` writes);
+- a lent iterator: a local that a lent producer writes, a local with a region that is not a
+  `spine` one, and a local that takes or clones the value of a lent iterator, also in a
+  `Result` or a `Maybe`. A method of a `Result` or a `Maybe` that takes a lent iterator, and
+  whose answer has a type that holds an iterator (`map_err`), gives it back.
+
+The statement that writes the view has SOURCES, one table row for each rvalue class and each
+callee class (`SOURCES`): the place of a `Copy`, a `Slice` or a `Ref`, each part that a lent
+producer reads, each lent iterator that the value takes, each argument that owns of a call
+with a `peek` return, and the receiver of a built-in method. On each path, a `BeginBorrow` of
+the view comes before the write, or between the write and the first read. It names, for each
+source, its root or a root behind a view on the way to its owners. One region serves one
+value: a rebind needs its own.
+
+`NO_OWNER` lists each owner that needs no loan:
+
+| Row | The owner |
+|---|---|
+| constant | A `Static`, or a temporary that only constants write. The storage lives for the whole program. |
+| temporary | A local with no source name, behind a view with no source name, behind a lent iterator, or beside an owner that the region names. No statement can change it while the view lives. A view local with a source name keeps its temporary in a hidden owner local, and its region names that local. |
+| answered iterator | An iterator that a call with no argument that owns answers. It walks a constant, or storage of its own. |
+
+A value with no source needs no loan: the answer of a call with constant or plain arguments
+only, and of a call that takes an iterator with no loan (one that a parameter brings in walks
+storage of the caller). The answer of a step of a walk has no region of its own: the region
+of each binder names the iterator or the map.
 
 ### Stated gaps
 
@@ -373,11 +407,19 @@ the internal error CE0000:
 The verifier does not check the element type of a `List@(T)` index place. It holds no
 table that resolves the argument of the list. The follow-up is issue #1278.
 
+The rule "a loan of each view" has two gaps:
+
+- A call of a function that has an iterator as its answer, and no region, is not judged. SLIR
+  does not say whether the iterator owns its storage.
+- The length local and the cursor of a direct walk are plain integers, so a lost `spine`
+  region is not found.
+
 ### Where to add a rule
 
 `verify.py` is at its limit of 600 lines. Never add a rule to it. Put a rule that checks a
 value or a place in `verify_values.py`, a rule that checks a call in `verify_calls.py`,
-and a rule of a view local or of an address local in `verify_regions.py`. A rule of
+a rule of a view local or of an address local in `verify_regions.py`, and a rule of the
+loans of a view in `verify_loans.py`. A rule of
 the order of a view or of a move is no rule of the verifier: it is the check on SLIR
 (`borrowck/`). Add the name of the rule to
 `verify_rules.py`. Add a test to the test file of the module: `test_slir_verifier_values.py`,
@@ -524,6 +566,11 @@ How to read it:
   `bb2`. Any other value goes to `bb1`.
 - `bb3` is the join. The state of `_2` differs between the two paths, so its drop is
   `DropIfSet(_2, _3)`. `_1` is live on both paths, so its drop is a plain `Drop`.
+- A call ends with the facts that only the checks read, where they are set (this program
+  has none): `destroys receiver`, and `changes [@prog$total, frees @prog$name]` for its
+  `vars_changed`. A user operator prints its `vars_changed` in the same form.
+- Some facts of the checks do not print: the `moves_reach` of a `Trap`, the `walks` and the
+  `capture_names` of a function, the `origin` of a statement and each span.
 - At the exit, the drops run newest first. Each drop comes before the `StorageDead` of
   its local.
 

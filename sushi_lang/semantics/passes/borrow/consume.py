@@ -20,7 +20,7 @@ from sushi_lang.semantics.places import Step, walk_place
 from sushi_lang.semantics.shir import exprs as e
 from sushi_lang.semantics.shir import stmts as s
 from sushi_lang.semantics.shir.body import Initializer
-from sushi_lang.semantics.typesys import BuiltinType, FunctionType, ReferenceType
+from sushi_lang.semantics.typesys import BuiltinType, FunctionType, ReferenceType, Type
 
 from .borrowed_returns import binds_the_answer, reject_view_of_temporary
 from .loans import borrowed_call, clone_copies, is_lent, loans_of, read_walk
@@ -39,6 +39,8 @@ from .state import BorrowState, record_loans
 from .takes import field_take, take
 
 if TYPE_CHECKING:
+    from sushi_lang.semantics.shir.ids import LocalId
+
     from . import BorrowChecker
 
 
@@ -66,18 +68,20 @@ def settle_function_value(checker: 'BorrowChecker', state: BorrowState, value: e
             state.var_type = source.var_type
 
 
-def settle_rebound_function_value(checker: 'BorrowChecker', state: BorrowState,
-                                  value: e.ShirExpr) -> None:
-    """A rebind of a function type that holds no environment. The state is one for all paths:
-    a value that can hold an environment makes the local own, on every path after it, so a
-    `let` of it moves and two values never share one environment. A rebind never takes that
-    answer away."""
+def rebound_type(checker: 'BorrowChecker', local: LocalId, value: e.ShirExpr) -> Optional[Type]:
+    """The type of the state of `local` after a rebind to `value`. The state is one for all
+    paths: a value of a function type that can hold an environment makes the local own, on
+    every path after it, so a `let` of it moves and two values never share one environment. A
+    rebind never takes that answer away. `value` can be a value that holds the new one (the
+    answer of a call in a destructure): the new one can then hold an environment."""
+    state = checker.borrow_state.get(local)
+    if state is None:
+        return None
     if not isinstance(state.var_type, FunctionType) or state.var_type.captures != ():
-        return
-    held = replace(state.var_type, captures=None)
-    settled = BorrowState(name=state.name, var_type=held)
+        return state.var_type
+    settled = BorrowState(name=state.name, var_type=replace(state.var_type, captures=None))
     settle_function_value(checker, settled, value)
-    state.var_type = settled.var_type
+    return settled.var_type
 
 
 def source_provenance(checker: 'BorrowChecker', node: e.ShirExpr) -> Provenance:

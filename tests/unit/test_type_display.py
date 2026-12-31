@@ -118,11 +118,20 @@ def test_display_type_name_passes_through_bracket_free_names():
 
 
 def test_display_type_name_refuses_ambiguous_input():
-    # Unbalanced brackets and function-ish names are returned untouched rather
-    # than corrupted -- the `->` guard was previously unpinned.
+    # A name with unbalanced brackets is returned untouched rather than corrupted.
     assert display_type_name("Weird<i32") == "Weird<i32"
+    assert display_type_name("Weird<fn(i32) -> i32") == "Weird<fn(i32) -> i32"
     assert display_type_name("fn(i32) -> i32") == "fn(i32) -> i32"
-    assert display_type_name("List<fn(i32) -> i32>") == "List<fn(i32) -> i32>"
+
+
+def test_display_type_name_reads_the_arrow_of_a_function_type_as_no_bracket():
+    assert display_type_name("List<fn(i32) -> i32>") == "List@(fn(i32) -> i32)"
+    assert display_type_name("fn(List<i32>) -> i32") == "fn(List@(i32)) -> i32"
+    assert display_type_name("$Tuple<fn(i32) -> i32, i32>") == "(fn(i32) -> i32, i32)"
+    assert (display_type_name("g<$Tuple<fn(i32) -> i32, i32>, R>")
+            == "g@((fn(i32) -> i32, i32), R)")
+    assert (display_type_name("$Tuple<i32, fn($Tuple<u8, bool>) -> List<i32>>")
+            == "(i32, fn((u8, bool)) -> List@(i32))")
 
 
 def test_display_type_name_reads_a_tuple_that_holds_a_generic_type():
@@ -134,3 +143,8 @@ def test_display_type_name_reads_a_tuple_that_holds_a_generic_type():
 
 def test_display_type_name_keeps_a_tuple_with_no_closing_bracket():
     assert display_type_name("$Tuple<i32") == "$Tuple<i32"
+
+
+def test_display_type_name_ends_for_a_tuple_name_with_no_opening():
+    assert display_type_name("$Tuple") == "$Tuple"
+    assert display_type_name("$TupleX<i32>") == "$TupleX@(i32)"

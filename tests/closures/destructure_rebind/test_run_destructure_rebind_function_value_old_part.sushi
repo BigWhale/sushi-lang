@@ -1,0 +1,21 @@
+# The right side is read before the first place is written: `a` takes the old value of `b`,
+# which has no environment, so `a` stays a copy.
+# EXPECT_STDOUT_EXACT: "1\n2\n49\n"
+# EXPECT_NO_LEAKS: true
+fn plain(i32 a) i32:
+    return a
+
+fn pick(string k) fn(i32) -> i32:
+    let string h = k.clone()
+    return |i32 x| x + (h.len() as i32)
+
+fn main() i32:
+    let string k = "abcdefghijklmnop".repeat(3)
+    let fn(i32) -> i32 a = plain
+    let fn(i32) -> i32 b = plain
+    (b, a) := (pick(k), b)
+    let fn(i32) -> i32 g = a
+    println(g(1))
+    println(a(2))
+    println(b(1))
+    return 0

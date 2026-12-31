@@ -5,11 +5,12 @@ A call is not a terminator (ruling R3). Every terminator carries a span (G9).
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Optional, TypeAlias
+from typing import Callable, Iterable, Mapping, Optional, TypeAlias
 
 from sushi_lang.internals.report import Span
 from sushi_lang.semantics.slir.ids import BlockId
 from sushi_lang.semantics.slir.places import Operand
+from sushi_lang.semantics.slir.rows import nothing, row_of
 
 
 @dataclass(frozen=True, slots=True)
@@ -59,3 +60,22 @@ class Unreachable:
 
 
 SlirTerminator: TypeAlias = Goto | SwitchInt | Choice | Return | Trap | Unreachable
+
+
+def successors(term: SlirTerminator) -> list[BlockId]:
+    """The blocks that `term` can go to, in order."""
+    return list(row_of(SUCCESSORS, term, "successors")(term))
+
+
+def _of_switch(term: SwitchInt) -> list[BlockId]:
+    targets = [target for _, target in term.targets]
+    return targets if term.otherwise is None else [*targets, term.otherwise]
+
+
+#: The row of each terminator class in `successors`. The `moves_reach` of a `Trap` is no
+#: successor: only the check of a move reads it.
+SUCCESSORS: Mapping[type, Callable[..., Iterable[BlockId]]] = {
+    Goto: lambda term: (term.target,), SwitchInt: _of_switch,
+    Choice: lambda term: term.targets,
+    Return: nothing, Trap: nothing, Unreachable: nothing,
+}

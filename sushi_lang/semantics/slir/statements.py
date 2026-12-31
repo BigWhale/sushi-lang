@@ -18,7 +18,7 @@ from sushi_lang.semantics.param_modes import Convention
 from sushi_lang.semantics.shir.callee import BuiltinMethod, Intrinsic
 from sushi_lang.semantics.slir.ids import BorrowId, LocalId
 from sushi_lang.semantics.slir.places import Operand, Place
-from sushi_lang.semantics.slir.rows import nothing, row_of
+from sushi_lang.semantics.slir.rows import none, nothing, row_of
 from sushi_lang.semantics.slir.rvalues import Rvalue
 from sushi_lang.semantics.slir.rvalues import operands_of as rvalue_operands
 from sushi_lang.semantics.typesys import BorrowMode, Type
@@ -158,6 +158,19 @@ OPERANDS: Mapping[type, Callable[..., tuple[Operand | Place, ...]]] = {
     Call: lambda stmt: call_operands(stmt.callee, stmt.args),
     Drop: nothing, DropIfSet: nothing, BeginBorrow: nothing, StorageLive: nothing,
     StorageDead: nothing,
+}
+
+
+def written_place(stmt: SlirStatement) -> Optional[Place]:
+    """The place that `stmt` writes a value into: the place of an `Assign` or the
+    destination of a `Call`. Any other statement writes none."""
+    return row_of(WRITES, stmt, "written_place")(stmt)
+
+
+#: The row of each statement class in `written_place`.
+WRITES: Mapping[type, Callable[..., Optional[Place]]] = {
+    Assign: lambda stmt: stmt.place, Call: lambda stmt: stmt.dest,
+    Drop: none, DropIfSet: none, BeginBorrow: none, StorageLive: none, StorageDead: none,
 }
 
 

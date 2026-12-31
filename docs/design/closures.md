@@ -279,6 +279,17 @@ for the captured variable's provenance and type class, not a closures-specific r
   (`let fn(i32) -> i32 g = s.handler`) are non-owning **borrows** (the container/struct stays the sole owner,
   mirroring `Own@(T).get()`); a closure stored in a struct field is freed by the struct's cleanup.
   No leak, no double-free (validated with `leaks --atExit`).
+- **A destructure has the same rule.** A place of `(f, n) := v` and a binder of `let (f, n) = v`
+  read what their part holds. A part of a tuple literal is known: a named function, a lambda
+  with no capture and a local that holds one have no environment, so the name stays a copy. Any
+  other part (a part of a call answer) can hold an environment, so a `let` of the name moves.
+  The tuple type itself never says that a part holds no environment, because one type holds
+  for each value of the tuple. So a whole tuple with a function element always moves, and a
+  binder of a function element in a `match` of a tuple literal can hold an environment, also
+  when the element is a named function.
+- **A loop reads this fact to a fixed point.** A name that takes an environment in one round can
+  hand it to a second name in the next round, so the borrow pass repeats its discovery rounds
+  while a name gets one (`check_loop_body`, `passes/borrow/statements.py`).
 - **Compatibility stays invariant and capture-agnostic.** `fn(i32)->i32` matches a plain fn and a
   closure alike (the capture descriptor is metadata, excluded from type identity). Mismatch is
   **[CE2002](../error-catalog.md#ce2002)** on assignment and **[CE2092](../error-catalog.md#ce2092)** on call-through (§9).
