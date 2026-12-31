@@ -178,7 +178,6 @@ All notable changes to Sushi Lang will be documented in this file.
   and the program aborted when the two names freed one environment. The compiler does not see what
   the borrow stores, so the rule is the same when the callee only reads `f`: pass `f` or `peek f`
   to such a callee.
-||||||| c37f33e3d
 - **A deep nest or a long chain of slices compiles faster (#1668).** The check of a view looked
   at each view of the statement for each change in it, so the time grew with the square of the
   count of the views. It now looks only at the views that a change can reach.
