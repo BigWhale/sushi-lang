@@ -85,6 +85,14 @@ class FlowState:
         return tuple(local for local in among if self.of(local) != _UNKNOWN
                      and any(state.of(local) != self.of(local) for state in states))
 
+    def loans_added_by(self, states: Sequence[FlowState]) -> tuple[tuple[LocalId, p.Place], ...]:
+        """Each loan that a path of `states` (a back edge) brings to the region of a view and
+        that the region does not have here (a loop header), with the view."""
+        here = {(region.view, owner) for region in self.regions for owner in region.owners}
+        return tuple(dict.fromkeys(
+            (region.view, owner) for state in states for region in state.regions
+            for owner in region.owners if (region.view, owner) not in here))
+
 
 @dataclass(slots=True)
 class DropPlacement:
@@ -336,6 +344,16 @@ class DropPlacement:
         self._open = [region for region in self._open if region.view != view]
         self._open.append(OpenRegion(view, ident, tuple(owners)))
         return [st.BeginBorrow(ident, tuple(owners), mode, view, span, spine)]
+
+    def add_loan(self, view: LocalId, owner: p.Place) -> None:
+        """At a loop header: a back edge brings a value of `view` that reads `owner`."""
+        at = next((at for at, region in enumerate(self._open) if region.view == view), None)
+        if at is None:
+            er.raise_internal_error("CE0000", detail=f"a back edge brings a loan to the view "
+                                                     f"_{view.index}, which has no region")
+        region = self._open[at]
+        if owner not in region.owners:
+            self._open[at] = replace(region, owners=(*region.owners, owner))
 
     def open_regions(self) -> tuple[OpenRegion, ...]:
         return tuple(self._open)

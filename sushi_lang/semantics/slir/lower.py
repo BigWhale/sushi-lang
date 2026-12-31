@@ -36,8 +36,9 @@ flag write and every `StorageDead`, and joins the state of the locals at a join.
 A local whose state differs between the paths of a join gets a drop flag right after it
 (ir.md 8.10, rule 4), and so does a local whose state at a loop header is not the state
 that a back edge brings. The walk finds such a local only at the join, after the point
-that must make the flag. So a walk records what it finds (`Learned`) and goes on, and the
-body is lowered again with what the walks found, until a walk finds nothing new.
+that must make the flag. In the same way, the region of a view that a loop rebinds has at
+the header the loans of each back edge. So a walk records what it finds (`Learned`) and goes
+on, and the body is lowered again with what the walks found, until a walk finds nothing new.
 
 The symbol, the unit and the return type of the function are facts of its declaration (ir.md
 6.4); the body of an extension method or of a static takes the symbol of the method
@@ -100,7 +101,7 @@ from sushi_lang.semantics.slir.ids import BlockId, LocalId
 from sushi_lang.semantics.slir.lower_control import LoopFrame
 from sushi_lang.semantics.slir.lower_signature import return_type_of, symbol_of
 from sushi_lang.semantics.slir.lower_values import (
-    CallValue, Learned, ShortCircuit, Value, ViewValue, holds, moves_of, root_of_move,
+    BackEdgeLoan, CallValue, Learned, ShortCircuit, Value, ViewValue, holds, moves_of, root_of_move,
     until_stable)
 from sushi_lang.semantics.slir.borrowck.destroys import check_destroys
 from sushi_lang.semantics.slir.borrowck.moves import check_moves, one_error_per_move
@@ -384,6 +385,7 @@ class Lowering:
     holder: Optional[ShirId] = None
     found_flags: set[ShirLocalId] = field(default_factory=set)
     found_unknown: set[tuple[ShirId, ShirLocalId]] = field(default_factory=set)
+    found_loans: set[BackEdgeLoan] = field(default_factory=set)
     takes: dict[p.Place, tuple[p.Field, ...]] = field(default_factory=dict)
     calls: dict[ShirId, bool] = field(default_factory=dict)
     walk_owners: dict[LocalId, p.Place] = field(default_factory=dict)
@@ -472,7 +474,8 @@ class Lowering:
 
     def all_learned(self) -> Learned:
         return Learned(self.learned.flags | self.found_flags,
-                        self.learned.unknown_at | self.found_unknown)
+                        self.learned.unknown_at | self.found_unknown,
+                        self.learned.loans | self.found_loans)
 
     def local_of(self, local: ShirLocalId, span: Span) -> LocalId:
         ident = self.ids.get(local)

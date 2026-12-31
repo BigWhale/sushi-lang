@@ -1,0 +1,18 @@
+# The rebind in a `while` loop gives `v` a view of the owner that the walk of the next round
+# reads and the body changes (#1687).
+# EXPECT_ERROR_CODES_EXACT: CE2412
+struct S:
+    string a
+    string b
+
+fn main() i32:
+    let S s = S("alpha beta".repeat(3), "gamma delta".repeat(3))
+    let string v = s.a[0..]
+    let i32 i = 0
+    while (i < 3):
+        foreach(w in v.split_whitespace()):
+            s.b := "zeta eta theta".repeat(3)
+            println(w)
+        v := s.b[0..]
+        i := i + 1
+    return 0

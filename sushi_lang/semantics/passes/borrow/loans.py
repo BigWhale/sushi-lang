@@ -654,7 +654,11 @@ def note_view(checker: 'BorrowChecker', node: s.Assign, state: 'BorrowState') ->
 
 def keep_view(checker: 'BorrowChecker', state: 'BorrowState') -> None:
     """Keep the view that a binder makes: a binder of a destructure of a borrowed value, a
-    bare binder of an owning payload, or a reference."""
+    bare binder of an owning payload, or a reference. The first walk of a binder in a loop
+    gives its loans. They name each view that the binder reads out of, and SLIR adds the
+    loans that such a view has on each path (`Learned.loans`, `slir/lower_values.py`). The
+    loans of a later round would hold each value that the loop gives the view, also one that
+    no path brings to the binder (#1687)."""
     from .iterators import went_on
     if state.local is None:
         return

@@ -284,7 +284,9 @@ The rules, in short. The full text is in [ir.md 8.10](../design/ir.md#810-drop-p
 3. The state of a local is live, moved or unknown. The `move` rows of `borrow` are the
    only source of a move. A live local gets `Drop`. A moved local gets nothing.
 4. A local whose state differs between the paths of a join gets a `bool` flag. Its drop is
-   `DropIfSet`. The lowering runs again until no walk finds a new flag.
+   `DropIfSet`. The lowering runs again until no walk finds a new flag. It also runs again
+   when a back edge brings a new loan to the region of a view that the loop rebinds: the
+   next walk has that loan at the loop header.
 5. A borrow never drops. An `OWNED` parameter drops in the callee. A `GUARANTEED`
    parameter starts as not owned.
 6. A rebind computes the new value first, then drops the old value, then stores. The same
@@ -382,6 +384,11 @@ with a `peek` return, and the receiver of a built-in method. On each path, a `Be
 the view comes before the write, or between the write and the first read. It names, for each
 source, its root or a root behind a view on the way to its owners. One region serves one
 value: a rebind needs its own.
+
+A source that is a view has the loans of each region that reaches the statement, on each path
+into it. The region of the new view names each of those loans, itself or through a view. So a
+view that a loop makes out of a rebound view has the loans of the entry of the loop and of
+each back edge.
 
 `NO_OWNER` lists each owner that needs no loan:
 

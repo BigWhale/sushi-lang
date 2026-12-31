@@ -245,6 +245,19 @@ def test_a_back_edge_that_brings_another_state_changes_the_header():
     assert header.changed_by([placement.state()], placement.in_scope()) == (_l(1),)
 
 
+def test_a_back_edge_that_brings_a_loan_of_a_view_adds_it_to_the_header():
+    placement = _placement((1, False), (2, True), (3, True))
+    placement.begin_region(_l(1), [p.Local(_l(2))], SPAN)
+    header = placement.state()
+    assert header.loans_added_by([header]) == ()
+    placement.begin_region(_l(1), [p.Local(_l(3))], SPAN)
+    assert header.loans_added_by([placement.state()]) == ((_l(1), p.Local(_l(3))),)
+    placement.restore(header)
+    placement.add_loan(_l(1), p.Local(_l(3)))
+    assert [region.owners for region in placement.open_regions()] == [
+        (p.Local(_l(2)), p.Local(_l(3)))]
+
+
 def _two_arms(move_in_first: bool, move_in_second: bool) -> DropPlacement:
     placement = _placement((1, True))
     placement.flag(_l(1), _l(2))

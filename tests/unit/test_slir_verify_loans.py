@@ -162,6 +162,29 @@ def test_a_view_of_a_view_with_a_loan_of_the_first_owner_passes():
     _refused(chain(), LOAN, declared=DECLARED)
 
 
+def _rebound_in_a_loop(*loans: int) -> SlirFunction:
+    """`_2` views `_1` before a loop and `_4` at the end of each round. `_5` is a view of `_2`
+    in the round, with the loans `loans`."""
+    return _function(
+        [BLANK, STRING, STRING, BLANK, STRING, STRING, BOOL],
+        _block(0, _goto(1), _live(2), _begin(2, 1), COPY),
+        _block(1, _switch(6, 3, 2)),
+        _block(2, _goto(1), _live(5), _begin(5, *loans, region=1), _set(5, r.Use(_copy(2)), BAD),
+               _live(3), _read(3, 5), _dead(3), _dead(5),
+               _set(2, r.Use(_copy(4))), _begin(2, 4, region=2)),
+        _block(3, _ret(), _dead(2), _blank()),
+        views={2, 5}, names={1: "s", 4: "t"},
+        params=((1, GUARANTEED), (4, GUARANTEED), (6, GUARANTEED)))
+
+
+def test_a_view_of_a_view_has_the_loans_of_each_path_into_a_loop_header():
+    """The back edge brings a value of `_2` that reads `_4` (#1687)."""
+    _passes(_rebound_in_a_loop(1, 4), DECLARED)
+    _passes(_rebound_in_a_loop(2), DECLARED)
+    _refused(_rebound_in_a_loop(1), LOAN, declared=DECLARED)
+    _refused(_rebound_in_a_loop(4), LOAN, declared=DECLARED)
+
+
 # -- an address local ---------------------------------------------------------------------
 
 

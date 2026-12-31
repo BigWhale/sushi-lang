@@ -1,0 +1,58 @@
+# The body rebinds `v` to `s.b` and then back to `s.a`, so each value of `v` at the head of the
+# loop reads `s.a`: a change of `s.b` under a walk, a destructure and a `match` of `v` is
+# legal (#1687).
+# EXPECT_NO_LEAKS
+# EXPECT_STDOUT_EXACT: "alpha\nbeta\nzeta\nalpha\nbeta\nzeta\nalpha\nzeta\nalpha\nzeta\none two\n2\none two\n2\n"
+struct S:
+    string a
+    string b
+
+struct R:
+    (string, string)[] a
+    (string, string)[] b
+
+fn row(string one, string two) (string, string)[]:
+    return from([(one.clone(), two.clone()), (two.clone(), one.clone())])
+
+fn of_a_walk() ~:
+    let S s = S("alpha beta".clone(), "gamma".clone())
+    let string v = s.a[0..]
+    foreach(_ in 0..2):
+        foreach(w in v.split_whitespace()):
+            s.b := "zeta".clone()
+            println(w)
+        v := s.b[0..]
+        println(v)
+        v := s.a[0..]
+
+fn of_a_match() ~:
+    let S s = S("alpha beta".clone(), "gamma".clone())
+    let string v = s.a[0..]
+    let i32 i = 0
+    while (i < 2):
+        match v.split_once(" "):
+            Maybe.Some((head, _)) ->
+                s.b := "zeta".clone()
+                println(head)
+            Maybe.None -> println("none")
+        v := s.b[0..]
+        println(v)
+        v := s.a[0..]
+        i := i + 1
+
+fn of_a_destructure() ~:
+    let R r = R(row("one", "two"), row("three", "four"))
+    let (string, string)[] v = r.a[0..]
+    foreach(_ in 0..2):
+        let (x, y) = v[0]
+        r.b := row("five", "six")
+        println("{x} {y}")
+        v := r.b[0..]
+        println(v.len())
+        v := r.a[0..]
+
+fn main() i32:
+    of_a_walk()
+    of_a_match()
+    of_a_destructure()
+    return 0

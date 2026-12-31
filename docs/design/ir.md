@@ -4089,6 +4089,11 @@ locals, and the locals that own nothing, and nothing else:
    records the local and lowers the body again, until a walk finds no new local; a local
    whose state at a loop header differs from the state that a path back brings is
    recorded with the loop, and the next walk starts the header with that state unknown.
+   The open borrow regions have the same rule (#1687): a loan that a path back brings to the
+   region of a view, because the loop rebinds the view (S9), is recorded with the loop
+   (`BackEdgeLoan`), and the next walk starts the header with that loan in the region. So a
+   view that the loop makes out of the rebound view has the owners of each path into the
+   header.
    The lowering reads no answer of `borrow` to find a flag: `DropPlacement.join`
    (`slir/drops.py`) is the one place that decides it, and no later pass changes a `Drop`
    into a `DropIfSet`. A local moved on no path gets `Drop`, a local moved on some paths
@@ -4525,7 +4530,9 @@ The verifier checks:
 - a loan of each view: the check of a view (8.6) reads the loans that the lowering wrote, and
   a view with no loan is silent there. So each value of a view that a statement reads has a
   `BeginBorrow` of the view, before the write or between the write and the first read, that
-  names an owner of each place that the value reads. A view is a view local, an address local
+  names an owner of each place that the value reads. When the value reads a view, the
+  region covers each loan that the view has on each path to the statement, the back edges of
+  a loop included (#1687). A view is a view local, an address local
   or a lent iterator (also in a `Result` or a `Maybe`). `NO_OWNER` of `verify_loans.py` has
   one row, with its reason, for each owner that needs no loan: a constant, a temporary, and
   an iterator that a call with no owner argument answers. The answer of a

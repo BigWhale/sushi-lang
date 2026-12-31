@@ -155,6 +155,10 @@ All notable changes to Sushi Lang will be documented in this file.
 
 ### Fixed
 
+- **A view that a loop rebinds borrows the owner of each value that it can have at the head of
+  the loop (#1687).** With `v := s.b[0..]` at the end of a loop body, a walk or a `match` of `v`
+  in the next round reads `s.b`, so a change of `s.b` under it is CE2412. It compiled, and the
+  walk read freed memory. In a template with an `expand`, it was the internal error CE0149.
 - **A destructure of a function value does not give one environment to two names (#1669).** After
   `(f, n) := (pick(k), 1)` or `(f, n) := both(k)`, a `let` of `f` moves it when the part can hold
   an environment, as after `f := pick(k)`, and a later use of `f` is CE2405. It compiled, and the
