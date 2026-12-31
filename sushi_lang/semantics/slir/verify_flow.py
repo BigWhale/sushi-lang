@@ -250,8 +250,8 @@ class Flow:
         take drops is not disjoint."""
         taken = self.parts.get(local)
         return (taken is not None and all(s == _MOVED for s, _ in configs[local.index])
-                and all(not _within(one, place) and not _within(place, one)
-                        for one in (*taken, *self.dropped_parts.get(local, ()))))
+                and not any(p.overlaps(one, place)
+                            for one in (*taken, *self.dropped_parts.get(local, ()))))
 
     def write(self, configs: _State, place: p.Place, span: Span,
               value: Optional[r.Rvalue]) -> None:
@@ -260,7 +260,7 @@ class Flow:
             root = p.root_of(place)
             if isinstance(root, p.Local) and root.id in self.dropped_parts:
                 self.dropped_parts[root.id] = [part for part in self.dropped_parts[root.id]
-                                               if not _within(place, part)]
+                                               if not p.within(place, part)]
             return
         local = place.id
         self.end_take(local)
@@ -444,22 +444,6 @@ NAMES: Mapping[type, Callable[..., Iterable[p.Operand | p.Place]]] = {
 }
 
 
-def overlaps(one: p.Place, other: p.Place) -> bool:
-    """Do `one` and `other` share storage: is one of them the other or a projection of it?
-    A sibling field is no overlap."""
-    return _within(one, other) or _within(other, one)
-
-
-def _within(outer: p.Place, place: p.Place) -> bool:
-    """Whether `place` is `outer` or a projection of it."""
-    while True:
-        if place == outer:
-            return True
-        if not isinstance(place, (p.Field, p.Index, p.Downcast, p.Deref)):
-            return False
-        place = place.base
-
-
 def _lent_parts(check: Check) -> dict[LocalId, list[p.Place]]:
     """The lent parts of each local that the step of an iterator writes: the item of the
     `Some`, or each lent element of a tuple item (the `peeks` of the iterator)."""
@@ -484,9 +468,9 @@ def _missing_part(check: Check, place: p.Place, ends: list[p.Place],
                   span: Span) -> Optional[p.Place]:
     """The first owning part of `place` that no place of `ends` holds, and that is not
     split into parts that the places of `ends` hold. None when there is no such part."""
-    if any(_within(end, place) for end in ends):
+    if any(p.within(end, place) for end in ends):
         return None
-    inside = [end for end in ends if _within(place, end)]
+    inside = [end for end in ends if p.within(place, end)]
     if not inside:
         ty = check.operand_type(p.Copy(place), span)
         return place if ty is not None and owns_resource(ty, check.drops) else None
@@ -504,7 +488,7 @@ def _parts_of(check: Check, place: p.Place, inside: list[p.Place],
     ty = check.place(place, span).ty
     if isinstance(ty, EnumType):
         variants = [p.Downcast(place, variant.name) for variant in ty.variants]
-        return [part for part in variants if any(_within(part, end) for end in inside)]
+        return [part for part in variants if any(p.within(part, end) for end in inside)]
     if isinstance(place, p.Downcast):
         enum = check.place(place.base, span).ty
         variant = enum.get_variant(place.variant) if isinstance(enum, EnumType) else None

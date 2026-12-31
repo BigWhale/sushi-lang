@@ -59,7 +59,7 @@ if TYPE_CHECKING:
 def places_overlap(one: tuple[str, ...], other: tuple[str, ...]) -> bool:
     """Do two field places under one owner overlap? A field path that is not a prefix of
     the other is a sibling. The one place rule of the pass (`Place.fields`); SLIR has
-    the same rule (`slir.verify_flow.overlaps`)."""
+    the same rule (`slir.places.overlaps`)."""
     shorter = min(len(one), len(other))
     return one[:shorter] == other[:shorter]
 

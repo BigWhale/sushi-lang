@@ -3395,7 +3395,7 @@ line 3 of the borrow rule:
   are those of the `Ref` that reaches it on THE SAME path: the check keeps the facts of each
   path apart (to 16 paths into a block; past that, their union). So in
   `(poke w, v, 1) | (v, poke w, 2)` a write through `w` reaches no loan of `v`. One overlap rule
-  (`verify_flow.overlaps`, with each index read as any slot, because two indexes can name one
+  (`places.overlaps`, with each index read as any slot, because two indexes can name one
   slot) compares the places, so a change of a sibling field reaches no view (ruling R5). A
   write of a plain part under a loan frees and moves nothing, so the view stays. A
   statement that writes the whole view, and a write through the address local of the region

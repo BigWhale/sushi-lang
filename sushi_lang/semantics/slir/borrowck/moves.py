@@ -46,7 +46,6 @@ from sushi_lang.semantics.slir.function import SlirBlock, SlirFunction
 from sushi_lang.semantics.slir.ids import BlockId, LocalId
 from sushi_lang.semantics.slir.rows import none, row_of
 from sushi_lang.semantics.slir.terminators import successors
-from sushi_lang.semantics.slir.verify_flow import overlaps
 
 #: Whether the drop of the value of a place runs a `drop()` that the program declares.
 RunsDrop: TypeAlias = Callable[[p.Place], bool]
@@ -341,7 +340,7 @@ class _Moves:
         part of it, earlier in this block: the parts are disjoint."""
         taken = self.parts.get(local)
         return (taken is not None and _HELD not in held.get(local.index, frozenset({_HELD}))
-                and not any(overlaps(one, place) for one in taken))
+                and not any(p.overlaps(one, place) for one in taken))
 
     def write(self, held: _State, place: p.Place, span: Span, address: bool = False) -> None:
         """A new value in `place`, or the address of a local that takes one (`address`). A
@@ -425,7 +424,7 @@ class _Moves:
             if mark == _HELD:
                 continue
             event = self.events[mark]
-            if event.place is None or not dropped and overlaps(event.place, place):
+            if event.place is None or not dropped and p.overlaps(event.place, place):
                 yield event
 
     def fault(self, event: _Event, local: LocalId, span: Span, how: str,

@@ -43,7 +43,6 @@ from sushi_lang.semantics.slir import places as p
 from sushi_lang.semantics.slir import rvalues as r
 from sushi_lang.semantics.slir import statements as st
 from sushi_lang.semantics.slir.ids import BorrowId, LocalId
-from sushi_lang.semantics.slir.verify_flow import overlaps
 from sushi_lang.semantics.typesys import BorrowMode
 
 _LIVE, _MOVED, _UNKNOWN = "live", "moved", "unknown"
@@ -210,7 +209,7 @@ class DropPlacement:
         """Whether an open region has an owner that overlaps `place`: a write of `place`
         changes that owner, so a new value that reads the view goes into a temporary before
         the store (ir.md 8.10, rule 6)."""
-        return any(overlaps(place, owner) for region in self._open for owner in region.owners)
+        return any(p.overlaps(place, owner) for region in self._open for owner in region.owners)
 
     def holds_own_value(self, local: LocalId) -> bool:
         """Whether `local` holds a value of its own on every path here: a live owning

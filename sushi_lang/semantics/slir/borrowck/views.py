@@ -35,7 +35,6 @@ from sushi_lang.semantics.slir.function import SlirBlock, SlirFunction
 from sushi_lang.semantics.slir.ids import BlockId, LocalId
 from sushi_lang.semantics.slir.rows import nothing, row_of
 from sushi_lang.semantics.slir.terminators import successors
-from sushi_lang.semantics.slir.verify_flow import overlaps
 
 #: The code of a change of an owner while a view of it is live.
 CHANGED_WHILE_VIEWED = "CE2412"
@@ -571,23 +570,13 @@ def _keeps_the_storage(node: st.SlirStatement | tm.SlirTerminator) -> bool:
 
 def _under(place: p.Place, loan: p.Place) -> bool:
     """Whether `place` is a projection of `loan`, and not `loan` itself."""
-    return place != loan and overlaps(place, loan) and not overlaps_within(loan, place)
-
-
-def overlaps_within(outer: p.Place, place: p.Place) -> bool:
-    """Whether `outer` is `place` or a projection of it."""
-    while True:
-        if outer == place:
-            return True
-        if not isinstance(outer, (p.Field, p.Index, p.Downcast, p.Deref)):
-            return False
-        outer = outer.base
+    return place != loan and p.within(loan, place)
 
 
 def same_storage(one: p.Place, other: p.Place) -> bool:
-    """Whether `one` and `other` share storage (`verify_flow.overlaps`), with each index read
+    """Whether `one` and `other` share storage (`places.overlaps`), with each index read
     as any slot, and a `var` known by its symbol."""
-    return overlaps(_blind(one), _blind(other))
+    return p.overlaps(_blind(one), _blind(other))
 
 
 def _blind(place: p.Place) -> p.Place:
