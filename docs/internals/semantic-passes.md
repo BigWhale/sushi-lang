@@ -1627,7 +1627,9 @@ arr.destroy()
 println(arr.len())         # CE2406: use of destroyed variable 'arr'
 ```
 
-[CE2406](../error-catalog.md#ce2406) is the one diagnostic for a use after a destroy. The `borrow` pass does not give
+[CE2406](../error-catalog.md#ce2406) is the one diagnostic for a use after a destroy, of a local or
+of a part of one (`w.o.destroy()`); a `destroy` of a place that the check cannot follow is
+[CE2450](../error-catalog.md#ce2450) ([ownership conventions](../design/ownership-conventions.md), 8.7). The `borrow` pass does not give
 these errors: the check of a move on SLIR (`slir/borrowck/moves.py`, [the IR design](../design/ir.md),
 8.13) reads the flow of the SLIR of the body and gives CE2405, CE2435 or CE2406, for a value of
 every type. It runs on the SLIR of a body, so a body with an error of its own, or a body that the gate
@@ -1798,7 +1800,8 @@ order.
 
 **The checks on SLIR (`slir/borrowck/`, not a pass):**
 - [CE2405](../error-catalog.md#ce2405): cannot borrow moved variable
-- [CE2406](../error-catalog.md#ce2406): use of destroyed variable
+- [CE2406](../error-catalog.md#ce2406): use of destroyed variable, or of a value with a destroyed part
+- [CE2450](../error-catalog.md#ce2450): a `destroy` of an element, of a captured value or of a part of a `var`
 - [CE2412](../error-catalog.md#ce2412): a change of an owner before a later read of a view of it
 
 ---

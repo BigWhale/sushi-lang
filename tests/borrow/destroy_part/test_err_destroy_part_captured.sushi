@@ -1,0 +1,22 @@
+# A lambda keeps what it captures for its next call, so a `destroy` of a captured value, or
+# of a part of one, is refused.
+# EXPECT_ERROR_CODES_EXACT: CE2450, CE2450
+# EXPECT_STDERR_CONTAINS: cannot destroy 'o'
+
+struct Wrap:
+    Own@(i32) o
+
+fn main() i32:
+    let Own@(i32) o = Own.alloc(3)
+    let Wrap w = Wrap(Own.alloc(3))
+    let fn(i32) -> ~ f = |i32 x|:
+        println("{o.get() + x}")
+        o.destroy()
+    f(1)
+    f(1)
+    let fn(i32) -> ~ g = |i32 x|:
+        println("{w.o.get() + x}")
+        w.o.destroy()
+    g(1)
+    g(1)
+    return 0

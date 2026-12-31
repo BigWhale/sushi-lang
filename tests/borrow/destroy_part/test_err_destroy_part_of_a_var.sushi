@@ -1,0 +1,21 @@
+# A part of a unit variable: each function can read it later, so its `destroy` is refused.
+# EXPECT_ERROR_CODES_EXACT: CE2450
+
+var Maybe@(Own@(i32)) kept = Maybe.None()
+
+fn read() ~:
+    match kept:
+        Maybe.Some(o) ->
+            println("{o.get()}")
+        Maybe.None() ->
+            println("none")
+
+fn main() i32:
+    kept := Maybe.Some(Own.alloc(3))
+    match kept:
+        Maybe.Some(poke o) ->
+            o.destroy()
+        Maybe.None() ->
+            println("none")
+    read()
+    return 0

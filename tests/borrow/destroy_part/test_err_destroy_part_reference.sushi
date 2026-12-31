@@ -1,0 +1,18 @@
+# A `let poke` of a field names the field, and a `let poke` of the value in an `Own` names
+# that value.
+# EXPECT_ERROR_CODES_EXACT: CE2406, CE2406
+# EXPECT_STDERR_CONTAINS: use of destroyed variable 'w.o'
+
+struct Wrap:
+    Own@(i32) o
+
+fn main() i32:
+    let Wrap w = Wrap(Own.alloc(42))
+    let poke Own@(i32) r = w.o
+    r.destroy()
+    println("{w.o.get()}")
+    let Own@(Wrap) z = Own.alloc(Wrap(Own.alloc(42)))
+    let poke Wrap v = z.get()
+    v.o.destroy()
+    println("{z.get().o.get()}")
+    return 0

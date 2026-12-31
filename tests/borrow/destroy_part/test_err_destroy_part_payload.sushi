@@ -1,0 +1,21 @@
+# A `poke` binder of a payload names the payload: after a `destroy` of it, a use of the
+# enum is CE2406.
+# EXPECT_ERROR_CODES_EXACT: CE2406
+
+enum E:
+    A(Own@(i32))
+    B()
+
+fn main() i32:
+    let E e = E.A(Own.alloc(1))
+    match e:
+        E.A(poke o) ->
+            o.destroy()
+        E.B() ->
+            println("b")
+    match e:
+        E.A(o) ->
+            println("{o.get()}")
+        E.B() ->
+            println("b")
+    return 0

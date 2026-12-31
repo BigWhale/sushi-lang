@@ -1,0 +1,17 @@
+# A `destroy` of an element of a tuple ends the value of that element, also for a tuple in
+# a struct.
+# EXPECT_ERROR_CODES_EXACT: CE2406, CE2406
+# EXPECT_STDERR_CONTAINS: use of destroyed variable 't.0'
+# EXPECT_STDERR_CONTAINS: use of destroyed variable 'h.t.0'
+
+struct Holder:
+    (Own@(i32), i32) t
+
+fn main() i32:
+    let (Own@(i32), i32) t = (Own.alloc(42), 1)
+    t.0.destroy()
+    println("{t.0.get()}")
+    let Holder h = Holder((Own.alloc(42), 1))
+    h.t.0.destroy()
+    println("{h.t.0.get()}")
+    return 0

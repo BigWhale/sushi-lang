@@ -1,0 +1,21 @@
+# The legal form for an element: remove it from the array, then destroy it. A whole array
+# that is a field has a `destroy` too.
+# EXPECT_STDOUT_EXACT: "1\n2\n"
+# EXPECT_NO_LEAKS: true
+
+struct Bag:
+    i32[] items
+    i32 n
+
+fn main() i32:
+    let Own@(i32)[] xs = from([Own.alloc(1), Own.alloc(2)])
+    match xs.pop():
+        Maybe.Some(nom last) ->
+            last.destroy()
+        Maybe.None() ->
+            println("none")
+    println("{xs.len()}")
+    let Bag b = Bag(from([1, 2, 3]), 2)
+    b.items.destroy()
+    println("{b.n}")
+    return 0

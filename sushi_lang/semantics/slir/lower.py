@@ -99,15 +99,17 @@ from sushi_lang.semantics.slir.lower_signature import return_type_of, symbol_of
 from sushi_lang.semantics.slir.lower_values import (
     CallValue, Learned, ShortCircuit, Value, ViewValue, holds, moves_of, root_of_move,
     until_stable)
-from sushi_lang.semantics.slir.borrowck.moves import Destroys, check_moves, one_error_per_move
-from sushi_lang.semantics.slir.borrowck.report import of_a_walk, report, report_moves
+from sushi_lang.semantics.slir.borrowck.destroys import Destroys, check_destroys, no_destroy
+from sushi_lang.semantics.slir.borrowck.moves import check_moves, one_error_per_move
+from sushi_lang.semantics.slir.borrowck.report import (
+    of_a_walk, report, report_destroys, report_moves)
 from sushi_lang.semantics.slir.borrowck.views import check_views
+from sushi_lang.semantics.slir.place_types import runs_a_drop, type_of_place
 from sushi_lang.semantics.slir.verify import SlirVerifier
 from sushi_lang.semantics.generics.types import TypeParameter
 from sushi_lang.semantics.passes.var_changes import VarChangeSummary
 from sushi_lang.semantics.typesys import (
-    ArrayType, BorrowMode, BuiltinType, DynamicArrayType, IteratorType, PointerType,
-    ReferenceType, StructType, Type, UnknownType, deref_type, owns_resource)
+    BorrowMode, BuiltinType, IteratorType, ReferenceType, Type, UnknownType, deref_type, owns_resource)
 from sushi_lang.semantics.unit_symbols import declaring_unit
 
 if TYPE_CHECKING:
@@ -149,7 +151,7 @@ class SlirStage:
     var_changes: Optional[VarChangeSummary] = None
     #: The changes that the check of a view told, for all the units of the program.
     told: set[tuple[object, ...]] = field(default_factory=set)
-    #: The arguments that the callee of a call destroys (`passes/effects.py`).
+    #: The places that the callee of a call destroys (`passes/effects.py`).
     destroys: Optional[Destroys] = None
 
     def queue_body(self, decl: object, body: ShirBody, *, tables: SymbolTables,
@@ -179,7 +181,8 @@ class SlirStage:
                                   overflow=self.overflow)
         faulty = False
         for each in (function, *function.lifted):
-            moves = check_moves(each, self.destroys)
+            refused = check_destroys(each, self.destroys or no_destroy)
+            moves = check_moves(each, self.destroys, runs_a_drop(each, drops))
             faults = check_views(each, var_changes=_var_rows(each, self.var_changes),
                                  owns=_owns_place(each, drops))
             moves, reads = one_error_per_move(moves, [
@@ -188,9 +191,10 @@ class SlirStage:
                 for fault in faults
                 if isinstance(root := p.root_of(fault.change.place), p.Local)])
             if self.reporter is not None:
+                report_destroys(self.reporter, each, refused, self.told)
                 report_moves(self.reporter, each, moves, self.told)
                 report(self.reporter, each, faults, self.told, drops, reads)
-            faulty = faulty or bool(faults) or bool(moves)
+            faulty = faulty or bool(faults or moves or refused)
         if faulty:
             return
         for each in (function, *function.lifted):
@@ -216,7 +220,7 @@ def _var_rows(function: SlirFunction, summary: Optional[VarChangeSummary]) -> Va
         if (not isinstance(node, (st.Drop, st.DropIfSet)) or summary is None
                 or summary.is_empty or not homes):
             return ()
-        ty = _type_of_place(function, node.place)
+        ty = type_of_place(function, node.place)
         if ty is None:
             return tuple((home, True) for home in homes.values())
         changes = summary.of(summary.drops_of(deref_type(ty)))
@@ -248,42 +252,9 @@ def _owns_place(function: SlirFunction, drops: frozenset[str]) -> Callable[[p.Pl
     """Whether the value of a place of `function` owns storage: a place whose type SLIR does
     not hold owns it (the worst case)."""
     def owns(place: p.Place) -> bool:
-        ty = _type_of_place(function, place)
+        ty = type_of_place(function, place)
         return ty is None or owns_resource(deref_type(ty), drops)
     return owns
-
-
-def _type_of_place(function: SlirFunction, place: p.Place) -> Optional[Type]:
-    """The type of each kind of place: a local, a `var`, a field or a captured value, an
-    element of an array, the payload of a variant, and the value behind a pointer, a
-    reference or an address local (whose type is the type of its place), also a part of
-    it. None when SLIR
-    does not hold the type (an element of a `List@(T)`): the caller then assumes the
-    worst."""
-    if isinstance(place, p.Local):
-        return function.locals[place.id.index].ty
-    if isinstance(place, (p.Global, p.Static)):
-        return place.ty
-    if isinstance(place, p.Field) and isinstance(place.base, p.Downcast):
-        enum = _type_of_place(function, place.base.base)
-        variant = next((each for each in getattr(enum, "variants", ())
-                        if each.name == place.base.variant), None)
-        types = variant.associated_types if variant is not None else ()
-        return types[place.index] if 0 <= place.index < len(types) else None
-    base = _type_of_place(function, place.base) if isinstance(
-        place, (p.Field, p.Index, p.Deref)) else None
-    if isinstance(place, (p.Field, p.Index)) and isinstance(base, ReferenceType):
-        base = base.referenced_type
-    if isinstance(place, p.Field):
-        fields = base.fields if isinstance(base, StructType) else ()
-        return fields[place.index][1] if 0 <= place.index < len(fields) else None
-    if isinstance(place, p.Index):
-        return base.base_type if isinstance(base, (ArrayType, DynamicArrayType)) else None
-    if isinstance(place, p.Deref):
-        if isinstance(base, ReferenceType):
-            return base.referenced_type
-        return base.pointee_type if isinstance(base, PointerType) else base
-    return None
 
 
 @dataclass(slots=True)

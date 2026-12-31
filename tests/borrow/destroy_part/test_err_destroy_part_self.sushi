@@ -1,0 +1,15 @@
+# A `destroy` of a field of a `poke self` receiver.
+# EXPECT_ERROR_CODES_EXACT: CE2406
+# EXPECT_STDERR_CONTAINS: use of destroyed variable 'self.o'
+
+struct Wrap:
+    Own@(i32) o
+
+extend Wrap clear(poke self) ~:
+    self.o.destroy()
+    println("{self.o.get()}")
+
+fn main() i32:
+    let Wrap w = Wrap(Own.alloc(42))
+    w.clear()
+    return 0

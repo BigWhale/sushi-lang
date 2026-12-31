@@ -1,0 +1,53 @@
+"""The type of a SLIR place, and what the drop of a value of that type runs."""
+from __future__ import annotations
+
+from typing import AbstractSet, Callable, Optional
+
+from sushi_lang.semantics.slir import places as p
+from sushi_lang.semantics.slir.function import SlirFunction
+from sushi_lang.semantics.typesys import (
+    ArrayType, DynamicArrayType, EnumType, PointerType, ReferenceType, StructType, Type,
+    deref_type)
+
+
+def type_of_place(function: SlirFunction, place: p.Place) -> Optional[Type]:
+    """The type of each kind of place: a local, a `var`, a field or a captured value, an
+    element of an array, the payload of a variant, and the value behind a pointer, a
+    reference or an address local (whose type is the type of its place), also a part of
+    it. None when SLIR
+    does not hold the type (an element of a `List@(T)`): the caller then assumes the
+    worst."""
+    if isinstance(place, p.Local):
+        return function.locals[place.id.index].ty
+    if isinstance(place, (p.Global, p.Static)):
+        return place.ty
+    if isinstance(place, p.Field) and isinstance(place.base, p.Downcast):
+        enum = type_of_place(function, place.base.base)
+        variant = next((each for each in getattr(enum, "variants", ())
+                        if each.name == place.base.variant), None)
+        types = variant.associated_types if variant is not None else ()
+        return types[place.index] if 0 <= place.index < len(types) else None
+    base = type_of_place(function, place.base) if isinstance(
+        place, (p.Field, p.Index, p.Deref)) else None
+    if isinstance(place, (p.Field, p.Index)) and isinstance(base, ReferenceType):
+        base = base.referenced_type
+    if isinstance(place, p.Field):
+        fields = base.fields if isinstance(base, StructType) else ()
+        return fields[place.index][1] if 0 <= place.index < len(fields) else None
+    if isinstance(place, p.Index):
+        return base.base_type if isinstance(base, (ArrayType, DynamicArrayType)) else None
+    if isinstance(place, p.Deref):
+        if isinstance(base, ReferenceType):
+            return base.referenced_type
+        return base.pointee_type if isinstance(base, PointerType) else base
+    return None
+
+
+def runs_a_drop(function: SlirFunction, drops: AbstractSet[str]) -> Callable[[p.Place], bool]:
+    """Whether the drop of the value of a place runs a `drop()` that the program declares for
+    the type of that value itself (the `Drop` perk)."""
+    def runs(place: p.Place) -> bool:
+        ty = type_of_place(function, place)
+        held = None if ty is None else deref_type(ty)
+        return isinstance(held, (StructType, EnumType)) and held.name in drops
+    return runs

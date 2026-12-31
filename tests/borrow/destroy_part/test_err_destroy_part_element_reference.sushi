@@ -1,0 +1,15 @@
+# A reference to an element names the element: a `poke` item of a `foreach`, and the slot
+# of a map that `get_or_insert` answers.
+# EXPECT_ERROR_CODES_EXACT: CE2450, CE2450
+
+use <collections/hashmap>
+
+fn main() i32:
+    let Own@(i32)[] xs = from([Own.alloc(1)])
+    foreach(poke x in xs.iter()):
+        x.destroy()
+    let HashMap@(i32, Own@(i32)) m = HashMap.new()
+    let Own@(i32) a = Own.alloc(1)
+    let poke Own@(i32) r = m.get_or_insert(1, a)
+    r.destroy()
+    return 0

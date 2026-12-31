@@ -1111,6 +1111,30 @@ fn main() i32:
     return 0
 ```
 
+A part of a value has a `destroy()` too. The other parts stay valid, and a new value makes the
+part valid again:
+
+```sushi
+struct Job:
+    i32[] data
+    i32 id
+
+fn main() i32:
+    let Job job = Job(from([1, 2, 3]), 7)
+    job.data.destroy()
+    println(job.id)
+
+    # ERROR CE2406: use of destroyed variable 'job.data'
+    # println(job.data.len())
+
+    job.data := from([4])
+    println(job.data.len())
+    return 0
+```
+
+An element of an array has no `destroy()` ([CE2450](error-catalog.md#ce2450)): take it out of the
+array first (`xs.pop()`), or write a new value into it.
+
 ### When to Use Manual Cleanup
 
 **Use `.free()`:**

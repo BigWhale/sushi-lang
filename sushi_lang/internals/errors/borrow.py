@@ -48,7 +48,18 @@ _add(ErrorMessage("CE2405", Severity.ERROR,
 
 _add(ErrorMessage("CE2406", Severity.ERROR,
     "use of destroyed variable '{name}'",
-    Category.BORROW, "Variable was explicitly destroyed via .destroy() and is no longer valid."))
+    Category.BORROW,
+    "A `destroy()` frees what a value holds, so the value is no longer valid. The rule is "
+    "for a place: a variable, or a part of it (`w.o`, `t.0`, `self.o`, a payload that a "
+    "`poke` binder names, a place that a `let poke` names). After `w.o.destroy()`, a use "
+    "of `w.o`, of a part of it, and of a value that holds it (`f(w)`, `w.clone()`, a move "
+    "of `w`, a `match` on it) is this error, because the callee can read the part. A second "
+    "`destroy()` is a use too. A part that does not overlap it stays valid. A `destroy` on "
+    "one path counts after the join, and a `destroy` in a loop counts in the next round. A "
+    "rebind of the part, or of a value that holds it, makes it valid again. The `drop()` of "
+    "a type that implements `Drop` reads the fields, so a part of such a value needs a new "
+    "value before the scope ends. A function that destroys its `poke` parameter destroys the "
+    "value of the caller."))
 
 _add(ErrorMessage("CE2407", Severity.ERROR,
     "cannot have peek and poke borrows of '{name}' simultaneously",
@@ -476,3 +487,19 @@ _add(ErrorMessage("CE2449", Severity.ERROR,
     "parameter is written as `T` at an iterator type is CE2093: a call of the value can "
     "give it a lent iterator. A copy of a template can take such a value only when the "
     "value stays in the copy."))
+
+_add(ErrorMessage("CE2450", Severity.ERROR,
+    "cannot destroy '{name}': {reason}",
+    Category.BORROW,
+    "A use after a `destroy()` is CE2406, so the compiler must follow the destroyed place to "
+    "the end of its life. It cannot follow three kinds of place, and the `destroy()` itself "
+    "is refused there. An element of a container (`xs[i].destroy()`, a field of an element, "
+    "a `poke` item of a `foreach`, the slot that `get_or_insert` answers): the index is not "
+    "always known at compile time, so no later `xs[j]` could be judged. Rust has the same "
+    "rule for a move out of an index (E0507). A value that a lambda captured: the lambda "
+    "keeps it, and its next call reads it. A part of a unit `var` (a payload of a "
+    "`Maybe`): each function of the program can read it later. The rule is the same when a "
+    "function destroys its `poke` parameter and the argument is such a place. Take the "
+    "element out of its container first and destroy the value that you get (`xs.pop()`), or "
+    "write a new value into the place: the write destroys the old value. To destroy the "
+    "whole container (`xs.destroy()`) is legal."))

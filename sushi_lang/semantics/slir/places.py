@@ -121,6 +121,15 @@ def root_of(place: Place, *, keep_fields: bool = False) -> Place:
     return kept if keep_fields else place
 
 
+def with_bases(place: Place) -> tuple[Place, ...]:
+    """`place`, then each place that holds it, to its root."""
+    found = [place]
+    while isinstance(place, (Field, Index, Downcast, Deref)):
+        place = place.base
+        found.append(place)
+    return tuple(found)
+
+
 def in_an_element(place: Place) -> bool:
     """Whether `place` is an element or a part of one: a view of the storage of its array."""
     if isinstance(place, Index):

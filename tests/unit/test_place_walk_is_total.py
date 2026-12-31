@@ -55,6 +55,7 @@ _NOT_A_ROOT_WALK = {
     # A SLIR place is no expression, so `walk_place` does not read it.
     ("sushi_lang/semantics/slir/places.py", "locals_read"),
     ("sushi_lang/semantics/slir/places.py", "in_an_element"),
+    ("sushi_lang/semantics/slir/places.py", "with_bases"),
     # The root of a SLIR place, for the same reason.
     ("sushi_lang/semantics/slir/places.py", "root_of"),
     # Whether one SLIR place is a projection of another, for the same reason.
@@ -65,7 +66,7 @@ _NOT_A_ROOT_WALK = {
     ("sushi_lang/semantics/slir/borrowck/views.py", "_blind"),
     ("sushi_lang/semantics/slir/borrowck/views.py", "overlaps_within"),
     # The type of a SLIR place that a drop names, for the `var` rows of its `Drop` bodies.
-    ("sushi_lang/semantics/slir/lower.py", "_type_of_place"),
+    ("sushi_lang/semantics/slir/place_types.py", "type_of_place"),
 }
 
 

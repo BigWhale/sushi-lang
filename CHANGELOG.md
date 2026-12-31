@@ -155,6 +155,15 @@ All notable changes to Sushi Lang will be documented in this file.
 
 ### Fixed
 
+- **A use after a `destroy` of a part is refused (#1663).** After `w.o.destroy()`, a use of
+  `w.o`, or of a value that holds it (`f(w)`, `w.clone()`), is CE2406; it compiled, and the
+  program stopped with a segmentation fault. The rule covers a field, a tuple element, a field
+  of `self`, a payload that a `poke` binder names, and the place that a `let poke` names. A
+  sibling part stays valid, and a new value makes the part valid again. A part of a value whose
+  type implements `Drop` needs a new value before the scope ends, because `drop()` reads it.
+  The `destroy` of an element of a container, of a value that a lambda captured, and of a part
+  of a unit `var` is the new error CE2450: take the element out first (`xs.pop()`). CE2406 has
+  a note at the `destroy`.
 - **A `let` of a part of the payload of `call()??` compiles.** `let string n = get_w()??.name`,
   `get_ww()??.inner`, `get_r()??[0].name` and a destructure of such a part were the internal
   error CE0158. The `let` holds the payload to the end of its block, as it does for `r??.name`.

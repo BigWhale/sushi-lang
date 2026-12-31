@@ -1,0 +1,23 @@
+# A function that gives the part a new value before it returns destroys nothing for its
+# caller. A `peek` of a sibling part stays valid beside a function that does destroy.
+# EXPECT_STDOUT_EXACT: "5\n6\n"
+# EXPECT_NO_LEAKS: true
+
+struct Pair:
+    Own@(i32) a
+    Own@(i32) b
+
+fn renew(poke Pair p) ~:
+    p.a.destroy()
+    p.a := Own.alloc(5)
+
+fn release(poke Pair p) ~:
+    p.a.destroy()
+
+fn main() i32:
+    let Pair p = Pair(Own.alloc(1), Own.alloc(6))
+    renew(poke p)
+    println("{p.a.get()}")
+    release(poke p)
+    println("{p.b.get()}")
+    return 0

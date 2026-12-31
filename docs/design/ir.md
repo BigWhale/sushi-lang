@@ -2563,7 +2563,7 @@ the value owns.
 each consuming use (`move`, `adopt`, `reject`), and SLIR lowering reads the `move` rows to
 track the state of each owning local (8.10). A use of a local after a move or a `destroy`
 on some path is the check of a move on SLIR (`slir/borrowck/moves.py`, 8.13): CE2405,
-CE2435 for the receiver of a `nom self` method, or CE2406. The check runs on the SLIR of a
+CE2435 for the receiver of a `nom self` method, or CE2406 (for a part too). The check runs on the SLIR of a
 body, so a body with an error of its own, or a body that the gate stops (`slir/gate.py`),
 gets no move fault until the other error is fixed; a fault in another body is reported. Two facts of a move stay in
 `borrow`, for its own rules: a move in the open statement ends the borrows of the statement
@@ -4335,7 +4335,18 @@ CE0158. Before the verifier, `lower_body` runs the check of a move
 (`slir/borrowck/moves.py`) and the check of a view (`slir/borrowck/views.py`): they give
 the diagnostics of a use after a move (CE2405, CE2435, CE2406) and of a view, and a
 function with such a fault goes to no verifier. So the verifier has no rule of a use after
-a move. It checks:
+a move.
+
+The check of a move keeps, for each local, the events of each path. A move ends its whole
+local. A `destroy` ends a PLACE: the event holds the local or the part of it, and a `destroy`
+through an address local ends the place that the reference names too (`touches.through`). A
+use that overlaps the place of the event is CE2406, and a write of the place, or of a value
+that holds it, ends the event. A drop of the place reads nothing. A drop of a value that
+holds it is a use when a `drop()` of the program runs there. `slir/borrowck/destroys.py`
+answers which places a call destroys, and refuses a place that the dataflow cannot follow:
+an `Index`, a capture and a part of a `Global` ([CE2450](../error-catalog.md#ce2450)).
+
+The verifier checks:
 
 - every local is typed, and every `Place` type-checks against it
 - every `Downcast` names a real variant of the place's enum
