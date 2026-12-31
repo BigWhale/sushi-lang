@@ -155,6 +155,12 @@ All notable changes to Sushi Lang will be documented in this file.
 
 ### Fixed
 
+- **A `poke` borrow of a function value does not give one environment to two names (#1684).**
+  After `change(poke f)`, `let poke fn(i32) -> i32 r = f` or a `poke` binder over `f`, a
+  `let g = f` moves `f`, as after `f := pick(k)`, and a later use of `f` is CE2405. It compiled,
+  and the program aborted when the two names freed one environment. The compiler does not see what
+  the borrow stores, so the rule is the same when the callee only reads `f`: pass `f` or `peek f`
+  to such a callee.
 - **A destructure of a function value does not give one environment to two names (#1669).** After
   `(f, n) := (pick(k), 1)` or `(f, n) := both(k)`, a `let` of `f` moves it when the part can hold
   an environment, as after `f := pick(k)`, and a later use of `f` is CE2405. It compiled, and the
@@ -170,7 +176,6 @@ All notable changes to Sushi Lang will be documented in this file.
     can hold an environment: `match (plain, 1):` with `(f, n) -> xs.push(f)` is CE2411, and with
     `(nom f, n)`, `f(1)` after `let g = f` is CE2405. Before, the answer depended on which tuple of
     that type the program made first.
-  - A write of a function value through a `poke` reference is not in this change (#1684).
 - **A lent iterator in a `Result` or a `Maybe` keeps its borrow through `clone`, `realise` and
   `map_err` (#1673).** `match r.clone():` over a `Result` of a lent iterator, a walk of
   `r.realise(text.split_whitespace())` and `match view(peek text).map_err(...)` lost the borrow

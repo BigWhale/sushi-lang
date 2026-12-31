@@ -1,0 +1,23 @@
+# A struct literal takes `f` after the write, so it is a move.
+# EXPECT_ERROR_CODES_EXACT: CE2405
+fn plain(i32 a) i32:
+    return a
+
+fn pick(string k) fn(i32) -> i32:
+    let string h = k.clone()
+    return |i32 x| x + (h.len() as i32)
+
+struct Held:
+    fn(i32) -> i32 f
+
+fn change(poke fn(i32) -> i32 f, string k) ~:
+    f := pick(k)
+
+fn main() i32:
+    let string k = "abcdefghijklmnop".repeat(3)
+    let fn(i32) -> i32 f = plain
+    change(poke f, k)
+    let Held h = Held(f)
+    println((h.f)(1))
+    println(f(2))
+    return 0

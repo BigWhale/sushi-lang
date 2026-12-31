@@ -287,6 +287,11 @@ for the captured variable's provenance and type class, not a closures-specific r
   for each value of the tuple. So a whole tuple with a function element always moves, and a
   binder of a function element in a `match` of a tuple literal can hold an environment, also
   when the element is a named function.
+- **A `poke` borrow has the same rule.** The borrow can store any value in the name, and the
+  borrow pass does not see that value at the owner. So after `change(poke f)`,
+  `let poke fn(i32) -> i32 r = f` or a `poke` binder over `f`, the name can hold an environment,
+  and a `let` of it moves. There is no summary of what a callee writes, so a callee that only
+  reads its `poke` parameter counts too; a `peek` borrow does not.
 - **A loop reads this fact to a fixed point.** A name that takes an environment in one round can
   hand it to a second name in the next round, so the borrow pass repeats its discovery rounds
   while a name gets one (`check_loop_body`, `passes/borrow/statements.py`).

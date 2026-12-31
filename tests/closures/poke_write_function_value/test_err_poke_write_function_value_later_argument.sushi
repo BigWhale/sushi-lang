@@ -1,0 +1,21 @@
+# The call takes `f` after the later argument changes it.
+# EXPECT_ERROR_CODES_EXACT: CE2401
+fn plain(i32 a) i32:
+    return a
+
+fn pick(string k) fn(i32) -> i32:
+    let string h = k.clone()
+    return |i32 x| x + (h.len() as i32)
+
+fn change(poke fn(i32) -> i32 f, string k) i32:
+    f := pick(k)
+    return 1
+
+fn two(nom fn(i32) -> i32 f, i32 n) i32:
+    return f(n)
+
+fn main() i32:
+    let string k = "abcdefghijklmnop".repeat(3)
+    let fn(i32) -> i32 f = plain
+    println(two(nom f, change(poke f, k)))
+    return 0

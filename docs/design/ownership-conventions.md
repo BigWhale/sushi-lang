@@ -163,6 +163,8 @@ cleared by every `poke` borrow of the binding (the borrow can store an owned str
 and is invisible to `owns_resource`/`type_class_of`, which always answer MOVE for `BuiltinType.STRING`.
 It is a binding-level fact because `BuiltinType.STRING` is a bare enum member with nowhere to carry
 a per-value flag, unlike `FunctionType`, which is a dataclass and carries `captures` the same way.
+A `poke` borrow of a binding of a function type clears the answer `captures=()` too, in the same
+place (`BorrowState.lend_for_write`).
 One consequence worth stating plainly: **a struct with a string field is a MOVE type**, full stop —
 `Named(name: "hi", id: 1)` handed to a consuming position (`eat(nom n)`) moves, even though the string it was built from is a
 literal, because the option-B flag is a fact about a *bare `string` binding*, not about a value

@@ -32,6 +32,7 @@ from dataclasses import dataclass, field
 from sushi_lang.semantics.typesys import Type
 from sushi_lang.internals.report import Span
 from sushi_lang.semantics.generics.monomorphize.unroll import WrittenLet
+from sushi_lang.semantics.generics.unify import without_captures
 
 from .kinds import BindingKind
 
@@ -145,8 +146,11 @@ class BorrowState:
 
     def lend_for_write(self) -> None:
         """A `poke` borrow can store any value in the variable, so a literal it was bound
-        to no longer answers for it (`owns_no_heap`, #1594)."""
+        to no longer answers for it (`owns_no_heap`, #1594), and a function value that it
+        holds can have an environment (#1684)."""
         self.owns_no_heap = False
+        if self.var_type is not None:
+            self.var_type = without_captures(self.var_type)
 
     @property
     def is_borrowed(self) -> bool:

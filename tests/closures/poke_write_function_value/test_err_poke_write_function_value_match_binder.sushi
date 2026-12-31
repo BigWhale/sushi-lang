@@ -1,0 +1,20 @@
+# A write through a `poke` binder of a tuple literal reaches `f`.
+# EXPECT_ERROR_CODES_EXACT: CE2405
+fn plain(i32 a) i32:
+    return a
+
+fn pick(string k) fn(i32) -> i32:
+    let string h = k.clone()
+    return |i32 x| x + (h.len() as i32)
+
+fn main() i32:
+    let string k = "abcdefghijklmnop".repeat(3)
+    let fn(i32) -> i32 f = plain
+    match (f, 1):
+        (poke m, n) ->
+            m := pick(k)
+            println(n)
+    let fn(i32) -> i32 g = f
+    println(g(1))
+    println(f(2))
+    return 0

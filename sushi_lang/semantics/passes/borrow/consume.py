@@ -14,6 +14,7 @@ from typing import Optional, Sequence, TYPE_CHECKING
 
 from sushi_lang.internals import errors as er
 from sushi_lang.internals.report import Span
+from sushi_lang.semantics.generics.unify import without_captures
 from sushi_lang.semantics.ownership import Ownership, Provenance, TypeClass, classify
 from sushi_lang.semantics.param_modes import Convention
 from sushi_lang.semantics.places import Step, walk_place
@@ -79,7 +80,7 @@ def rebound_type(checker: 'BorrowChecker', local: LocalId, value: e.ShirExpr) ->
         return None
     if not isinstance(state.var_type, FunctionType) or state.var_type.captures != ():
         return state.var_type
-    settled = BorrowState(name=state.name, var_type=replace(state.var_type, captures=None))
+    settled = BorrowState(name=state.name, var_type=without_captures(state.var_type))
     settle_function_value(checker, settled, value)
     return settled.var_type
 
