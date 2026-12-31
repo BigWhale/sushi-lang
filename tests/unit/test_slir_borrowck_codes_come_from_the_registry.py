@@ -30,8 +30,8 @@ def _string_codes(tree: ast.AST) -> list[int]:
 
 def _registry_codes(tree: ast.AST) -> set[str]:
     return {node.attr for node in ast.walk(tree)
-            if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Attribute)
-            and node.value.attr == "ERR"}
+            if isinstance(node, ast.Attribute)
+            and getattr(node.value, "attr", getattr(node.value, "id", None)) == "ERR"}
 
 
 def _trees() -> dict[str, ast.Module]:

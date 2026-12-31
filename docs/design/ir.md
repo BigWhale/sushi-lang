@@ -2388,8 +2388,8 @@ its body as a `Cond` loop does. A `Loop` with any other `Items` source walks an 
 (`passes/borrow/walks.py`): a direct walk freezes the owner of its container for the loop
 (the owners of its sources for the answer of a call with a `peek` return), and each next round is
 a use of a container that is a view. A walk of any other temporary reads storage that only the
-loop keeps, so it freezes nothing (#1014),
-and a `Protocol` or an `IteratorValue` walk takes its iterator, or walks it in place (4.4).
+loop keeps, so it freezes nothing (#1014).
+A `Protocol` or an `IteratorValue` walk takes its iterator, or walks it in place (4.4).
 A `While` loop has no iterator, so it has no walk-in-place row: that row is a fact of a
 `Protocol` or an `IteratorValue` walk alone. `walk_place` (`semantics/places.py`) reads a
 SHIR place through the adapter of its tree, with the same `Step` and `Walked` as the AST

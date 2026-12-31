@@ -283,7 +283,7 @@ def _second_reference(node: st.BeginBorrow, path: _Path, address_locals: frozens
                       seen: dict[LocalId, set[p.Place]],
                       refused: frozenset[LocalId]) -> list[Fault]:
     """The fault of a reference that begins beside a reference of the same storage: CE2403 for
-    two `poke` references, CE2407 for a `peek` and a `poke` one, and None when it is no second
+    two `poke` references, CE2407 for a `peek` and a `poke` one, and an empty list when it is no second
     reference (docs/design/borrowing.md 3b). `bound` holds the reference bindings that are still
     bound (`_bound`), and `refused` the references that this check refused."""
     if node.view in seen or not node.loans:
