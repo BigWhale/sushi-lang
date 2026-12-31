@@ -1,0 +1,51 @@
+# No call makes a copy of these templates. Each call in them has a target that only a copy
+# knows, so the check of a template refuses none of them, also where an implementation destroys.
+# EXPECT_STDOUT_EXACT: "end\n"
+use <collections/iter>
+
+perk Base:
+    fn end(poke Own@(i32) o) ~
+
+perk Maker: Base:
+    static fn make(poke Own@(i32) o) i32
+    fn read_after() i32:
+        let Own@(i32) o = Own.alloc(1)
+        self.end(poke o)
+        return o.get()
+
+struct Tool:
+    i32 n
+
+extend Tool with Base:
+    fn end(poke Own@(i32) o) ~:
+        o.destroy()
+
+extend Tool with Maker:
+    static fn make(poke Own@(i32) o) i32:
+        o.destroy()
+        return 1
+
+struct St@(T):
+    Own@(T) o
+
+extend@(T) St@(T) next(poke self) Maybe@(i32):
+    return Maybe.None()
+
+fn through_static@(T: Maker)() i32:
+    let Own@(i32) o = Own.alloc(42)
+    let i32 n = T.make(poke o)
+    return n + o.get()
+
+fn through_superperk@(T: Maker)(T t) i32:
+    let Own@(i32) o = Own.alloc(42)
+    t.end(poke o)
+    return o.get()
+
+fn through_value@(T)(fn(poke Own@(T)) -> ~ f, nom T x) ~:
+    let Own@(T) o = Own.alloc(x)
+    f(poke o)
+    f(poke o)
+
+fn main() i32:
+    println("end")
+    return 0

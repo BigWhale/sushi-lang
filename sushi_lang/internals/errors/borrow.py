@@ -57,12 +57,15 @@ _add(ErrorMessage("CE2406", Severity.ERROR,
     "`destroy()` is a use too. A part that does not overlap it stays valid. A `destroy` on "
     "one path counts after the join, and a `destroy` in a loop counts in the next round. A "
     "rebind of the part, or of a value that holds it, makes it valid again. The `drop()` of "
-    "a type that implements `Drop` reads the fields, so a part of such a value needs a new "
+    "a type that implements `Drop` can read the fields, so a part of such a value needs a new "
     "value before the scope ends. A function that destroys its `poke` parameter, or a part of "
     "it, destroys that place of the caller, whatever its form is (free, generic, extension, "
-    "static, perk, `poke self`). A call with no known target takes the union of the possible "
-    "targets (#1664): a function value, each function whose value the program takes at its "
-    "type; a perk method through a constraint, each implementation of the method."))
+    "static, perk, `poke self`). A call through a function value takes the union of the "
+    "possible targets (#1664): each function whose value the program takes at its type. A "
+    "call with a target that only a copy of the template knows (a method that a constraint "
+    "gives, a method of `self` in a default body, a function value, the `next()` of a "
+    "generic type, a `drop()` of a type argument) is judged in each copy. The error then "
+    "names the copy, with a note at the call that asks for it."))
 
 _add(ErrorMessage("CE2407", Severity.ERROR,
     "cannot have peek and poke borrows of '{name}' simultaneously",
@@ -502,8 +505,10 @@ _add(ErrorMessage("CE2450", Severity.ERROR,
     "rule for a move out of an index (E0507). A value that a lambda captured: the lambda "
     "keeps it, and its next call reads it. A part of a unit `var` (a payload of a "
     "`Maybe`): each function of the program can read it later. A part of the state of an "
-    "`Iterator.new`, when its `next()` destroys it: the next round reads it. The rule is the same when a "
-    "function destroys its `poke` parameter and the argument is such a place. Take the "
-    "element out of its container first and destroy the value that you get (`xs.pop()`), or "
-    "write a new value into the place: the write destroys the old value. To destroy the "
-    "whole container (`xs.destroy()`) is legal."))
+    "`Iterator.new`, when its `next()` destroys it: the next round reads it. The rule is the "
+    "same when a function destroys its `poke` parameter and the argument is such a place. "
+    "Write a new value into the place: the write destroys the old value. Or take the element "
+    "out of its container, and destroy it in the arm of a `match` on the `Maybe` that "
+    "`xs.pop()` answers (`Maybe.Some(nom x) -> x.destroy()`). To destroy the whole container "
+    "(`xs.destroy()`) is legal. A copy of a template can give this error when only the copy "
+    "knows the target of a call; a note names the copy and the call that asks for it."))

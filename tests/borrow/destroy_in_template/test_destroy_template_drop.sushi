@@ -1,0 +1,28 @@
+# The same templates over types with no `Drop`: no scope exit reads the destroyed part.
+# EXPECT_STDOUT_EXACT: "end\n"
+# EXPECT_NO_LEAKS: true
+struct R:
+    Own@(i32) o
+
+perk Clo:
+    fn clo(poke self) ~
+
+extend R with Clo:
+    fn clo(poke self) ~:
+        self.o.destroy()
+
+struct Out@(T):
+    Own@(T) o
+
+fn f@(T: Clo)(nom T x) ~:
+    x.clo()
+
+fn g@(T)(nom T x) ~:
+    let Out@(T) t = Out(Own.alloc(x))
+    t.o.destroy()
+
+fn main() i32:
+    f(nom R(Own.alloc(1)))
+    g(nom 1)
+    println("end")
+    return 0

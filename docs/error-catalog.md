@@ -852,7 +852,7 @@ The check of a generic template builds its instances over an opaque type paramet
 
 **Message:** `the check of the template '{template}' did not report a fault that a copy of it reports: [{original}] {message}`
 
-A generic template is checked one time, where it is written. Its copies then report only what each instance decides: an error type for a type argument in an error position, a lambda parameter that owns for this type argument, a call that gives an iterator to a `peek T` return ([CE2447](#ce2447)), and a function value that leaves the copy at an iterator type ([CE2093](#ce2093)). Every other rule ran on the template. A value that owns itself and borrows never binds a type parameter ([CE2449](#ce2449)), so no call gives a copy one. A copy that reports another error has found a fault that the template check did not find. This is a fault in the compiler. The text holds the code and the message that the copy reported, so you can still see the fault. Please report the program.
+A generic template is checked one time, where it is written. Its copies then report only what each instance decides: an error type for a type argument in an error position, a lambda parameter that owns for this type argument, a call that gives an iterator to a `peek T` return ([CE2447](#ce2447)), a function value that leaves the copy at an iterator type ([CE2093](#ce2093)), and what a call destroys when only the copy knows its target ([CE2406](#ce2406), [CE2450](#ce2450)). Every other rule ran on the template. A value that owns itself and borrows never binds a type parameter ([CE2449](#ce2449)), so no call gives a copy one. A copy that reports another error has found a fault that the template check did not find. This is a fault in the compiler. The text holds the code and the message that the copy reported, so you can still see the fault. Please report the program.
 
 ### CE0151 {#ce0151}
 
@@ -2145,7 +2145,7 @@ Attempted to borrow a variable whose ownership has been transferred elsewhere: `
 
 **Message:** `use of destroyed variable '{name}'`
 
-A `destroy()` frees what a value holds, so the value is no longer valid. The rule is for a place: a variable, or a part of it (`w.o`, `t.0`, `self.o`, a payload that a `poke` binder names, a place that a `let poke` names). After `w.o.destroy()`, a use of `w.o`, of a part of it, and of a value that holds it (`f(w)`, `w.clone()`, a move of `w`, a `match` on it) is this error, with a note at the `destroy()`. A part that does not overlap it stays valid. A `destroy()` on one path counts after the join, and a `destroy()` in a loop counts in the next round. A rebind of the part, or of a value that holds it, makes it valid again. The `drop()` of a type that implements `Drop` reads the fields, so a part of such a value needs a new value before the scope ends. A function that destroys its `poke` parameter, or a part of it, destroys that place of the caller, whatever its form is: free, generic, extension, static, perk or `poke self`. A call with no known target takes the union of the possible targets: for a function value, each function whose value the program takes at its type; for a perk method through a constraint, each implementation of the method. Some places have no `destroy()` at all: see [CE2450](#ce2450).
+A `destroy()` frees what a value holds, so the value is no longer valid. The rule is for a place: a variable, or a part of it (`w.o`, `t.0`, `self.o`, a payload that a `poke` binder names, a place that a `let poke` names). After `w.o.destroy()`, a use of `w.o`, of a part of it, and of a value that holds it (`f(w)`, `w.clone()`, a move of `w`, a `match` on it) is this error, with a note at the `destroy()`. A part that does not overlap it stays valid. A `destroy()` on one path counts after the join, and a `destroy()` in a loop counts in the next round. A rebind of the part, or of a value that holds it, makes it valid again. The `drop()` of a type that implements `Drop` can read the fields, so a part of such a value needs a new value before the scope ends. A function that destroys its `poke` parameter, or a part of it, destroys that place of the caller, whatever its form is: free, generic, extension, static, perk or `poke self`. A call through a function value takes the union of the possible targets: each function whose value the program takes at its type. A call with a target that only a copy of the template knows is judged in each copy: a method that a constraint gives, a method of `self` in a default body, a function value, the `next()` of a generic type, a `drop()` of a type argument. The error then names the copy, with a note at the call that asks for it. Some places have no `destroy()` at all: see [CE2450](#ce2450).
 
 ```sushi
 struct Wrap:
@@ -2596,7 +2596,7 @@ With `fn count@(T)(T items) i32`, `count(names.iter())` is CE2449. A constructio
 
 **Message:** `cannot destroy '{name}': {reason}`
 
-**Help:** `take the element out of its container first, then destroy the value that you get`, `` give the value to the lambda as a `nom` or a `poke` parameter ``, `write a new value into the unit variable: the write destroys the old value`, or `` give the part a new value in `next()`, or let the drop of the iterator destroy it ``
+**Help:** `` write a new value into '{name}' (the write destroys the old value), or take the element out of its container and destroy it in the arm `Maybe.Some(nom x) -> x.destroy()` ``, `` give the value to the lambda as a `nom` or a `poke` parameter ``, `write a new value into the unit variable: the write destroys the old value`, or `` give the part a new value in `next()`, or let the drop of the iterator destroy it ``
 
 A use after a `destroy()` is [CE2406](#ce2406), so the compiler must follow the destroyed place to the end of its life. It cannot follow four kinds of place, and the `destroy()` itself is refused there:
 
@@ -2605,7 +2605,7 @@ A use after a `destroy()` is [CE2406](#ce2406), so the compiler must follow the 
 - A part of a unit `var`, such as the payload of a `Maybe`. Each function of the program can read it later.
 - A part of the state of an `Iterator.new`, when its `next()` destroys the part. The next round reads it.
 
-The rule is the same when a function destroys its `poke` parameter and the argument is such a place. To destroy the whole container (`xs.destroy()`) is legal.
+The rule is the same when a function destroys its `poke` parameter and the argument is such a place. A copy of a template can give this error when only the copy knows the target of a call; a note names the copy and the call that asks for it. To destroy the whole container (`xs.destroy()`) is legal.
 
 ```sushi
 fn main() i32:

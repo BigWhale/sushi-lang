@@ -372,6 +372,20 @@ class Monomorphizer:
         site = "call" if isinstance(root, tuple) else "type written"
         return (f"this instance is required by the {site} here", span, filename)
 
+    def asked_by(self, key: tuple) -> list[tuple[str, Optional[Span], Optional[str]]]:
+        """The notes of a fault that only the copy `key` of a template has: the call that
+        asked for the copy, then the call that started its chain."""
+        from sushi_lang.semantics.generics.extension_targets import copy_name
+        span, filename = self.sites.get(key, (None, None))
+        name = copy_name(key)
+        asked = (f"the fault is in the copy '{name}'" if span is None
+                 else f"the copy '{name}' is required by the call here")
+        notes = [(asked, span, filename)]
+        root = self.required_by(key)
+        if root is not None and root[1:] != (span, filename):
+            notes.append(root)
+        return notes
+
     def _error_arguments_hold(self, type_params, type_args, error_params, span,
                               filename, template_file, required_by=None,
                               reporter: Optional[Reporter] = None) -> bool:

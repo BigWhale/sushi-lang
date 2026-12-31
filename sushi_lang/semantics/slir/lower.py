@@ -48,13 +48,13 @@ the module of the unit that holds its body.
 from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
-from typing import TYPE_CHECKING, Callable, Iterator, Optional, TypeAlias
+from functools import partial
+from typing import TYPE_CHECKING, Callable, Iterator, Optional, Sequence, TypeAlias
 
 from sushi_lang.internals import errors as er
 from sushi_lang.internals.report import Reporter, Span
-from sushi_lang.semantics.ast import FuncDef
 from sushi_lang.semantics.drop_set import drop_type_names
-from sushi_lang.semantics.generics.extension_targets import method_of_template, perk_of_template
+from sushi_lang.semantics.generics.extension_targets import called_as
 from sushi_lang.semantics.ownership import Ownership
 from sushi_lang.semantics.param_modes import Convention
 from sushi_lang.semantics.places import NAMED_PLACES, Step, walk_place
@@ -91,7 +91,6 @@ from sushi_lang.semantics.slir import places as p
 from sushi_lang.semantics.slir import rvalues as r
 from sushi_lang.semantics.slir import statements as st
 from sushi_lang.semantics.slir import terminators as tm
-from sushi_lang.semantics.slir.lower_calls import promised_by
 from sushi_lang.semantics.slir.drops import DropPlacement, FlowState
 from sushi_lang.semantics.unit_reuse import object_label
 from sushi_lang.semantics.slir.function import (
@@ -99,22 +98,23 @@ from sushi_lang.semantics.slir.function import (
 )
 from sushi_lang.semantics.slir.ids import BlockId, LocalId
 from sushi_lang.semantics.slir.lower_control import LoopFrame
-from sushi_lang.semantics.slir.lower_signature import perk_impl_of, return_type_of, symbol_of
+from sushi_lang.semantics.slir.lower_signature import return_type_of, symbol_of
 from sushi_lang.semantics.slir.lower_values import (
     CallValue, Learned, ShortCircuit, Value, ViewValue, holds, moves_of, root_of_move,
     until_stable)
 from sushi_lang.semantics.slir.borrowck.destroys import check_destroys
 from sushi_lang.semantics.slir.borrowck.moves import check_moves, one_error_per_move
 from sushi_lang.semantics.slir.borrowck.report import (
-    of_a_walk, report, report_destroys, report_moves)
-from sushi_lang.semantics.slir.borrowck.summary import Contract, DestroySummary
+    Asked, of_a_walk, report, report_destroys, report_moves)
+from sushi_lang.semantics.slir.borrowck.summary import DestroySummary, Written
 from sushi_lang.semantics.slir.borrowck.views import check_views
 from sushi_lang.semantics.slir.place_types import runs_a_drop, type_of_place
 from sushi_lang.semantics.slir.verify import SlirVerifier
 from sushi_lang.semantics.generics.types import TypeParameter
 from sushi_lang.semantics.passes.var_changes import VarChangeSummary
 from sushi_lang.semantics.typesys import (
-    BorrowMode, BuiltinType, IteratorType, ReferenceType, Type, UnknownType, deref_type, owns_resource)
+    BorrowMode, BuiltinType, IteratorType, ReferenceType, Type, UnknownType, deref_type,
+    owns_resource)
 from sushi_lang.semantics.unit_symbols import declaring_unit
 
 if TYPE_CHECKING:
@@ -159,6 +159,8 @@ class SlirStage:
     #: The functions whose values the initializers of the program take: the type of the
     #: value, the symbol and the unit, for the destroy summary.
     initial_values: list[tuple[Optional[Type], str, str]] = field(default_factory=list)
+    #: The notes of a fault that only a copy has, by its key (`Monomorphizer.asked_by`).
+    asked_by: Optional[Callable[[tuple], Sequence[Asked]]] = None
 
     def queue_body(self, decl: object, body: ShirBody, *, tables: SymbolTables,
                    filename: Optional[str]) -> None:
@@ -205,8 +207,10 @@ class SlirStage:
                 for fault in faults
                 if isinstance(root := p.root_of(fault.change.place), p.Local)])
             if self.reporter is not None:
-                report_destroys(self.reporter, each, refused, self.told)
-                report_moves(self.reporter, each, moves, self.told)
+                asked = self._asked(job) if moves or refused else ()
+                report_destroys(self.reporter, each, refused, self.told, asked)
+                report_moves(self.reporter, each, moves, self.told, asked,
+                             partial(_drop_site, tables))
                 report(self.reporter, each, faults, self.told, drops, reads)
             faulty = faulty or bool(faults or moves or refused)
         if faulty:
@@ -215,26 +219,24 @@ class SlirStage:
             self.verifier.verify(each, tables=tables, drops=drops, filename=job.filename)
         self.slir.record(job.body.fn_id, function)
 
-
-def contract_of(job: SlirJob) -> Optional[Contract]:
-    """The perk method that the body of `job` implements: a method of a perk implementation,
-    of the template of one, or a default body of a perk."""
-    decl, origin, perks = job.decl, job.body.origin, job.tables.perks
-    if not isinstance(decl, FuncDef):
-        return None
-    if isinstance(origin, TemplateCheck):
-        held = perk_of_template(origin.template)
-    else:
-        impl = perk_impl_of(decl, job.tables.perk_impls)
-        held = None if impl is None else impl.perk_name
-    perk = None if held is None else promised_by(perks, (held,), decl.name)
-    return None if perk is None else Contract(perk, decl.name)
+    def _asked(self, job: SlirJob) -> Sequence[Asked]:
+        """The notes of a fault in the body of `job`, when it is a copy of a template."""
+        key = getattr(job.decl, "instance_key", None)
+        return () if key is None or self.asked_by is None else self.asked_by(key)
 
 
-def template_name_of(job: SlirJob) -> Optional[str]:
-    """The name that a call in a template has for the body of `job`, when it is a template."""
+def _drop_site(tables: SymbolTables, ty: Type) -> tuple[Optional[Span], Optional[str]]:
+    """The place and the file of the `drop()` that the program declares for `ty`."""
+    name = getattr(ty, "name", "")
+    held = next(tables.perk_impls.methods_of(name, name="drop", perk="Drop"), None)
+    return (None if held is None else held.method.name_span,
+            tables.perk_impls.file_of(name, "Drop"))
+
+
+def written_as(job: SlirJob) -> Optional[Written]:
+    """What a call in a template has for the body of `job`, when it is a template."""
     origin = job.body.origin
-    return (method_of_template(origin.template, getattr(job.decl, "name", ""))
+    return (called_as(origin.template, getattr(job.decl, "name", ""))
             if isinstance(origin, TemplateCheck) else None)
 
 

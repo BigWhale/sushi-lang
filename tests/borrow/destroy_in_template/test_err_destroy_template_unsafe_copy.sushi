@@ -1,0 +1,35 @@
+# `twice` has a safe copy for `B` and an unsafe one for `A`. The error is for the copy for `A`,
+# with a note at the call that asks for it, and at the call that starts the chain.
+# EXPECT_ERROR_CODES_EXACT: CE2406
+# EXPECT_STDERR_CONTAINS: "the copy 'twice@(A)' is required by the call here"
+# EXPECT_STDERR_CONTAINS: "this instance is required by the call here"
+perk Clo:
+    fn clo(poke self) ~
+
+struct A:
+    i32[] a
+
+struct B:
+    i32[] a
+
+extend A with Clo:
+    fn clo(poke self) ~:
+        self.a.destroy()
+
+extend B with Clo:
+    fn clo(poke self) ~:
+        self.a.push(1)
+
+fn twice@(T: Clo)(poke T t) ~:
+    t.clo()
+    t.clo()
+
+fn start@(T: Clo)(poke T t) ~:
+    twice(poke t)
+
+fn main() i32:
+    let B b = B(from([1]))
+    start(poke b)
+    let A a = A(from([1]))
+    start(poke a)
+    return 0

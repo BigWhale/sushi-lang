@@ -1,0 +1,33 @@
+# The forms of a function value in a template: a value of `fn(poke T) -> ~`, a field of a
+# generic struct, and a value that one template gives to another with another parameter name.
+# EXPECT_ERROR_CODES_EXACT: CE2406, CE2406, CE2406
+fn end(poke Own@(i32) o) ~:
+    o.destroy()
+
+fn direct@(T)(fn(poke T) -> ~ f, poke T x) ~:
+    f(poke x)
+    f(poke x)
+
+struct Job@(T):
+    fn(poke Own@(T)) -> ~ run
+
+extend@(T) Job@(T) go(nom T x) ~:
+    let Own@(T) o = Own.alloc(x)
+    self.run(poke o)
+    self.run(poke o)
+
+fn inner@(U)(fn(poke Own@(U)) -> ~ g, poke Own@(U) o) ~:
+    g(poke o)
+
+fn outer@(T: Display)(fn(poke Own@(T)) -> ~ f, nom T x) ~:
+    let Own@(T) o = Own.alloc(x)
+    inner(f, poke o)
+    println("{o.get()}")
+
+fn main() i32:
+    let Own@(i32) o = Own.alloc(1)
+    direct(end, poke o)
+    let Job@(i32) job = Job(end)
+    job.go(nom 2)
+    outer(end, nom 3)
+    return 0

@@ -1,0 +1,33 @@
+# `Iterator.new` in a template over a generic type whose `next()` destroys a part: the next
+# round reads the part. A name and a value that a call answers.
+# EXPECT_ERROR_CODES_EXACT: CE2450, CE2450
+# EXPECT_STDERR_CONTAINS: "the copy 'f@(i32)' is required by the call here"
+use <collections/iter>
+
+struct St@(T):
+    Own@(T) o
+    bool done
+
+extend@(T) St@(T) next(poke self) Maybe@(i32):
+    if (self.done):
+        return Maybe.None()
+    self.done := true
+    self.o.destroy()
+    return Maybe.Some(1)
+
+fn f@(T: Display)(nom T x) ~:
+    let St@(T) s = St(Own.alloc(x), false)
+    foreach(y in Iterator.new(nom s)):
+        println("{y}")
+
+fn make@(T)(nom T x) St@(T):
+    return St(Own.alloc(x), false)
+
+fn g@(T: Display)(nom T x) ~:
+    foreach(y in Iterator.new(nom make(nom x))):
+        println("{y}")
+
+fn main() i32:
+    f(nom 1)
+    g(nom 1)
+    return 0

@@ -1,0 +1,21 @@
+# A template does not know what a function value of a parameter destroys; the copy does. The
+# copy for `i32` calls a value of a type at which the program takes the value of `unrelated`.
+# EXPECT_ERROR_CODES_EXACT: CE2406
+# EXPECT_STDERR_CONTAINS: "the copy 'ap@(i32)' is required by the call here"
+fn keep(poke Own@(i32) o) ~:
+    println("{o.get()}")
+
+fn unrelated(poke Own@(i32) o) ~:
+    o.destroy()
+
+fn ap@(T)(fn(poke Own@(T)) -> ~ f, nom T x) ~:
+    let Own@(T) o = Own.alloc(x)
+    f(poke o)
+    f(poke o)
+
+fn main() i32:
+    let fn(poke Own@(i32)) -> ~ u = unrelated
+    let Own@(i32) o = Own.alloc(1)
+    u(poke o)
+    ap(keep, nom 1)
+    return 0

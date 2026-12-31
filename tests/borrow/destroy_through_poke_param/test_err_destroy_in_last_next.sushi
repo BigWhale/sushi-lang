@@ -1,0 +1,21 @@
+# A limit of the rule: a `next()` that destroys its buffer and then answers `Maybe.None()` is
+# refused at the `foreach`. The check does not read that no round comes after the `None`. The
+# error names the part of the iterator that the program wrote.
+# EXPECT_ERROR_CODES_EXACT: CE2406
+# EXPECT_STDERR_CONTAINS: "use of destroyed variable 'it.o'"
+struct It:
+    Own@(i32) o
+    i32 n
+
+extend It next(poke self) Maybe@(i32):
+    if (self.n == 2):
+        self.o.destroy()
+        return Maybe.None()
+    self.n := self.n + 1
+    return Maybe.Some(self.o.get())
+
+fn main() i32:
+    let It it = It(Own.alloc(1), 0)
+    foreach(x in it):
+        println("{x}")
+    return 0

@@ -11,20 +11,18 @@ from __future__ import annotations
 
 import enum
 from dataclasses import dataclass
-from typing import Callable, Iterator, Optional, TypeAlias
+from typing import Callable, Iterator, Mapping, Optional, TypeAlias
 
 from sushi_lang.internals.report import Span
 from sushi_lang.semantics.param_modes import Convention
 from sushi_lang.semantics.slir import places as p
 from sushi_lang.semantics.slir import rvalues as r
 from sushi_lang.semantics.slir import statements as st
+from sushi_lang.semantics.slir import terminators as tm
 from sushi_lang.semantics.slir.borrowck.touches import (
     Addresses, address_defs, places_of, through)
 from sushi_lang.semantics.slir.function import SlirFunction
-
-#: The places that the callee of a call destroys, or that the `next()` of an iterator that
-#: the statement makes destroys, by the summary of the callee (`summary.py`).
-Destroys: TypeAlias = Callable[[st.Call | st.Assign], tuple[p.Place, ...]]
+from sushi_lang.semantics.slir.rows import none, row_of
 
 
 class Lasting(enum.Enum):
@@ -36,6 +34,22 @@ class Lasting(enum.Enum):
 
 
 @dataclass(frozen=True, slots=True)
+class CallSite:
+    """A call that a statement makes, or the `next()` that the iterator of the statement
+    calls later (`callee` is then the `IterNew`, and `lasting` is `ITERATOR`)."""
+    callee: st.SlirCallee | r.IterNew
+    args: tuple[tuple[p.Operand, Convention], ...]
+    span: Span
+    #: Whether the call itself is a `destroy` of its receiver.
+    ends_receiver: bool = False
+    lasting: Optional[Lasting] = None
+
+
+#: The places that the callee of a call destroys, by its summary (`summary.py`).
+Destroys: TypeAlias = Callable[[CallSite], tuple[p.Place, ...]]
+
+
+@dataclass(frozen=True, slots=True)
 class DestroyFault:
     """The `destroy` of `place` at `span`: a place that the check cannot follow (CE2450)."""
     span: Span
@@ -43,31 +57,57 @@ class DestroyFault:
     why: Lasting
 
 
-def no_destroy(_node: st.Call | st.Assign) -> tuple[p.Place, ...]:
+def no_destroy(_site: CallSite) -> tuple[p.Place, ...]:
     return ()
 
 
-def next_of(stmt: st.SlirStatement) -> Optional[str]:
-    """The symbol of the `next()` that the iterator of an `Iterator.new` calls, when `stmt`
-    makes one."""
-    if not isinstance(stmt, st.Assign) or not isinstance(stmt.rvalue, r.Aggregate):
+def call_of(node: st.SlirStatement | tm.SlirTerminator) -> Optional[CallSite]:
+    """The call that `node` makes, or None."""
+    return row_of(CALLS, node, "calls")(node)
+
+
+def calls_of(function: SlirFunction) -> Iterator[CallSite]:
+    """Each call of `function`, in the order of the blocks."""
+    for block in function.blocks:
+        for node in (*block.statements, block.terminator):
+            site = call_of(node)
+            if site is not None:
+                yield site
+
+
+def _of_call(call: st.Call) -> CallSite:
+    ends = bool(call.args) and (call.destroys_receiver or (
+        isinstance(call.callee, st.Builtin)
+        and getattr(call.callee.method, "name", None) == "destroy"
+        and call.args[0][1] is Convention.INOUT))
+    return CallSite(call.callee, call.args, call.span, ends_receiver=ends)
+
+
+def _of_iterator(stmt: st.Assign) -> Optional[CallSite]:
+    value = stmt.rvalue
+    if (not isinstance(value, r.Aggregate) or not isinstance(value.kind, r.AggIterator)
+            or not isinstance(value.kind.source, r.IterNew)):
         return None
-    kind = stmt.rvalue.kind
-    source = kind.source if isinstance(kind, r.AggIterator) else None
-    return source.next_symbol if isinstance(source, r.IterNew) else None
+    source = value.kind.source
+    return CallSite(source, tuple((part, source.receiver) for part in value.parts),
+                    stmt.span, lasting=Lasting.ITERATOR)
 
 
-def destroyed_by(call: st.Call, destroys: Destroys) -> tuple[p.Place, ...]:
-    """Each place that `call` destroys, as the call names it: the receiver of a `destroy`, and
-    what the summary of the callee gives."""
-    own: tuple[p.Place, ...] = ()
-    if call.args and (call.destroys_receiver or (
-            isinstance(call.callee, st.Builtin)
-            and getattr(call.callee.method, "name", None) == "destroy"
-            and call.args[0][1] is Convention.INOUT)):
-        receiver = call.args[0][0]
-        own = (receiver.place,) if isinstance(receiver, p.Copy) else ()
-    return tuple(dict.fromkeys((*own, *destroys(call))))
+#: The row of each class in `call_of`.
+CALLS: Mapping[type, Callable[..., Optional[CallSite]]] = {
+    st.Assign: _of_iterator, st.Call: _of_call, st.Drop: none, st.DropIfSet: none,
+    st.BeginBorrow: none, st.StorageLive: none, st.StorageDead: none,
+    tm.Goto: none, tm.SwitchInt: none, tm.Choice: none, tm.Return: none, tm.Trap: none,
+    tm.Unreachable: none,
+}
+
+
+def destroyed_by(site: CallSite, destroys: Destroys) -> tuple[p.Place, ...]:
+    """Each place that the call destroys, as the call names it: the receiver of a `destroy`,
+    and what the summary of the callee gives."""
+    receiver = site.args[0][0] if site.ends_receiver else None
+    own = (receiver.place,) if isinstance(receiver, p.Copy) else ()
+    return tuple(dict.fromkeys((*own, *destroys(site))))
 
 
 def lasts(place: p.Place, addresses: Addresses) -> Optional[Lasting]:
@@ -89,19 +129,6 @@ def check_destroys(function: SlirFunction, destroys: Destroys = no_destroy
     """Each `destroy` of `function` of a place that the check cannot follow, in the order of
     the blocks."""
     addresses = places_of(address_defs(function).values())
-    return list(_faults(function, destroys, addresses))
-
-
-def _faults(function: SlirFunction, destroys: Destroys,
-            addresses: Addresses) -> Iterator[DestroyFault]:
-    for block in function.blocks:
-        for stmt in block.statements:
-            if isinstance(stmt, st.Assign) and next_of(stmt) is not None:
-                for place in destroys(stmt):
-                    yield DestroyFault(stmt.span, place, Lasting.ITERATOR)
-            if not isinstance(stmt, st.Call):
-                continue
-            for place in destroyed_by(stmt, destroys):
-                why = lasts(place, addresses)
-                if why is not None:
-                    yield DestroyFault(stmt.span, place, why)
+    return [DestroyFault(site.span, place, why) for site in calls_of(function)
+            for place in destroyed_by(site, destroys)
+            if (why := site.lasting or lasts(place, addresses)) is not None]

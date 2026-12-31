@@ -186,8 +186,10 @@ then skipped by the ordinary passes.
 The real instances are still cut by `monomorphize` and still checked one by one, but each
 one reports only the PER-INSTANCE REMAINDER (`checked-generics.md` §8.2): consume or copy
 of an owning value, the drop set and the order of `drop()`, the derived methods of the
-concrete type, the layout, E3 ([CE2084](../error-catalog.md#ce2084)) and an owning lambda
-parameter ([CE2094](../error-catalog.md#ce2094)). Any other error from an instance is
+concrete type, the layout, E3 ([CE2084](../error-catalog.md#ce2084)), an owning lambda
+parameter ([CE2094](../error-catalog.md#ce2094)), and what a call destroys when only the copy
+knows its target ([CE2406](../error-catalog.md#ce2406), [CE2450](../error-catalog.md#ce2450)).
+Any other error from an instance is
 [CE0149](../error-catalog.md#ce0149): a fault that the template check missed. A type argument
 that holds a reference in a field (`Box@(peek i32)`) is no [CE2419](../error-catalog.md#ce2419), in
 the template check and in each copy. The template check runs also when the copies of the
@@ -4357,12 +4359,23 @@ a new value into the place destroys nothing, and a `destroy` on one path counts.
 go back along the calls to a fixed point, and a path has a most length, so a recursive type
 has an end. The key of a function is its symbol. A call asks one question:
 
-- a `Direct` callee: the function of the symbol. In the SLIR of a template body a generic
-  callee has no instance, so `Direct.template` names its declaration, and the template answers.
+- a `Direct` callee: the function of the symbol.
 - an `Indirect` callee: each function whose value the program takes at the type of the value.
   An initializer of a constant or a `var` takes a value too.
-- a perk method through a constraint (`Direct.perk`, in a template body only): each
-  implementation of the method. A copy of the template names its one target.
+- the `next()` of an `Iterator.new`: the function of its symbol.
+
+**In a template, the copies decide.** The check of a template asks only for a target that the
+template knows. In its SLIR a generic callee has no instance, so `Direct.template` names the
+declaration, and the template of the callee answers. A call with any other target gets no
+answer and gives no error there: a method of a type parameter (a constraint, a superperk, the
+`Self` of a default body), a default method on a generic target, a function value, the `next()`
+of a generic type. The same is true for a `drop()` of a type that only the copy knows. Each
+copy has one known target for the call, and the check of the copy gives CE2406 or CE2450, with
+a note at the call that asked for the copy (`Monomorphizer.asked_by`) and at the call that
+started its chain. So the two codes are in the per-instance remainder
+([checked-generics.md](checked-generics.md), 8.2), a template with no copy is not refused for
+such a call, and an implementation in a program cannot break a template that the program does
+not use. The value of a function that only a template takes is no target: a copy takes it again.
 
 A body that the gate stops has no SLIR, so a call of it destroys nothing until its own error
 is fixed; the compile fails for that error. A reused unit has no SLIR either: its record holds

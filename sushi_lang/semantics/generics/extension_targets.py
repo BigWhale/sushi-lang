@@ -700,18 +700,12 @@ def perk_template_id(template: Any) -> TemplateId:
                       f"{owner_text(template.base_type_name)}.with.{template.impl.perk_name}")
 
 
-def perk_of_template(template: TemplateId) -> Optional[str]:
-    """The perk whose method a template of `perk_template_id` or `perk_default_template_id`
-    holds."""
-    _base, written, perk = template.name.rpartition(".with.")
-    return perk if written else template.name.rpartition(".")[0] or None
-
-
-def method_of_template(template: TemplateId, method: str) -> str:
-    """The `template_method_name` of the method `method` of `template`, or the name of the
-    template itself when it holds one body."""
+def called_as(template: TemplateId, method: str) -> tuple[Optional[str], str]:
+    """The unit and the name that a call has for the body `method` of `template`. A method of
+    a perk template has the name of `template_method_name` and no unit, because a type has one
+    implementation of it; any other template holds one body, with its own name."""
     base, written, _perk = template.name.rpartition(".with.")
-    return f"{base}.{method}" if written else template.name
+    return (None, f"{base}.{method}") if written else (template.unit, template.name)
 
 
 def perk_copy_key(target: Type, perk: str, method: str) -> tuple:
@@ -722,6 +716,21 @@ def perk_copy_key(target: Type, perk: str, method: str) -> tuple:
     the name of the type here, so that each site gets the same key."""
     from sushi_lang.semantics.passes.collect.perks import perk_type_name
     return ("perk", perk_type_name(target), perk, method)
+
+
+def copy_name(key: tuple) -> str:
+    """The copy of an `instance_key` as the user spells it: `f@(i32)`, `Box@(i32).tag`."""
+    from sushi_lang.semantics.generics.type_display import display_type, display_type_name
+    kind, *parts = key
+    if kind == "fn":
+        _unit, instance = parts
+        return display_type_name(instance)
+    if kind == "perk":
+        target, _perk, method = parts
+        return f"{display_type_name(target)}.{method}"
+    target, method, type_args, _unit = parts
+    given = f"@({', '.join(display_type(arg) for arg in type_args)})" if type_args else ""
+    return f"{display_type(target)}.{method}{given}"
 
 
 def perk_default_name(perk: str, method: str) -> str:

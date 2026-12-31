@@ -7,7 +7,7 @@ answer into the operand.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Optional, TypeAlias
 
 from sushi_lang.internals.report import Span
@@ -128,6 +128,15 @@ def with_bases(place: Place) -> tuple[Place, ...]:
         place = place.base
         found.append(place)
     return tuple(found)
+
+
+def rebased(place: Place, old: Place, new: Place) -> Place:
+    """`place` with its base `old` replaced by `new`."""
+    if place == old:
+        return new
+    if isinstance(place, (Field, Index, Downcast, Deref)):
+        return replace(place, base=rebased(place.base, old, new))
+    return place
 
 
 def in_an_element(place: Place) -> bool:

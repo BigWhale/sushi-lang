@@ -159,8 +159,10 @@ All notable changes to Sushi Lang will be documented in this file.
   CE2406 was given only for a direct call of a free function that is not generic. A generic
   function, an extension method, a static, a perk method, `poke self`, a call in an expression
   and a call with a part as the argument compiled, and the program stopped with a segmentation
-  fault. A call through a function value, and a perk method through a constraint, destroy what
-  one possible target destroys. A function with the name of a function of another unit no longer
+  fault. A call through a function value destroys what one function destroys whose value the
+  program takes at that type. A call in a generic template with a target that only a copy knows,
+  for example a perk method through a constraint, is judged in each copy, and the error has a
+  note at the call that asked for the copy. A function with the name of a function of another unit no longer
   gets the answer of that function, and a function that gives the place a new value before it
   returns destroys nothing.
 - **A use after a `destroy` of a part is refused (#1663).** After `w.o.destroy()`, a use of
@@ -168,10 +170,10 @@ All notable changes to Sushi Lang will be documented in this file.
   program stopped with a segmentation fault. The rule covers a field, a tuple element, a field
   of `self`, a payload that a `poke` binder names, and the place that a `let poke` names. A
   sibling part stays valid, and a new value makes the part valid again. A part of a value whose
-  type implements `Drop` needs a new value before the scope ends, because `drop()` reads it.
+  type implements `Drop` needs a new value before the scope ends, because `drop()` can read it.
   The `destroy` of an element of a container, of a value that a lambda captured, and of a part
-  of a unit `var` is the new error CE2450: take the element out first (`xs.pop()`). CE2406 has
-  a note at the `destroy`.
+  of a unit `var` is the new error CE2450: write a new value into the element, or take it out
+  first (`match xs.pop():`). CE2406 has a note at the `destroy`.
 - **A warm build refuses what a clean build refuses when a library starts to destroy its argument
   (#1665).** A reused unit of a source library was not checked again when a new version of
   another library destroyed the argument of a function that it calls. The build succeeded, and

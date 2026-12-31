@@ -35,8 +35,7 @@ from sushi_lang.semantics.passes.types import (
 from sushi_lang.semantics.slir.gate import LoweringGate
 from sushi_lang.semantics.slir.borrowck.summary import DestroySummary
 from sushi_lang.semantics.slir.function import SlirFunction, SlirProgram
-from sushi_lang.semantics.slir.lower import (
-    SlirJob, SlirStage, contract_of, template_name_of)
+from sushi_lang.semantics.slir.lower import SlirJob, SlirStage, written_as
 from sushi_lang.semantics.overflow_mode import OverflowMode
 from sushi_lang.semantics.units import UnitManager, Unit
 from sushi_lang.semantics.unit_reuse import UnitReuse
@@ -265,7 +264,7 @@ class SemanticAnalyzer:
                           built-in answers first, then warn where
                           an own extension hides an imported
                           one (C3)                               _warn_hidden_imported_extensions  here
-            effects       the `var`s that a call can change (AST) _compute_effects                 passes/var_changes.py
+            effects       which `var`s a call can change (AST)   _compute_effects                  passes/var_changes.py
             scope         scope and variable analysis (AST)      _check_units                      passes/scope.py
             lowering      the SHIR body of each declaration      _check_units                      shir/lowering.py
             typecheck     type validation and inference (SHIR)   _check_units                      passes/types/
@@ -278,7 +277,8 @@ class SemanticAnalyzer:
                           each body that the gate lets lower,                                      slir/gate.py
                           after the copies (not a pass), then
                           the destroy summary, the check of a                                      slir/borrowck/
-                          move and of a view, then the verifier                                                  slir/verify.py
+                          move and of a view, then the
+                          verifier                                                                 slir/verify.py
 
         From the switch to SHIR (docs/design/ir.md 7.9), `scope`, lowering, `typecheck`,
         `lift` and `borrow` run per unit, in one loop, and `borrow` queues each body for the
@@ -545,7 +545,7 @@ class SemanticAnalyzer:
             for name, record in self.reuse.records_of(summary.name).items():
                 summary.add_record(name, record)
         for job, function in lowered:
-            summary.add(function, contract_of(job), template_name_of(job))
+            summary.add(function, written_as(job))
         for ty, symbol, unit in self.initial_values:
             summary.add_value(ty, symbol, unit)
         summary.settle()
@@ -1120,7 +1120,8 @@ class SemanticAnalyzer:
                          queue=self.slir_queue,
                          reporter=reporter, var_changes=self.var_changes,
                          told=self.slir_told,
-                         initial_values=self.initial_values)
+                         initial_values=self.initial_values,
+                         asked_by=monomorphizer.asked_by)
         borrow = BorrowChecker(reporter, tables=self.tables, shir=self.shir,
                                next_stage=slir.queue_body,
                                var_changes=self.var_changes, namespaces=namespaces,

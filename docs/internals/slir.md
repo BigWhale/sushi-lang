@@ -229,7 +229,7 @@ of a statement, and only `borrowck/touches.py` and `borrowck/report.py` read it 
 
 | Class | Fields | Meaning |
 |---|---|---|
-| `Direct` | `symbol`, `name`, `block` | A free function, a method, an extern or a conversion. `block` is the unit and the alias of the `unsafe external` block of a C function, or None. |
+| `Direct` | `symbol`, `name`, `block`, `template` | A free function, a method, an extern or a conversion. `block` is the unit and the alias of the `unsafe external` block of a C function, or None. `template` is, in a check-only function, the unit and the written name of the declaration, for the destroy summary; it is None for a method of a type parameter. |
 | `Builtin` | `method`, `types` | An emitter family. `method` is a `BuiltinMethod` (a row of `METHOD_TYPE_REGISTRY`) or an `Intrinsic` (`println`, `print`, `interp` and so on). `types` holds the type of each operand of an intrinsic. |
 | `Indirect` | `operand` | A call through the `fn_ptr` of a closure, or the step of an iterator. |
 

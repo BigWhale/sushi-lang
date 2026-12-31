@@ -44,6 +44,8 @@ PER_INSTANCE_CODES = frozenset({
     "CE2093",  # A function value that leaves a copy, at an iterator type of the copy.
     "CE2136",  # A copy for a lent receiver gives `self` to a written `Iterator@(T)` (#1657).
     "CE2094",  # R7: a lambda parameter of a type parameter owns for some type arguments.
+    "CE2406",  # A call with a target that only the copy knows destroys a value (#1664).
+    "CE2450",  # The same, for a place that has no `destroy`.
     "CE2447",  # A `peek T` return: `T` is no iterator, judged at each call (#1639).
 })
 

@@ -6,9 +6,13 @@ dataflow of `moves.py` gives it, so a function that restores the place destroys 
 functions are joined to a fixed point along the calls, over the SLIR of the whole program.
 
 The key of a function is its symbol, so the name of another function changes no answer. A
-call whose target the compiler does not know takes the union of the possible targets: each
-function whose value the program takes at the type of the function value, and, in the check of
-a template, each implementation of the perk method that a constraint gives.
+call through a function value takes the union of the possible targets: each function whose
+value the program takes at the type of the function value.
+
+A call in the check of a template asks only when the template knows the one target. A method
+of a type parameter, a method with no template of its own (a default body) and a function
+value get no answer there: each copy of the template has a known target, and the check of the
+copy reports the fault.
 
 A reused unit has no SLIR. Its record (`semantics/unit_reuse.py`) holds the answers of its
 functions, and each question that its bodies asked of the rest of the program with the answer
@@ -18,36 +22,32 @@ from __future__ import annotations
 
 from collections import defaultdict
 from dataclasses import astuple, dataclass, field
-from typing import Any, ClassVar, Iterable, Iterator, Optional, TypeAlias
+from typing import Any, Callable, ClassVar, Iterable, Iterator, Mapping, Optional, TypeAlias
 
+from sushi_lang.semantics.generics.opaque import holds_opaque
 from sushi_lang.semantics.param_modes import Convention
 from sushi_lang.semantics.slir import constants as k
 from sushi_lang.semantics.slir import places as p
 from sushi_lang.semantics.slir import rvalues as r
 from sushi_lang.semantics.slir import statements as st
 from sushi_lang.semantics.slir.borrowck.destroys import (
-    Destroys, destroyed_by, next_of, no_destroy)
+    CallSite, Destroys, calls_of, destroyed_by, no_destroy)
 from sushi_lang.semantics.slir.borrowck.moves import destroyed_at_return
 from sushi_lang.semantics.slir.function import SlirFunction
 from sushi_lang.semantics.slir.place_types import type_of_place
+from sushi_lang.semantics.slir.rows import none, row_of
 from sushi_lang.semantics.typesys import FunctionType, ReferenceType, Type, deref_type
 
 #: The steps from a parameter to a part of it: a field, a variant, or None for a `Deref`.
 Path: TypeAlias = tuple[int | str | None, ...]
 #: The index of an argument, and the part of it that the callee destroys.
 Effect: TypeAlias = tuple[int, Path]
+#: The unit and the name that a call in a template has for a template.
+Written: TypeAlias = tuple[Optional[str], str]
 
 #: The most steps of a path. A recursive function over a recursive type has no longest path,
 #: so a longer one ends here: it names the holder, which holds more than the function destroys.
 MAX_STEPS = 8
-
-
-@dataclass(frozen=True, slots=True)
-class Contract:
-    """A perk method, by the perk that declares it: what a body implements, and what a call
-    through a constraint asks."""
-    perk: str
-    method: str
 
 
 @dataclass(frozen=True, slots=True)
@@ -61,24 +61,20 @@ class Named:
 
 @dataclass(frozen=True, slots=True)
 class Value:
-    """A call through a function value of the type. In the check of a template, the function
-    values of the templates count too."""
+    """A call through a function value of the type."""
     type: str
-    in_template: bool
 
 
-Question: TypeAlias = Named | Contract | Value
-_QUESTIONS: dict[str, type] = {cls.__name__: cls for cls in (Named, Contract, Value)}
+Question: TypeAlias = Named | Value
+_QUESTIONS: dict[str, type] = {cls.__name__: cls for cls in (Named, Value)}
 
 
 @dataclass(slots=True)
 class _Known:
     """One function of the summary. `function` is None for a function of a reused unit."""
     unit: str
-    in_template: bool
     function: Optional[SlirFunction] = None
-    implements: Optional[Contract] = None
-    written: Optional[str] = None
+    written: Optional[Written] = None
     questions: tuple[Question, ...] = ()
     #: Whether the body destroys a place itself.
     destroys: bool = False
@@ -90,55 +86,40 @@ class DestroySummary:
     `settle` finds the fixed point."""
     name: ClassVar[str] = "destroys"
     known: dict[str, _Known] = field(default_factory=dict)
-    values: dict[str, dict[str, bool]] = field(default_factory=dict)
-    value_units: set[tuple[str, str, str]] = field(default_factory=set)
+    #: The type of a function value, then each function whose value the program takes at it,
+    #: with the units that take it.
+    values: dict[str, dict[str, set[str]]] = field(
+        default_factory=lambda: defaultdict(lambda: defaultdict(set)))
     effects: dict[str, frozenset[Effect]] = field(default_factory=dict)
-    _by_name: dict[tuple[Optional[str], str], list[str]] = field(
-        default_factory=lambda: defaultdict(list))
-    _by_contract: dict[Contract, list[str]] = field(default_factory=lambda: defaultdict(list))
+    _by_name: dict[Written, list[str]] = field(default_factory=lambda: defaultdict(list))
 
     # -- the facts -----------------------------------------------------------------------
 
-    def add(self, function: SlirFunction, implements: Optional[Contract] = None,
-            written: Optional[str] = None) -> None:
+    def add(self, function: SlirFunction, written: Optional[Written] = None) -> None:
         """A function of the program, with each function that lowering cut from its lambdas.
-        `implements` is the perk method that it implements, and `written` the name that a
-        call in a template has for it (`Direct.template`), when it is a template."""
+        `written` is what a call in a template has for it (`Direct.template`), when it is a
+        template."""
         for each in (function, *function.lifted):
-            asked = tuple(dict.fromkeys(q for call in _calls(each)
-                                        if (q := _question(each, call)) is not None))
-            own = each is function
+            calls = tuple(calls_of(each))
+            asked = tuple(dict.fromkeys(
+                q for call in calls if (q := _question(each, call)) is not None))
             self._enter(_key(each), _Known(
-                each.unit, each.check_only, each, implements if own else None,
-                written if own else None, asked,
-                any(destroyed_by(call, no_destroy) for call in _calls(each)
-                    if isinstance(call, st.Call))))
-        for each in (function, *function.lifted):
-            for ty, symbol in _function_values(each):
-                self.add_value(ty, symbol, each.unit, each.check_only)
+                each.unit, each, written if each is function else None, asked,
+                any(destroyed_by(call, no_destroy) for call in calls)))
+            for ty, symbol in () if each.check_only else _function_values(each):
+                self.add_value(ty, symbol, each.unit)
 
-    def add_value(self, ty: Optional[Type], symbol: str, unit: str,
-                  in_template: bool = False) -> None:
+    def add_value(self, ty: Optional[Type], symbol: str, unit: str) -> None:
         """A place of `unit` where the program takes the value of the function `symbol`, at
         the type `ty`."""
-        if not isinstance(ty, FunctionType) or not any(
+        if isinstance(ty, FunctionType) and any(
                 isinstance(each, ReferenceType) and each.is_poke() for each in ty.param_types):
-            return
-        inner = _template_key(unit, symbol)
-        key = inner if in_template and inner in self.known else symbol
-        held = self.values.setdefault(str(ty), {})
-        held[key] = held.get(key, True) and in_template
-        self.value_units.add((unit, str(ty), key))
+            self.values[str(ty)][symbol].add(unit)
 
     def _enter(self, key: str, known: _Known) -> None:
         self.known[key] = known
-        if known.implements is not None:
-            self._by_contract[known.implements].append(key)
         if known.written is not None:
-            self._by_name[(known.unit, known.written)].append(key)
-            if known.implements is not None:
-                # A perk method has one implementation for a type, and its call no unit.
-                self._by_name[(None, known.written)].append(key)
+            self._by_name[known.written].append(key)
 
     # -- the fixed point -----------------------------------------------------------------
 
@@ -166,10 +147,7 @@ class DestroySummary:
 
     def _targets(self, question: Question) -> list[str]:
         if isinstance(question, Value):
-            return [key for key, in_template in self.values.get(question.type, {}).items()
-                    if question.in_template or not in_template]
-        if isinstance(question, Contract):
-            return self._by_contract.get(question, [])
+            return list(self.values.get(question.type, ()))
         named = [] if question.name is None else self._by_name.get(
             (question.unit, question.name), [])
         return [question.symbol, *named]
@@ -183,15 +161,14 @@ class DestroySummary:
     def destroys_in(self, function: SlirFunction) -> Destroys:
         """The places that the callee of a call of `function` destroys, as the call names
         them, in one fixed order."""
-        def destroys(node: st.Call | st.Assign) -> tuple[p.Place, ...]:
-            question = _question(function, node)
+        def destroys(site: CallSite) -> tuple[p.Place, ...]:
+            question = _question(function, site)
             if question is None:
                 return ()
-            operands = _arguments(node)
             return tuple(_part(operand.place, path)
                          for index, path in sorted(self.answer(question), key=repr)
-                         if index < len(operands)
-                         and isinstance(operand := operands[index], (p.Copy, p.Move)))
+                         if index < len(site.args)
+                         and isinstance(operand := site.args[index][0], (p.Copy, p.Move)))
         return destroys
 
     # -- the record of a reused unit -------------------------------------------------------
@@ -202,23 +179,19 @@ class DestroySummary:
         asked = {q for known in mine.values() for q in known.questions
                  if not (isinstance(q, Named) and q.symbol in mine)}
         return {
-            "functions": [
-                [key, known.in_template, known.implements and astuple(known.implements),
-                 known.written, _plain(self.effects[key])]
-                for key, known in sorted(mine.items()) if self.effects.get(key)],
-            "values": sorted([ty, key, self.values[ty][key]]
-                             for home, ty, key in self.value_units if home == unit),
+            "functions": [[key, known.written, _plain(self.effects[key])]
+                          for key, known in sorted(mine.items()) if self.effects.get(key)],
+            "values": sorted([ty, symbol] for ty, held in self.values.items()
+                             for symbol, units in held.items() if unit in units),
             "asked": [[[type(q).__name__, *astuple(q)], _plain(self.answer(q))]
                       for q in sorted(asked, key=repr)]}
 
     def add_record(self, unit: str, record: dict[str, Any]) -> None:
-        for key, in_template, implements, written, effects in record["functions"]:
-            self._enter(key, _Known(unit, in_template, None,
-                                    Contract(*implements) if implements else None, written))
+        for key, written, effects in record["functions"]:
+            self._enter(key, _Known(unit, None, tuple(written) if written else None))
             self.effects[key] = _effects(effects)
-        for ty, key, in_template in record["values"]:
-            held = self.values.setdefault(ty, {})
-            held[key] = held.get(key, True) and in_template
+        for ty, symbol in record["values"]:
+            self.values[ty][symbol].add(unit)
 
     def changed_for(self, _unit: str, record: dict[str, Any]) -> bool:
         """Whether a question of the record has another answer in this program."""
@@ -234,49 +207,45 @@ def _effects(plain: Iterable[list[Any]]) -> frozenset[Effect]:
     return frozenset((index, tuple(path)) for index, path in plain)
 
 
-def _template_key(unit: str, name: str) -> str:
-    return f"template {unit}::{name}"
-
-
 def _key(function: SlirFunction) -> str:
     """The symbol of a function of the program. The SLIR of a template body has no symbol in
     a module, so it has a key of its own."""
-    return (_template_key(function.unit, function.symbol) if function.check_only
+    return (f"template {function.unit}::{function.symbol}" if function.check_only
             else function.symbol)
 
 
-def _calls(function: SlirFunction) -> Iterator[st.Call | st.Assign]:
-    """Each call, and each iterator over a `next()` that the program declares."""
-    for block in function.blocks:
-        for stmt in block.statements:
-            if isinstance(stmt, st.Call) or next_of(stmt) is not None:
-                yield stmt  # type: ignore[misc]
-
-
-def _arguments(node: st.Call | st.Assign) -> tuple[p.Operand, ...]:
-    if isinstance(node, st.Call):
-        return tuple(operand for operand, _ in node.args)
-    return node.rvalue.parts if isinstance(node.rvalue, r.Aggregate) else ()
-
-
-def _question(function: SlirFunction, node: st.Call | st.Assign) -> Optional[Question]:
-    """What a call of `function` asks: None for a call that can destroy no argument."""
-    if isinstance(node, st.Assign):
-        symbol = next_of(node)
-        return None if symbol is None else Named(symbol)
-    if not any(convention is Convention.INOUT for _, convention in node.args):
+def _question(function: SlirFunction, site: CallSite) -> Optional[Question]:
+    """What a call of `function` asks: None for a call that can destroy no argument, and for
+    a call of a template body whose target only a copy knows."""
+    if not any(convention is Convention.INOUT for _, convention in site.args):
         return None
-    callee = node.callee
-    if isinstance(callee, st.Direct):
-        if callee.perk is not None:
-            return Contract(callee.perk, callee.name.rpartition(".")[2])
-        return Named(callee.symbol, *(callee.template or ()))
-    if isinstance(callee, st.Indirect) and isinstance(callee.operand, (p.Copy, p.Move)):
-        ty = type_of_place(function, callee.operand.place)
-        held = None if ty is None else deref_type(ty)
-        if isinstance(held, FunctionType):
-            return Value(str(held), function.check_only)
-    return None
+    return row_of(ASKS, site.callee, "questions")(function, site.callee)
+
+
+def _of_direct(function: SlirFunction, callee: st.Direct) -> Optional[Question]:
+    if function.check_only and callee.template is None:
+        return None
+    return Named(callee.symbol, *(callee.template or ()))
+
+
+def _of_value(function: SlirFunction, callee: st.Indirect) -> Optional[Question]:
+    if function.check_only or not isinstance(callee.operand, (p.Copy, p.Move)):
+        return None
+    ty = type_of_place(function, callee.operand.place)
+    held = None if ty is None else deref_type(ty)
+    return Value(str(held)) if isinstance(held, FunctionType) else None
+
+
+def _of_next(function: SlirFunction, source: r.IterNew) -> Optional[Question]:
+    if function.check_only and holds_opaque(source.value):
+        return None
+    return Named(source.next_symbol)
+
+
+#: What a callee asks, by its class. A built-in method answers for itself (`destroyed_by`).
+ASKS: Mapping[type, Callable[..., Optional[Question]]] = {
+    st.Direct: _of_direct, st.Indirect: _of_value, st.Builtin: none, r.IterNew: _of_next,
+}
 
 
 def _function_values(function: SlirFunction) -> Iterator[tuple[Type, str]]:

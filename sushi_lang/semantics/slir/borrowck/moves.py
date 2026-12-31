@@ -39,7 +39,7 @@ from sushi_lang.semantics.slir import rvalues as r
 from sushi_lang.semantics.slir import statements as st
 from sushi_lang.semantics.slir import terminators as tm
 from sushi_lang.semantics.slir.borrowck.destroys import (
-    Destroys, destroyed_by, lasts, no_destroy)
+    Destroys, call_of, destroyed_by, lasts, no_destroy)
 from sushi_lang.semantics.slir.borrowck.touches import (
     Addresses, address_defs, makes_an_address, places_of, through)
 from sushi_lang.semantics.slir.function import SlirBlock, SlirFunction
@@ -60,7 +60,8 @@ class MoveFault:
     receiver (`receiver`), it reads a part of an element (`element`), which views the
     storage of its array, it stores into a part of the local (`store`), the SLIR
     statement reads it with no operand of its own (`statement`: a bound check, a length), or
-    the `drop()` of a value that holds it reads it (`drop`: `use` is then the `destroy`).
+    the `drop()` of a value that holds it can read it (`drop`: `use` is then the `destroy`,
+    and `holder` the value whose type has the `drop()`).
     `apart` is false when the use and the move are one SLIR statement: two takes of one call.
     `place` is the place that a `destroy` ended."""
     code: str
@@ -72,6 +73,7 @@ class MoveFault:
     how: str = "read"
     apart: bool = True
     place: Optional[p.Place] = None
+    holder: Optional[p.Place] = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -107,8 +109,8 @@ def one_error_per_move(faults: list[MoveFault],
     of a view tells, or a move with a read in place, gives no error for a later use in the
     same statement, nor for a use that comes round the back edge of the walk of a `foreach`
     (a use that the source writes before the move, or the move itself): the walk tells the
-    move (#995). A use after a `destroy` is an error in each round. A move of the next round of any other loop, and a use in a later statement,
-    are errors of their own."""
+    move (#995). A use after a `destroy` is an error in each round. A move of the next round
+    of any other loop, and a use in a later statement, are errors of their own."""
     loans: dict[tuple[LocalId, tuple[int, int, int, int]], list[Span]] = {}
     for local, span, loan in told:
         loans.setdefault((local, _at(span)), []).extend(() if loan is None else (loan,))
@@ -199,8 +201,8 @@ class _Moves:
             block = blocks[work.pop()]
             out = self.through(block, states[block.id])
             term = block.terminator
-            reach = ((term.moves_reach,) if isinstance(term, tm.Trap) and term.moves_reach is not None
-                     else ())
+            reach = ((term.moves_reach,) if isinstance(term, tm.Trap)
+                     and term.moves_reach is not None else ())
             for target in (*successors(term), *reach):
                 old = states.get(target)
                 new = out if old is None else {
@@ -257,7 +259,7 @@ class _Moves:
 
     def run_drop(self, held: _State, stmt: st.Drop | st.DropIfSet) -> None:
         """The drop of a value that holds a destroyed part, and that runs a `drop()` of the
-        value or of a part that holds the destroyed one: the `drop()` reads it."""
+        value or of a part that holds the destroyed one: the `drop()` can read it."""
         root = p.root_of(stmt.place)
         if not isinstance(root, p.Local) or not self.report:
             return
@@ -266,9 +268,10 @@ class _Moves:
             if event.place is None:
                 continue
             holders = p.with_bases(event.place)[1:]
-            if stmt.place in holders and any(
-                    self.runs_drop(each) for each in holders[:holders.index(stmt.place) + 1]):
-                self.fault(event, root.id, event.span, "drop")
+            dropped = (holders[:holders.index(stmt.place) + 1] if stmt.place in holders else ())
+            holder = next((each for each in dropped if self.runs_drop(each)), None)
+            if holder is not None:
+                self.fault(event, root.id, event.span, "drop", holder)
 
     def storage(self, held: _State, stmt: st.StorageLive | st.StorageDead) -> None:
         self.end(held, stmt.local)
@@ -370,7 +373,10 @@ class _Moves:
     def destroy(self, held: _State, call: st.Call) -> None:
         """Each place that the call destroys: a later use of it is CE2406. A place that
         `check_destroys` refuses gives no second error."""
-        for place in destroyed_by(call, self.destroys):
+        site = call_of(call)
+        if site is None:
+            return
+        for place in destroyed_by(site, self.destroys):
             if lasts(place, self.addresses) is None:
                 for each in (place, *through(place, self.addresses)):
                     self.ended(held, each, call.span)
@@ -416,14 +422,15 @@ class _Moves:
             if event.place is None or not dropped and overlaps(event.place, place):
                 yield event
 
-    def fault(self, event: _Event, local: LocalId, span: Span, how: str) -> None:
+    def fault(self, event: _Event, local: LocalId, span: Span, how: str,
+              holder: Optional[p.Place] = None) -> None:
         key = (local, span.line, span.col, span.end_line, span.end_col)
         if key in self.seen:
             return
         self.seen.add(key)
         self.faults.append(MoveFault(event.code, span, event.span, local, event.method,
                                      event.statement, how, event.at != self.now,
-                                     event.place))
+                                     event.place, holder))
 
 
 #: The row of each class in the dataflow of the moves (`_Moves.through`).

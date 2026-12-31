@@ -56,6 +56,7 @@ _NOT_A_ROOT_WALK = {
     ("sushi_lang/semantics/slir/places.py", "locals_read"),
     ("sushi_lang/semantics/slir/places.py", "in_an_element"),
     ("sushi_lang/semantics/slir/places.py", "with_bases"),
+    ("sushi_lang/semantics/slir/places.py", "rebased"),
     # The root of a SLIR place, for the same reason.
     ("sushi_lang/semantics/slir/places.py", "root_of"),
     # Whether one SLIR place is a projection of another, for the same reason.

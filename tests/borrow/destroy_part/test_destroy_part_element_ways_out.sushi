@@ -1,0 +1,20 @@
+# The legal forms that the help of CE2450 names for an element: take the last element out of
+# its array or its list and destroy the value in the `Maybe`, or write a new value, which
+# destroys the old one.
+# EXPECT_STDOUT_EXACT: "1 1 9\n"
+# EXPECT_NO_LEAKS: true
+
+fn main() i32:
+    let Own@(i32)[] xs = from([Own.alloc(1), Own.alloc(2)])
+    match xs.pop():
+        Maybe.Some(nom last) -> last.destroy()
+        Maybe.None() -> println("empty")
+    xs[0] := Own.alloc(9)
+    let List@(Own@(i32)) held = List.new()
+    held.push(Own.alloc(3))
+    held.push(Own.alloc(4))
+    match held.pop():
+        Maybe.Some(nom last) -> last.destroy()
+        Maybe.None() -> println("empty")
+    println("{xs.len()} {held.len()} {xs[0].get()}")
+    return 0

@@ -1,0 +1,8 @@
+# The help of CE2450 names two forms that compile (`test_destroy_part_element_ways_out`).
+# EXPECT_ERROR_CODES_EXACT: CE2450
+# EXPECT_STDERR_CONTAINS: "write a new value into 'xs[0]' (the write destroys the old value)"
+# EXPECT_STDERR_CONTAINS: "with `match xs.pop():` and destroy it in the arm `Maybe.Some(nom x) -> x.destroy()`"
+fn main() i32:
+    let Own@(i32)[] xs = from([Own.alloc(1)])
+    xs[0].destroy()
+    return 0

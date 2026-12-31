@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from dataclasses import replace
 from functools import partial
-from typing import TYPE_CHECKING, Iterable, Optional
+from typing import TYPE_CHECKING, Optional
 
 from sushi_lang.internals import errors as er
 from sushi_lang.internals.report import Span
@@ -56,7 +56,6 @@ from sushi_lang.semantics.typesys import BuiltinType, ReferenceType, Type, deref
 from sushi_lang.semantics.unit_symbols import function_symbol
 
 if TYPE_CHECKING:
-    from sushi_lang.semantics.passes.collect.perks import PerkTable
     from sushi_lang.semantics.slir.lower import Lowering
 
 
@@ -234,24 +233,17 @@ def callee(low: Lowering, node: e.Call, resolved: ResolvedCall) -> st.SlirCallee
 
 def _in_template(low: Lowering, callee: st.Direct, resolved: ResolvedCall,
                  owner: Optional[Type] = None) -> st.Direct:
-    """`callee` with the facts that the destroy summary needs in a template body, where a
-    generic callee has no instance and a method of a type parameter has no body."""
+    """`callee` with its declaration in a template body, where a generic callee has no
+    instance (`Direct.template`)."""
     if not isinstance(low.answers.body.origin, TemplateCheck):
         return callee
     held = None if owner is None else deref_type(owner)
-    perk = (promised_by(low.tables.perks, (*held.constraints, *held.implied),
-                        unqualified(callee.name)) if isinstance(held, TypeParameter) else None)
+    if isinstance(held, TypeParameter):
+        return callee
     base = None if held is None else template_base(held)[0]
     written = callee.name if base is None else template_method_name(
         base, unqualified(callee.name))
-    return replace(callee, template=(resolved.unit, written), perk=perk)
-
-
-def promised_by(perks: PerkTable, names: Iterable[str], method: str) -> Optional[str]:
-    """The perk that declares `method`, among the perks `names` and their superperks."""
-    return next((name for name in perks.closure(tuple(names))
-                 if (perk := perks.get(name)) is not None
-                 and any(each.name == method for each in perk.methods)), None)
+    return replace(callee, template=(resolved.unit, written))
 
 
 def user_method(low: Lowering, callee: Method | Static, resolved: ResolvedCall) -> st.Direct:

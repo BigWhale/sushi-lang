@@ -10,11 +10,12 @@ from __future__ import annotations
 
 import re
 
-from typing import AbstractSet, Optional, Sequence
+from typing import AbstractSet, Callable, Optional, Sequence, TypeAlias
 
 from sushi_lang.internals import errors as er
-from sushi_lang.internals.report import Reporter, Span
+from sushi_lang.internals.report import DiagnosticBuilder, Reporter, Span
 from sushi_lang.semantics.slir import places as p
+from sushi_lang.semantics.slir import rvalues as r
 from sushi_lang.semantics.slir import statements as st
 from sushi_lang.semantics.slir.borrowck.destroys import DestroyFault, Lasting
 from sushi_lang.semantics.slir.borrowck.moves import MoveFault
@@ -25,10 +26,17 @@ from sushi_lang.semantics.slir.constants import Int
 from sushi_lang.semantics.slir.ids import LocalId
 from sushi_lang.semantics.slir.place_types import type_of_place
 from sushi_lang.semantics.generics.opaque import bound_hint, bound_place, bound_word, note_opaque
+from sushi_lang.semantics.generics.type_display import display_type
 from sushi_lang.semantics.generics.types import TypeParameter
 from sushi_lang.semantics.source_text import source_text
 from sushi_lang.semantics.typesys import (
-    BorrowMode, DynamicArrayType, StructType, deref_type, holds_declared_resource)
+    BorrowMode, DynamicArrayType, StructType, Type, deref_type, holds_declared_resource)
+
+#: A note of a fault that only a copy of a template has: its text, and the span and the file
+#: of the call that asked for the copy (`Monomorphizer.asked_by`).
+Asked: TypeAlias = tuple[str, Optional[Span], Optional[str]]
+#: The place and the file of the `drop()` that the program declares for a type.
+DropSite: TypeAlias = Callable[[Type], Optional[tuple[Optional[Span], Optional[str]]]]
 
 
 def report(reporter: Reporter, function: SlirFunction, faults: Sequence[Fault],
@@ -204,10 +212,13 @@ def _taken(function: SlirFunction, fault: Fault) -> bool:
 
 
 def report_moves(reporter: Reporter, function: SlirFunction, faults: Sequence[MoveFault],
-                 told: Optional[set[tuple[object, ...]]] = None) -> None:
+                 told: Optional[set[tuple[object, ...]]] = None,
+                 asked: Sequence[Asked] = (), drop_site: DropSite = lambda _ty: None) -> None:
     """One error for each use after a move or a `destroy`, with the texts of the borrow pass:
     CE2405 with a note at the move, CE2435 with a note at the `nom self` method that took the
-    value, CE2406 with a note at the `destroy`. A fault that `told` holds was told for another copy of the same source."""
+    value, CE2406 with a note at the `destroy`, or at the `drop()` that `drop_site` gives for
+    a type, and the notes `asked` of a copy. A fault that `told` holds was told for another
+    copy of the same source."""
     moved = [fault for fault in faults if fault.code == er.ERR.CE2401.code]
     for group in {_key(fault.moved_at): [each for each in moved if each.moved_at == fault.moved_at]
                   for fault in moved}.values():
@@ -223,7 +234,7 @@ def report_moves(reporter: Reporter, function: SlirFunction, faults: Sequence[Mo
             told.add(key)
         name = _name_of(function, fault.local, _lines(reporter), fault.use)
         if fault.code == er.ERR.CE2406.code:
-            _emit_destroyed(reporter, function, fault)
+            _emit_destroyed(reporter, function, fault, asked, drop_site)
         elif fault.code == er.ERR.CE2435.code:
             er.emit_with(reporter, er.ERR.CE2435, span, name=name, method=fault.method) \
                 .note_at(f"'{name}' was consumed by '{fault.method}' here", fault.moved_at) \
@@ -232,7 +243,8 @@ def report_moves(reporter: Reporter, function: SlirFunction, faults: Sequence[Mo
             _emit_moved(reporter, function, fault, name)
 
 
-def _emit_destroyed(reporter: Reporter, function: SlirFunction, fault: MoveFault) -> None:
+def _emit_destroyed(reporter: Reporter, function: SlirFunction, fault: MoveFault,
+                    asked: Sequence[Asked], drop_site: DropSite) -> None:
     """CE2406 with the name of the destroyed place and a note at the `destroy`. For a use by a
     `drop()`, the `destroy` is the place of the error."""
     lines = _lines(reporter)
@@ -240,19 +252,35 @@ def _emit_destroyed(reporter: Reporter, function: SlirFunction, fault: MoveFault
     name = _name_of_part(function, place, lines, fault.use)
     diag = er.emit_with(reporter, er.ERR.CE2406, fault.use, name=name)
     if fault.how == "drop":
-        diag.note(f"the 'drop()' of a value that holds '{name}' runs later and reads it") \
+        held = None if fault.holder is None else type_of_place(function, fault.holder)
+        held = None if held is None else deref_type(held)
+        owner = "a value" if held is None else f"'{display_type(held)}'"
+        text = f"the 'drop()' of {owner}, which holds '{name}', runs later and can read it"
+        site = None if held is None else drop_site(held)
+        _note_the_copy(diag, [(text, *(site or (None, None)))]) \
             .help(f"give '{name}' a new value before the end of the scope, or let the scope "
                   f"exit destroy it")
     else:
         diag.note_at(f"'{name}' was destroyed here", fault.moved_at)
-    diag.emit()
+    _note_the_copy(diag, asked).emit()
+
+
+def _note_the_copy(diag: DiagnosticBuilder, asked: Sequence[Asked]) -> DiagnosticBuilder:
+    """`diag` with the notes `asked` of the copy of a template that has the fault."""
+    for text, span, filename in asked:
+        if span is None:
+            diag.note(text)
+        else:
+            diag.note_at(text, span, filename)
+    return diag
 
 
 #: Why a `destroy` is CE2450, and the way out.
 _LASTING = {
     Lasting.ELEMENT: (
         "it is an element of a container, and its index is not always known at compile time",
-        "take the element out of its container first, then destroy the value that you get"),
+        "write a new value into '{name}' (the write destroys the old value), or take the "
+        "element out{take} and destroy it in the arm `Maybe.Some(nom x) -> x.destroy()`"),
     Lasting.CAPTURE: (
         "the lambda captured it, and the next call of the lambda reads it",
         "give the value to the lambda as a `nom` or a `poke` parameter"),
@@ -265,9 +293,11 @@ _LASTING = {
 
 
 def report_destroys(reporter: Reporter, function: SlirFunction, faults: Sequence[DestroyFault],
-                    told: Optional[set[tuple[object, ...]]] = None) -> None:
-    """CE2450 for each `destroy` of a place that the check cannot follow. A fault that `told`
-    holds was told for another copy of the same source."""
+                    told: Optional[set[tuple[object, ...]]] = None,
+                    asked: Sequence[Asked] = ()) -> None:
+    """CE2450 for each `destroy` of a place that the check cannot follow, with the notes
+    `asked` of a copy. A fault that `told` holds was told for another copy of the same
+    source."""
     for fault in faults:
         key = (reporter.filename, *_key(fault.span), er.ERR.CE2450.code)
         if told is not None:
@@ -276,12 +306,14 @@ def report_destroys(reporter: Reporter, function: SlirFunction, faults: Sequence
             told.add(key)
         name = _name_of_part(function, fault.place, _lines(reporter), fault.span)
         reason, way_out = _LASTING[fault.why]
+        take = " of its container"
         if fault.why is Lasting.ELEMENT and isinstance(fault.place, p.Index) and isinstance(
                 type_of_place(function, fault.place.base), DynamicArrayType):
             owner = _name_of_part(function, fault.place.base, _lines(reporter), fault.span)
-            way_out += f" (`{owner}.pop()`)"
-        er.emit_with(reporter, er.ERR.CE2450, fault.span, name=name, reason=reason) \
-            .help(way_out).emit()
+            take = f" with `match {owner}.pop():`"
+        diag = er.emit_with(reporter, er.ERR.CE2450, fault.span, name=name, reason=reason) \
+            .help(way_out.format(name=name, take=take))
+        _note_the_copy(diag, asked).emit()
 
 
 def _key(span: Span) -> tuple[int, int, int, int]:
@@ -567,7 +599,9 @@ def _name_of_part(function: SlirFunction, place: p.Place, lines: list[str],
                   span: Span) -> str:
     """The source spelling of `place`: the name of its root, then each step (`w.o`, `t.0`,
     `xs[0]`, `z.get()` for the value in an `Own`). A payload has no spelling, so the name
-    ends at its enum."""
+    ends at its enum, and a part of a value of a type parameter has none either. A temporary
+    that takes a place (the iterator of a `foreach`) has the name of that place."""
+    place = _taken_from(function, place)
     steps = p.with_bases(place)[::-1]
     start = next(at for at, each in enumerate(steps) if each == p.root_of(place))
     name = _name_of_place(function, place, lines, span)
@@ -586,8 +620,23 @@ def _name_of_part(function: SlirFunction, place: p.Place, lines: list[str],
             if isinstance(held, StructType) and held.generic_base == "Own":
                 continue
             fields = held.fields if isinstance(held, StructType) else ()
-            name += f".{fields[step.index][0] if step.index < len(fields) else step.index}"
+            if step.index >= len(fields):
+                break
+            name += f".{fields[step.index][0]}"
     return name.lstrip(".") or "a temporary value"
+
+
+def _taken_from(function: SlirFunction, place: p.Place) -> p.Place:
+    """`place`, or the same part of the place whose value the unnamed root of `place` took."""
+    root = p.root_of(place)
+    if not isinstance(root, p.Local) or function.locals[root.id.index].name is not None:
+        return place
+    source = next((stmt.rvalue.operand.place for block in function.blocks
+                   for stmt in block.statements
+                   if isinstance(stmt, st.Assign) and stmt.place == root
+                   and isinstance(stmt.rvalue, r.Use) and isinstance(stmt.rvalue.operand, p.Move)),
+                  None)
+    return place if source is None else p.rebased(place, root, source)
 
 
 def _name_of_index(function: SlirFunction, index: p.Operand) -> str:

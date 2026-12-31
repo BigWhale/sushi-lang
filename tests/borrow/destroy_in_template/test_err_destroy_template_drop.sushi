@@ -1,0 +1,37 @@
+# The `drop()` of a value that holds the destroyed part, where only the copy knows the `Drop`
+# type: the type argument, and an instance of a generic target.
+# EXPECT_ERROR_CODES_EXACT: CE2406, CE2406
+struct R:
+    Own@(i32) o
+
+perk Clo:
+    fn clo(poke self) ~
+
+extend R with Clo:
+    fn clo(poke self) ~:
+        self.o.destroy()
+
+extend R with Drop:
+    fn drop(poke self) ~:
+        println("{self.o.get()}")
+
+struct Out@(T):
+    Own@(T) o
+
+extend@(T) Out@(T) with Drop:
+    fn drop(poke self) ~:
+        println("d")
+
+fn f@(T: Clo)(nom T x) ~:
+    x.clo()
+
+fn g@(T)(nom T x) ~:
+    let Out@(T) t = Out(Own.alloc(x))
+    t.o.destroy()
+
+fn main() i32:
+    f(nom R(Own.alloc(1)))
+    let Out@(i32) held = Out(Own.alloc(4))
+    println("{held.o.get()}")
+    g(nom 1)
+    return 0

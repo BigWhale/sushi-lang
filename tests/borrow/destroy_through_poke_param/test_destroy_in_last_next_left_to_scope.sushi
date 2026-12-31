@@ -1,0 +1,18 @@
+# The way out for a `next()` that is done with its buffer: the scope exit frees the buffer.
+# EXPECT_STDOUT_EXACT: "1\n1\n"
+# EXPECT_NO_LEAKS: true
+struct It:
+    Own@(i32) o
+    i32 n
+
+extend It next(poke self) Maybe@(i32):
+    if (self.n == 2):
+        return Maybe.None()
+    self.n := self.n + 1
+    return Maybe.Some(self.o.get())
+
+fn main() i32:
+    let It it = It(Own.alloc(1), 0)
+    foreach(x in it):
+        println("{x}")
+    return 0

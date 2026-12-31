@@ -19,10 +19,11 @@ import pytest
 
 from sushi_lang.internals.errors import InternalCompilerError
 from sushi_lang.semantics import slir
+from sushi_lang.semantics.slir import rvalues as r
 from sushi_lang.semantics.slir import statements as st
 from sushi_lang.semantics.slir import terminators as tm
 from sushi_lang.semantics.slir import verify_flow
-from sushi_lang.semantics.slir.borrowck import liveness, moves, touches, views
+from sushi_lang.semantics.slir.borrowck import destroys, liveness, moves, summary, touches, views
 from sushi_lang.semantics.slir.rows import row_of
 
 STATEMENTS = set(typing.get_args(st.SlirStatement))
@@ -35,6 +36,8 @@ WALKS = {
     "USES": (liveness, "uses"),
     "WRITES_THROUGH": (liveness, "written_through_address"),
     "MOVES": (moves, "through"),
+    "CALLS": (destroys, "call_of"),
+    "ASKS": (summary, "_question"),
     "FACTS": (views, "_apply"),
     "WRITTEN": (views, "_through_the_view"),
     "FLOW": (verify_flow, "through"),
@@ -43,7 +46,8 @@ WALKS = {
 }
 
 #: The classes that a walk gets, where it does not get a statement and a terminator.
-KINDS = {"SUCCESSORS": TERMINATORS, "OPERANDS": STATEMENTS}
+KINDS = {"SUCCESSORS": TERMINATORS, "OPERANDS": STATEMENTS,
+         "ASKS": set(typing.get_args(st.SlirCallee)) | {r.IterNew}}
 
 
 @pytest.mark.parametrize("name", WALKS)
