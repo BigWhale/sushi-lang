@@ -155,6 +155,9 @@ All notable changes to Sushi Lang will be documented in this file.
 
 ### Fixed
 
+- **A deep nest or a long chain of slices compiles faster (#1668).** The check of a view looked
+  at each view of the statement for each change in it, so the time grew with the square of the
+  count of the views. It now looks only at the views that a change can reach.
 - **A `peek` function can return a view or an iterator of a constant through a name (#1666).** A
   constant lives for the whole run, so `let peek i32[3] k = K` then `return k.iter()` or
   `return k[1..3]`, and `let i32[] k = K[1..3]` then `return k`, borrow no local and no

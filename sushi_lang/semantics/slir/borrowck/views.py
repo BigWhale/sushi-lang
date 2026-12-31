@@ -84,20 +84,26 @@ def check_views(function: SlirFunction, *,
     faults: list[Fault] = []
     seen: dict[LocalId, set[p.Place]] = {}
     reported: set[LocalId] = set()
-    paths: dict[_World, _Path] = {}
+    readers = _Readers.in_function(begins, every_address)
+
+    def can_fault(node: st.SlirStatement | tm.SlirTerminator, at: _At) -> bool:
+        """Whether `node` can make a fault on some path: a reference begins, or the node
+        changes a place that a view reads, and the node or a later read reads the view."""
+        if isinstance(node, st.BeginBorrow):
+            return node.view in address_locals
+        changes = list(touches(node, addresses=every_address, var_changes=var_changes))
+        viewers = readers.of(changes)
+        return bool(viewers) and not viewers.isdisjoint(_used_views(
+            node, live(BlockId(at[0]), at[1]), _through_the_view(node, every_address)))
+
     for block in function.blocks:
         if block.id not in at_top:
             continue
-        worlds = at_top[block.id]
+        paths = [_Path.of(world, begins, defs, every_address) for world in at_top[block.id]]
         nodes = [*block.statements, block.terminator]
         for index, node in enumerate(nodes):
-            for world in sorted(worlds, key=_order):
-                path = paths.get(world)
-                if path is None:
-                    path = paths[world] = _Path.of(world, begins, defs, every_address)
-                begun, addresses = path.begun, path.addresses
-                if not begun:
-                    continue
+            for path in _distinct(paths) if can_fault(node, (block.id.index, index)) else ():
+                addresses = path.addresses
                 changes = list(touches(node, addresses=addresses, var_changes=var_changes))
                 second: list[Fault] = []
                 if isinstance(node, st.BeginBorrow) and node.view in address_locals:
@@ -110,17 +116,22 @@ def check_views(function: SlirFunction, *,
                     faults.extend(second)
                 taken = [] if second else _taken_by_a_writer(node, address_locals, addresses,
                                                              owns)
-                live_here = live(block.id, index) if changes or taken else frozenset()
-                during = _read_by_the_callee(node) if changes else frozenset()
-                for view, regions in begun.items():
+                if not changes and not taken:
+                    continue
+                during = _read_by_the_callee(node)
+                live_here = live(block.id, index)
+                written = _through_the_view(node, addresses)
+                viewers = readers.of([*changes, *taken])
+                for view in path.open_views(viewers & _used_views(node, live_here, written)):
+                    regions = path.regions(view)
                     if view in seen and not any(change.is_move for change in changes):
                         continue
                     every = changes if view in address_locals or view == getattr(
                         node, "view", None) else [*changes, *taken]
                     mine = _without(every, [
-                        place for other in sorted(reported - {view}, key=lambda x: x.index)
-                        for place in _through_the_view(node, addresses, other) or ()])
-                    own = _through_the_view(node, addresses, view)
+                        place for other in sorted(reported - {view})
+                        for place in _own_writes(written, other) or ()])
+                    own = _own_writes(written, view)
                     if own is not None:
                         found = [change for change in _without(mine, own)
                                  if change.frees or change.is_move]
@@ -147,8 +158,8 @@ def check_views(function: SlirFunction, *,
                         reads = tuple(sorted([node.span, *(read for read in reads
                                                            if read != node.span)], key=_key))
                     faults.append(Fault(CHANGED_WHILE_VIEWED, hit[0], view, hit[1].span, reads))
-            worlds = frozenset(_apply(world, node, (block.id.index, index), defs)
-                               for world in worlds)
+            for path in paths:
+                path.step(node, (block.id.index, index))
     return sorted([*_one_fault_each(faults), *aliases,
                    *_stored_again(function, blocks, live, frozenset(seen))], key=lambda fault: _key(fault.change.span))
 
@@ -230,13 +241,12 @@ def _second_reference(node: st.BeginBorrow, path: _Path, address_locals: frozens
     mine = path.reach(node.loans[0])
     derived_from = {root.id for place in mine
                     if isinstance(root := p.root_of(place), p.Local)}
-    for other, regions in sorted(path.begun.items(),
-                                 key=lambda item: (item[0] not in live_here, item[0].index)):
+    for other in sorted(path.open_views(live_here | bound),
+                        key=lambda each: (each not in live_here, each.index)):
         if (other == node.view or other not in address_locals or other in refused
-                or other not in live_here and other not in bound
                 or other in derived_from):
             continue
-        for at in sorted(regions):
+        for at in sorted(path.regions(other)):
             begin = path.begins[at]
             if node.mode is not BorrowMode.POKE and begin.mode is not BorrowMode.POKE:
                 continue
@@ -271,7 +281,8 @@ def _bound(function: SlirFunction, bindings: frozenset[LocalId],
     by_root: dict[p.Place, set[LocalId]] = {}
     for begin in begins.values():
         if begin.view in bindings:
-            found = [each for loan in begin.loans for each in _closure(loan, addresses, {})]
+            found = [each for loan in begin.loans
+                     for each in _closure(loan, addresses, lambda _: ())]
             loans.setdefault(begin.view, []).extend(found)
             for each in found:
                 by_root.setdefault(_blind(p.root_of(each)), set()).add(begin.view)
@@ -287,8 +298,9 @@ def _bound(function: SlirFunction, bindings: frozenset[LocalId],
             changes = list(touches(node, addresses=addresses, var_changes=var_changes))
             reached = bound.intersection(set().union(*(
                 by_root.get(_blind(p.root_of(change.place)), ()) for change in changes)))
+            written = _through_the_view(node, addresses) if reached else []
             for binding in reached:
-                own = _through_the_view(node, addresses, binding)
+                own = _own_writes(written, binding)
                 if any(same_storage(change.place, loan)
                        for change in (_without(changes, own) if own else changes)
                        for loan in loans.get(binding, ())):
@@ -364,21 +376,12 @@ def _changed_while_taken(function: SlirFunction, addresses: dict[LocalId, tuple[
 #: local, each with the statement that began it.
 _VIEW, _ADDRESS = 0, 1
 _World = frozenset[tuple[int, LocalId, _At]]
+#: The facts of one path at one node: the statements that began each region and each address.
+#: The walk of a block changes it in place, and a block keeps the `_World` of it at its top.
+_Held = dict[tuple[int, LocalId], tuple[_At, ...]]
 
 #: A meet of more paths than this keeps one world with the facts of each path (their union).
 _MOST_WORLDS = 16
-
-
-def _order(world: _World) -> list[tuple[int, int, _At]]:
-    return sorted((kind, local.index, at) for kind, local, at in world)
-
-
-def _facts(world: _World, kind: int) -> dict[LocalId, list[_At]]:
-    found: dict[LocalId, list[_At]] = {}
-    for each, local, at in world:
-        if each == kind:
-            found.setdefault(local, []).append(at)
-    return found
 
 
 def _read_by_the_callee(node: st.SlirStatement | tm.SlirTerminator) -> frozenset[LocalId]:
@@ -396,55 +399,129 @@ def _key(span: Span) -> tuple[int, int, int, int]:
     return (span.line, span.col, span.end_line, span.end_col)
 
 
+def _used_views(node: st.SlirStatement | tm.SlirTerminator, live_here: frozenset[LocalId],
+                written: _Written) -> frozenset[LocalId]:
+    """The locals that `node` or a later node reads: a change by `node` is a fault of no other
+    view. `live_here` are the live views after `node`, and `written` are its writes through an
+    address local (`_through_the_view`)."""
+    return live_here.union(_read_by_the_callee(node), *(roots for roots, _ in written))
+
+
 @dataclass(slots=True)
 class _Path:
-    """The facts of one world (a set of paths into a node), built one time for each world
-    (`of`): the open regions of each view (`begun`), the places of each address local
-    (`addresses`), and the loans of each view and the `_closure` of each loan, built when a
-    check first asks (`reach`)."""
+    """The facts of one world (a set of paths into a node), from the top of a block on:
+    `step` gives the facts after a node. The places of each address local (`addresses`) and
+    the `_closure` of each loan (`reach`) are built when a check first asks after a change of
+    the facts."""
     begins: dict[_At, st.BeginBorrow]
-    begun: dict[LocalId, list[_At]]
-    addresses: dict[LocalId, tuple[p.Place, ...]]
-    views: Optional[dict[LocalId, tuple[p.Place, ...]]] = None
+    defs: _Defs
+    every_address: dict[LocalId, tuple[p.Place, ...]]
+    held: _Held
+    named: Optional[dict[LocalId, tuple[p.Place, ...]]] = None
     reached: dict[p.Place, list[p.Place]] = field(default_factory=dict)
 
     @staticmethod
-    def of(world: _World, begins: dict[_At, st.BeginBorrow],
-           defs: dict[_At, tuple[LocalId, p.Place]],
+    def of(world: _World, begins: dict[_At, st.BeginBorrow], defs: _Defs,
            every_address: dict[LocalId, tuple[p.Place, ...]]) -> _Path:
-        return _Path(begins, _facts(world, _VIEW), {**every_address, **{
-            local: tuple(dict.fromkeys(defs[at][1] for at in ats))
-            for local, ats in _facts(world, _ADDRESS).items()}})
+        return _Path(begins, defs, every_address, _held(world))
+
+    def step(self, node: st.SlirStatement | tm.SlirTerminator, at: _At) -> None:
+        if _apply(self.held, node, at, self.defs):
+            self.named = None
+            self.reached = {}
+
+    @property
+    def addresses(self) -> dict[LocalId, tuple[p.Place, ...]]:
+        """The places of each address local: on this path, or on every path for a local that
+        this path gave no address."""
+        if self.named is None:
+            self.named = {**self.every_address, **{
+                local: tuple(dict.fromkeys(self.defs[at][1] for at in ats))
+                for (kind, local), ats in self.held.items() if kind == _ADDRESS}}
+        return self.named
+
+    def regions(self, view: LocalId) -> tuple[_At, ...]:
+        """The open regions of `view`."""
+        return self.held.get((_VIEW, view), ())
+
+    def open_views(self, views: Iterable[LocalId]) -> list[LocalId]:
+        """The views of `views` that have an open region, the last local first: the faults of
+        one change keep this order."""
+        return sorted((view for view in views if (_VIEW, view) in self.held), reverse=True)
 
     def reach(self, loan: p.Place) -> list[p.Place]:
         """`_closure` of `loan` on this world."""
         found = self.reached.get(loan)
         if found is None:
-            if self.views is None:
-                self.views = {view: tuple(loan for at in ats for loan in self.begins[at].loans)
-                              for view, ats in self.begun.items()}
-            found = self.reached[loan] = _closure(loan, self.addresses, self.views)
+            found = self.reached[loan] = _closure(loan, self.addresses, lambda view: [
+                each for at in self.regions(view) for each in self.begins[at].loans])
         return found
 
 
+def _distinct(paths: list[_Path]) -> list[_Path]:
+    """`paths` in the order of their facts, with one path for each world."""
+    if len(paths) == 1:
+        return paths
+    found = {tuple(sorted((kind, local.index, at) for (kind, local), ats in path.held.items()
+                          for at in ats)): path for path in paths}
+    return [found[facts] for facts in sorted(found)]
+
+
 def _closure(loan: p.Place, addresses: dict[LocalId, tuple[p.Place, ...]],
-             views: dict[LocalId, tuple[p.Place, ...]]) -> list[p.Place]:
+             loans_of: Callable[[LocalId], Iterable[p.Place]]) -> list[p.Place]:
     """`loan`, each place that it names through an address local, and the loans of each
-    view local under it that is no address local: a view of a view reads the storage of the
-    first view. An address local names its place exactly (`through`). The places already
-    found are the one bound of the walk."""
-    found: list[p.Place] = []
+    view local under it that is no address local (`loans_of`): a view of a view reads the
+    storage of the first view. An address local names its place exactly (`through`). The
+    places already found are the one bound of the walk."""
+    found: dict[p.Place, None] = {}
     work = [loan]
     while work:
         each = work.pop()
         if each in found:
             continue
-        found.append(each)
+        found[each] = None
         work += through(each, addresses)
         root = p.root_of(each)
-        if isinstance(root, p.Local) and root.id in views and root.id not in addresses:
-            work += views[root.id]
-    return found
+        if isinstance(root, p.Local) and root.id not in addresses:
+            work += loans_of(root.id)
+    return list(found)
+
+
+@dataclass(slots=True)
+class _Readers:
+    """Which locals can read a root, on every path together: the views with a loan of it, and
+    the views behind each view and each address local that names it. `_closure` gives no other
+    root on any path, and a place shares no storage with a place of another root. `direct` are
+    the locals with a loan of a root or an address in it."""
+    direct: dict[p.Place, set[LocalId]]
+    found: dict[p.Place, frozenset[LocalId]] = field(default_factory=dict)
+
+    @staticmethod
+    def in_function(begins: dict[_At, st.BeginBorrow],
+                    addresses: dict[LocalId, tuple[p.Place, ...]]) -> _Readers:
+        direct: dict[p.Place, set[LocalId]] = {}
+        loans = [(begin.view, begin.loans) for begin in begins.values()]
+        for local, places in (*loans, *addresses.items()):
+            for place in places:
+                direct.setdefault(_blind(p.root_of(place)), set()).add(local)
+        return _Readers(direct)
+
+    def of(self, changes: list[Touch]) -> frozenset[LocalId]:
+        """The locals that can read a place that `changes` change."""
+        return frozenset().union(*(self._of_root(_blind(p.root_of(change.place)))
+                                   for change in changes))
+
+    def _of_root(self, root: p.Place) -> frozenset[LocalId]:
+        known = self.found.get(root)
+        if known is None:
+            found: set[LocalId] = set()
+            work = [root]
+            while work:
+                new = self.direct.get(work.pop(), set()) - found
+                found |= new
+                work += map(p.Local, new)
+            known = self.found[root] = frozenset(found)
+        return known
 
 
 def _first_hit(changes: list[Touch], regions: list[st.BeginBorrow], path: _Path,
@@ -526,22 +603,31 @@ def _blind(place: p.Place) -> p.Place:
     return place
 
 
+#: Each place that a node can write through an address local, with the root local of the
+#: place and of each place that an address local on the way names.
+_Written = list[tuple[set[LocalId], list[p.Place]]]
+
+
 def _through_the_view(node: st.SlirStatement | tm.SlirTerminator,
-                      addresses: dict[LocalId, tuple[p.Place, ...]],
-                      view: LocalId) -> Optional[list[p.Place]]:
-    """The places that `node` changes through the address local `view` (or through an
-    address local whose place is under `view`, the chain of a reference of a reference), or
-    None when `node` writes nothing through it. A change through the view is no change of
-    its region. The node uses the view when it writes through it, after each other part: a
-    change by another part that frees or moves the place of the view is a fault there. A
-    write of a whole local that is no address local is no write through it (`killed_by`)."""
+                     addresses: dict[LocalId, tuple[p.Place, ...]]) -> _Written:
+    """The places that `node` can write through an address local, each with the places that it
+    names. A write of a whole local that is no address local is no write through it
+    (`killed_by`)."""
     def through_it(place: p.Place) -> bool:
         return not isinstance(place, p.Local) or place.id in addresses
 
-    own: list[p.Place] = []
-    for place in row_of(WRITTEN, node, "written")(node, through_it):
-        if view in _roots_through(place, addresses):
-            own += [place, *through(place, addresses)]
+    return [(_roots_through(place, addresses), [place, *through(place, addresses)])
+            for place in row_of(WRITTEN, node, "written")(node, through_it)]
+
+
+def _own_writes(written: _Written, view: LocalId) -> Optional[list[p.Place]]:
+    """The places that a node with the writes `written` changes through the address local
+    `view` (or through an address local whose place is under `view`, the chain of a reference
+    of a reference), or None when it writes nothing through it. A change through the view is
+    no change of its region. The node uses the view when it writes through it, after each
+    other part: a change by another part that frees or moves the place of the view is a fault
+    there."""
+    own = [each for roots, places in written if view in roots for each in places]
     return own or None
 
 
@@ -592,43 +678,50 @@ def _roots_through(place: p.Place, addresses: dict[LocalId, tuple[p.Place, ...]]
     return found
 
 
-def _apply(world: _World, node: st.SlirStatement | tm.SlirTerminator, at: _At,
-           defs: dict[_At, tuple[LocalId, p.Place]]) -> _World:
-    """The facts of a path after `node`."""
-    return row_of(FACTS, node, "facts")(world, node, at, defs)
-
-
 _Defs = dict[_At, tuple[LocalId, p.Place]]
 
 
-def _begins(world: _World, node: st.BeginBorrow, at: _At, _: _Defs) -> _World:
-    return _set_fact(world, _VIEW, node.view, at)
+def _held(world: _World) -> _Held:
+    held: _Held = {}
+    for kind, local, at in world:
+        held[kind, local] = (*held.get((kind, local), ()), at)
+    return held
 
 
-def _addresses(world: _World, _: st.Assign | st.Call, at: _At, defs: _Defs) -> _World:
-    return _set_fact(world, _ADDRESS, defs[at][0], at) if at in defs else world
+def _apply(held: _Held, node: st.SlirStatement | tm.SlirTerminator, at: _At,
+           defs: _Defs) -> bool:
+    """Give `held` the facts of the path after `node`. False when no fact changes."""
+    return row_of(FACTS, node, "facts")(held, node, at, defs)
 
 
-def _ends(world: _World, node: st.StorageLive | st.StorageDead, _: _At, __: _Defs) -> _World:
-    return frozenset(fact for fact in world if fact[1] != node.local)
+def _begins(held: _Held, node: st.BeginBorrow, at: _At, _: _Defs) -> bool:
+    held[_VIEW, node.view] = (at,)
+    return True
 
 
-def _keeps(world: _World, *_: object) -> _World:
-    return world
+def _addresses(held: _Held, _: st.Assign | st.Call, at: _At, defs: _Defs) -> bool:
+    if at not in defs:
+        return False
+    held[_ADDRESS, defs[at][0]] = (at,)
+    return True
+
+
+def _ends(held: _Held, node: st.StorageLive | st.StorageDead, _: _At, __: _Defs) -> bool:
+    ended = [held.pop((kind, node.local), None) for kind in (_VIEW, _ADDRESS)]
+    return any(ended)
+
+
+def _keeps(*_: object) -> bool:
+    return False
 
 
 #: The row of each class in `_apply`.
-FACTS: Mapping[type, Callable[..., _World]] = {
+FACTS: Mapping[type, Callable[..., bool]] = {
     st.BeginBorrow: _begins, st.Assign: _addresses, st.Call: _addresses,
     st.StorageLive: _ends, st.StorageDead: _ends, st.Drop: _keeps, st.DropIfSet: _keeps,
     tm.Goto: _keeps, tm.SwitchInt: _keeps, tm.Choice: _keeps, tm.Return: _keeps, tm.Trap: _keeps,
     tm.Unreachable: _keeps,
 }
-
-
-def _set_fact(world: _World, kind: int, local: LocalId, at: _At) -> _World:
-    return frozenset({*(fact for fact in world if fact[:2] != (kind, local)),
-                      (kind, local, at)})
 
 
 def _worlds_at_top(function: SlirFunction, defs: dict[_At, tuple[LocalId, p.Place]]
@@ -643,10 +736,12 @@ def _worlds_at_top(function: SlirFunction, defs: dict[_At, tuple[LocalId, p.Plac
     work = [function.entry]
     while work:
         block = blocks[work.pop()]
-        worlds = at_top[block.id]
+        paths = [_held(world) for world in at_top[block.id]]
         for index, node in enumerate(block.statements):
-            worlds = frozenset(_apply(world, node, (block.id.index, index), defs)
-                               for world in worlds)
+            for held in paths:
+                _apply(held, node, (block.id.index, index), defs)
+        worlds = frozenset(frozenset((kind, local, at) for (kind, local), ats in held.items()
+                                     for at in ats) for held in paths)
         for target in successors(block.terminator):
             known = at_top.get(target, frozenset())
             met = known | worlds
