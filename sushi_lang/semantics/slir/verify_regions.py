@@ -9,7 +9,8 @@ at its root or at a projection of it, and no `Owned` argument takes an owning pa
 and it is never dropped as a whole and never moved. The `Ref` comes before each use of the address local on every path (a
 dataflow: a block knows the address locals that each path into it wrote). An address local
 is the place of a `Drop` as a whole only at a rebind through it: the next statement of its
-block writes the local (8.10, rules 6 and 8).
+block writes the local (8.10, rules 6 and 8). No statement reads a view through a slice or a
+reference of a local whose storage ended on a path (rule `IN_STORAGE`, `borrowck/storage.py`).
 
 No statement ends a region. Where a region ends, a change of an owner in it, and a write of
 a view local, are the check of a view (`borrowck/`), which runs before the verifier and
@@ -26,12 +27,13 @@ from sushi_lang.semantics.slir import rvalues as r
 from sushi_lang.semantics.slir import statements as st
 from sushi_lang.semantics.slir import terminators as tm
 from sushi_lang.semantics.slir.borrowck.liveness import uses
+from sushi_lang.semantics.slir.borrowck.storage import ended_reads
 from sushi_lang.semantics.slir.function import SlirFunction, address_locals
 from sushi_lang.semantics.slir.ids import BlockId, LocalId
 from sushi_lang.semantics.slir.printer import show
 from sushi_lang.semantics.slir.rows import nothing, row_of
 from sushi_lang.semantics.slir.terminators import successors
-from sushi_lang.semantics.slir.verify_rules import ADDRESS_LOCAL, VIEW
+from sushi_lang.semantics.slir.verify_rules import ADDRESS_LOCAL, IN_STORAGE, VIEW
 
 if TYPE_CHECKING:
     from typing import TypeAlias
@@ -47,6 +49,9 @@ def check_regions(check: Check, function: SlirFunction) -> None:
     views = {local.id for local in function.locals if local.view}
     if views:
         _view_locals(check, function, views)
+    for node, view, storage in ended_reads(function):
+        fail(IN_STORAGE, f"reads _{view.index}, an address in the storage of _{storage.index}, "
+                         f"after the end of that storage", _span(node))
     addresses = address_locals(function)
     if addresses:
         _address_locals(function, addresses, fail)
