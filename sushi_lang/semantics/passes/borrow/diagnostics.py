@@ -6,14 +6,19 @@ from typing import Optional, TYPE_CHECKING
 
 from sushi_lang.internals import errors as er
 from sushi_lang.internals.report import Span
+from sushi_lang.semantics.generics.extensions import (
+    target_copy_substitution, target_methods_of)
 from sushi_lang.semantics.generics.opaque import bound_hint, bound_place, bound_word, note_opaque
 from sushi_lang.semantics.generics.type_display import display_type
 from sushi_lang.semantics.generics.types import TypeParameter, substitute_type_params
 from sushi_lang.semantics.places import Step, walk_place
 from sushi_lang.semantics.shir import exprs as e
 from sushi_lang.semantics.source_text import source_text
-from sushi_lang.semantics.typesys import ReferenceType
+from sushi_lang.semantics.typesys import ReferenceType, holds_declared_resource
 
+from .iterator_calls import lent_source
+from .iterators import lent_iterator_help
+from .loans import is_lent, loans_of, owner_of
 from .reads import read_type
 from .kinds import row_of
 from .state import BorrowState, owners_of
@@ -30,7 +35,6 @@ def refuses_clone(checker: 'BorrowChecker', ty) -> bool:
     """Is `.clone()` refused on `ty` (CE2431, CE4018)? The one type test of every clone escape:
     a type that declares or holds a resource, and an opaque type parameter with no `Clone`, have
     no clone, so a help must not offer one."""
-    from sushi_lang.semantics.typesys import holds_declared_resource
     return holds_declared_resource(ty, checker.types.drops,
                                    resolve=checker.types.resolve_named)
 
@@ -38,7 +42,6 @@ def refuses_clone(checker: 'BorrowChecker', ty) -> bool:
 def opaque_without_clone(checker: 'BorrowChecker', ty) -> Optional[TypeParameter]:
     """The first opaque type parameter in `ty` that does not promise `Clone`, or None: the
     parameter that the fix of a refused move in a template goes on."""
-    from sushi_lang.semantics.typesys import holds_declared_resource
     found: list = []
     holds_declared_resource(ty, checker.types.drops, resolve=checker.types.resolve_named,
                             found=found)
@@ -50,8 +53,6 @@ def answers_share(checker: 'BorrowChecker', ty) -> bool:
     every `.share()` escape. It reads the rungs of an instance call (`resolve_method`) and, for
     a generic instance, the method of its template. A static, a method with arguments, or one
     that answers another type is no second owner."""
-    from sushi_lang.semantics.generics.extensions import (
-        target_copy_substitution, target_methods_of)
     tables = checker.tables
     types = checker.types
     if isinstance(ty, ReferenceType):
@@ -154,8 +155,6 @@ def emit_consume_of_read(checker: 'BorrowChecker', expr: e.ShirExpr,
     read spelled as the user wrote it, with a temporary in its short form (`read_spelled`)."""
     text = read_spelled(checker, expr)
     diag = checker.err.emit_with(er.ERR.CE2411, expr.loc, name=text)
-    from .iterators import lent_source
-    from .loans import owner_of
     owner = owner_of(checker, lent_source(checker, expr))
     state = checker.borrow_state.get(owner) if owner is not None else None
     if state is not None and state.declared_at_span is not None:
@@ -169,8 +168,6 @@ def emit_consume_of_read(checker: 'BorrowChecker', expr: e.ShirExpr,
     # `test_own_get_*` files hold the branch honest until it is fixed.
     value_type = read_type(checker, expr)
     _note_opaque_mover(checker, diag, value_type)
-    from .iterators import lent_iterator_help
-    from .loans import is_lent, loans_of
     if is_lent(checker, expr):
         diag.help(lent_iterator_help(checker, owners_of(loans_of(checker, expr)))).emit()
         return
@@ -196,7 +193,6 @@ def emit_consume_of_borrow(checker: 'BorrowChecker', name: str,
             break
     _note_opaque_mover(checker, diag, state.var_type)
     if row.owns_value_and_borrows:
-        from .iterators import lent_iterator_help
         diag.help(lent_iterator_help(checker, state.borrows_from)).emit()
         return
     diag.help(escape_help(checker, name, state.var_type, use_of_copy=use_of_copy,

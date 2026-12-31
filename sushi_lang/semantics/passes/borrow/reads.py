@@ -9,19 +9,16 @@ from typing import Optional, TYPE_CHECKING
 
 from sushi_lang.internals import errors as er
 from sushi_lang.internals.report import Span
-from sushi_lang.semantics.borrowed_return import call_sources
 from sushi_lang.semantics.places import Step, walk_place
 from sushi_lang.semantics.method_effects import (
-    STRING_FAMILY, answers_view, is_string_byte_view, receiver_convention)
+    STRING_FAMILY, answers_view, is_string_byte_view)
 from sushi_lang.semantics.generics.builtin_signatures import builtin_signature_of
 from sushi_lang.semantics.ownership import TypeClass
-from sushi_lang.semantics.param_modes import Convention
 from sushi_lang.semantics.shir import exprs as e
-from sushi_lang.semantics.shir.callee import Builtin, Method
 from sushi_lang.semantics.shir.nodes import ShirNode
 from sushi_lang.semantics.shir.typeck_check import misses_an_answer
 from sushi_lang.semantics.typesys import Type, deref_type
-from .callees import builtin_of, callee_of
+from .callees import builtin_of
 from .state import BorrowState
 
 if TYPE_CHECKING:
@@ -29,39 +26,6 @@ if TYPE_CHECKING:
 
 # A read through an owner crosses every step: a field, an element, a call's receiver, a `??`.
 OWNER_STEPS = Step.MEMBER | Step.INDEX | Step.CALL | Step.TRY
-
-
-def changes_what_it_reads(checker: 'BorrowChecker', node: object) -> bool:
-    """Whether a call that the view `node` reads through writes an operand before it answers the
-    view: a built-in method on the path (`m.get_or_insert(k, v)`), the call with a `peek` return
-    that ends the path, or a source of that call. An argument that the view does not read, as a
-    bound of a slice, does not count."""
-    from .loans import read_walk
-    walked = read_walk(checker, node)
-    if any(_writes_an_operand(checker, step) for step in (*walked.path, walked.node)
-           if isinstance(step, e.Call)):
-        return True
-    return isinstance(walked.node, e.Call) and any(
-        changes_what_it_reads(checker, source)
-        for _, source in call_sources(checker.answers(), walked.node))
-
-
-def _writes_an_operand(checker: 'BorrowChecker', call: e.Call) -> bool:
-    """Whether a call takes its receiver or an argument by `poke`."""
-    callee = callee_of(checker, call)
-    if isinstance(callee, Method) and callee.receiver is Convention.INOUT:
-        return True
-    if isinstance(callee, Builtin) and receiver_convention(callee.method) is Convention.INOUT:
-        return True
-    return any(arg.marker is Convention.INOUT for arg in call.args)
-
-
-def reads_a_refused_write(checker: 'BorrowChecker', node: object) -> bool:
-    """Whether the place `node` goes through a call that writes its receiver and that the
-    write gate refused (`m.get_or_insert(k, v)` on a read-only map)."""
-    from .loans import read_walk
-    return any(step.shir_id in checker.refused_writes
-               for step in read_walk(checker, node).path)
 
 
 def view_receiver(checker: 'BorrowChecker', node: object) -> Optional[e.ShirExpr]:
@@ -104,13 +68,6 @@ def read_through_call(checker: 'BorrowChecker', node: object) -> Optional[e.Shir
             or checker.types.type_class(receiver_type) is not TypeClass.MOVE):
         return None
     return callee.recv
-
-
-def owner_state(checker: 'BorrowChecker', node: object) -> Optional[BorrowState]:
-    """The state of the owner that a borrow of `node` is counted on (`loans.owner_of`)."""
-    from .loans import owner_of
-    owner = owner_of(checker, node)
-    return checker.borrow_state.get(owner) if owner is not None else None
 
 
 def storage_state(checker: 'BorrowChecker', node: e.StorageRef) -> BorrowState:

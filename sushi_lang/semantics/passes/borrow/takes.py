@@ -10,6 +10,7 @@ from sushi_lang.semantics.ownership import Ownership, Provenance, TypeClass
 from sushi_lang.semantics.shir import exprs as e
 from sushi_lang.semantics.shir import stmts as s
 
+from .loans import place_of
 from .reads import read_type
 
 if TYPE_CHECKING:
@@ -38,7 +39,6 @@ def take(checker: 'BorrowChecker', node: e.ShirExpr, root: e.LocalRef,
     """The take `node` of the field `place` of `root`: a `move` row, and the spend of the WHOLE
     receiver, which is a consuming use of the local (docs/design/borrow-model.md 10c)."""
     from .consume import consume_named, decide
-    from .loans import place_of
     decision = decide(checker, node, Provenance.OWNED, TypeClass.MOVE)
     consume_named(checker, root, Provenance.OWNED, place.loc, write=False,
                   path=place_of(checker, place).fields)

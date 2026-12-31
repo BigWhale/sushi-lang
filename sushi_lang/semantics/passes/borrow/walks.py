@@ -20,16 +20,18 @@ from .borrows import clear_borrows
 from .callees import builtin_of, is_producer
 from .consume import consume, decide, source_class
 from .diagnostics import spelled
-from .iterators import (
-    holds_owned_storage, is_lent_iterator_param, owns_its_items, walks_in_place)
+from .iterator_calls import is_lent_iterator_param
+from .iterators import owns_its_items, walks_in_place
 from .loans import (
-    clone_copies, is_lent, keep_view, loans_of, names_an_owner, owner_of, place_of)
-from .reads import readonly_view_on_path, reads_a_refused_write
+    clone_copies, holds_owned_storage, is_lent, loans_of, names_an_owner, owner_of, place_of,
+    reads_a_refused_write)
+from .reads import readonly_view_on_path
 from .references import freeze_reference
 from .kinds import BindingKind
 from .state import (
     ANY_SLOT, BorrowState, HeldPlace, Place, TemporaryOwner, owners_of, record_loans)
 from .var_calls import change_by_the_walk
+from .view_rows import keep_view
 from .writes import (
     reject_readonly_write, reject_write_through_view)
 

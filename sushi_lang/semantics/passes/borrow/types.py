@@ -4,6 +4,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Collection, Optional
 
 from sushi_lang.semantics.type_predicates import generic_base_of, is_instance_of
+from sushi_lang.semantics.generics.tuples import is_tuple_type, tuple_elements
 from sushi_lang.semantics.generics.types import GenericTypeRef, TypeParameter
 from sushi_lang.semantics.drop_set import drop_type_names
 from sushi_lang.semantics.ownership import TypeClass, type_class_of
@@ -66,8 +67,6 @@ class TypeQueries:
 
     def tuple_element_types(self, tuple_type: Optional[Type]) -> tuple:
         """The element types of a tuple, or () when the type is not a resolved tuple."""
-        from sushi_lang.semantics.generics.tuples import is_tuple_type, tuple_elements
-
         resolved = self.resolve_named(tuple_type)
         return tuple_elements(resolved) if is_tuple_type(resolved) else ()
 

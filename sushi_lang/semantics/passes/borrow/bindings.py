@@ -60,7 +60,7 @@ def declare_bare_binders(checker: 'BorrowChecker', binders: Iterable[tuple[Local
                          body: Optional[ShirBlock] = None) -> list[BorrowState]:
     """Declare each binder of an arm as a read-only view of its payload (CE2414), and answer the
     binders that view storage: the caller records their loans (`state.record_loans`) and keeps
-    them for SLIR (`loans.keep_view`). With no `body` no binder is a view."""
+    them for SLIR (`view_rows.keep_view`). With no `body` no binder is a view."""
     views: list[BorrowState] = []
     for local, at in binders:
         ty = checker.local_type(local)

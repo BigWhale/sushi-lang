@@ -21,9 +21,9 @@ from . import arms
 from .callees import callee_of
 from .diagnostics import temporary_spelled
 from .iterators import is_lent_name, iterator_inputs
-from .loans import borrowed_call, owner_of, place_of
+from .loans import borrowed_call, owner_of, owner_state, place_of
 from .reads import (
-    owner_state, read_type, storage_state, string_byte_view_receiver, view_receiver)
+    read_type, storage_state, string_byte_view_receiver, view_receiver)
 from .state import BorrowState, HeldBorrow, places_overlap
 from .writes import reject_readonly_write
 

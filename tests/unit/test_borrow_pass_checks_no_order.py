@@ -39,7 +39,7 @@ ORDER_FACTS = {
         "flow.py": {"__or__", "without", "snapshot_flow", "restore_flow"},
         "consume.py": {"_moved"},
         "statements.py": {"check_block", "_holds_a_new_value"},
-        "iterators.py": {"went_on"},
+        "iterator_calls.py": {"went_on"},
     },
     "moved_in_statement": {
         "__init__.py": {"__init__", "_enter"},

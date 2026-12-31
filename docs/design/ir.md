@@ -2075,7 +2075,7 @@ The rows of `OwnershipResults`:
   that ends at the scope exit would refuse a correct program. SLIR lowering writes the
   `BeginBorrow` of the region from the `Loan` rows, and no end: the check of a view on
   SLIR reads the end from the liveness of the view (8.6). The
-  writer is `write_loans` (`passes/borrow/loans.py`): the pass keeps the loans of each view
+  writer is `write_loans` (`passes/borrow/view_rows.py`): the pass keeps the loans of each view
   (`keep_view`), and it writes the rows when the walk of the body ends with no error. In a loop,
   the first walk of a binder of a pattern or of a destructure, or of a reference, gives its loans.
   They name each view that the binder reads out of, and the lowering adds the loans that such a

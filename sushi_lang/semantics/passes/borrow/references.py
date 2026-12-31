@@ -20,11 +20,12 @@ from .borrows import borrow_of_constant
 from .callees import builtin_of
 from .diagnostics import spelled
 from .pattern_takes import owns_scrutinee
-from .loans import keep_view, loans_of, owner_of, record_let, seen_through
-from .reads import read_type, reads_a_refused_write, view_receiver
+from .loans import loans_of, owner_of, reads_a_refused_write, record_let, seen_through
+from .reads import read_type, view_receiver
 from .kinds import BindingKind, row_of
 from .state import (
     ANY_SLOT, BorrowState, HeldPlace, Place, TemporaryOwner, owners_of, record_loans)
+from .view_rows import keep_view
 from .writes import reject_readonly_write
 
 if TYPE_CHECKING:

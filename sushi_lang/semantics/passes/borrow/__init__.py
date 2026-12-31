@@ -26,10 +26,10 @@ from .consume import binds_a_bare_literal_string
 from .flow import FlowFacts, LoopFrame
 from .methods import MUTATING_METHODS
 from .iterators import declare_lent_iterator_param, write_heap_decisions
-from .loans import View, write_loans
 from .state import BorrowState
 from .statements import check_block
 from .types import TypeQueries
+from .view_rows import View, write_loans
 from .kinds import READONLY_RECEIVERS, BindingKind
 
 if TYPE_CHECKING:
@@ -84,7 +84,7 @@ class BorrowChecker:
         self.loop_frames: list[LoopFrame] = []
         # The count of the discovery rounds of loops that the walk is in.
         self.discovery_rounds = 0
-        # Each view of the body, with its loans (`loans.keep_view`).
+        # Each view of the body, with its loans (`view_rows.keep_view`).
         self.views: Dict[LocalId, View] = {}
         # Each lent iterator call of the body, True for a state that is on the heap anyway,
         # and the lent calls that leave through a `peek` return (`iterators.py`).

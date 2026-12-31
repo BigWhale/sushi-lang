@@ -29,7 +29,7 @@ from .iterators import (
     hold_owners_for_the_call, is_lent_name, settle_borrowed_iterator,
     settle_iterator_call, take_lent_iterator)
 from .loans import (
-    borrowed_call, is_lent, owner_of, owns_itself_and_borrows, read_walk)
+    borrowed_call, is_lent, item_borrows_iterator, owner_of, owns_itself_and_borrows, read_walk)
 from .callees import callee_of
 from .consume import (
     consume, consume_argument, decide, read_through_receiver)
@@ -278,7 +278,6 @@ def _hold_viewed_receiver(checker: 'BorrowChecker', node: e.Call,
     """The answer of `it.next()` over a lent item views the iterator when the iterator owns
     storage (`item_borrows_iterator`): the call then keeps the exclusive borrow of the iterator
     for the statement, so a second `next()` in the statement is CE2403."""
-    from .iterators import item_borrows_iterator
     if checker.answers().sources_of(node.shir_id) is None:
         return
     viewed = item_borrows_iterator(checker, receiver)

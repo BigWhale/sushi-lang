@@ -38,16 +38,16 @@ from .diagnostics import emit_consume_of_borrow, emit_owned_store, spelled
 from .flow import FlowFacts, LoopFrame, restore_flow, snapshot_flow
 from .iterators import adds_owned_storage, is_lent_name
 from .loans import (
-    keep_view, note_view,
-    borrowed_call, can_be_lent, fresh_temporary_of, is_lent, loans_of, owner_of, read_walk,
-    seen_through)
-from .reads import changes_what_it_reads, read_type, view_receiver
+    borrowed_call, can_be_lent, changes_what_it_reads, fresh_temporary_of, is_lent, loans_of,
+    owner_of, read_walk, seen_through)
+from .reads import read_type, view_receiver
 from .references import check_let_reference, declare_reference_binders
 from .kinds import BindingKind, row_of
 from .state import (
     BorrowState, HeldPlace, Place, owners_of, record_loans)
 from .takes import reject_marked_local
 from .walks import check_direct_walk, check_value_walk
+from .view_rows import keep_view, note_view
 from .writes import reject_readonly_write
 
 if TYPE_CHECKING:

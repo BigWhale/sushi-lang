@@ -17,14 +17,17 @@ from sushi_lang.semantics.places import Step, walk_place
 from sushi_lang.semantics.shir import exprs as e
 from sushi_lang.semantics.shir.body import Instance, ShirBody
 from sushi_lang.semantics.shir.ownership_check import views_a_taken_iterator
+from sushi_lang.semantics.type_predicates import is_instance_of
 from sushi_lang.semantics.typesys import IteratorType, Type, deref_type
 
 from . import arms
 from .callees import builtin_of
 from .diagnostics import read_spelled, spelled
+from .iterator_calls import holds_an_iterator, is_lent_iterator_param
+from .iterators import is_lent_name, lend_to_the_caller
 from .loans import (
-    adapts_a_view, borrowed_call, fresh_temporary_of, is_lent, loans_of,
-    name_behind, names_an_owner, owner_of)
+    adapts_a_view, borrowed_call, fresh_temporary_of, holds_owned_storage, is_lent, loans_of,
+    name_behind, names_an_owner, names_without_storage, owner_of)
 from .reads import read_type, view_receiver
 from .kinds import row_of
 from .state import TemporaryOwner, owners_of
@@ -114,7 +117,6 @@ def freed_source(checker: 'BorrowChecker', call: e.Call) -> Optional[e.ShirExpr]
     or None. The callee takes an iterator at a `nom Iterator@(T)` parameter and frees it at its
     return, with the storage that it owns. An iterator that lends no part of an item gives the
     answer nothing to view."""
-    from .iterators import holds_owned_storage, names_without_storage
     lent_positions = checker.answers().lent_positions_of(call.shir_id)
     answer = checker.answers().type_of(call.shir_id)
     if not lent_positions or not _views_a_source(checker, answer):
@@ -138,7 +140,6 @@ def settle_taken_iterators(checker: 'BorrowChecker', call: e.Call, refused: bool
     that the call freed, also for a use in the same statement. Else the row of the owners of
     each taken iterator. A `nom` parameter of the body is no owner in it: its storage is the
     caller's (`_only_borrows`). A call with an error (`refused`) gets no second one."""
-    from .iterators import is_lent_iterator_param
     if not views_a_taken_iterator(call, checker.answers()):
         return
     source = freed_source(checker, call)
@@ -184,7 +185,6 @@ def reject_view_of_temporary(checker: 'BorrowChecker', value: e.ShirExpr) -> boo
     """CE2444 for a `let` of a value that reads a temporary of the statement: the answer of a
     borrowed call, or a lent iterator over one. True when refused. The temporary receiver of
     `it.next()` is the write gate's (CE2429)."""
-    from .iterators import holds_an_iterator
     call = binds_the_answer(checker, value)
     if call is not None:
         if builtin_of(checker, call) is not None:
@@ -216,7 +216,6 @@ def check_borrowed_return(checker: 'BorrowChecker', value: e.ShirExpr) -> None:
     """A `return` in a `peek` body: the value, or the payload of `Result.Ok(...)`, must be a
     borrow whose owner is a source (CE2443). `Result.Err(...)` is an ordinary return."""
     from .consume import consume, consume_named, decide, source_class
-    from .iterators import is_lent_name, lend_to_the_caller
 
     variant = _result_variant(checker, value)
     if variant == "Err":
@@ -261,7 +260,6 @@ def _is_kept_iterator(checker: 'BorrowChecker', value: e.ShirExpr) -> bool:
 
 def _result_variant(checker: 'BorrowChecker', value: e.ShirExpr) -> Optional[str]:
     """`Ok` or `Err` when `value` constructs a variant of a `Result`."""
-    from sushi_lang.semantics.type_predicates import is_instance_of
     if not isinstance(value, e.EnumInit) or value.variant not in ("Ok", "Err"):
         return None
     return value.variant if is_instance_of(read_type(checker, value), "Result") else None
@@ -279,7 +277,6 @@ def _why_not_a_view(checker: 'BorrowChecker', returned: BodyReturn,
     with an owned source in its adapter tree is not one: the caller reads it as a view of
     the sources only (iteration.md ruling 12). The caller answers for the storage of the
     iterator that it gave to a parameter. An adapter over a view has its error at the view."""
-    from .iterators import holds_owned_storage
     if adapts_a_view(checker, value):
         return None
     call = borrowed_call(checker, value)

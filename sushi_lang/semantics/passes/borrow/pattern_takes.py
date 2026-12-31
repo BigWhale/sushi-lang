@@ -15,7 +15,7 @@ from sushi_lang.semantics.typesys import Type
 
 from .consume import record_lent_binding, source_provenance
 from .diagnostics import spelled
-from .iterators import holds_an_iterator
+from .iterator_calls import holds_an_iterator
 from .loans import borrowed_call, is_lent, names_an_owner, owner_of
 from .state import BorrowState
 

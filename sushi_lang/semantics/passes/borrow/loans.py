@@ -5,33 +5,28 @@ below are the arms and their walks. The answer of each arm and ruling R1 are in
 docs/design/borrow-model.md 10f."""
 
 from __future__ import annotations
-from typing import AbstractSet, Callable, Iterable, NamedTuple, Optional, TYPE_CHECKING
+from typing import AbstractSet, Callable, Iterable, Optional, TYPE_CHECKING
 
 from sushi_lang.internals import errors as er
 from sushi_lang.semantics.borrowed_return import RECEIVER_POSITION, call_sources
-from sushi_lang.semantics.method_effects import gets_a_slot
-from sushi_lang.semantics.ownership import Ownership
+from sushi_lang.semantics.method_effects import gets_a_slot, receiver_convention
+from sushi_lang.semantics.param_modes import Convention
 from sushi_lang.semantics.places import Walked, is_place_call, walk_place, Step
 from sushi_lang.semantics.shir import exprs as e
-from sushi_lang.semantics.shir import stmts as s
-from sushi_lang.semantics.shir.callee import Builtin
-from sushi_lang.semantics.shir.ownership import Loan
+from sushi_lang.semantics.shir.callee import Builtin, Method
 from sushi_lang.semantics.typesys import IteratorType, deref_type
 
 from .callees import (
-    IteratorCall, builtin_of, is_iterator_call, is_iterator_clone, iterator_call_of)
-from .iterators import (
-    _over_text, _split_delimiter, adapter_inputs, binds_a_type_parameter, holds_an_iterator,
-    item_borrows_iterator, payload_inputs)
+    IteratorCall, builtin_of, callee_of, is_iterator_call, is_iterator_clone, iterator_call_of)
+from .iterator_calls import (
+    adapter_inputs, binds_a_type_parameter, holds_an_iterator, is_lent_iterator_param, over_text,
+    payload_inputs, split_delimiter)
 from .kinds import IteratorBorrows, row_of
 from .reads import OWNER_STEPS, read_type, storage_state, view_receiver
 from .state import (
     ANY_SLOT, HeldPlace, Place, TemporaryOwner, fresh_temporary, owners_of, record_loans)
 
 if TYPE_CHECKING:
-    from sushi_lang.semantics.shir.ids import LocalId
-    from sushi_lang.semantics.shir.ownership import OwnershipResults
-
     from . import BorrowChecker
     from .state import BorrowState, Owner
 
@@ -300,6 +295,47 @@ def _places_through(checker: 'BorrowChecker', owner: 'Owner', place: Place) -> L
 
 
 # ---------------------------------------------------------------------------------------
+# A write on the way to a place
+
+
+def changes_what_it_reads(checker: 'BorrowChecker', node: object) -> bool:
+    """Whether a call that the view `node` reads through writes an operand before it answers the
+    view: a built-in method on the path (`m.get_or_insert(k, v)`), the call with a `peek` return
+    that ends the path, or a source of that call. An argument that the view does not read, as a
+    bound of a slice, does not count."""
+    walked = read_walk(checker, node)
+    if any(_writes_an_operand(checker, step) for step in (*walked.path, walked.node)
+           if isinstance(step, e.Call)):
+        return True
+    return isinstance(walked.node, e.Call) and any(
+        changes_what_it_reads(checker, source)
+        for _, source in call_sources(checker.answers(), walked.node))
+
+
+def _writes_an_operand(checker: 'BorrowChecker', call: e.Call) -> bool:
+    """Whether a call takes its receiver or an argument by `poke`."""
+    callee = callee_of(checker, call)
+    if isinstance(callee, Method) and callee.receiver is Convention.INOUT:
+        return True
+    if isinstance(callee, Builtin) and receiver_convention(callee.method) is Convention.INOUT:
+        return True
+    return any(arg.marker is Convention.INOUT for arg in call.args)
+
+
+def reads_a_refused_write(checker: 'BorrowChecker', node: object) -> bool:
+    """Whether the place `node` goes through a call that writes its receiver and that the
+    write gate refused (`m.get_or_insert(k, v)` on a read-only map)."""
+    return any(step.shir_id in checker.refused_writes
+               for step in read_walk(checker, node).path)
+
+
+def owner_state(checker: 'BorrowChecker', node: object) -> Optional[BorrowState]:
+    """The state of the owner that a borrow of `node` is counted on (`owner_of`)."""
+    owner = owner_of(checker, node)
+    return checker.borrow_state.get(owner) if owner is not None else None
+
+
+# ---------------------------------------------------------------------------------------
 # A call with a `peek` return
 
 
@@ -369,11 +405,11 @@ def _producer_owners(checker: 'BorrowChecker', node: e.Call,
                      callee: Builtin) -> Optional[tuple['Owner', ...]]:
     """The owners of a producer over a place: the owners of the place, and for `split` the
     owners of a delimiter place too. None over a temporary: the iterator is owned."""
-    if not _over_text(checker, node):
+    if not over_text(checker, node):
         return (_owners_through(checker, owner_of(checker, callee.recv))
                 if names_an_owner(checker, callee.recv) else None)
     owners = _text_owners(checker, callee.recv)
-    delimiter = _split_delimiter(checker, node)
+    delimiter = split_delimiter(checker, node)
     found = _text_owners(checker, delimiter) if delimiter is not None else None
     if owners is not None and found is not None:
         owners = (*owners, *(owner for owner in found if owner not in owners))
@@ -657,49 +693,87 @@ def _reads_the_storage_of(checker: 'BorrowChecker', value: e.ShirExpr, owner: 'O
     return True
 
 
-class View(NamedTuple):
-    """A view of the body, kept until `write_loans`: its loans, through each view that it
-    reads out of (`loan_closure`), and the extra owners of a reference."""
-    loans: tuple[Loan, ...]
-    extra_owners: tuple['Owner', ...]
+# ---------------------------------------------------------------------------------------
+# The storage that an iterator owns
 
 
-def note_view(checker: 'BorrowChecker', node: s.Assign, state: 'BorrowState') -> None:
-    """Keep the view that the `let` `node` makes (a `REJECT` row at its value), or the lent
-    iterator that it holds. The first walk of the `let` gives the loans."""
-    if (checker.table().ownership_of(node.value.shir_id) is not Ownership.REJECT
-            and not row_of(state).owns_value_and_borrows):
-        return
-    keep_view(checker, state)
+def item_borrows_iterator(checker: 'BorrowChecker', iterator: e.ShirExpr) -> bool:
+    """Does the item of `iterator.next()` borrow the iterator (iteration.md ruling 12)? It
+    does when the iterator can own storage: an iterator that is not lent, and a lent iterator
+    with an owned source anywhere in its adapter tree. A `nom` parameter is the owner of its
+    item already."""
+    if isinstance(iterator, e.LocalRef) and is_lent_iterator_param(checker, iterator.local):
+        return False
+    return holds_owned_storage(checker, iterator)
 
 
-def keep_view(checker: 'BorrowChecker', state: 'BorrowState') -> None:
-    """Keep the view that a binder makes: a binder of a destructure of a borrowed value, a bare
-    binder of an owning payload, or a reference. In a loop, the first walk of the binder gives
-    its loans (docs/design/ir.md 7.9)."""
-    from .iterators import went_on
-    if state.local is None:
-        return
+def holds_owned_storage(checker: 'BorrowChecker', iterator: e.ShirExpr,
+                        params: AbstractSet['Owner'] = frozenset()) -> bool:
+    """Can an owned source be in the adapter tree of `iterator`? The iterator of a parameter can
+    own storage, because the caller can give an owned one; `params` are the parameters whose
+    storage the caller answers for. The answer of a call with a `peek` return holds what each
+    source iterator holds (docs/design/iteration.md, ruling 12)."""
+    iterator = walk_place(iterator, Step.CALL | Step.TRY,
+                          crosses_call=lambda call: is_iterator_clone(checker, call)).node
+    if isinstance(iterator, e.LocalRef):
+        # A view of the whole of a name is another name for it (R1).
+        behind = checker.borrow_state.get(name_behind(checker, iterator.local))
+        if (behind is not None and behind.local != iterator.local
+                and row_of(behind).owns_value_and_borrows):
+            if is_a_name_for(checker, behind.local, params):
+                return False
+            return (behind.lent_value is None
+                    or holds_owned_storage(checker, behind.lent_value, params))
+    if isinstance(iterator, e.LocalRef) and is_a_name_for(checker, iterator.local, params):
+        return False
+    if not is_lent(checker, iterator):
+        return _owns_the_storage(checker, iterator, params)
+    if isinstance(iterator, e.LocalRef):
+        held = checker.borrow_state[iterator.local].lent_value
+        return held is None or holds_owned_storage(checker, held, params)
+    return any(holds_owned_storage(checker, source, params)
+               for source in _held_iterators(checker, iterator))
 
-    def counts(view: 'BorrowState', owner: 'Owner') -> bool:
-        return owner not in view.copies and not went_on(checker, owner)
 
-    def behind(owner: 'Owner') -> Optional[tuple[tuple[HeldPlace, ...], bool]]:
-        view = checker.borrow_state.get(owner)
-        if view is None or not view.places:
-            return None
-        return (tuple(held for held in view.places if counts(view, held.owner)),
-                row_of(view).owns_value_and_borrows)
-
-    owners = tuple(owner for owner in state.borrows_from if counts(state, owner))
-    loans = tuple(Loan(held.owner, held.place.steps, held.place.exact)
-                  for held in loan_closure(
-                      (held for held in state.places if held.owner in owners), behind)
-                  if counts(state, held.owner))
-    checker.views.setdefault(state.local, View(loans, state.extra_owners))
+def _owns_the_storage(checker: 'BorrowChecker', iterator: e.ShirExpr,
+                      params: AbstractSet['Owner']) -> bool:
+    """`holds_owned_storage` for an iterator that is not lent: an adapter holds what its inputs
+    hold, and the text of a producer over a string literal is storage that the program keeps."""
+    callee = builtin_of(checker, iterator)
+    if callee is not None and is_iterator_call(checker, iterator, IteratorCall.ADAPTER):
+        return any(holds_owned_storage(checker, source, params)
+                   for source in adapter_inputs(iterator, callee))
+    return callee is None or not (over_text(checker, iterator)
+                                  and isinstance(callee.recv, e.Lit))
 
 
-def write_loans(views: dict['LocalId', View], table: 'OwnershipResults') -> None:
-    """The `Loan` rows of each view of the body, in `table`."""
-    for view, kept in views.items():
-        table.record_loans(view, kept.loans, kept.extra_owners)
+def names_without_storage(checker: 'BorrowChecker',
+                          params: frozenset['Owner']) -> frozenset['Owner']:
+    """The names of an iterator that owns no storage: `params`, each `let` of a lent iterator
+    that holds none, and each view of the whole of one. A clone of such a name owns none. The
+    names are in the order of their `let`s, so each value asks only about names that have an
+    answer, and a chain of iterators is walked one time."""
+    free = set(params)
+    for local, state in checker.borrow_state.items():
+        if (row_of(state).owns_value_and_borrows and state.lent_value is not None
+                and not holds_owned_storage(checker, state.lent_value, free)):
+            free.add(local)
+    return frozenset(local for local in checker.borrow_state
+                     if is_a_name_for(checker, local, free))
+
+
+def _held_iterators(checker: 'BorrowChecker', value: e.ShirExpr) -> tuple[e.ShirExpr, ...]:
+    """The iterators that the lent iterator of a call can hold: the inputs of an adapter and
+    of a payload, and the source iterators of a call with a `peek` return. A producer over a
+    place holds none."""
+    match iterator_call_of(checker, value):
+        case IteratorCall.ADAPTER, callee:
+            return adapter_inputs(value, callee)
+        case IteratorCall.PAYLOAD, callee:
+            return payload_inputs(checker, value, callee)
+    call = borrowed_call(checker, value)
+    sources = () if call is None else (
+        source.place if isinstance(source, e.Borrow) else source
+        for _position, source in call_sources(checker.answers(), call))
+    return tuple(source for source in sources
+                 if holds_an_iterator(deref_type(read_type(checker, source))))
