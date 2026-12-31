@@ -480,6 +480,21 @@ class SemanticAnalyzer:
         self._reject_opaque_in_program_tables()
         reject_receiver_in_tables(self.tables)
         self._lower_to_slir(compilation_order, loop_start, monomorphizer)
+        self._reject_late_drop_bodies()
+
+    def _reject_late_drop_bodies(self) -> None:
+        """CE0015 for a `drop()` that a read of the `Drop` set cut after the copy fixpoint:
+        nothing places or checks its body, so the instance would not run it (#1681). The
+        hook stays armed for the lowering, because the fixpoint runs again when a reused
+        unit falls back, and a read can register a header alone."""
+        if self.perk_copies is None or self.reporter.has_errors:
+            return
+        from sushi_lang.semantics.generics.type_display import display_type
+        for template, block in self.perk_copies.pending:
+            if template.impl.perk_name == "Drop":
+                er.raise_internal_error("CE0015", message=(
+                    f"the drop() of '{display_type(block.target_type)}' was cut after "
+                    "the copy fixpoint, so no pass checked it"))
 
     def _lower_to_slir(self, compilation_order: list[Unit], loop_start: int,
                        monomorphizer) -> None:
