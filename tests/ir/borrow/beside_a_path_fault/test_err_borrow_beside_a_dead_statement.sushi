@@ -1,7 +1,7 @@
 # EXPECT_ERROR_CODES_EXACT: CE0140
 #
 # The second `return` can never run (CE0140). The check of a move runs on SLIR, and a
-# program with this error has no SLIR. So the second `nom s` gives no CE2405 until the
+# body with this error has no SLIR. So the second `nom s` gives no CE2405 until the
 # CE0140 is fixed.
 
 fn eat(nom string s) i32:

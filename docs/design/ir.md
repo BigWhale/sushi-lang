@@ -2801,7 +2801,7 @@ check body lowers to a check-only function (`check_only`): its symbol is its nam
 parameter in it is an owning type with an unknown drop, a value pack parameter has the type
 `peek Ts`, which owns nothing, and an `Expand` is a header that ends in a
 `Choice` of the body and the exit, with the binder a view local in a region over the pack.
-`SlirProgram` keeps it apart (`check_functions`), and the emitter and the dump never get it. The stage makes one `SlirFunction` from the body and its three
+`SlirProgram` keeps it apart, and the emitter and the dump never get it. The stage makes one `SlirFunction` from the body and its three
 side tables, and `SlirProgram` keeps the outcome of each body, keyed by the `DeclId` of the
 body. The symbol, the unit and the return type of the function are facts of its declaration
 (6.4). The unit is the declaring unit. A function that has none (a lifted lambda) goes into the module of the unit that holds its
