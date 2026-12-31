@@ -169,7 +169,9 @@ All notable changes to Sushi Lang will be documented in this file.
   The same is true of an instance that only the copy of a method or of another `drop()` names.
   Such an instance is a declared resource now: a use after a move is CE2405 and a `.clone()` is
   CE2431. A `drop()` that names a larger instance of its own type without end is CE0151; the end
-  of that chain had no `drop()`.
+  of that chain had no `drop()`. The fault lost data: a `BufWriter@(W)`, or any generic type with
+  `Drop`, that only a generic function made did not run its `drop()`, so buffered output that was
+  not finished was lost.
 - **A `poke` borrow of a function value does not give one environment to two names (#1684).**
   After `change(poke f)`, `let poke fn(i32) -> i32 r = f` or a `poke` binder over `f`, a
   `let g = f` moves `f`, as after `f := pick(k)`, and a later use of `f` is CE2405. It compiled,
