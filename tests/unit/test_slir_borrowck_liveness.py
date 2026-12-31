@@ -1,4 +1,4 @@
-"""The liveness of locals over the blocks of a SLIR function (`slir/borrowck/liveness.py`).
+"""The liveness of locals over the blocks of a SLIR function (`slir/liveness.py`).
 
 A local is live after a statement when a path from there reads it before a write of the
 whole local. The tests call a Python function over hand-built functions; they do not run
@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from sushi_lang.semantics.slir import rvalues as r
 from sushi_lang.semantics.slir import terminators as tm
-from sushi_lang.semantics.slir.borrowck.liveness import live_after
+from sushi_lang.semantics.slir.liveness import live_after
 from sushi_lang.semantics.slir.ids import BlockId, LocalId
 
 from tests.unit.test_slir_verifier import (

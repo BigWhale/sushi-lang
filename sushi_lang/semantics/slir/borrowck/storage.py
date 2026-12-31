@@ -30,10 +30,10 @@ from sushi_lang.semantics.slir import places as p
 from sushi_lang.semantics.slir import rvalues as r
 from sushi_lang.semantics.slir import statements as st
 from sushi_lang.semantics.slir import terminators as tm
-from sushi_lang.semantics.slir.borrowck.liveness import uses, written_through_address
 from sushi_lang.semantics.slir.borrowck.touches import address_defs, makes_an_address
 from sushi_lang.semantics.slir.function import SlirFunction
 from sushi_lang.semantics.slir.ids import BlockId, LocalId
+from sushi_lang.semantics.slir.liveness import uses, written_through_address
 from sushi_lang.semantics.slir.place_types import is_inline, type_of_place
 from sushi_lang.semantics.slir.rows import none, nothing, row_of
 from sushi_lang.semantics.slir.terminators import successors

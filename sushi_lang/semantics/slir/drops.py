@@ -27,7 +27,7 @@ Gate: `tests/unit/test_slir_drop_placement_is_one.py` (no other module builds a 
 The path state holds the borrow regions too (ir.md 8.6): each view local, address local or
 lent iterator of the open scopes whose region began, with the `BorrowId` and the loans of
 its region. No statement ends a region: the check of a view reads where a region ends from
-the reads of its local (`borrowck/liveness.py`). An exit of a scope forgets the regions of its
+the reads of its local (`liveness.py`). An exit of a scope forgets the regions of its
 locals.
 """
 from __future__ import annotations

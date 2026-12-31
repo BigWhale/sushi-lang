@@ -23,9 +23,9 @@ from sushi_lang.semantics import slir
 from sushi_lang.semantics.slir import rvalues as r
 from sushi_lang.semantics.slir import statements as st
 from sushi_lang.semantics.slir import terminators as tm
-from sushi_lang.semantics.slir import verify_flow, verify_loans, verify_regions
+from sushi_lang.semantics.slir import liveness, verify_flow, verify_loans, verify_regions
 from sushi_lang.semantics.slir.borrowck import (
-    destroys, liveness, moves, storage, summary, touches, views)
+    destroys, moves, storage, summary, touches, views)
 from sushi_lang.semantics.slir.ids import BlockId
 from sushi_lang.semantics.slir.rows import row_of
 
@@ -108,7 +108,7 @@ def _flow(statements, terminator):
 
 def _live(statements, terminator):
     block = SimpleNamespace(id=BlockId(0), statements=statements, terminator=terminator)
-    check = SimpleNamespace(function=SimpleNamespace(blocks=(block,)), blocks={block.id: block})
+    check = SimpleNamespace(function=SimpleNamespace(blocks=(block,), locals=()), blocks={block.id: block})
     return verify_flow._live_plain(check, frozenset())
 
 

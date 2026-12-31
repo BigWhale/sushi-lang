@@ -1909,7 +1909,7 @@ whose scrutinee has an error (7.8), and a name of a constant whose initializer h
 **The end of a region.** `borrow` writes no last use and no end of a region: no row holds
 them. The SLIR lowering begins the region of a view at its write, over the places of its
 `Loan` rows, and the check of a view on SLIR reads where the region ends from the liveness of
-the view local (`slir/borrowck/liveness.py`). An arm that always leaves the scope of a view (a
+the view local (`slir/liveness.py`). An arm that always leaves the scope of a view (a
 `return`, a `break`, a `continue`) has no later use of the view on its path, so a change of the
 owner there is legal; a use after that change is CE2412. A loop that uses a view, and that
 does not hold its `let`, reads the view again in the next round, so a change that can reach
@@ -2066,7 +2066,7 @@ The rows of `OwnershipResults`:
   no check, also when it is read out of the answer of a call with a `peek` return, unless a
   `poke` binder writes it (`written_leaves`). `match nom` takes each part at its position. A view that reads through a binding or
   a reference, also as a source of a call with a `peek` return, is a use of that binding at
-  the same end (the liveness of the view on SLIR, `slir/borrowck/liveness.py`). So `"{ys[0]} {wipe(poke ys)}"` is
+  the same end (the liveness of the view on SLIR, `slir/liveness.py`). So `"{ys[0]} {wipe(poke ys)}"` is
   CE2412, and `names.push("{names[0]}!")`
   and `xs.push(xs.get(0).realise("-"))` are legal: the join and `realise` (which answers
   an owned copy) end before `push` runs. An argument whose shared borrow already
@@ -3386,7 +3386,7 @@ line 3 of the borrow rule:
   address local (the place of each of its `Ref`s), and a unit `var` that a call changes
   (the `var` changes row of `borrow`, which the lowering writes on the `Call` as
   `vars_changed`: the field place of the change under the `var`, and whether it frees).
-- `liveness.py` gives the locals that a path reads after a statement (a backward dataflow;
+- `slir/liveness.py` gives the locals that a path reads after a statement (a backward dataflow;
   a write of the whole local and its storage markers end its life, a `Drop` of the whole
   local is no read).
 - `views.py` gives a `Fault` for each change that touches a loan of a view that is live

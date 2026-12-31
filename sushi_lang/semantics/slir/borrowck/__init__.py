@@ -1,7 +1,6 @@
 """The check of a view and the check of a move, on SLIR (docs/design/ir.md 8.6, 8.13): the
 one check of line 3 of the borrow rule, and the one check of a use after a move.
-`touches.py` gives what a statement changes, `liveness.py` where a view can be read again,
-`views.py` the faults of a view, `moves.py` the uses after a move, `destroys.py` what a call
+`touches.py` gives what a statement changes, `views.py` the faults of a view, `moves.py` the uses after a move, `destroys.py` what a call
 destroys and the places that no `destroy` can name, `summary.py` what each function destroys
 for its caller, and `report.py` the diagnostics."""
 

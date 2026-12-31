@@ -2,7 +2,7 @@
 
 A `BeginBorrow` names a view and its loans: each place that the value of the view reads. A
 statement that touches a place that overlaps a loan of a view (`touches.py`), while a later
-read of the view can come (`liveness.py`), is a fault: the read gets storage that the change
+read of the view can come (`slir/liveness.py`), is a fault: the read gets storage that the change
 wrote, moved or freed. A view has ONE fault, at the first change that reaches it (in the
 order of the blocks), with each read of the view that the change reaches: a later change
 of the same view is not reported again, but a move of another owner of the view is (#1637). Each view is exact to its part (a sibling field is no overlap), and
@@ -27,12 +27,12 @@ from sushi_lang.semantics.slir import places as p
 from sushi_lang.semantics.slir import statements as st
 from sushi_lang.semantics.typesys import BorrowMode
 from sushi_lang.semantics.slir import terminators as tm
-from sushi_lang.semantics.slir.borrowck.liveness import killed_by, live_after, uses
 from sushi_lang.semantics.slir.borrowck.storage import restarts
 from sushi_lang.semantics.slir.borrowck.touches import (
     Touch, address_defs, places_of, through, touches)
 from sushi_lang.semantics.slir.function import SlirBlock, SlirFunction
 from sushi_lang.semantics.slir.ids import BlockId, LocalId
+from sushi_lang.semantics.slir.liveness import killed_by, live_after, uses
 from sushi_lang.semantics.slir.rows import nothing, row_of
 from sushi_lang.semantics.slir.terminators import successors
 

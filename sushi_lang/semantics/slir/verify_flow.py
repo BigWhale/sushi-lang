@@ -46,9 +46,9 @@ from sushi_lang.semantics.slir import places as p
 from sushi_lang.semantics.slir import rvalues as r
 from sushi_lang.semantics.slir import statements as st
 from sushi_lang.semantics.slir import terminators as tm
-from sushi_lang.semantics.slir.borrowck.liveness import killed_by, uses
 from sushi_lang.semantics.slir.function import SlirBlock
 from sushi_lang.semantics.slir.ids import BlockId, LocalId
+from sushi_lang.semantics.slir.liveness import live_after, uses
 from sushi_lang.semantics.slir.printer import show
 from sushi_lang.semantics.slir.rows import none, nothing, row_of
 from sushi_lang.semantics.slir.terminators import successors
@@ -385,47 +385,24 @@ def _live_plain(check: Check, tracked: frozenset[int]) -> dict[BlockId, frozense
     the entry reaches a read, a move or a drop of the local before a write of it or its
     storage. A local that a statement names counts as read there, so the set holds each
     local whose state a rule can read."""
-    gen: dict[BlockId, frozenset[int]] = {}
-    kill: dict[BlockId, frozenset[int]] = {}
-    preds: dict[BlockId, list[BlockId]] = {block.id: [] for block in check.function.blocks}
-    for block in check.function.blocks:
-        used: set[int] = set()
-        written: set[int] = set()
-        for stmt in block.statements:
-            used |= {index for index in _named(stmt)
-                     if index not in tracked and index not in written}
-            whole = killed_by(stmt)
-            if whole is not None and whole.index not in tracked:
-                written.add(whole.index)
-        used |= {local.index for local in uses(block.terminator)
-                 if local.index not in tracked and local.index not in written}
-        gen[block.id], kill[block.id] = frozenset(used), frozenset(written)
-        for target in successors(block.terminator):
-            preds[target].append(block.id)
-    live: dict[BlockId, frozenset[int]] = {block.id: gen[block.id]
-                                           for block in check.function.blocks}
-    work = [block.id for block in check.function.blocks]
-    while work:
-        block = check.blocks[work.pop()]
-        out = frozenset().union(*(live[target] for target in successors(block.terminator)))
-        new = gen[block.id] | (out - kill[block.id])
-        if new != live[block.id]:
-            live[block.id] = new
-            work.extend(preds[block.id])
-    return live
+    plain = frozenset(local.id for local in check.function.locals
+                      if local.id.index not in tracked)
+    live = live_after(check.function, plain, reads=lambda node: (
+        uses(node) if isinstance(node, tm.SlirTerminator) else _named(node)))
+    return {block.id: frozenset(local.index for local in live(block.id, -1))
+            for block in check.function.blocks}
 
 
-def _read_locals(part: p.Operand | p.Place) -> tuple[int, ...]:
+def _read_locals(part: p.Operand | p.Place) -> tuple[LocalId, ...]:
     if isinstance(part, p.Const):
         return ()
-    place = part.place if isinstance(part, (p.Copy, p.Move)) else part
-    return tuple(local.index for local in p.locals_read(place))
+    return p.locals_read(part.place if isinstance(part, (p.Copy, p.Move)) else part)
 
 
-def _named(stmt: st.SlirStatement) -> list[int]:
+def _named(stmt: st.SlirStatement) -> list[LocalId]:
     """The locals that `stmt` names, but not the local that it writes whole."""
-    return [index for part in row_of(NAMES, stmt, "names")(stmt)
-            for index in _read_locals(part)]
+    return [local for part in row_of(NAMES, stmt, "names")(stmt)
+            for local in _read_locals(part)]
 
 
 def _named_by_a_write(stmt: st.Assign | st.Call) -> tuple[p.Operand | p.Place, ...]:
