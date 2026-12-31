@@ -155,12 +155,22 @@ All notable changes to Sushi Lang will be documented in this file.
 
 ### Fixed
 
-- **A destructure of a function value never gives one environment to two names (#1669).** After
+- **A destructure of a function value does not give one environment to two names (#1669).** After
   `(f, n) := (pick(k), 1)` or `(f, n) := both(k)`, a `let` of `f` moves it when the part can hold
   an environment, as after `f := pick(k)`, and a later use of `f` is CE2405. It compiled, and the
   two names could free the environment two times. `let (c, d) = (pick(k), 1)` had the same fault
   when an earlier tuple of the same type held a named function. `(f, n) := (plain, 1)` in a program
   with no written type for that tuple was the internal error CE0158, and it compiles now.
+  - **A loop finds an environment that reaches a name in a later round.** With `let g = f`, then
+    `(f, a) := (a, pick(k))` or `f := a` and `a := pick(k)` in the body, `f` holds the environment
+    from the third round, so the `let` moves `f`. It was a copy, and the program aborted.
+  - **More programs with a named function are refused.** A whole tuple with a function element
+    moves: after `let (p, m) = ((plain, 1), 2)`, `let (f, n) = p` takes `p`, and a
+    later `p.0(1)` is CE2405. In a `match` of a tuple literal, a binder of a function element
+    can hold an environment: `match (plain, 1):` with `(f, n) -> xs.push(f)` is CE2411, and with
+    `(nom f, n)`, `f(1)` after `let g = f` is CE2405. Before, the answer depended on which tuple of
+    that type the program made first.
+  - A write of a function value through a `poke` reference is not in this change (#1684).
 - **A lent iterator in a `Result` or a `Maybe` keeps its borrow through `clone`, `realise` and
   `map_err` (#1673).** `match r.clone():` over a `Result` of a lent iterator, a walk of
   `r.realise(text.split_whitespace())` and `match view(peek text).map_err(...)` lost the borrow

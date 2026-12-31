@@ -2361,12 +2361,13 @@ consumes (`match nom (a, b):` takes each leaf), and a binder of a leaf views tha
 its owners are the owners of the leaf. A binder of a leaf of a tuple literal is a view of that
 leaf, and [CE2411](../error-catalog.md#ce2411) and [CE2412](../error-catalog.md#ce2412) at it carry
 a note at the binder. A `Loop` with a
-`Cond` source reads its condition once, at the entry, and checks its body in two rounds.
-The first round is a DISCOVERY round: it reports no error, writes no row and records no
-exit, and it gives the facts that come round the back edge (the end of the body and each
-`Continue`). The second round starts from the entry joined with that back edge, and it
+`Cond` source reads its condition once, at the entry, and checks its body in rounds.
+The first is a DISCOVERY round, which runs again while a local of a function type gets a
+value that can hold an environment, or a local loses the fact that it owns no heap: it
+reports no error, writes no row and records no exit, and it gives the facts that come round the back edge (the end of the body and each
+`Continue`). The last round starts from the entry joined with that back edge, and it
 reports and writes each row once. The code after the loop sees that fixed point joined
-with each `Break` path of the second round. A `CountedRange` loop reads the bounds of its
+with each `Break` path of the last round. A `CountedRange` loop reads the bounds of its
 range once, at the entry, and declares its binder as a read-only view, as a bare binder of
 a match is: a write or a rebind of it is CE2414, with a note at the binder. Then it checks
 its body as a `Cond` loop does. A `Loop` with any other `Items` source walks an iterator

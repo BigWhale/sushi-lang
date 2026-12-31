@@ -18,7 +18,7 @@ reads its value, and `x.destroy()` destroys the local `x`.
 An `if` checks each block from the state before it, and the paths that reach the code
 after it join. A `match` reads its scrutinee (`match nom r:` takes it), each arm declares
 its bare binders, and its arms join as the blocks of an `if` do. A `while` loop checks its
-condition and then its body in each of two rounds (`check_loop_body`): the paths of a
+condition and then its body in each round (`check_loop_body`): the paths of a
 `continue` and of the end of the body go round the back edge, and the paths of a `break`
 leave the loop. A counted loop reads the bounds of its range once, and declares its binder
 as a read-only view before its body. A direct walk has its own arm (`walks.py`). A loop over
@@ -43,7 +43,7 @@ from sushi_lang.semantics.shir.ownership_check import views_a_taken_iterator
 from sushi_lang.semantics.shir.paths import reached_statements, terminates
 from sushi_lang.semantics.shir.tuple_scrutinee import (
     Part, in_place_parts, leaf_items, leaves, whole_binders)
-from sushi_lang.semantics.typesys import ReferenceType, Type
+from sushi_lang.semantics.typesys import FunctionType, ReferenceType, Type
 
 from . import arms, frame_storage
 from .bindings import (
@@ -668,10 +668,11 @@ def check_loop_body(checker: 'BorrowChecker', body: ShirBlock,
     """Check a loop body to a fixed point, so that the back edge is honoured.
 
     The discovery rounds find the facts that come round the back edge: they report no
-    error and write no row. One discovery round is enough for the facts
-    that only grow. `owns_no_heap` only shrinks, and a binding that loses it at the back
-    edge makes a move in the next round, so discovery runs again until `owns_no_heap`
-    holds (#1479). The reporting round starts from the entry joined with the back edges,
+    error and write no row. Discovery runs again while a round takes a local out of one of
+    two sets that decide a move: `owns_no_heap` (#1479), and the locals of a function type
+    that hold no environment (`_without_environment`, #1669). In each of them one round can
+    give the next one a new move. No round puts a local of the entry back into a set, so
+    discovery ends. The reporting round starts from the entry joined with the back edges,
     and reports. The code after the loop sees the fixed point
     (the condition is false) joined with each `break` path of the reporting round (#993).
     `head` is the condition of a `while` loop: it is the first step of each round, and the
@@ -686,16 +687,17 @@ def check_loop_body(checker: 'BorrowChecker', body: ShirBlock,
     checker.err.suppressed = True
     checker.discovery_rounds += 1
     try:
-        start = entry
+        start, plain = entry, _without_environment(checker)
         while True:
             restore_flow(checker, start)
             if head is not None:
                 head()
             first_back, _first_breaks = _check_round(checker, body, per_round, leaves_to_outer)
             fixed_point = start if first_back is None else start | first_back
-            if fixed_point.owns_no_heap == start.owns_no_heap:
+            still_plain = plain & _without_environment(checker)
+            if fixed_point.owns_no_heap == start.owns_no_heap and still_plain == plain:
                 break
-            start = fixed_point
+            start, plain = fixed_point, still_plain
     finally:
         checker.discovery_rounds -= 1
         checker.err.suppressed = suppressed
@@ -706,6 +708,13 @@ def check_loop_body(checker: 'BorrowChecker', body: ShirBlock,
         leaves = snapshot_flow(checker)
     _back, breaks = _check_round(checker, body, per_round, leaves_to_outer, outer)
     restore_flow(checker, leaves if breaks is None else leaves | breaks)
+
+
+def _without_environment(checker: 'BorrowChecker') -> frozenset[Owner]:
+    """The locals of a function type that hold no environment on any path so far."""
+    return frozenset(owner for owner, state in checker.borrow_state.items()
+                     if isinstance(state.var_type, FunctionType)
+                     and state.var_type.captures == ())
 
 
 def _check_round(checker: 'BorrowChecker', body: ShirBlock,
