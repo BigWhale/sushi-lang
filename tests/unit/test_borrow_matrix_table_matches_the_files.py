@@ -244,7 +244,8 @@ def _location_fault(path: str) -> str | None:
     number, column = map(int, found[0])
     lines = _text(path).splitlines()
     source = lines[number - 1] if 0 < number <= len(lines) else ""
-    if source.lstrip().startswith("#") or not source[max(column - 1, 0):].strip():
+    at_text = 1 <= column <= len(source) and not source[column - 1].isspace()
+    if source.lstrip().startswith("#") or not at_text:
         return f"no source text at {number}:{column}"
     return None
 

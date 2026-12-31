@@ -56,14 +56,15 @@ ORDER_FACTS = {
 }
 
 
-def _facts_by_function(node: ast.AST, function: str | None = None):
-    """Each read or write of a fact of `ORDER_FACTS`, with the innermost function around it.
-    The declaration of a field is in no function."""
+def _facts_by_function(node: ast.AST, function: str = "<module>"):
+    """Each read or write of a fact of `ORDER_FACTS`, with the innermost function around it,
+    or `<module>` for a use in no function. The declaration of a field is a plain name, so it
+    is not a use."""
     for child in ast.iter_child_nodes(node):
         name = (child.attr if isinstance(child, ast.Attribute)
                 else child.arg if isinstance(child, ast.keyword)
                 else child.value if isinstance(child, ast.Constant) else None)
-        if function is not None and isinstance(name, str) and name in ORDER_FACTS:
+        if isinstance(name, str) and name in ORDER_FACTS:
             yield name, function
         inner = (child.name if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef))
                  else function)

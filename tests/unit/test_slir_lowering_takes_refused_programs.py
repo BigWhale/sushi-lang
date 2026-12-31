@@ -5,8 +5,8 @@ only errors are the errors of that check (CE2412): such a body must lower and gi
 error, never an internal error. This gate reads the source of every module of the lowering
 (`slir/lower*.py` and `slir/drops.py`): no `raise_internal_error` there has a `detail` that
 states a rule of the order of a view, which only the check on SLIR decides, and none is in a
-branch of an `if` whose test reads the order state of the drop placement. It reads Python
-source; it does not run the compiler.
+branch of an `if`, a statement or an expression, whose test reads the order state of the drop
+placement. It reads Python source; it does not run the compiler.
 """
 from __future__ import annotations
 
@@ -52,18 +52,24 @@ def _stops(node: ast.AST) -> bool:
             and getattr(node.func, "attr", None) == "raise_internal_error")
 
 
+def _branches(node: ast.If | ast.IfExp) -> list[ast.AST]:
+    if isinstance(node, ast.IfExp):
+        return [node.body, node.orelse]
+    return [*node.body, *node.orelse]
+
+
 def _stops_under_an_order_test(tree: ast.AST) -> list[tuple[int, frozenset[str]]]:
-    """Each internal error in a branch of an `if` whose test reads the order state: its line,
-    and the attributes that the test reads."""
+    """Each internal error in a branch of an `if`, a statement or an expression, whose test
+    reads the order state: its line, and the attributes that the test reads."""
     found = []
     for branch in ast.walk(tree):
-        if not isinstance(branch, ast.If):
+        if not isinstance(branch, (ast.If, ast.IfExp)):
             continue
         read = frozenset(node.attr for node in ast.walk(branch.test)
                          if isinstance(node, ast.Attribute)) & ORDER_STATE
         if read:
-            found += [(node.lineno, read) for statement in (*branch.body, *branch.orelse)
-                      for node in ast.walk(statement) if _stops(node)]
+            found += [(node.lineno, read) for part in _branches(branch)
+                      for node in ast.walk(part) if _stops(node)]
     return found
 
 
@@ -101,3 +107,8 @@ def test_the_scan_finds_a_stop_with_other_words():
     tree = ast.parse("if low.placement.is_lent(place):\n"
                      "    er.raise_internal_error('CE0000', detail='some new words')\n")
     assert _stops_under_an_order_test(tree) == [(2, frozenset({"is_lent"}))]
+
+
+def test_the_scan_finds_a_stop_in_a_conditional_expression():
+    tree = ast.parse("er.raise_internal_error('CE0000') if low.placement.is_lent(place) else None\n")
+    assert _stops_under_an_order_test(tree) == [(1, frozenset({"is_lent"}))]
