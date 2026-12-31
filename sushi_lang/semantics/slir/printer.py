@@ -32,11 +32,15 @@ The rules of the text are L1 to L17 of the migration plan, and the golden
 - A statement: `<place> = <rvalue>`, `<place> = call <callee>(<operand> @<convention>, ...)`,
   `Drop(<place>)`, `DropIfSet(<place>, _F)`, `BeginBorrow(bN, [<loan>, ...], peek|poke, for _V)`
   for the region of the local `_V` (`peek spine` for a region that reads the length only), `StorageLive(_N)`, `StorageDead(_N)`.
+- A call and a `Binary` of a user operator end with the facts that the checks read, only
+  where they are set: ` destroys receiver` (a declared `destroy` on a whole local), then
+  ` changes [<place>, frees <place>]` for each unit `var` that the callee changes.
 - A terminator: `goto -> bbN`, `switchInt(<operand>) -> [<value>: bbN, ..., otherwise: bbN]`
   with `otherwise: unreachable` when no other value can reach it, `choice -> [bbN, ...]`,
   `return`,
   `trap <code>(<operands>)` (no parentheses with no operand), and `unreachable`.
-- No span prints.
+- No span prints, and no fact that only the text of a diagnostic reads. The `moves_reach` of
+  a `Trap` does not print.
 """
 from __future__ import annotations
 
@@ -187,6 +191,21 @@ def _user(user: bool) -> str:
     return "user " if user else ""
 
 
+def _changes(rows: Sequence[tuple[p.Place, bool]]) -> str:
+    """The unit `var`s that the body of a callee changes; `frees` marks a change that frees."""
+    if not rows:
+        return ""
+    shown = [f"frees {show(place)}" if frees else show(place) for place, frees in rows]
+    return f" changes [{', '.join(shown)}]"
+
+
+def _call(call: st.Call) -> str:
+    args = ", ".join(_arg(arg) for arg in call.args)
+    ends = " destroys receiver" if call.destroys_receiver else ""
+    return (f"{show(call.dest)} = call {show(call.callee)}({args}){ends}"
+            f"{_changes(call.vars_changed)}")
+
+
 def _trap(term: tm.Trap) -> str:
     return f"trap {term.code}({_each(term.args)})" if term.args else f"trap {term.code}"
 
@@ -221,7 +240,7 @@ PRINTERS: dict[type, Render] = {
     r.AggIterator: lambda kind: f"iterator {_iterator_source(kind.source)}, heap: {str(kind.heap).lower()}",
     # rvalues (ir.md 8.7)
     r.Use: lambda n: show(n.operand),
-    r.Binary: lambda n: f"{_user(n.user)}{show(n.left)} {n.op} {show(n.right)}",
+    r.Binary: lambda n: f"{_user(n.user)}{show(n.left)} {n.op} {show(n.right)}{_changes(n.vars_changed)}",
     r.Unary: lambda n: f"{_user(n.user)}{n.op} {show(n.operand)}",
     r.Cast: lambda n: f"{show(n.operand)} as {_type(n.target)}",
     r.Aggregate: _aggregate,
@@ -241,7 +260,7 @@ PRINTERS: dict[type, Render] = {
     st.Intrinsic: lambda m: m.name,
     # statements (ir.md 8.6)
     st.Assign: lambda n: f"{show(n.place)} = {show(n.rvalue)}",
-    st.Call: lambda n: f"{show(n.dest)} = call {show(n.callee)}({', '.join(_arg(a) for a in n.args)})",
+    st.Call: _call,
     st.Drop: lambda n: f"Drop({show(n.place)})",
     st.DropIfSet: lambda n: f"DropIfSet({show(n.place)}, {_local(n.flag)})",
     st.BeginBorrow: lambda n: f"BeginBorrow({_borrow(n.id)}, [{', '.join(show(loan) for loan in n.loans)}], "

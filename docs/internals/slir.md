@@ -210,18 +210,18 @@ not unwind, so a call needs no unwind edge and `Call` is a statement.
 | Class | Fields | Meaning |
 |---|---|---|
 | `Assign` | `place`, `rvalue`, `span`, `origin` | Write an rvalue into a place. |
-| `Call` | `dest`, `callee`, `args`, `span`, `origin` | Call. `args` is a tuple of `(Operand, Convention)`. The result goes into `dest`. |
+| `Call` | `dest`, `callee`, `args`, `span`, `origin`, `vars_changed`, `destroys_receiver` | Call. `args` is a tuple of `(Operand, Convention)`. The result goes into `dest`. `vars_changed` holds the place of each unit `var` whose storage the callee can change, with whether the change frees there (a `Binary` of a user operator has the same field). `destroys_receiver` is true for a `destroy` method of the program on a whole local. |
 | `Drop` | `place`, `span`, `origin` | An unconditional drop (RAII). |
 | `DropIfSet` | `place`, `flag`, `span`, `origin` | The drop of a conditionally moved local. `flag` is a `bool` local. |
 | `BeginBorrow` | `id`, `loans`, `mode`, `view`, `span`, `spine` | The begin of the borrow region of the local `view` over the places `loans`. No statement ends it: it is open while a later read of `view` can come. A `spine` region reads the length of its loans only (the length local of a walk). |
+| `StorageLive` | `local`, `span` | The storage of the local begins. |
+| `StorageDead` | `local`, `span` | The storage of the local ends. |
 
 `origin` (`ChangeOrigin`, default None) is the source form of a change (a rebind, a write of
 a place, a method, a `poke` argument, a move, the end of a scope or of a statement, a call
 that changes a `var`). It is for the text of CE2412 only: it takes no part in the identity
 of a statement, and only `borrowck/touches.py` and `borrowck/report.py` read it (gate
 `tests/unit/test_slir_change_origin_is_read_by_the_report.py`).
-| `StorageLive` | `local`, `span` | The storage of the local begins. |
-| `StorageDead` | `local`, `span` | The storage of the local ends. |
 
 `operands_of(statement)` and `call_operands(callee, args)` list what a statement reads.
 
@@ -244,7 +244,7 @@ call is not a terminator.
 | `SwitchInt` | `operand`, `targets`, `otherwise`, `span` | Jump by an integer or a `bool`. `targets` is a tuple of `(int, BlockId)`. `otherwise` is None when no other value can reach the switch. |
 | `Choice` | `targets`, `span` | Jump to one of `targets`, with no condition. The analysis follows each target. Only a check-only function holds it; the emitter refuses it with an internal error. |
 | `Return` | `span` | Return the value in `_0`. |
-| `Trap` | `code`, `args`, `span` | A run-time trap: a registered `RExxxx` code and the values that its text prints. |
+| `Trap` | `code`, `args`, `span`, `moves_reach` | A run-time trap: a registered `RExxxx` code and the values that its text prints. `moves_reach` is the block where the check of a move sees the moves of the trap block, or None. No code goes there. |
 | `Unreachable` | `span` | No path reaches this point. |
 
 ## A template body
@@ -524,6 +524,11 @@ How to read it:
   `bb2`. Any other value goes to `bb1`.
 - `bb3` is the join. The state of `_2` differs between the two paths, so its drop is
   `DropIfSet(_2, _3)`. `_1` is live on both paths, so its drop is a plain `Drop`.
+- A call ends with the facts that only the checks read, where they are set (this program
+  has none): `destroys receiver`, and `changes [@prog$total, frees @prog$name]` for its
+  `vars_changed`. A user operator prints its `vars_changed` in the same form.
+- Some facts of the checks do not print: the `moves_reach` of a `Trap`, the `walks` and the
+  `capture_names` of a function, the `origin` of a statement and each span.
 - At the exit, the drops run newest first. Each drop comes before the `StorageDead` of
   its local.
 

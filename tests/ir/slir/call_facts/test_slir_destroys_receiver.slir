@@ -1,0 +1,65 @@
+unit test_slir_destroys_receiver
+
+fn main() -> i32 {
+    let _0: i32
+    let _1: Own@(i32)
+    let _2: Cell                           // cell
+    let _3: ~
+    let _4: Own@(i32)
+    let _5: Cell
+    let _6: i32
+    let _7: string
+    let _8: ~
+
+  bb0:
+    StorageLive(_1)
+    _1 = call builtin Own.alloc@(i32)(const 41_i32 @owned)
+    StorageLive(_2)
+    _2 = Cell(move _1)
+    StorageDead(_1)
+    StorageLive(_3)
+    _3 = call @Cell.destroy(copy _2 @inout) destroys receiver
+    StorageDead(_3)
+    StorageLive(_4)
+    _4 = call builtin Own.alloc@(i32)(const 42_i32 @owned)
+    StorageLive(_5)
+    _5 = Cell(move _4)
+    Drop(_2)
+    _2 = move _5
+    StorageDead(_5)
+    StorageDead(_4)
+    StorageLive(_6)
+    _6 = call @Cell.value(copy _2 @in_guaranteed)
+    StorageLive(_7)
+    _7 = call builtin interp@(i32)(copy _6 @guaranteed)
+    StorageLive(_8)
+    _8 = call builtin println@(string)(copy _7 @guaranteed)
+    StorageDead(_8)
+    Drop(_7)
+    StorageDead(_7)
+    StorageDead(_6)
+    _0 = const 0_i32
+    Drop(_2)
+    StorageDead(_2)
+    return
+}
+
+fn Cell.destroy(_1: Cell @inout) -> ~ {
+    let _0: ~
+    let _2: ~
+
+  bb0:
+    StorageLive(_2)
+    _2 = call builtin own.destroy(copy (_1.0) @inout)
+    StorageDead(_2)
+    _0 = const ~
+    return
+}
+
+fn Cell.value(_1: Cell @in_guaranteed) -> i32 {
+    let _0: i32
+
+  bb0:
+    _0 = call builtin own.get(copy (_1.0) @guaranteed)
+    return
+}
