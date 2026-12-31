@@ -1,32 +1,6 @@
-"""The check of a move on SLIR (docs/design/ir.md 8.13): a use of a local after a move of it.
-
-A dataflow over the CFG gives each local, at each point, the set of the events that the
-paths to that point can give it: no event (it holds its value), a move, or a `destroy`. A
-join takes the union. A read, a move or a drop of a part of a local that a path moved is a
-fault (CE2405, or CE2435 when the move is the receiver of a `nom self` method). A write of
-the whole local, its `StorageLive` and its `StorageDead` give it no event again. The `Drop`
-and the `DropIfSet` of a whole local are no use: the drop placement drops a local by its
-state.
-
-The event of a `destroy` names its PLACE: the local or a part of it, and through a reference
-the place that the reference names. A use of a place that overlaps it is CE2406: the part, a
-part of it, or a value that holds it. A sibling part stays valid. A write of the place, or of
-a value that holds it, ends the event. A drop of the place is no use (the storage holds no
-value), but a drop of a value that holds it is one when a `drop()` that the program declares
-runs there. `destroys.py` refuses the `destroy` of a place that this check cannot follow.
-
-A `Move` of a part moves its root. A later `Move` of a disjoint part of that root in the same
-block is the same take, and so is a read of a disjoint part in the statement of the take; a
-write, the storage or a drop of the root, or the end of the block, ends the take. A `nom self`
-method takes its receiver after its arguments.
-
-A read that lowering gives no span of its own has the span of its statement: a use inside
-that span of the same local after the same move is the one fault there.
-
-A move of a local that a path moved is a fault too. In a loop it is the move of the next
-round: the use and the move are the same operand. Such a move gives the local no new event:
-a later use names the first move, as the use after it does.
-"""
+"""The check of a move on SLIR: a use of a local after a move or a `destroy` of it on some path
+(CE2405, CE2435, CE2406). It is a dataflow over the CFG that keeps, for each local, the events
+of the paths to each point. The rules are in docs/design/ir.md 8.13."""
 from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
@@ -53,18 +27,22 @@ RunsDrop: TypeAlias = Callable[[p.Place], bool]
 
 @dataclass(frozen=True, slots=True)
 class MoveFault:
-    """A use at `use` of `local` after the event at `moved_at`: a move (CE2405, CE2435), or a
-    `destroy` (CE2406). `method` is the `nom self` method of CE2435, and `statement` the span
-    of the source statement of the move, when lowering knows it. `how` is what the use does:
-    it reads the local, it takes it (`taken`), or a `nom self` method takes it as its
-    receiver (`receiver`), it reads a part of an element (`element`), which views the
-    storage of its array, it stores into a part of the local (`store`), the SLIR
-    statement reads it with no operand of its own (`statement`: a bound check, a length), or
-    the `drop()` of a value that holds it can read it (`drop`: `use` is then the `destroy`,
-    and `holder` the value whose type has the `drop()`).
-    `apart` is false when the use and the move are one SLIR statement: two takes of one call.
-    `place` is the place that a `destroy` ended, and `call` the call that ended it, with the
-    place as the call names it."""
+    """A use at `use` of `local` after the event at `moved_at`: a move, or a `destroy` of
+    `place` by `call`, which names the place as the source does. `method` is the `nom self`
+    method of CE2435, and `statement` the span of the source statement of the move, when
+    lowering knows it. `apart` is false when the use and the move are one SLIR statement.
+
+    `how` is what the use does:
+
+    - it reads the local, it takes it (`taken`), or it takes it as a `nom self` receiver
+      (`receiver`);
+    - `element`: it reads a part of an element, which views the storage of its array;
+    - `store`: it stores into a part of the local;
+    - `statement`: the SLIR statement reads it with no operand of its own (a bound check, a
+      length);
+    - `drop`: the `drop()` of `holder`, a value that holds the place, can read it, and `use` is
+      the `destroy`.
+    """
     code: str
     use: Span
     moved_at: Span
@@ -98,22 +76,10 @@ _State: TypeAlias = dict[int, frozenset[int]]
 def one_error_per_move(faults: list[MoveFault],
                        told: Iterable[tuple[LocalId, Span, Optional[Span]]]
                        ) -> tuple[list[MoveFault], list[MoveFault]]:
-    """One move is one error (#1443, #1640, #995): the faults to report, and the reads in
-    place that the error of a view gets as notes.
-
-    A use that the source writes before the move (it ends where the move begins, or before),
-    in the same statement, and that a later
-    SLIR statement makes, reads or takes the local where it is after the move ran: it is a
-    read in place. Two takes of one call, a store after its value and a read that has only
-    the span of its SLIR statement are no read in place (#1620). The reads in place
-    of a move that the check of a view tells (`told`: the local, the span of the change, and
-    the header of the walk of a `foreach` when the view is one) are notes of that error; the
-    reads in place of any other move make one CE2401. A move or a `destroy` that the check
-    of a view tells, or a move with a read in place, gives no error for a later use in the
-    same statement, nor for a use that comes round the back edge of the walk of a `foreach`
-    (a use that the source writes before the move, or the move itself): the walk tells the
-    move (#995). A use after a `destroy` is an error in each round. A move of the next round
-    of any other loop, and a use in a later statement, are errors of their own."""
+    """The faults to report, and the reads in place that the error of a view gets as notes: one
+    move is one error (docs/design/ir.md 8.13). `told` holds each move that the check of a view
+    reports: the local, the span of the change, and the header of the walk of a `foreach` when
+    the view is one."""
     loans: dict[tuple[LocalId, tuple[int, int, int, int]], list[Span]] = {}
     for local, span, loan in told:
         loans.setdefault((local, _at(span)), []).extend(() if loan is None else (loan,))

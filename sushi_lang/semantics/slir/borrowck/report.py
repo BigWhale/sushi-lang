@@ -1,11 +1,7 @@
-"""The diagnostics of the check of a view (docs/design/ir.md 8.6): CE2412, with the texts of
-the borrow pass (`passes/borrow/diagnostics.py`).
-
-One change is ONE diagnostic, at the change, with the notes of each view that it reaches:
-where the view borrows, and each read after the change (#1443, #1640). The wording of the
-change comes from `Touch.origin`, the source form that the lowering wrote. This module is
-the one reader of `origin` (gate `tests/unit/test_slir_change_origin_is_read_by_the_report.py`).
-"""
+"""The diagnostics of the checks on SLIR (docs/design/ir.md 8.6, 8.13): one for each change,
+with a note for each view that it reaches, and one for each use after a move. The wording of a
+change comes from `Touch.origin`, and this module is the one reader of `origin` (gate
+`tests/unit/test_slir_change_origin_is_read_by_the_report.py`)."""
 from __future__ import annotations
 
 import re
@@ -45,10 +41,9 @@ def report(reporter: Reporter, function: SlirFunction, faults: Sequence[Fault],
            drops: AbstractSet[str] = frozenset(),
            reads: Sequence[MoveFault] = ()) -> None:
     """One error for each change of `faults`, in their order: a statement that changes two
-    owners (a call that changes two `var`s) makes two changes. A change that `told` holds
-    was told for another copy of the same source (a template and its instances carry the
-    spans of the template): it is not told again. `reads` are the reads in place that the
-    check of a move found for a move of `faults`: each is a note of the error of its move."""
+    owners makes two changes. `told` holds the changes that another copy of the same source
+    reported (a template and its instances share their spans). `reads` are the reads in place of
+    a move of `faults`: each is a note of the error of its move."""
     groups: dict[tuple[object, ...], list[Fault]] = {}
     lines = _lines(reporter)
     for fault in faults:
@@ -93,13 +88,9 @@ def _emit_second_reference(reporter: Reporter, function: SlirFunction, fault: Fa
 
 def _emit(reporter: Reporter, function: SlirFunction, faults: list[Fault],
           drops: AbstractSet[str], reads: Sequence[MoveFault] = ()) -> None:
-    """One error with the notes of each fault of one change, and of each read in place
-    (`reads`) that a move of the check of a move reaches. A view that a `let` names has a note
-    where it borrows and a note at each read after the change. A view that no `let` names is
-    a read of a place by a later reader of the statement (#1408): it has one note at the
-    place, with its reader, as the borrow pass spelled it. The first operand in the source
-    order gives the code (#1640): CE2412 for a view, CE2401 for a move of a place that is
-    read, taken or written where it is."""
+    """One error with the notes of each fault of one change, and of each read in place (`reads`)
+    of a move. The first operand in the source order gives the code: CE2412 for a view, CE2401
+    for a move of a place that is read, taken or written where it is."""
     first = faults[0]
     lines = _lines(reporter)
     owner = _name_of_place(function, first.change.place, lines, first.change.span)
@@ -222,12 +213,10 @@ def report_moves(reporter: Reporter, function: SlirFunction, faults: Sequence[Mo
                  told: Optional[set[tuple[object, ...]]] = None,
                  asked: Sequence[Asked] = (), drop_site: DropSite = lambda _ty: None,
                  destroyers: Destroyers = no_destroyer) -> None:
-    """One error for each use after a move or a `destroy`, with the texts of the borrow pass:
-    CE2405 with a note at the move, CE2435 with a note at the `nom self` method that took the
-    value, CE2406 with a note at the `destroy`, or at the `drop()` that `drop_site` gives for
-    a type, and the notes `asked` of a copy. For a call through a function value,
-    `destroyers` gives the function that the note of CE2406 names. A fault that `told`
-    holds was told for another copy of the same source."""
+    """One error for each use after a move or a `destroy` that `told` does not hold, with the
+    notes `asked` of a copy. The note of CE2406 is at the `destroy`, at the `drop()` that
+    `drop_site` gives for a type, or at the function that `destroyers` gives for a call through
+    a function value."""
     moved = [fault for fault in faults if fault.code == er.ERR.CE2401.code]
     for group in {_key(fault.moved_at): [each for each in moved if each.moved_at == fault.moved_at]
                   for fault in moved}.values():
@@ -349,9 +338,8 @@ def _emit_read_after_move(reporter: Reporter, function: SlirFunction,
                           faults: list[MoveFault],
                           told: Optional[set[tuple[object, ...]]]) -> None:
     """One error at a move, with a note at each place that an earlier part of the statement
-    reads where it is, after the move ran (#1408). The first in the source order gives the
-    code: CE2401 for the local or a field of it, CE2412 for a part of an element, which views
-    the storage of its array (#1620)."""
+    reads where it is. The first in the source order gives the code: CE2401 for the local or a
+    field of it, CE2412 for a part of an element, which views the storage of its array."""
     faults = sorted(faults, key=lambda fault: _position(fault.use))
     first = faults[0]
     key = (reporter.filename, *_key(first.moved_at), er.ERR.CE2401.code)
@@ -388,8 +376,8 @@ def _emit_read_after_move(reporter: Reporter, function: SlirFunction,
 
 def _emit_moved(reporter: Reporter, function: SlirFunction, fault: MoveFault,
                 name: str) -> None:
-    """CE2405 with a note at the move. In a template, a value of a type parameter with no
-    `Clone` moves: the help names the parameter that the fix goes on (#1070, R5)."""
+    """CE2405 with a note at the move. In a template, the help names the type parameter that
+    needs `Clone`."""
     diag = er.emit_with(reporter, er.ERR.CE2405, fault.use, name=name)
     diag.note_at(f"'{name}' was moved here", fault.moved_at)
     param = _opaque_parameter(function, p.Local(fault.local))
@@ -404,10 +392,9 @@ def _emit_moved(reporter: Reporter, function: SlirFunction, fault: MoveFault,
 
 def _emit_walk(reporter: Reporter, function: SlirFunction, walks: list[tuple[Fault, Walk]],
                others: list[Fault], owner: str, drops: AbstractSet[str]) -> None:
-    """CE2412 for a change of the container that a walk of a `foreach` still walks (#956),
-    with the words of the borrow pass: a note at the header of each loop, the notes of each
-    other view that a `let` names, and the help to walk an independent value of a container
-    iterator; in a template, the help names the type parameter that has no clone."""
+    """CE2412 for a change of the container that a `foreach` still walks: a note at the header
+    of each loop, the notes of each other view that a `let` names, and the help to walk an
+    independent value. In a template, the help names the type parameter that has no clone."""
     fault = walks[0][0]
     lines = _lines(reporter)
     texts = [source_text(reporter.body_source(), walk.walked) or "the iterator"
@@ -446,8 +433,7 @@ def _holds_a_resource(function: SlirFunction, place: p.Place, drops: AbstractSet
 
 
 def _opaque_parameter(function: SlirFunction, place: p.Place) -> Optional[TypeParameter]:
-    """The first type parameter in the type of the root of `place` that a template cannot
-    clone, as the borrow pass names it in a help (#1070)."""
+    """The first type parameter in the type of the root of `place` that a template cannot clone."""
     root = p.root_of(place)
     if not isinstance(root, p.Local):
         return None
@@ -513,11 +499,9 @@ def _wording(function: SlirFunction, change: Touch) -> str:
 
 
 def _view_name(lines: list[str], function: SlirFunction, fault: Fault) -> str:
-    """The source name of the view. A temporary view (an operand that a later part of the
-    statement can change) has the name of its reader, as the borrow pass spells it: the
-    spelling of the call, the index or the repeat that reads it, `f(...)`, `xs[...]`, or the
-    place in braces for a hole of an interpolation, `{p.age}`. A temporary of the answer of a
-    call has the text of the call, and one of a view that a `let` names has that name."""
+    """The source name of the view. A temporary view has the spelling of its reader: `f(...)`,
+    `xs[...]`, or `{p.age}` for a hole of an interpolation. A temporary of the answer of a call
+    has the text of the call, and one of a view that a `let` names has that name."""
     if _is_named(function, fault):
         return function.locals[fault.view.index].name or ""  # type: ignore[union-attr]
     if _answers(lines, fault):

@@ -1,23 +1,7 @@
-"""The destroy summary: which places a call destroys for its caller (docs/design/ir.md 8.13).
-
-The answer for one function is the set of the places of its `poke` parameters (`self`
-included) that a `destroy` ended on some path to a `return`, with no new value after it. The
-dataflow of `moves.py` gives it, so a function that restores the place destroys nothing. The
-functions are joined to a fixed point along the calls, over the SLIR of the whole program.
-
-The key of a function is its symbol, so the name of another function changes no answer. A
-call through a function value takes the union of the possible targets: each function whose
-value the program takes at the type of the function value.
-
-A call in the check of a template asks only when the template knows the one target. A method
-of a type parameter, a method with no template of its own (a default body) and a function
-value get no answer there: each copy of the template has a known target, and the check of the
-copy reports the fault.
-
-A reused unit has no SLIR. Its record (`semantics/unit_reuse.py`) holds the answers of its
-functions, and each question that its bodies asked of the rest of the program with the answer
-that they got. The unit cannot stay reused when an answer changed (`changed_for`).
-"""
+"""The destroy summary: which places of its `poke` parameters (`self` included) a call destroys
+for its caller, over the SLIR of the whole program. The key of a function is its symbol. The
+rules of a function value, of a template and of a reused unit (`changed_for`) are in
+docs/design/ir.md 8.13."""
 from __future__ import annotations
 
 from collections import defaultdict

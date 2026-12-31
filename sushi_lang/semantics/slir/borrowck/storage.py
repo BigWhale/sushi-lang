@@ -1,22 +1,6 @@
-"""Which storage of the function each view holds an address in (docs/design/ir.md 8.6, 8.13).
-
-A loan names the owner of what a view reads. It does not say where the address in the view
-points: a slice of a fixed array that is inline in a local, and a `Ref` of a local or of a
-part inline in one, point into the storage of that local, also when the local is a copy that
-owns nothing. A slice of a `T[]`, of a string and of a `List@(T)` points at the heap, so it
-holds the addresses that its base holds.
-
-A forward dataflow gives each view local and each address local, at each point, its addresses
-on the paths to that point (`Address`), met by union. The end or the restart of the storage
-(`StorageDead`, `StorageLive`) ends each address in it. Two rules read the facts:
-
-- the check of a view: a later round of a loop starts the storage again while a live view reads
-  the value of an earlier round (`restarts`, CE2412);
-- the verifier: no statement reads a view through an address that ended (`ended_reads`).
-
-The answer of a call can hold an address of an argument only when the regions of the answer
-name an owner of the argument. A lent iterator is not judged.
-"""
+"""Which storage of the function each view holds an address in, as a forward dataflow of
+`Address` (docs/design/ir.md 8.6). Two rules read the facts: the check of a view (`restarts`,
+CE2412) and the verifier (`ended_reads`)."""
 from __future__ import annotations
 
 from dataclasses import dataclass, field, replace

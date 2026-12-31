@@ -1,11 +1,5 @@
-"""What a SLIR statement touches: each place that it writes, moves or frees (docs/design/ir.md
-8.6). It is the one rule of a change of an owner on SLIR.
-
-Four kinds are direct: a write of a place, a move out of a place, a drop, and an argument
-that the callee can write (`Inout`). Two need a fact: a write through an address local
-touches the place of each of its `Ref`s, and a call touches each unit `var` that its body
-can change (`passes/var_changes.py`).
-"""
+"""What a SLIR statement touches: each place that it writes, moves or frees. It is the one rule
+of a change of an owner on SLIR (docs/design/ir.md 8.6)."""
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -136,14 +130,10 @@ def address_defs(function: SlirFunction) -> dict[tuple[int, int], tuple[LocalId,
 
 def through(place: p.Place, addresses: Mapping[LocalId, tuple[p.Place, ...]],
             seen: frozenset[LocalId] = frozenset()) -> list[p.Place]:
-    """The places that `place` names through an address local (its `Deref`, or the local
-    itself as an `Inout` argument or the place of a write, which the backend reads as its
-    address): the place of
-    each `Ref` of the local (or the container of the slot that a call answers the address
-    of), with the steps of `place` after the `Deref`. An address in a part of the local (the
-    payload of a `Maybe` of an address) names any part of its place. An address local whose
-    place is under another address local is read through that one too. The address locals
-    already read (`seen`) are the one bound of the walk: a cycle ends there."""
+    """The places that `place` names through an address local: the place of each `Ref` of the
+    local, or the container of the slot that a call answers the address of, with the steps of
+    `place` after the `Deref`. An address in a part of the local names any part of its place.
+    `seen` holds the address locals already read, so a cycle ends."""
     steps: list[p.Field | p.Index | p.Downcast] = []
     while isinstance(place, (p.Field, p.Index, p.Downcast)):
         steps.append(place)

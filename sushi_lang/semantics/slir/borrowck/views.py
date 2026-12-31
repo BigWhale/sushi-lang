@@ -1,19 +1,7 @@
-"""The check of a view on SLIR: line 3 of the borrow rule (docs/design/ir.md 8.6).
-
-A `BeginBorrow` names a view and its loans: each place that the value of the view reads. A
-statement that touches a place that overlaps a loan of a view (`touches.py`), while a later
-read of the view can come (`slir/liveness.py`), is a fault: the read gets storage that the change
-wrote, moved or freed. A view has ONE fault, at the first change that reaches it (in the
-order of the blocks), with each read of the view that the change reaches: a later change
-of the same view is not reported again, but a move of another owner of the view is (#1637). Each view is exact to its part (a sibling field is no overlap), and
-two elements of one array overlap: two indexes can name one slot. A write of a plain part
-under a loan frees and moves nothing, so the view stays (a plain element of an array).
-
-A statement that writes the whole view gives it a new value, so a change there reaches no
-old read. A write through an address local is no change of the region of that local. A round
-of a loop that starts the storage of a view again (`storage.py`) while the view of an earlier
-round is live is a change too.
-"""
+"""The check of a view on SLIR: line 3 of the borrow rule. A `Fault` is a change of a place that
+a loan of a view overlaps (`touches.py`), while a later read of the view can come
+(`slir/liveness.py`), or a second reference of one storage. The rules are in docs/design/ir.md
+8.6."""
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -170,8 +158,8 @@ def _stored_again(function: SlirFunction, blocks: dict[BlockId, SlirBlock],
                   live: Callable[[BlockId, int], frozenset[LocalId]],
                   known: frozenset[LocalId]) -> list[Fault]:
     """A later round of a loop writes the hidden storage of the array that a slice reads, while
-    a view of an earlier round is live (#1685): the change is the answer that it stores.
-    A view of `known` has a fault already."""
+    a view of an earlier round is live: the change is the answer that it stores. A view of
+    `known` has a fault already."""
     return [Fault(CHANGED_WHILE_VIEWED,
                   Touch(p.Local(again.storage), False, False, again.span,
                         st.ChangeOrigin.STORED_AGAIN), again.view, again.given,
@@ -182,8 +170,8 @@ def _stored_again(function: SlirFunction, blocks: dict[BlockId, SlirBlock],
 
 def _first_of_its_owner(seen: dict[LocalId, set[p.Place]], view: LocalId,
                         change: Touch) -> bool:
-    """Whether `change` is the first fault of `view`, or a move of an owner of the view that
-    no fault of the view named yet: each such move is a fault of its own (#1637). Record it."""
+    """Whether `change` is the first fault of `view`, or a move of an owner of the view that no
+    fault of the view named yet. Record it in `seen`."""
     root = p.root_of(change.place)
     known = seen.get(view)
     if known is not None and (not change.is_move or root in known):
@@ -194,9 +182,7 @@ def _first_of_its_owner(seen: dict[LocalId, set[p.Place]], view: LocalId,
 
 def _one_fault_each(faults: list[Fault]) -> list[Fault]:
     """`faults` with no second reference whose own statement changes the live reference: the
-    change (CE2412) is the one fault there (#1640). A change through the second reference
-    is no change of another view (`reported` in `check_views`): the second reference is the
-    one fault there."""
+    change (CE2412) is the one fault there."""
     changes = [fault for fault in faults if fault.code == CHANGED_WHILE_VIEWED]
     return [fault for fault in faults if fault.code == CHANGED_WHILE_VIEWED or not any(
         change.view == fault.view and _within(change.change.span, fault.change.span)
@@ -212,11 +198,9 @@ def _taken_by_a_writer(node: st.SlirStatement | tm.SlirTerminator,
                        address_locals: frozenset[LocalId],
                        addresses: dict[LocalId, tuple[p.Place, ...]],
                        owns: Optional[Callable[[p.Place], bool]]) -> list[Touch]:
-    """The region of a `poke` reference that begins: the reference can write its place, and
-    free the storage of an owning value there, so the begin is a change of the place for
-    each other live view of it. A write of a plain place frees nothing (`_reaches`). A live
-    reference beside it is a second reference (`_second_reference`): that is the one fault
-    of the begin."""
+    """The region of a `poke` reference that begins: the begin is a change of the place for each
+    other live view of it. The begin beside a live reference is the fault of
+    `_second_reference`."""
     if (not isinstance(node, st.BeginBorrow) or node.mode is not BorrowMode.POKE
             or node.view not in address_locals):
         return []
@@ -230,15 +214,10 @@ def _second_reference(node: st.BeginBorrow, path: _Path, address_locals: frozens
                       live_here: frozenset[LocalId], bound: frozenset[LocalId],
                       seen: dict[LocalId, set[p.Place]],
                       refused: frozenset[LocalId]) -> list[Fault]:
-    """The region of a reference that begins beside the region of a live reference of the
-    same storage: CE2403 for two `poke` references, CE2407 for a `peek` and a `poke` one.
-    Two `peek` references share. A new reference binding meets each live reference and each
-    reference binding that is still bound (`bound`, `_bound`); a reference of a call meets
-    the live ones only. A live reference is reported before a bound one. A reference that
-    this check `refused` holds no borrow: one fault, one error. The storage of a loan is
-    each place that it names through an address local and each view local (`_closure`). A
-    reference that reaches its place through the live reference, also through a view, is
-    derived from it, and is no second reference. One fault for each new reference."""
+    """The fault of a reference that begins beside a reference of the same storage: CE2403 for
+    two `poke` references, CE2407 for a `peek` and a `poke` one, and None when it is no second
+    reference (docs/design/borrowing.md 3b). `bound` holds the reference bindings that are still
+    bound (`_bound`), and `refused` the references that this check refused."""
     if node.view in seen or not node.loans:
         return []
     mine = path.reach(node.loans[0])
@@ -268,16 +247,10 @@ def _bound(function: SlirFunction, bindings: frozenset[LocalId],
            begins: dict[_At, st.BeginBorrow], addresses: dict[LocalId, tuple[p.Place, ...]],
            var_changes: Callable[[st.SlirStatement], tuple[tuple[p.Place, bool], ...]]
            ) -> Callable[[BlockId, int], frozenset[LocalId]]:
-    """The reference bindings that are still bound before the node `index` of a block.
-    A reference binding (a `let` reference or a reference name of a pattern: an address local
-    with a source name) is block-scoped for the rule of one exclusive borrow (borrowing.md
-    3b): it is bound from its `BeginBorrow` to the end of its scope, also after its last use.
-    A statement that touches a place that overlaps its loans, other than through the binding,
-    ends it early, also a write that frees nothing. A later read of the binding is then
-    `_reaches`'s concern, not this one. A binding is bound when a path begins it and no
-    path ends it: a change on SOME path to the node ends it. A forward dataflow of two sets,
-    `begun` and `ended`, each met by union; a `BeginBorrow`, `StorageLive` or `StorageDead`
-    of the binding clears its mark in `ended`."""
+    """The reference bindings that are still bound before the node `index` of a block, also
+    after their last use (docs/design/borrowing.md 3b). It is a forward dataflow of two sets,
+    `begun` and `ended`, each met by union: a binding is bound when a path begins it and no path
+    ends it."""
     if not bindings:
         return lambda _ident, _index: frozenset()
     loans: dict[LocalId, list[p.Place]] = {}
@@ -348,12 +321,9 @@ def _changed_while_taken(function: SlirFunction, addresses: dict[LocalId, tuple[
                          var_changes: Callable[[st.SlirStatement],
                                                tuple[tuple[p.Place, bool], ...]]
                          ) -> list[Fault]:
-    """A call that takes a `var` by address (`peek` or `poke`) while its body changes the
-    `var` by its name: the callee reads or writes the `var` through its argument while the
-    body changes it. A `Guaranteed` copy of an owning `var` (the lowering reads it where it is,
-    and a plain one goes into a temporary first) is a view of its storage too: a change of
-    the `var` that frees the storage is a fault. One fault for each call, with no view: the
-    argument is the view."""
+    """A call that takes a `var` by address, or an owning `var` where it is, while its body
+    changes the `var` by its name. One fault for each call, with no view: the argument is the
+    view."""
     found: list[Fault] = []
     for block in function.blocks:
         for stmt in block.statements:
@@ -529,11 +499,9 @@ class _Readers:
 
 def _first_hit(changes: list[Touch], regions: list[st.BeginBorrow], path: _Path,
                spine: bool = False) -> Optional[tuple[Touch, st.BeginBorrow]]:
-    """The first change that reaches a loan of a region. A loan of an address local is
-    also a loan of each place that the local names: a view of a reference reads them. A
-    loan of a view local is also a loan of each loan of that view. A change of the place
-    behind an address local comes before the change of the local: one change has one
-    owner, the place that it changes."""
+    """The first change that reaches a loan of a region, with the region. The loans are the
+    closure through each address local and each view local. A change of the place behind an
+    address local comes before the change of the local, so one change has one owner."""
     def through_an_address(change: Touch) -> bool:
         root = p.root_of(change.place)
         return isinstance(root, p.Local) and root.id in path.addresses
@@ -561,7 +529,7 @@ def _reaches(change: Touch, loan: p.Place, spine: bool = False) -> bool:
 
 def _keeps_the_storage(node: st.SlirStatement | tm.SlirTerminator) -> bool:
     """Whether `node` calls a built-in method that writes its receiver in place (`fill`,
-    `reverse`): the storage and the length stay (#956)."""
+    `reverse`): the storage and the length stay."""
     return (isinstance(node, st.Call) and isinstance(node.callee, st.Builtin)
             and isinstance(node.callee.method, BuiltinMethod)
             and node.callee.method.family in EFFECT_FAMILIES
@@ -615,11 +583,8 @@ def _through_the_view(node: st.SlirStatement | tm.SlirTerminator,
 
 def _own_writes(written: _Written, view: LocalId) -> Optional[list[p.Place]]:
     """The places that a node with the writes `written` changes through the address local
-    `view` (or through an address local whose place is under `view`, the chain of a reference
-    of a reference), or None when it writes nothing through it. A change through the view is
-    no change of its region. The node uses the view when it writes through it, after each
-    other part: a change by another part that frees or moves the place of the view is a fault
-    there."""
+    `view`, or through an address local whose place is under `view`. None when it writes nothing
+    through it. Such a change is a use of the view, and no change of its region."""
     own = [each for roots, places in written if view in roots for each in places]
     return own or None
 

@@ -478,11 +478,9 @@ def address_local(low: Lowering, answer: Type, method: BuiltinMethod,
 
 
 def kept_for_a_view(low: Lowering, place: p.Place, span: Span) -> p.Place:
-    """The place that a view holds an address of: `place`, or its copy in a hidden view local
-    of the block when `place` is inline in a temporary of the statement (#1685). The view can
-    live after the statement, and the storage of a temporary does not. For a rebind, the block
-    is the one of the view (`Lowering.rebound`). A temporary that owns its value drops it at
-    the end of the statement, and `borrow` lets no view of it live longer (CE2437)."""
+    """The place that a view holds an address of: `place`, or its copy in a hidden view local of
+    the block when `place` is inline in a temporary of the statement, because the view can live
+    after the statement. For a rebind, the block is the one of the view (`Lowering.rebound`)."""
     root = p.root_of(place)
     if (not isinstance(root, p.Local) or not low.placement.is_temporary(root.id)
             or not is_inline(low, place)):

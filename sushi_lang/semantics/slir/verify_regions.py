@@ -1,21 +1,6 @@
-"""The view-local rules and the address-local rules of the SLIR verifier (docs/design/ir.md
-8.6, 8.13).
-
-A view local (8.2) is written by a `Copy` or a `Slice` of a place, or by a call whose answer
-is a view. The `_0` of a function with a `peek` return is a view local too. A view local owns
-nothing (rule `VIEW`): it is never the place of a `Drop` or a `DropIfSet` and never `Move`d,
-at its root or at a projection of it, and no `Owned` argument takes an owning part of it: a
-`Copy` of a plain part takes nothing. One `Ref` writes an address local on each path (8.2),
-and it is never dropped as a whole and never moved. The `Ref` comes before each use of the address local on every path (a
-dataflow: a block knows the address locals that each path into it wrote). An address local
-is the place of a `Drop` as a whole only at a rebind through it: the next statement of its
-block writes the local (8.10, rules 6 and 8). No statement reads a view through a slice or a
-reference of a local whose storage ended on a path (rule `IN_STORAGE`, `borrowck/storage.py`).
-
-No statement ends a region. Where a region ends, a change of an owner in it, and a write of
-a view local, are the check of a view (`borrowck/`), which runs before the verifier and
-reports to the user.
-"""
+"""The rules of a view local (`VIEW`), of an address local, and of a read of a view whose
+storage ended (`IN_STORAGE`) of the SLIR verifier (docs/design/ir.md 8.13). Where a region ends,
+and a change of an owner in it, are the check of a view (`borrowck/`)."""
 from __future__ import annotations
 
 from typing import TYPE_CHECKING, Callable, Iterable, Iterator, Mapping, NoReturn, Optional, Sequence

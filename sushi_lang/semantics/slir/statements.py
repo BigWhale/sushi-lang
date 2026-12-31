@@ -58,11 +58,9 @@ SlirCallee: TypeAlias = Direct | Builtin | Indirect
 
 
 class ChangeOrigin(enum.Enum):
-    """The source form of a statement that can change an owner, for the text of a
-    diagnostic only (docs/design/ir.md 8.6). The lowering writes it, and the check of a view
-    writes the form of a change that no statement states; no rule reads it, and only the
-    report of the check of a view (`borrowck/report.py`) does. It takes no part in the
-    identity of a statement."""
+    """The source form of a statement that can change an owner, for the text of a diagnostic
+    only: no rule reads it, and it takes no part in the identity of a statement
+    (docs/design/ir.md 8.6)."""
     REBIND = "rebind"
     PLACE_WRITE = "place write"
     METHOD = "method"
@@ -116,12 +114,9 @@ class DropIfSet:
 
 @dataclass(frozen=True, slots=True)
 class BeginBorrow:
-    """The begin of the region `id` of the local `view`, over `loans`: each place that the
-    value of `view` reads (ir.md 8.6). `view` is a view local, an address local or a local
-    that holds a lent iterator. No statement ends the region: it is open while a later read
-    of `view` can come (`liveness.py`). A `spine` region reads the length of its
-    loans only (the length local of a walk): a change of a part under them, which moves no
-    storage, does not reach it."""
+    """The begin of the region `id` of the local `view`, over `loans`: each place that the value
+    of `view` reads. No statement ends the region. A `spine` region reads the length of its
+    loans only (docs/design/ir.md 8.6)."""
     id: BorrowId
     loans: tuple[Place, ...]
     mode: BorrowMode

@@ -1,12 +1,5 @@
-"""What a call destroys, and the places that no `destroy` can name (docs/design/ir.md 8.13).
-
-A `destroy` ends the value of a place. `moves.py` keeps the place until a rebind and refuses
-each later use, so the check must follow the place to the end of its life. It cannot follow
-four kinds, and the `destroy` itself is CE2450 there (`check_destroys`): an element of a
-container, whose index is not always known; a captured value, which the next call of the
-lambda reads; a part of a unit `var`, which each function can read; and a part of the state
-of an `Iterator.new`, which the next `next()` reads.
-"""
+"""What a call destroys, and the places that no `destroy` can name: `check_destroys` gives the
+CE2450 of each (docs/design/ir.md 8.13)."""
 from __future__ import annotations
 
 import enum

@@ -1,26 +1,6 @@
-"""The rule "a loan of each view" of the SLIR verifier (docs/design/ir.md 8.6, 8.13).
-
-The check of a view (`borrowck/views.py`) reads the loans that the lowering wrote. A view
-with no loan is silent there, so this rule refuses it. A VIEW here is one of:
-
-- a view local (`SlirLocal.view`): a `let` of a borrowed value, a binder, a slice, the answer
-  of a call with a `peek` return, a temporary that reads a place where it is;
-- an address local (`address_locals`): a `peek` or `poke` binding or binder;
-- a lent iterator: a local that a lent producer writes, a local with a region that is not a
-  `spine` one, and a local that takes or clones the value of a lent iterator, a `Result` or a
-  `Maybe` around it included.
-
-A statement that gives a view its value has SOURCES (`sources`): the places that the value
-reads. A `BeginBorrow` of the view, before the write or between the write and the first read,
-names an owner of each source. A source that is a view local has the loans of each region that
-reaches the statement, on each path, the back edges of a loop included: the region names each
-of them, itself or through a view (`_covered`). A source with no owner in the function has a row in
-`NO_OWNER`. The answer of a step of a walk has no region: the region of each binder names the
-iterator or the map.
-
-A call of a function that has an iterator as its answer and no region is not judged: SLIR
-does not say whether such an iterator owns its storage.
-"""
+"""The rule "a loan of each view" of the SLIR verifier: a view with no loan is silent in the
+check of a view, so this rule refuses it. The three kinds of a view, the sources of a value
+(`sources`) and the owners that need no loan (`NO_OWNER`) are in docs/design/ir.md 8.13."""
 from __future__ import annotations
 
 from dataclasses import dataclass, field

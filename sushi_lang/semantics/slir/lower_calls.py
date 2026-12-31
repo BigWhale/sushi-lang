@@ -118,8 +118,8 @@ def call(low: Lowering, node: e.Call) -> Value:
 def viewed_answer(low: Lowering, node: e.ShirExpr) -> Value:
     """The value of `node`, which a view can hold an address of: the root of a slice, or the
     receiver of a call with a `peek` return. The answer of a call with a `peek` return is a view
-    of its sources there, also when its type owns nothing: the view borrows what the answer
-    borrows (#1685). Any other read of a plain answer is a copy."""
+    of its sources there, also when its type owns nothing. Any other read of a plain answer is a
+    copy."""
     value = low.value(node)
     sources = low.typeck.sources_of(node.shir_id)
     if isinstance(node, e.Call) and isinstance(value, CallValue) and sources is not None:

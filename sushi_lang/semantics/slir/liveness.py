@@ -1,13 +1,6 @@
-"""The liveness of locals over the blocks of a SLIR function (docs/design/ir.md 8.6).
-
-A local is live at a point when a path from there reads it before a write of the whole
-local. A write of the whole local, and its storage markers, end its life. It is a backward
-dataflow over `successors`, and the caller says what a read is. For the check of a view a
-read is a use of the local as a value (`uses`): an operand, a place that a statement writes
-through a projection of the local, a drop of a part of it, the operand of a switch or the
-arguments of a trap; a drop of the whole local is no read. The verifier counts each local
-that a statement names (`verify_flow._named`).
-"""
+"""The liveness of locals over the blocks of a SLIR function: a backward dataflow over
+`successors`. The caller says what a read is (`Reads`): `uses` for the check of a view, each
+local that a statement names for the verifier (docs/design/ir.md 8.6)."""
 from __future__ import annotations
 
 from typing import Callable, Iterable, Iterator, Mapping, Optional, TypeAlias
@@ -43,10 +36,9 @@ def live_after(function: SlirFunction, locals_: frozenset[LocalId],
                addresses: frozenset[LocalId] = frozenset(), reads: Reads = uses
                ) -> Callable[[BlockId, int], frozenset[LocalId]]:
     """The locals of `locals_` that a path reads after the statement `index` of a block. The
-    index of the terminator is the count of the statements; -1 is the top of the block. A
-    write or a drop of a whole local of `addresses` (an address local) goes through its
-    address: it reads the local, and ends nothing. `reads` gives the locals that count as
-    read at a node."""
+    index of the terminator is the count of the statements, and -1 is the top of the block. A
+    write or a drop of a whole local of `addresses` goes through its address: it reads the
+    local, and ends nothing."""
     blocks = {block.id: block for block in function.blocks}
     preds: dict[BlockId, list[BlockId]] = {ident: [] for ident in blocks}
     for block in function.blocks:

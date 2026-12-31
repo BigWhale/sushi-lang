@@ -28,12 +28,9 @@ def is_inline(function: HasLocals, place: p.Place) -> bool:
 
 def type_of_place(function: HasLocals, place: p.Place,
                   tables: Any = None) -> Optional[Type]:
-    """The type of each kind of place: a local, a `var`, a field or a captured value, an
-    element of an array, the payload of a variant, and the value behind a pointer, a
-    reference or an address local (whose type is the type of its place), also a part of
-    it. An element of a `List@(T)` has a type only with the `tables` of the program (what
-    `parse_list_types` reads). None when the type is not known: a caller with no tables then
-    assumes the worst."""
+    """The type of the value at `place`; an address local has the type of its place. None when
+    the type is not known: an element of a `List@(T)` has a type only with the `tables` of the
+    program (what `parse_list_types` reads), and a caller with no tables then assumes the worst."""
     if isinstance(place, p.Local):
         return function.locals[place.id.index].ty
     if isinstance(place, (p.Global, p.Static)):
