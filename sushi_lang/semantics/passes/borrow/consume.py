@@ -24,7 +24,7 @@ from sushi_lang.semantics.shir.body import Initializer
 from sushi_lang.semantics.typesys import BuiltinType, FunctionType, ReferenceType, Type
 
 from .borrowed_returns import binds_the_answer, reject_view_of_temporary
-from .loans import borrowed_call, clone_copies, is_lent, loans_of, read_walk
+from .loans import borrowed_call, clone_copies, is_lent, loans_of, read_walk, record_let
 from .diagnostics import (
     CopyUse,
     emit_consume_of_borrow,
@@ -494,7 +494,7 @@ def record_borrowed_binding(checker: 'BorrowChecker', node: s.Assign,
     if is_lent(checker, node.value):
         record_lent_binding(checker, dest, node.value, node.loc)
         return
-    record_loans(checker.borrow_state, dest, loans_of(checker, node.value))
+    record_let(checker, dest, node.value)
 
 
 def record_lent_binding(checker: 'BorrowChecker', dest: BorrowState, value: e.ShirExpr,

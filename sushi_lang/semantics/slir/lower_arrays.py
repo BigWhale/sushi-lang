@@ -116,7 +116,9 @@ def view(low: Lowering, base: p.Place, node: e.Slice) -> p.Place:
     slice `a[i..]` ends at the length, so its check is `0 <= start <= len`, and its message
     gives the length as the end. A string is a `_char_view`: its bounds and its length are
     counts of characters. An owning base that a bound can change goes into a view local
-    first (`agg.settled`), so the check of a view sees the change."""
+    first (`agg.settled`), so the check of a view sees the change. A fixed array in a temporary
+    is kept for the view (`kept_for_a_view`) after the bounds, which can read the old value of
+    the view that a rebind writes."""
     span = node.loc
     ty = low.type_of(node.base)
     if low.owns(ty):
@@ -144,6 +146,8 @@ def view(low: Lowering, base: p.Place, node: e.Slice) -> p.Place:
             ok = _check_local(low, r.Binary("&", end_ok, start_ok), BOOL, span)
         shown = length if written is None else written
         _guard(low, ok, tm.Trap("RE2028", (start, dots, shown, length), span), span)
+    if isinstance(deref_type(ty), ArrayType):
+        base = views.kept_for_a_view(low, base, node.base.loc)
     return _view_local(low, base, start, stop, low.type_of(node), span)
 
 

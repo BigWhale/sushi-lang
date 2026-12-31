@@ -6,7 +6,7 @@ value into its place makes the statement (`Lowering.write`).
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Callable, TypeAlias, TypeVar
+from typing import TYPE_CHECKING, Callable, Optional, TypeAlias, TypeVar
 
 from sushi_lang.internals import errors as er
 from sushi_lang.internals.report import Span
@@ -61,11 +61,25 @@ Value: TypeAlias = r.Rvalue | CallValue | ShortCircuit | ViewValue
 
 
 @dataclass(frozen=True, slots=True)
+class BackEdgeLoan:
+    """A loan that a back edge of the loop `loop` brings to the region of `view`: the place
+    `place` under the local `owner`, or a place with no local (a `var`, a capture) when
+    `owner` is None. It names each local by its SHIR id, because the next walk can give a
+    local another SLIR id: the root of `place` is then `_0`."""
+    loop: ShirId
+    view: ShirLocalId
+    owner: Optional[ShirLocalId]
+    place: p.Place
+
+
+@dataclass(frozen=True, slots=True)
 class Learned:
     """What a walk found at a join for an earlier point: the locals that get a drop flag,
-    and the locals whose state a loop header does not know, by the loop."""
+    the locals whose state a loop header does not know, by the loop, and the loans that a
+    back edge brings to a loop header."""
     flags: frozenset[ShirLocalId] = frozenset()
     unknown_at: frozenset[tuple[ShirId, ShirLocalId]] = frozenset()
+    loans: frozenset[BackEdgeLoan] = frozenset()
 
 
 R = TypeVar("R")

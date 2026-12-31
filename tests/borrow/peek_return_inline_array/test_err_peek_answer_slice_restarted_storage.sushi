@@ -1,0 +1,42 @@
+# Each round of a loop writes the storage that the slice reads again. A read of the view of an
+# earlier round after that write is refused, and a bound reads the old view before it (#1685).
+# EXPECT_ERROR_CODES_EXACT: CE2412, CE2412
+# EXPECT_STDERR_CONTAINS: cannot mutate 'nth(peek g, i)' while 'v' borrows from it
+struct Grid:
+    i32[4][3] rows
+    string name
+
+fn nth(peek Grid g, i32 i) peek i32[4]:
+    return g.rows[i]
+
+fn pick(i32[] a, i32[] b) peek i32[]:
+    if (a[0] > 5):
+        return b
+    return a
+
+fn read_by_a_later_argument(peek Grid g) ~:
+    let i32[] v = g.rows[0][0..1]
+    foreach(i in 0..3):
+        v := pick(nth(peek g, i)[0..4], v)
+    println(v[0])
+
+fn read_by_another_view(peek Grid g) ~:
+    let i32[] v = g.rows[0][0..1]
+    foreach(i in 0..3):
+        let i32[] w = v[0..1]
+        v := nth(peek g, i)[0..4]
+        println(w[0])
+    println(v[0])
+
+fn read_by_a_bound(peek Grid g) ~:
+    let i32[] v = g.rows[0][0..1]
+    foreach(i in 0..3):
+        v := nth(peek g, i)[v[0] - v[0]..4]
+    println(v[0])
+
+fn main() i32:
+    let Grid g = Grid([[1, 2, 3, 4], [6, 7, 8, 9], [11, 12, 13, 14]], "n".concat(""))
+    read_by_a_later_argument(peek g)
+    read_by_another_view(peek g)
+    read_by_a_bound(peek g)
+    return 0

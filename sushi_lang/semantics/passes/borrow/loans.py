@@ -43,7 +43,8 @@ from .iterators import (
     binds_a_type_parameter, payload_inputs)
 from .kinds import IteratorBorrows, row_of
 from .reads import OWNER_STEPS, read_type, storage_state, view_receiver
-from .state import ANY_SLOT, HeldPlace, Place, TemporaryOwner, fresh_temporary, owners_of
+from .state import (
+    ANY_SLOT, HeldPlace, Place, TemporaryOwner, fresh_temporary, owners_of, record_loans)
 
 if TYPE_CHECKING:
     from sushi_lang.semantics.shir.ids import LocalId
@@ -125,6 +126,15 @@ def _as_loans(owners: Iterable['Owner'], places: Iterable[HeldPlace]) -> Loans:
         known = tuple(held for held in places if held.owner == owner)
         found.extend(known or (HeldPlace(owner, Place()),))
     return tuple(found)
+
+
+def record_let(checker: 'BorrowChecker', binding: 'BorrowState', value: e.ShirExpr) -> None:
+    """Record what a `let` of a view of `value` reads. With no loan, it reads only storage that
+    the program keeps for its whole run. No rebind changes that: rule S9 gives such a name only
+    a view of a part of itself."""
+    loans = loans_of(checker, value)
+    record_loans(checker.borrow_state, binding, loans)
+    binding.reads_static = not loans
 
 
 Behind = Callable[['Owner'], Optional[tuple[Loans, bool]]]
@@ -683,7 +693,11 @@ def note_view(checker: 'BorrowChecker', node: s.Assign, state: 'BorrowState') ->
 
 def keep_view(checker: 'BorrowChecker', state: 'BorrowState') -> None:
     """Keep the view that a binder makes: a binder of a destructure of a borrowed value, a
-    bare binder of an owning payload, or a reference."""
+    bare binder of an owning payload, or a reference. The first walk of a binder in a loop
+    gives its loans. They name each view that the binder reads out of, and SLIR adds the
+    loans that such a view has on each path (`Learned.loans`, `slir/lower_values.py`). The
+    loans of a later round would hold each value that the loop gives the view, also one that
+    no path brings to the binder (#1687)."""
     from .iterators import went_on
     if state.local is None:
         return

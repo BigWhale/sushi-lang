@@ -1,0 +1,105 @@
+# A slice of the fixed array that a call with a `peek` return answers borrows the owner that the
+# answer borrows, for each form of the slice. A move of that owner after a rebind is refused
+# (#1685).
+# EXPECT_ERROR_CODES_EXACT: CE2412, CE2412, CE2412, CE2412, CE2412, CE2412, CE2412, CE2412
+# EXPECT_STDERR_CONTAINS: cannot mutate 'g' while 'v' borrows from it
+struct Grid:
+    i32[4] cells
+    string name
+
+struct Plain:
+    i32[4] cells
+
+struct Both:
+    Plain plain
+    string name
+
+fn row(peek Grid g) peek i32[4]:
+    return g.cells
+
+fn mid(i32[] v) peek i32[]:
+    return v[1..3]
+
+fn plain_of(peek Both g) peek Plain:
+    return g.plain
+
+extend Plain middle(peek self) peek i32[]:
+    return self.cells[1..3]
+
+extend Grid line(peek self) peek i32[4]:
+    return self.cells
+
+fn eat(nom Grid g) ~:
+    println(g.name)
+
+fn eat_both(nom Both g) ~:
+    println(g.name)
+
+fn make() Grid:
+    return Grid([10, 20, 30, 40], "n".concat(""))
+
+fn of_a_call() ~:
+    let Grid g = make()
+    let i32[] v = g.cells[0..1]
+    v := row(peek g)[1..3]
+    eat(nom g)
+    println("{v[0]}")
+
+fn of_a_method() ~:
+    let Grid g = make()
+    let i32[] v = g.cells[0..1]
+    v := g.line()[1..3]
+    eat(nom g)
+    println("{v[0]}")
+
+fn of_a_slice() ~:
+    let Grid g = make()
+    let i32[] v = g.cells[0..1]
+    v := row(peek g)[0..4][1..3]
+    eat(nom g)
+    println("{v[0]}")
+
+fn of_an_argument() ~:
+    let Grid g = make()
+    let i32[] v = g.cells[0..1]
+    v := mid(row(peek g)[0..4])
+    eat(nom g)
+    println("{v[0]}")
+
+fn of_a_field() ~:
+    let Both g = Both(Plain([10, 20, 30, 40]), "n".concat(""))
+    let i32[] v = plain_of(peek g).cells[1..3]
+    eat_both(nom g)
+    println("{v[0]}")
+
+fn of_a_receiver() ~:
+    let Both g = Both(Plain([10, 20, 30, 40]), "n".concat(""))
+    let i32[] v = g.plain.cells[0..1]
+    v := plain_of(peek g).middle()
+    eat_both(nom g)
+    println("{v[0]}")
+
+fn of_a_let() ~:
+    let Grid g = make()
+    let i32[] v = row(peek g)[1..3]
+    eat(nom g)
+    println("{v[0]}")
+
+fn in_a_loop() ~:
+    let Grid g = make()
+    let i32[] v = g.cells[0..1]
+    foreach(i in 0..2):
+        v := row(peek g)[i..3]
+    eat(nom g)
+    println("{v[0]}")
+
+fn main() i32:
+    of_a_call()
+    of_a_method()
+    of_a_slice()
+    of_an_argument()
+    of_a_field()
+    of_a_receiver()
+    of_a_let()
+    in_a_loop()
+    return 0

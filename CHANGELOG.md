@@ -178,6 +178,25 @@ All notable changes to Sushi Lang will be documented in this file.
   and the program aborted when the two names freed one environment. The compiler does not see what
   the borrow stores, so the rule is the same when the callee only reads `f`: pass `f` or `peek f`
   to such a callee.
+||||||| c37f33e3d
+- **A deep nest or a long chain of slices compiles faster (#1668).** The check of a view looked
+  at each view of the statement for each change in it, so the time grew with the square of the
+  count of the views. It now looks only at the views that a change can reach.
+- **A `peek` function can return a view or an iterator of a constant through a name (#1666).** A
+  constant lives for the whole run, so `let peek i32[3] k = K` then `return k.iter()` or
+  `return k[1..3]`, and `let i32[] k = K[1..3]` then `return k`, borrow no local and no
+  temporary. The same is true for a chain of names and for a reference to a part of a constant
+  (`let peek string n = TAG.name`). Each one was CE2443, with a reason that was not true.
+- **A slice of the fixed array that a call with a `peek` return answers borrows the owner of the
+  answer (#1685).** After `v := row(peek g)[1..3]`, a move of `g` while `v` lives is CE2412; it
+  compiled when the elements own nothing. The array that the slice reads now lives as long as the
+  view, also for `row(peek g).mid()` with a `peek self` method: the storage of the answer ended
+  with the statement. In a loop, a read of the view of an earlier round after the next round
+  stores its answer is CE2412.
+- **A view that a loop rebinds borrows the owner of each value that it can have at the head of
+  the loop (#1687).** With `v := s.b[0..]` at the end of a loop body, a walk or a `match` of `v`
+  in the next round reads `s.b`, so a change of `s.b` under it is CE2412. It compiled, and the
+  walk read freed memory. In a template with an `expand`, it was the internal error CE0149.
 - **A destructure of a function value does not give one environment to two names (#1669).** After
   `(f, n) := (pick(k), 1)` or `(f, n) := both(k)`, a `let` of `f` moves it when the part can hold
   an environment, as after `f := pick(k)`, and a later use of `f` is CE2405. It compiled, and the

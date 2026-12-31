@@ -34,7 +34,7 @@ from . import arms, frame_storage
 from .borrows import borrow_of_constant
 from .diagnostics import spelled
 from .pattern_takes import owns_scrutinee
-from .loans import keep_view, loans_of, owner_of, seen_through
+from .loans import keep_view, loans_of, owner_of, record_let, seen_through
 from .reads import read_type, reads_a_refused_write, view_receiver
 from .kinds import BindingKind, row_of
 from .state import (
@@ -63,10 +63,12 @@ def check_let_reference(checker: 'BorrowChecker', node: s.Assign, local: LocalId
         arms.check(checker, value.place)
         frame_storage.note_reference(checker, state, value.place)
     checker.declare(state)
-    if not isinstance(value, e.Borrow) or borrow_of_constant(checker, value.place, mode):
-        keep_view(checker, state)
-        return
-    freeze_reference(checker, state, value.place, node.loc, writes=True)
+    if isinstance(value, e.Borrow):
+        if borrow_of_constant(checker, value.place, mode):
+            record_let(checker, state, value.place)
+            state.names_a_constant = isinstance(value.place, e.ConstRef)
+        else:
+            freeze_reference(checker, state, value.place, node.loc, writes=True)
     keep_view(checker, state)
 
 

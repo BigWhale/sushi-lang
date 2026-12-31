@@ -807,7 +807,9 @@ owner (the root of the place, `walk_place`) is a member of the source set:
 answer of another borrowed return over the sources. A view of a view of a source is a view of the
 source: with `let peek H p = h` or `let poke H p = h`, a `let` of a part (`let string s = p.n`) can
 leave, as `h.n` can (#1647). The check goes on through a `let` only, and not through a binder of a
-`match` or an item of a `foreach`: a `let` of a part of one of these cannot leave. A borrow of a local, of a parameter that
+`match` or an item of a `foreach`: a `let` of a part of one of these cannot leave. A constant lives
+for the whole run, so a view of one, or an iterator over one, borrows nothing and can leave too,
+directly and through each `let` and `let peek` (#1666). A borrow of a local, of a parameter that
 is not a member, or of a temporary, an owned value (`from([1])`), and a lent iterator with
 an owned source in its adapter tree (`xs.iter().chain(nom make().iter())`, #1439), are
 [CE2443](../error-catalog.md#ce2443). The return consumes nothing: the value goes to the

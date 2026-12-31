@@ -1,0 +1,62 @@
+# A change of a place that no value of `v` at the head of the loop refers to is legal: a third
+# field, the owner of a value that a rebind before the loop ended, and the owner of a rebind
+# whose path leaves the loop (#1687).
+# EXPECT_NO_LEAKS
+# EXPECT_STDOUT_EXACT: "alpha\nbeta\ngamma\ndelta\ngamma\ndelta\nzeta 2\ngamma\ndelta\ngamma\ndelta\neta\nalpha\nbeta\niota\nalpha 1\ngamma 1\n"
+struct S:
+    string a
+    string b
+    string c
+
+fn make() S:
+    return S("alpha beta".clone(), "gamma delta".clone(), "".clone())
+
+fn third_field() ~:
+    let S s = make()
+    let string v = s.a[0..]
+    foreach(i in 0..3):
+        foreach(w in v.split_whitespace()):
+            s.c := "zeta {i}"
+            println(w)
+        v := s.b[0..]
+    println(s.c)
+
+fn old_owner() ~:
+    let S s = make()
+    let string v = s.a[0..]
+    v := s.b[0..]
+    foreach(_ in 0..2):
+        foreach(w in v.split_whitespace()):
+            s.a := "eta".clone()
+            println(w)
+        v := s.b[0..]
+    println(s.a)
+
+fn path_that_leaves() ~:
+    let S s = make()
+    let string v = s.a[0..]
+    foreach(i in 0..2):
+        foreach(w in v.split_whitespace()):
+            s.b := "iota".clone()
+            println(w)
+        if (i == 0):
+            v := s.b[0..]
+            break
+    println(v)
+
+fn change_after_the_walk() ~:
+    let S s = make()
+    let string v = s.a[0..]
+    foreach(_ in 0..2):
+        match v.split_once(" "):
+            Maybe.Some((head, _)) -> println("{head} 1")
+            Maybe.None -> println("none")
+        s.b := "gamma delta".clone()
+        v := s.b[0..]
+
+fn main() i32:
+    third_field()
+    old_owner()
+    path_that_leaves()
+    change_after_the_walk()
+    return 0

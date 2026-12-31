@@ -31,7 +31,7 @@ from . import arms
 from .diagnostics import read_spelled, spelled
 from .loans import (
     adapts_a_view, borrowed_call, fresh_temporary_of, is_builtin_call, is_lent, loans_of,
-    names_an_owner, owner_of)
+    name_behind, names_an_owner, owner_of)
 from .reads import read_type, view_receiver
 from .kinds import row_of
 from .state import TemporaryOwner, owners_of
@@ -318,18 +318,19 @@ def _why_not_a_view(checker: 'BorrowChecker', returned: BodyReturn,
         owner = owner_of(checker, value)
         if owner is None or owner in returned.source_locals:
             return None
+        if _is_a_whole_constant(checker, value):
+            return _OWNED
         state = checker.borrow_state.get(owner)
         if state is not None and state.temporaries:
             return _TEMPORARY
         if state is not None and not row_of(state).may_leave_function:
             return _LOOP_STORAGE
-        if state is not None and row_of(state).views_owner_storage:
-            return (_outside(checker, returned, state.borrows_from) if state.borrows_from
-                    else _TEMPORARY)
-        if state is not None and state.borrows_from:
+        if state is not None and (state.borrows_from or state.reads_static):
             # A plain copy of an answer still holds the freeze of its sources, so a
             # template judges it alike at every type argument.
             return _outside(checker, returned, state.borrows_from)
+        if state is not None and row_of(state).views_owner_storage:
+            return _TEMPORARY
         if isinstance(value, e.LocalRef) and owner not in returned.params:
             return _OWNED
         return _outside(checker, returned, (owner,))
@@ -379,13 +380,23 @@ def _outside(checker: 'BorrowChecker', returned: BodyReturn,
 
 
 def _is_a_view(checker: 'BorrowChecker', owner: Owner) -> bool:
-    """Is `owner` a view whose owners are known: a `let` of a view, a `let` reference, a
-    binder of a pattern or an item of a walk? A view of the whole of it is another name for it
-    (R1), so its owners are judged instead. A plain copy of an answer is no view, though it
-    has owners too."""
+    """Is `owner` a view whose owners are known (a view of static storage has none): a `let`
+    of a view, a `let` reference, a binder of a pattern or an item of a walk? A view of the
+    whole of it is another name for it (R1), so its owners are judged instead. A plain copy of
+    an answer is no view, though it has owners too."""
     state = checker.borrow_state.get(owner)
     return (state is not None and row_of(state).judged_by_its_owners
-            and bool(state.borrows_from))
+            and (bool(state.borrows_from) or state.reads_static))
+
+
+def _is_a_whole_constant(checker: 'BorrowChecker', value: e.ShirExpr) -> bool:
+    """Is `value` a name of a whole constant, through each view of a whole (R1)? The constant
+    is an owned value that the program keeps, and only a view out of it is a borrow."""
+    place = value.place if isinstance(value, e.Take) else value
+    if not isinstance(place, e.LocalRef):
+        return False
+    state = checker.borrow_state.get(name_behind(checker, place.local))
+    return state is not None and state.names_a_constant
 
 
 def _reject_view_of_the_frame(checker: 'BorrowChecker', returned: BodyReturn,

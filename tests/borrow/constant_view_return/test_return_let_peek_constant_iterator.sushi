@@ -1,0 +1,33 @@
+# EXPECT_STDOUT_EXACT: t\n1\n2\n3\nt\n1\n2\n3\nt\n2\n3\n
+# EXPECT_NO_LEAKS: true
+# A constant lives for the whole run. An iterator over a `let peek` name of it borrows no
+# local, also when a `let` holds the iterator or a slice of the constant (#1666).
+use <collections/iter>
+
+const i32[3] K = [1, 2, 3]
+
+fn walk(peek string s) peek Iterator@(i32):
+    println(s)
+    let peek i32[3] k = K
+    return k.iter()
+
+fn held(peek string s) peek Iterator@(i32):
+    println(s)
+    let peek i32[3] k = K
+    let Iterator@(i32) it = k.iter()
+    return it
+
+fn over_a_slice(peek string s) peek Iterator@(i32):
+    println(s)
+    let i32[] k = K[1..3]
+    return k.iter()
+
+fn main() i32:
+    let string t = "t".concat("")
+    foreach(i in walk(peek t)):
+        println(i)
+    foreach(i in held(peek t)):
+        println(i)
+    foreach(i in over_a_slice(peek t)):
+        println(i)
+    return 0

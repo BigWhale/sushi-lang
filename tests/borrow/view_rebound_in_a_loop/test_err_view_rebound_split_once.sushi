@@ -1,0 +1,18 @@
+# The binders of the `match` read the owner of the value that the rebind of the round before
+# gave `v`, and the arm changes that owner (#1687).
+# EXPECT_ERROR_CODES_EXACT: CE2412
+struct S:
+    string a
+    string b
+
+fn main() i32:
+    let S s = S("alpha beta".repeat(3), "gamma delta".repeat(3))
+    let string v = s.a[0..]
+    foreach(_ in 0..3):
+        match v.split_once(" "):
+            Maybe.Some((head, _)) ->
+                s.b := "zeta eta theta".repeat(3)
+                println(head)
+            Maybe.None -> println("none")
+        v := s.b[0..]
+    return 0

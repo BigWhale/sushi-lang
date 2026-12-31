@@ -1,0 +1,23 @@
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "20\n"
+# EXPECT_NO_LEAKS
+# EXPECT_DUMP_SLIR: test_slir_peek_answer_slice_rebind_loop.slir
+#
+# The copy that a rebind in a loop reads is in the block of the view, and its write comes after
+# the bounds, which read the old value of the view (#1685).
+struct Grid:
+    i32[4] cells
+    string name
+
+fn row(peek Grid g) peek i32[4]:
+    return g.cells
+
+fn main() i32:
+    let Grid g = Grid([10, 20, 30, 40], "n".concat(""))
+    let i32[] v = g.cells[0..3]
+    foreach(_ in 0..2):
+        v := row(peek g)[v[0] / 10..4]
+        if (v.len() == 3):
+            break
+    println(v[0])
+    return 0

@@ -1,0 +1,104 @@
+# Each path into the head of a loop brings the owners of the value of `v` on it: a `continue`,
+# an arm of an `if`, an inner loop, a chain of rebinds of two views, a call with a `peek`
+# return and a walk of an array (#1687). Each function has one fault.
+# EXPECT_ERROR_CODES_EXACT: CE2412, CE2412, CE2412, CE2412, CE2412, CE2412, CE2412
+struct S:
+    string a
+    string b
+
+fn make() S:
+    return S("alpha beta".repeat(3), "gamma delta".repeat(3))
+
+fn pick(peek string one, peek string two) peek string:
+    if (one.size() > 100):
+        return one
+    return two
+
+fn by_a_continue() ~:
+    let S s = make()
+    let string v = s.a[0..]
+    foreach(i in 0..3):
+        foreach(w in v.split_whitespace()):
+            s.b := "zeta eta".repeat(3)
+            println(w)
+        if (i == 0):
+            v := s.b[0..]
+            continue
+        v := s.a[0..]
+
+fn in_one_arm() ~:
+    let S s = make()
+    let string v = s.a[0..]
+    foreach(i in 0..3):
+        foreach(w in v.split_whitespace()):
+            s.b := "zeta eta".repeat(3)
+            println(w)
+        if (i == 1):
+            v := s.b[0..]
+        else:
+            v := s.a[0..]
+
+fn in_an_inner_loop() ~:
+    let S s = make()
+    let string v = s.a[0..]
+    foreach(_ in 0..3):
+        foreach(w in v.split_whitespace()):
+            s.b := "zeta eta".repeat(3)
+            println(w)
+        foreach(_ in 0..2):
+            v := s.b[0..]
+
+fn from_an_outer_loop() ~:
+    let S s = make()
+    let string v = s.a[0..]
+    foreach(_ in 0..3):
+        foreach(_ in 0..2):
+            foreach(w in v.split_whitespace()):
+                s.b := "zeta eta".repeat(3)
+                println(w)
+        v := s.b[0..]
+
+fn through_two_views() ~:
+    let S s = make()
+    let string u = s.a[0..]
+    let string v = u[0..]
+    foreach(_ in 0..3):
+        foreach(w in v.split_whitespace()):
+            s.b := "zeta eta".repeat(3)
+            println(w)
+        v := u[1..]
+        u := s.b[0..]
+
+fn of_two_locals() ~:
+    let string a = "alpha beta".repeat(3)
+    let string b = "gamma delta".repeat(3)
+    let string v = pick(peek a, peek b)
+    v := a[0..]
+    foreach(_ in 0..3):
+        foreach(w in v.split_whitespace()):
+            b := "zeta eta".repeat(3)
+            println(w)
+        v := b[0..]
+
+struct Rows:
+    string[] a
+    string[] b
+
+fn of_an_array() ~:
+    let Rows r = Rows(from(["one".clone(), "two".clone()]), from(["three".clone()]))
+    let string[] v = r.a[0..]
+    foreach(_ in 0..2):
+        foreach(w in v.iter()):
+            r.b.push("four".clone())
+            println(w)
+        v := r.b[0..]
+
+fn main() i32:
+    by_a_continue()
+    in_one_arm()
+    in_an_inner_loop()
+    from_an_outer_loop()
+    through_two_views()
+    of_two_locals()
+    of_an_array()
+    return 0

@@ -284,7 +284,9 @@ The rules, in short. The full text is in [ir.md 8.10](../design/ir.md#810-drop-p
 3. The state of a local is live, moved or unknown. The `move` rows of `borrow` are the
    only source of a move. A live local gets `Drop`. A moved local gets nothing.
 4. A local whose state differs between the paths of a join gets a `bool` flag. Its drop is
-   `DropIfSet`. The lowering runs again until no walk finds a new flag.
+   `DropIfSet`. The lowering runs again until no walk finds a new flag. It also runs again
+   when a back edge brings a new loan to the region of a view that the loop rebinds: the
+   next walk has that loan at the loop header.
 5. A borrow never drops. An `OWNED` parameter drops in the callee. A `GUARANTEED`
    parameter starts as not owned.
 6. A rebind computes the new value first, then drops the old value, then stores. The same
@@ -348,7 +350,7 @@ dataflow. The names of the rules are the constants of `verify_rules.py`.
 | an iterator value | `verify_values.py` | Parts that do not fit the row of the iterator. |
 | a stack-state iterator never leaves | `verify_values.py` | A stack-state iterator that reaches `_0` or an owned argument. |
 | no second owner by a copy | `verify_flow.py` | A `Copy` of an owning value into a local that gets a `Drop` or a `DropIfSet` (#1652). A `string` and a function value are the carve-outs. |
-| no use of a local outside its storage | `verify_flow.py` | A read or a move of a local that holds no value on a path. |
+| no use of a local outside its storage | `verify_flow.py`, `verify_regions.py` | A read or a move of a local that holds no value on a path.<br>A read of a view through a slice or a reference of a local, after the storage of that local ended on a path (`borrowck/storage.py`). |
 | a written return slot | `verify_flow.py` | A `return` on a path that did not write `_0`. |
 | one drop or move on every path | `verify_flow.py` | An owning local must be dropped or moved one time on each path. The verifier refuses:<br>A drop two times.<br>A drop after a move.<br>A read after a drop.<br>A drop of a local that holds no value.<br>A write or a `StorageDead` while the local holds a value.<br>A `return` while the local holds a value.<br>An `inout` parameter that holds no value at a `return`.<br>A move of a parameter that the function does not own.<br>A drop of a borrowed parameter.<br>A drop flag that does not agree with the state of its local.<br>A take that leaves an owning part with no `Drop`. |
 | a view | `verify_regions.py` (and `verify.py`, `verify_arrays.py`) | A view local that is written by no copy, that drops or moves, or that gives an owning part to an owned argument: a view owns nothing. Which write of a view local is legal is the check of a view (`borrowck/`). |
@@ -383,6 +385,11 @@ the view comes before the write, or between the write and the first read. It nam
 source, its root or a root behind a view on the way to its owners. One region serves one
 value: a rebind needs its own.
 
+A source that is a view has the loans of each region that reaches the statement, on each path
+into it. The region of the new view names each of those loans, itself or through a view. So a
+view that a loop makes out of a rebound view has the loans of the entry of the loop and of
+each back edge.
+
 `NO_OWNER` lists each owner that needs no loan:
 
 | Row | The owner |
@@ -406,6 +413,9 @@ the internal error CE0000:
 
 The verifier does not check the element type of a `List@(T)` index place. It holds no
 table that resolves the argument of the list. The follow-up is issue #1278.
+
+The rule of an address in ended storage does not judge a lent iterator, a reference in a field
+of a value, or the answer of a function at its `return` (CE2443 is the check there).
 
 The rule "a loan of each view" has two gaps:
 

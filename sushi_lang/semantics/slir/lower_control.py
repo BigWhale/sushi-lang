@@ -34,6 +34,7 @@ from sushi_lang.semantics.slir import terminators as tm
 from sushi_lang.semantics.slir.drops import FlowState
 from sushi_lang.semantics.slir.function import STAGE
 from sushi_lang.semantics.slir.ids import BlockId, LocalId
+from sushi_lang.semantics.slir.lower_values import BackEdgeLoan
 from sushi_lang.semantics.generics.maybe import ensure_maybe_type_in_table
 from sushi_lang.semantics.generics.type_display import display_type
 from sushi_lang.semantics.integer_width import wrap_to_integer_type
@@ -48,6 +49,10 @@ if TYPE_CHECKING:
 #: The binders that one path of an arm writes, each with its value, and the block that
 #: writes them: None for the block of the body.
 Binds: TypeAlias = tuple[Optional["Block"], tuple[tuple[ShirLocalId, r.Rvalue], ...]]
+
+
+#: The root of the place of a `BackEdgeLoan` that names its owner by the SHIR id.
+_ANY_LOCAL = p.Local(LocalId(0))
 
 
 @dataclass(slots=True)
@@ -531,12 +536,37 @@ def enter_header(low: Lowering, stmt: s.Loop) -> Block:
 
 def header_state(low: Lowering, stmt: s.Loop | s.Expand) -> tuple[tuple[LocalId, ...], FlowState]:
     """The locals in scope at the header, and their state there: a local whose state a
-    back edge changes is unknown at the header."""
+    back edge changes is unknown at the header, and the region of a view that the loop
+    rebinds has the loans of each back edge too."""
     among = low.placement.in_scope()
+    for loan in sorted((each for each in low.learned.loans if each.loop == stmt.shir_id),
+                       key=str):
+        place = loan.place if loan.owner is None else p.rebased(
+            loan.place, _ANY_LOCAL, p.Local(low.local_of(loan.owner, stmt.loc)))
+        low.placement.add_loan(low.local_of(loan.view, stmt.loc), place)
     for kept in among:
         if (stmt.shir_id, low.shir_of.get(kept)) in low.learned.unknown_at:
             low.placement.mark_unknown(kept)
     return among, low.placement.state()
+
+
+def learn_back_edges(low: Lowering, stmt: s.Loop | s.Expand,
+                     header: tuple[tuple[LocalId, ...], FlowState],
+                     back_edges: Sequence[FlowState]) -> None:
+    """Record what the back edges of a loop bring to its header (`header_state`) and the
+    header does not know: another state of a local, and a loan of a view that the loop
+    rebinds. A temporary has no source name, so no statement changes it: its loan stays out. A
+    view with no source name is written before each read, so it stays out too."""
+    among, at_header = header
+    learn(low, at_header.changed_by(back_edges, among), stmt.loc, stmt.shir_id)
+    for view, place in at_header.loans_added_by(back_edges):
+        root = p.root_of(place)
+        owner = low.shir_of.get(root.id) if isinstance(root, p.Local) else None
+        if isinstance(root, p.Local) and owner is None or view not in low.shir_of:
+            continue
+        low.found_loans.add(BackEdgeLoan(
+            stmt.shir_id, low.shir_of[view], owner,
+            place if owner is None else p.rebased(place, root, _ANY_LOCAL)))
 
 
 def rounds(low: Lowering, stmt: s.Loop,
@@ -547,7 +577,7 @@ def rounds(low: Lowering, stmt: s.Loop,
     """The switch of the header, the body with its binders, which goes to `next_`, and the
     exit, where the edge of the value `leaves_at` and each `break` meet."""
     cond, local, span = test
-    among, at_header = header
+    among, _ = header
     low.jump(tm.SwitchInt(cond, ((leaves_at, (done or exit_).id),), body.id, stmt.loc))
     targets(local, (body,) if done is None else (body, done), span)
     after_cond = low.placement.state()
@@ -558,7 +588,7 @@ def rounds(low: Lowering, stmt: s.Loop,
             block.terminator = tm.Goto(next_.id, stmt.loc)
         frame.continues.append(state)
     low.loops.pop()
-    learn(low, at_header.changed_by(frame.continues, among), stmt.loc, stmt.shir_id)
+    learn_back_edges(low, stmt, header, frame.continues)
     leaves: Arrival = (done, after_cond)
     meet(low, exit_, [leaves, *((None, state) for state in frame.breaks)], among, stmt.loc)
 
@@ -577,7 +607,7 @@ def expand(low: Lowering, stmt: s.Expand) -> None:
     header = low.new_block()
     low.jump(tm.Goto(header.id, span))
     low.block = header
-    among, at_header = header_state(low, stmt)
+    at_header = header_state(low, stmt)
     body, exit_ = low.new_block(), low.new_block()
     low.jump(tm.Choice((body.id, exit_.id), span))
     after = low.placement.state()
@@ -598,9 +628,9 @@ def expand(low: Lowering, stmt: s.Expand) -> None:
         low.jump(tm.Goto(header.id, span))
     else:
         low.placement.leave_scope()
-    learn(low, at_header.changed_by(continues, among), span, stmt.shir_id)
+    learn_back_edges(low, stmt, at_header, continues)
     low.placement.restore(after)
-    meet(low, exit_, [(None, after)], among, span)
+    meet(low, exit_, [(None, after)], at_header[0], span)
 
 
 def break_(low: Lowering, stmt: s.Break) -> None:

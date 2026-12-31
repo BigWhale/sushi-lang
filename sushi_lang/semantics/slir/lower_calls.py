@@ -18,6 +18,7 @@ from typing import TYPE_CHECKING, Optional
 
 from sushi_lang.internals import errors as er
 from sushi_lang.internals.report import Span
+from sushi_lang.semantics.borrowed_return import points_into, viewed_item
 from sushi_lang.semantics.generics.name_mangling import method_symbol
 from sushi_lang.semantics.generics.extension_targets import template_method_name
 from sushi_lang.semantics.generics.perk_copies import template_base
@@ -30,11 +31,13 @@ from sushi_lang.semantics.method_effects import (
     CONTRACT_FAMILIES, ITERATOR_FAMILY, PRIMITIVE_FAMILY, answers_view, effect_of,
     is_string_get, maps_a_wrapper, receiver_convention)
 from sushi_lang.semantics.param_modes import Convention
+from sushi_lang.semantics.places import Step, walk_place
 from sushi_lang.semantics.shir import exprs as e
 from sushi_lang.semantics.shir.body import TemplateCheck
 from sushi_lang.semantics.shir.callee import (
     Builtin, BuiltinStatic, Callee, Extern, Free, Indirect, Intrinsic, Method, Static)
 from sushi_lang.semantics.shir.ids import ShirId
+from sushi_lang.semantics.shir.nodes import ShirNode
 from sushi_lang.semantics.shir.typeck import ResolvedCall
 from sushi_lang.semantics.slir import constants as k
 from sushi_lang.semantics.slir import lower_aggregate as agg
@@ -51,7 +54,8 @@ from sushi_lang.semantics.slir.function import STAGE
 from sushi_lang.semantics.slir.lower_control import widen_index
 from sushi_lang.semantics.slir.lower_generics import free_callee_name, unqualified
 from sushi_lang.semantics.slir.lower_symbols import callee_symbol
-from sushi_lang.semantics.slir.lower_values import CallValue, Value
+from sushi_lang.semantics.slir.lower_values import CallValue, Value, ViewValue
+from sushi_lang.semantics.slir.place_types import type_of_place
 from sushi_lang.semantics.type_predicates import generic_base_of
 from sushi_lang.semantics.typesys import BuiltinType, ReferenceType, Type, deref_type
 from sushi_lang.semantics.unit_symbols import function_symbol
@@ -82,7 +86,8 @@ def call(low: Lowering, node: e.Call) -> Value:
                                     detail="an Iterator.new with no next() reached SLIR")
         return iters.new_value(low, node, next_row, callee(low, node, next_row))
     target = callee(low, node, resolved)
-    value = CallValue(target, receiver(low, resolved.callee, node) + arguments(low, node, resolved),
+    args = receiver(low, resolved.callee, node) + arguments(low, node, resolved)
+    value = CallValue(target, _kept_sources(low, node, resolved.callee, args),
                       views.var_change_places(
                           low, low.answers.ownership.var_changes_of(node.shir_id), node.loc),
                       destroys_receiver=_destroys_receiver(low, resolved.callee))
@@ -98,8 +103,7 @@ def call(low: Lowering, node: e.Call) -> Value:
         return views.view_of_item(low, node, value, resolved.callee.recv, node.loc)
     if (sources is not None and low.owns(low.type_of(node))
             and not answers_an_iterator(low.type_of(node))):
-        return views.view_of_answer(low, node, value, sources,
-                                    isinstance(resolved.callee, Method))
+        return _view_of_its_sources(low, node, value, sources)
     if sources is not None and answers_an_iterator(low.type_of(node)):
         return replace(value, lent_owners=_walked_by_the_answer(
             low, node, value, sources, isinstance(resolved.callee, Method)))
@@ -109,6 +113,44 @@ def call(low: Lowering, node: e.Call) -> Value:
             owner for operand, _ in value.args if isinstance(operand, p.Move)
             for owner in low.taken_owners(operand.place))))
     return value
+
+
+def viewed_answer(low: Lowering, node: e.ShirExpr) -> Value:
+    """The value of `node`, which a view can hold an address of: the root of a slice, or the
+    receiver of a call with a `peek` return. The answer of a call with a `peek` return is a view
+    of its sources there, also when its type owns nothing: the view borrows what the answer
+    borrows (#1685). Any other read of a plain answer is a copy."""
+    value = low.value(node)
+    sources = low.typeck.sources_of(node.shir_id)
+    if isinstance(node, e.Call) and isinstance(value, CallValue) and sources is not None:
+        return _view_of_its_sources(low, node, value, sources)
+    return value
+
+
+def _kept_sources(low: Lowering, node: e.Call, callee: Callee,
+                  args: tuple[tuple[p.Operand, Convention], ...]
+                  ) -> tuple[tuple[p.Operand, Convention], ...]:
+    """The operands of a call. The answer of a `peek` return can hold an address in an operand
+    that goes by address, so a temporary there is kept for the view (`kept_for_a_view`),
+    at the place in the source of the receiver or the argument."""
+    if low.typeck.sources_of(node.shir_id) is None:
+        return args
+    item = viewed_item(low.type_of(node))
+    received = [callee.recv.loc] if isinstance(callee, (Method, Builtin)) else []
+    # A variadic tail with no argument has no place of its own.
+    spans = [*received, *(arg.value.loc for arg in node.args), node.loc]
+    return tuple(
+        (p.Copy(views.kept_for_a_view(low, operand.place, span), operand.span), convention)
+        if convention is Convention.IN_GUARANTEED and isinstance(operand, p.Copy)
+        and points_into(item, type_of_place(low, operand.place)) else (operand, convention)
+        for (operand, convention), span in zip(args, spans, strict=False))
+
+
+def _view_of_its_sources(low: Lowering, node: e.Call, value: CallValue,
+                         sources: tuple[int, ...]) -> ViewValue:
+    resolved = low.typeck.callee_of(node.shir_id)
+    return views.view_of_answer(low, node, value, sources,
+                                resolved is not None and isinstance(resolved.callee, Method))
 
 
 def _walked_by_the_answer(low: Lowering, node: e.Call, value: CallValue,
@@ -167,6 +209,10 @@ def receiver(low: Lowering, callee: Callee,
         return ((agg.held_receiver(low, callee.recv, operand, convention, later,
                                    built_in=True), convention),)
     if isinstance(callee, Method):
+        if callee.receiver.by_address and low.typeck.sources_of(node.shir_id) is not None:
+            root: object = walk_place(callee.recv, Step.MEMBER | Step.INDEX).node
+            if isinstance(root, ShirNode):
+                low.viewed.add(root.shir_id)
         operand = _taken_by(low, callee.recv,
                             _by_convention(low, callee.recv, callee.receiver, node.args, node),
                             low.decls.name_of(callee.decl).rpartition(".")[2])

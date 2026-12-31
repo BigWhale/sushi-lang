@@ -1,0 +1,32 @@
+# EXPECT_STDOUT_EXACT: t\n2\n3\nt\nword\nt\n3\n4\n
+# EXPECT_NO_LEAKS: true
+# A view out of a `let peek` name of a constant borrows no local: a slice, a view of a text,
+# and an inline element (#1666).
+
+const i32[3] K = [1, 2, 3]
+const i32[2][2] ROWS = [[1, 2], [3, 4]]
+const string TEXT = "  word "
+
+fn tail(peek string s) peek i32[]:
+    println(s)
+    let peek i32[3] k = K
+    return k[1..3]
+
+fn word(peek string s) peek string:
+    println(s)
+    let peek string t = TEXT
+    return t.trim()
+
+fn row(peek string s) peek i32[2]:
+    println(s)
+    let peek i32[2][2] rows = ROWS
+    return rows[1]
+
+fn main() i32:
+    let string t = "t".concat("")
+    foreach(i in tail(peek t).iter()):
+        println(i)
+    println(word(peek t))
+    foreach(i in row(peek t).iter()):
+        println(i)
+    return 0
