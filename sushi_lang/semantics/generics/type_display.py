@@ -89,50 +89,43 @@ def display_type(ty) -> str:
     return str(ty)
 
 
+_TUPLE_OPENING = re.compile(r"\$Tuple<")
+# The `>` of the arrow of a function type closes no bracket.
+_CLOSING = re.compile(r"(?<!-)>")
+_BRACKET = re.compile(rf"<|{_CLOSING.pattern}")
+
+
 def display_type_name(name: str) -> str:
-    """Best-effort `@(...)` for a bare identity name lacking structured metadata."""
-    from sushi_lang.semantics.generics.tuples import TUPLE_BASE
+    """Best-effort `@(...)` for a bare identity name lacking structured metadata.
+
+    A tuple reads as written: `$Tuple<i32, string>` is `(i32, string)`. A name with a bracket
+    that has no partner is returned as it is.
+    """
     if OPAQUE_MARK in name:
         name = _OPAQUE_OWNER.sub("", name)
-    if TUPLE_BASE in name:
-        return _display_tuples_in_name(name)
-    if "<" not in name:
+    if name.count("<") != len(_CLOSING.findall(name)):
         return name
-    if "->" in name:
+    written = _tuples_as_written(name)
+    if written is None:
         return name
-    if name.count("<") != name.count(">"):
-        return name
-    return name.replace("<", "@(").replace(">", ")")
-
-
-
-def _display_tuples_in_name(name: str) -> str:
-    """A bare identity name that spells a tuple: `$Tuple<i32, string>` reads `(i32, string)`.
-
-    Each tuple is rewritten with its matching bracket, so a tuple that holds a tuple or a
-    generic type, and a tuple in a generic argument, read as written. A name with a tuple
-    that has no closing bracket is returned as it is.
-    """
-    rewritten = _tuples_as_written(name)
-    return name if rewritten is None else display_type_name(rewritten)
-
-
-_TUPLE_OPENING = re.compile(r"\$Tuple<")
+    return _CLOSING.sub(")", written.replace("<", "@("))
 
 
 def _tuples_as_written(name: str) -> str | None:
+    """`name` with each tuple rewritten at its matching bracket, or None with no such one."""
     opening = _TUPLE_OPENING.search(name)
     if opening is None:
         return name
     start, inside = opening.start(), opening.end()
-    depth, at = 1, inside
-    while at < len(name) and depth:
-        depth += {"<": 1, ">": -1}.get(name[at], 0)
-        at += 1
-    if depth:
+    depth = 1
+    for bracket in _BRACKET.finditer(name, inside):
+        depth += 1 if bracket.group() == "<" else -1
+        if depth == 0:
+            break
+    else:
         return None
-    inner = _tuples_as_written(name[inside:at - 1])
-    rest = _tuples_as_written(name[at:])
+    inner = _tuples_as_written(name[inside:bracket.start()])
+    rest = _tuples_as_written(name[bracket.end():])
     if inner is None or rest is None:
         return None
     return f"{name[:start]}({inner}){rest}"
