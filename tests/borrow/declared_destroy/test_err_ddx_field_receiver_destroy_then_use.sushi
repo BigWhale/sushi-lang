@@ -1,0 +1,19 @@
+# A declared `destroy` on a field receiver ends the part that its body destroys, so a later
+# use of that field is CE2406.
+# EXPECT_ERROR_CODES_EXACT: CE2406
+# EXPECT_STDERR_CONTAINS: test_err_ddx_field_receiver_destroy_then_use.sushi:18:15: error [CE2406]
+
+struct W:
+    Own@(i32) o
+
+struct S:
+    W w
+
+extend W destroy(poke self) ~:
+    self.o.destroy()
+
+fn main() i32:
+    let S s = S(W(Own.alloc(41)))
+    s.w.destroy()
+    println("{s.w.o.get()}")
+    return 0

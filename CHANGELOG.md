@@ -155,6 +155,11 @@ All notable changes to Sushi Lang will be documented in this file.
 
 ### Fixed
 
+- **The body of a method named `destroy` decides what a call ends (#1682).** A call of an own
+  `destroy(poke self)` on a local ended the whole local, also when the body destroys nothing: a
+  later use was CE2406. The name has no meaning now, as for each other method: the call ends the
+  part that the body destroys, for a local and for a field receiver, and the other parts stay
+  valid. The built-in `destroy()` of a type does not change.
 - **The `drop()` of a generic type runs also when only a generic function makes the instance
   (#1681).** With `extend@(T) H@(T) with Drop`, a `let H@(T) h = H(x)` in `f@(T)` did not run
   `drop()` at the end of the scope when no other code named `H@(i32)`, and no diagnostic told it.

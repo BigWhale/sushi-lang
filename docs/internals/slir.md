@@ -210,7 +210,7 @@ not unwind, so a call needs no unwind edge and `Call` is a statement.
 | Class | Fields | Meaning |
 |---|---|---|
 | `Assign` | `place`, `rvalue`, `span`, `origin` | Write an rvalue into a place. |
-| `Call` | `dest`, `callee`, `args`, `span`, `origin`, `vars_changed`, `destroys_receiver` | Call. `args` is a tuple of `(Operand, Convention)`. The result goes into `dest`. `vars_changed` holds the place of each unit `var` whose storage the callee can change, with whether the change frees there (a `Binary` of a user operator has the same field). `destroys_receiver` is true for a `destroy` method of the program on a whole local. |
+| `Call` | `dest`, `callee`, `args`, `span`, `origin`, `vars_changed`, `destroys_receiver` | Call. `args` is a tuple of `(Operand, Convention)`. The result goes into `dest`. `vars_changed` holds the place of each unit `var` whose storage the callee can change, with whether the change frees there (a `Binary` of a user operator has the same field). `destroys_receiver` is true for a `destroy` method of the program on a whole local; only the printer reads it, and the destroy summary says what the body destroys. |
 | `Drop` | `place`, `span`, `origin` | An unconditional drop (RAII). |
 | `DropIfSet` | `place`, `flag`, `span`, `origin` | The drop of a conditionally moved local. `flag` is a `bool` local. |
 | `BeginBorrow` | `id`, `loans`, `mode`, `view`, `span`, `spine` | The begin of the borrow region of the local `view` over the places `loans`. No statement ends it: it is open while a later read of `view` can come. A `spine` region reads the length of its loans only (the length local of a walk). |
@@ -566,9 +566,9 @@ How to read it:
   `bb2`. Any other value goes to `bb1`.
 - `bb3` is the join. The state of `_2` differs between the two paths, so its drop is
   `DropIfSet(_2, _3)`. `_1` is live on both paths, so its drop is a plain `Drop`.
-- A call ends with the facts that only the checks read, where they are set (this program
-  has none): `destroys receiver`, and `changes [@prog$total, frees @prog$name]` for its
-  `vars_changed`. A user operator prints its `vars_changed` in the same form.
+- A call ends with its facts, where they are set (this program has none): `destroys
+  receiver`, which no check reads, and `changes [@prog$total, frees @prog$name]` for its
+  `vars_changed`, which the checks read. A user operator prints its `vars_changed` in the same form.
 - Some facts of the checks do not print: the `moves_reach` of a `Trap`, the `walks` and the
   `capture_names` of a function, the `origin` of a statement and each span.
 - At the exit, the drops run newest first. Each drop comes before the `StorageDead` of

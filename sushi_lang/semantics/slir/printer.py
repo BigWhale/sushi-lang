@@ -32,8 +32,8 @@ The rules of the text are L1 to L17 of the migration plan, and the golden
 - A statement: `<place> = <rvalue>`, `<place> = call <callee>(<operand> @<convention>, ...)`,
   `Drop(<place>)`, `DropIfSet(<place>, _F)`, `BeginBorrow(bN, [<loan>, ...], peek|poke, for _V)`
   for the region of the local `_V` (`peek spine` for a region that reads the length only), `StorageLive(_N)`, `StorageDead(_N)`.
-- A call and a `Binary` of a user operator end with the facts that the checks read, only
-  where they are set: ` destroys receiver` (a declared `destroy` on a whole local), then
+- A call and a `Binary` of a user operator end with their facts, only where they are set:
+  ` destroys receiver` (a declared `destroy` on a whole local; no check reads it), then
   ` changes [<place>, frees <place>]` for each unit `var` that the callee changes.
 - A terminator: `goto -> bbN`, `switchInt(<operand>) -> [<value>: bbN, ..., otherwise: bbN]`
   with `otherwise: unreachable` when no other value can reach it, `choice -> [bbN, ...]`,

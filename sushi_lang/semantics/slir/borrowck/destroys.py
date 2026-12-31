@@ -40,7 +40,8 @@ class CallSite:
     callee: st.SlirCallee | r.IterNew
     args: tuple[tuple[p.Operand, Convention], ...]
     span: Span
-    #: Whether the call itself is a `destroy` of its receiver.
+    #: Whether the call is a built-in `destroy` of its receiver. The summary answers for a
+    #: method of the program, also for one named `destroy`.
     ends_receiver: bool = False
     lasting: Optional[Lasting] = None
 
@@ -103,10 +104,9 @@ def calls_of(function: SlirFunction) -> Iterator[CallSite]:
 
 
 def _of_call(call: st.Call) -> CallSite:
-    ends = bool(call.args) and (call.destroys_receiver or (
-        isinstance(call.callee, st.Builtin)
-        and getattr(call.callee.method, "name", None) == "destroy"
-        and call.args[0][1] is Convention.INOUT))
+    ends = (bool(call.args) and isinstance(call.callee, st.Builtin)
+            and getattr(call.callee.method, "name", None) == "destroy"
+            and call.args[0][1] is Convention.INOUT)
     return CallSite(call.callee, call.args, call.span, ends_receiver=ends)
 
 
@@ -130,8 +130,8 @@ CALLS: Mapping[type, Callable[..., Optional[CallSite]]] = {
 
 
 def destroyed_by(site: CallSite, destroys: Destroys) -> tuple[p.Place, ...]:
-    """Each place that the call destroys, as the call names it: the receiver of a `destroy`,
-    and what the summary of the callee gives."""
+    """Each place that the call destroys, as the call names it: the receiver of a
+    built-in `destroy`, and what the summary of the callee gives."""
     receiver = site.args[0][0] if site.ends_receiver else None
     own = (receiver.place,) if isinstance(receiver, p.Copy) else ()
     return tuple(dict.fromkeys((*own, *destroys(site))))

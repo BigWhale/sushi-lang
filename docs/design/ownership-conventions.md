@@ -586,7 +586,8 @@ that backs each rule — are `docs/design/borrowing.md`.
   or a part of one, and that gives the place no new value before it returns, destroys the place
   of the argument. The form of the callee changes nothing: free, generic, extension, static,
   perk, a call in a call. A function that destroys nothing gives no error, whatever the names of
-  other functions are.
+  other functions are. The body decides, and not the name: a method of the program named
+  `destroy` ends only what its body destroys.
 - **A call through a function value takes the union of the possible targets.** It destroys what
   one function destroys whose value the program takes at that type.
 - **In a template, the copies decide.** The template does not know the target of a method that a

@@ -1,0 +1,16 @@
+# The body decides what a declared `destroy` ends, and not its name: a body that destroys
+# nothing keeps the local, so a later use and a second call are no error.
+# EXPECT_STDOUT_EXACT: "no free here\n1\nno free here\n"
+
+struct Res:
+    i32 n
+
+extend Res destroy(poke self) ~:
+    println("no free here")
+
+fn main() i32:
+    let Res r = Res(1)
+    r.destroy()
+    println("{r.n}")
+    r.destroy()
+    return 0

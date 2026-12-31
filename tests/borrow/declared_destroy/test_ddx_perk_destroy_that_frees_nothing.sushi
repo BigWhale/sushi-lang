@@ -1,0 +1,27 @@
+# A `destroy` of a perk implementation whose body destroys nothing keeps the local, for a
+# direct call and for a call through a constraint.
+# EXPECT_STDOUT_EXACT: "41\n42\n43\n"
+# EXPECT_NO_LEAKS: true
+
+perk Killable:
+    fn destroy(poke self) ~
+
+struct W:
+    Own@(i32) o
+    i32 n
+
+extend W with Killable:
+    fn destroy(poke self) ~:
+        self.n := self.n + 1
+
+fn kill@(T: Killable)(poke T t) ~:
+    t.destroy()
+
+fn main() i32:
+    let W w = W(Own.alloc(41), 41)
+    w.destroy()
+    println("{w.o.get()}")
+    println("{w.n}")
+    kill(poke w)
+    println("{w.n}")
+    return 0

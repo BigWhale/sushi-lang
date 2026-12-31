@@ -90,8 +90,8 @@ class Call:
     span: Span
     origin: Optional[ChangeOrigin] = field(default=None, compare=False)
     vars_changed: tuple[tuple[Place, bool], ...] = field(default=(), compare=False)
-    #: A `destroy` method that the program declares, on a whole local: the receiver holds no
-    #: value after the call (CE2406 at a later use).
+    #: A `destroy` method that the program declares, on a whole local. Only the printer reads
+    #: it: the destroy summary says what the body destroys.
     destroys_receiver: bool = field(default=False, compare=False)
 
 
