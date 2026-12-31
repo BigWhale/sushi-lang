@@ -96,11 +96,15 @@ def test_a_path_that_is_no_prelude_fails_the_fixture(tmp_path, value):
     assert not run_single(path, tests_dir=tmp_path).total_success
 
 
-def test_one_prelude_may_stand_once(tmp_path):
-    path = _write(tmp_path, "test_twice.sushi",
-                  "# PRELUDE: prelude.sushi\n# PRELUDE: prelude.sushi\n\n" + USES_HELPER)
-    errors = parse_test_metadata(path).directive_errors
-    assert len(errors) == 1 and "may stand once" in errors[0], errors
+@pytest.mark.parametrize("again", ["prelude.sushi", "./prelude.sushi", "link.sushi"])
+def test_one_prelude_may_stand_once(tmp_path, again):
+    _write(tmp_path, "prelude.sushi", HELPER)
+    (tmp_path / "link.sushi").symlink_to("prelude.sushi")
+    path = _write(tmp_path, "test_err_twice.sushi",
+                  f"# PRELUDE: prelude.sushi\n# PRELUDE: {again}\n\n" + USES_HELPER)
+    result = run_single(path, tests_dir=tmp_path)
+    assert not result.total_success
+    assert "may stand once" in result.compilation_message, detail(result)
 
 
 def test_a_prelude_is_not_a_fixture(tmp_path):

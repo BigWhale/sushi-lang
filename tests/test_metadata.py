@@ -667,14 +667,12 @@ def _prelude(metadata: TestMetadata, value: str, test_file: Path) -> None:
         metadata.directive_errors.append(
             f"PRELUDE takes the path of one `.sushi` file under `tests/` whose name does "
             f"not start with `test_`, not {value!r}")
-    elif text in metadata.preludes:
-        metadata.directive_errors.append(f"PRELUDE: {text} may stand once")
     else:
         metadata.preludes.append(text)
 
 
 class PreludeError(ValueError):
-    """A `PRELUDE` names a file that cannot be read."""
+    """A `PRELUDE` names a file that cannot be read, or a file that stands already."""
 
 
 def fixture_program(test_file: Path, preludes: List[str], tests_dir: Path) -> bytes:
@@ -685,9 +683,14 @@ def fixture_program(test_file: Path, preludes: List[str], tests_dir: Path) -> by
     line of a diagnostic is then the line of the fixture.
     """
     parts = [Path(test_file).read_bytes()]
+    joined = set()
     for prelude in preludes:
+        path = (Path(tests_dir) / prelude).resolve()
+        if path in joined:
+            raise PreludeError(f"PRELUDE: {prelude} may stand once")
+        joined.add(path)
         try:
-            parts.append((Path(tests_dir) / prelude).read_bytes())
+            parts.append(path.read_bytes())
         except OSError as e:
             raise PreludeError(f"PRELUDE: {prelude} cannot be read under {tests_dir}: "
                                f"{e.strerror}") from None

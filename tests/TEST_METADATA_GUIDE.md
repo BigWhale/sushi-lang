@@ -954,9 +954,10 @@ Compiles the fixture together with a file of declarations that many fixtures sha
 - The runner compiles ONE program: the text of the fixture, then the text of the prelude.
   The program has the file name of the fixture. A line of a diagnostic is the line of the
   fixture, and a line after the end of the fixture is in the prelude.
+- A prelude file ends with a newline.
 - The prelude comes last, so it cannot hold a `use`: a `use` must stand before each
   declaration. When a declaration of the prelude needs an import, the fixture has it.
-- The directive can repeat. The runner joins the preludes in written order. The same path
+- The directive can repeat. The runner joins the preludes in written order. The same file
   may stand once.
 - A declaration that the fixture and the prelude both have is an error of the compiler.
   Do not put in a prelude what can change a fixture that does not use it: a unit `var`, a

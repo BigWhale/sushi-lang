@@ -16,10 +16,6 @@ fn eat_map(nom HashMap@(string, i32) xs) i32:
 fn grow_map(poke HashMap@(string, i32) xs) ~:
     xs.insert("eve".concat(""), 3)
 
-fn grow_n_map(poke HashMap@(string, i32) xs) i32:
-    xs.insert("eve".concat(""), 3)
-    return 0
-
 fn rebind_map(poke HashMap@(string, i32) xs) i32:
     xs := fresh_map()
     return 0

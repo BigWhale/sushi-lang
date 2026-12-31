@@ -2,6 +2,10 @@
 # PRELUDE: borrow/matrix/prelude.sushi
 # EXPECT_ERROR_CODES_EXACT: CE2407
 
+fn show5(poke string[] o, ...string args) ~:
+    println(args[0])
+    println(o.len())
+
 fn main() i32:
     let string[] names = from(["ann".concat(""), "bob".concat("")])
     show5(poke names, names...)

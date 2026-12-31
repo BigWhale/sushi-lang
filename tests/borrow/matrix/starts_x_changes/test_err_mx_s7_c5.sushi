@@ -2,6 +2,10 @@
 # PRELUDE: borrow/matrix/prelude.sushi
 # EXPECT_ERROR_CODES_EXACT: CE2407
 
+fn f7p(string a, poke string[] b) ~:
+    println(a)
+    println(b.len())
+
 fn main() i32:
     let string[] names = from(["ann".concat(""), "bob".concat("")])
     f7p(names[0], poke names)
