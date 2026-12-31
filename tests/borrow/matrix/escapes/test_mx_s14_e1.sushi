@@ -1,6 +1,5 @@
 # Matrix cell S14xE1. Start: a view of a constant. Escape: a `peek` return of an iterator over the constant and of a slice of it (issue #1659).
 # A constant lives for the whole run, so the returns are legal.
-# On main, the success program is refused with CE2443: cannot return 'K.iter()' from a borrowed return: it borrows a temporary, which is freed at the end of the statement
 # EXPECT_STDOUT_EXACT: "z\n2\nz\n1\n2\n3\n4\n"
 # EXPECT_NO_LEAKS: true
 

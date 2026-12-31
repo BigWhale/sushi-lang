@@ -1,4 +1,5 @@
 # Matrix cell S12gxT1. Start: the item of an `expand` over a pack parameter. Timing: the change is in a later statement.
+# Also matrix cell S12gxT6. Start: the item of an `expand` over a pack parameter. Timing: the change is after the last use of the view.
 # No use of the view follows a change of its storage, so the program is legal.
 # EXPECT_STDOUT_EXACT: "ann\n"
 # EXPECT_NO_LEAKS: true

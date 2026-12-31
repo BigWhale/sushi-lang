@@ -1,6 +1,5 @@
 # Matrix cell P6xE1. Path: a clone of a view of an iterator over a field of a `peek` parameter. Escape: a `peek` return of the clone (issue #1659).
 # The clone owns a copy of the storage, so the return is legal.
-# On main, the success program is refused with CE2443: cannot return 'j.clone()' from a borrowed return: an iterator in its adapter tree owns storage, which is not a source
 # EXPECT_STDOUT_EXACT: "1\n2\n3\n4\n"
 # EXPECT_NO_LEAKS: true
 

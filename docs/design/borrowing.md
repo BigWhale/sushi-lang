@@ -272,6 +272,7 @@ Each gate turns the next occurrence of its bug class into a red test:
 | `test_borrow_pass_checks_no_order.py` | the borrow pass states facts only: no change on a path, no region row; the verifier repeats no rule of the check on SLIR |
 | `test_slir_borrowck_*.py` | the check of a view and the check of a move on SLIR, over hand-built functions |
 | `test_borrow_matrix_covers_the_language.py` | each form that the check reads has a cell in `tests/borrow/matrix/` |
+| `test_borrow_matrix_table_matches_the_files.py` | the table of the matrix and its fixtures agree: the files, the header, the codes, the fields of a cell, one file for each program |
 | `test_ownership_table.py` | the 3x2 table, reference rows included |
 | `test_consuming_use_coverage.py` | nothing bypasses the backend seam |
 | `test_enum_payload_layout.py` | the payload offsets mechanism 5 depends on |

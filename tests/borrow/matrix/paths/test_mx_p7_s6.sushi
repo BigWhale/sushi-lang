@@ -1,6 +1,5 @@
 # Matrix cell P7xS6. Path: a `let` of an iterator over an inline array field of a `??` answer (issue #1655).
 # The program makes no change, so it is legal.
-# On main, the success program is refused with CE0158: the SLIR of the function 'g' breaks the verifier rule 'an iterator value': the iterator value takes Copy(place=Field(base=Local(id=LocalId(index=6)), index=0)), which is no Move
 # EXPECT_STDOUT_EXACT: "1\n2\n3\n4\n1\n"
 # EXPECT_NO_LEAKS: true
 

@@ -1,6 +1,5 @@
 # Matrix cell S15xT3. Start: a parameter of a lambda. Timing: the change is in an earlier part of the same expression.
 # `rebind` answers an `i32`, which holds no loan of `names`: the `poke` of its argument ends when the call returns, so the later read is legal.
-# On main, the success program is refused with CE2407: cannot have peek and poke borrows of 'names' simultaneously
 # EXPECT_STDOUT_EXACT: "zed 0\n"
 # EXPECT_NO_LEAKS: true
 

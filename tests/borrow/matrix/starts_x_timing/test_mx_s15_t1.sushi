@@ -1,4 +1,5 @@
 # Matrix cell S15xT1. Start: a parameter of a lambda. Timing: the change is in a later statement.
+# Also matrix cell S15xT6. Start: a parameter of a lambda. Timing: the change is after the last use of the view.
 # No use of the view follows a change of its storage, so the program is legal.
 # EXPECT_STDOUT_EXACT: "ann 0\n"
 # EXPECT_NO_LEAKS: true
