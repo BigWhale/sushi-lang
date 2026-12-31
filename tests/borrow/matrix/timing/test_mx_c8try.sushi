@@ -1,5 +1,4 @@
 # Matrix cell C8try. Change: the free of a temporary owner at a `??`.
-# No use of the view follows a change of its storage, so the program is legal.
 # EXPECT_STDOUT_EXACT: "zed\n"
 # EXPECT_NO_LEAKS: true
 

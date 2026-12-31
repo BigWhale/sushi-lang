@@ -1,53 +1,9 @@
 # Matrix cell S6mapxC6matchnom. Start: the item of a `foreach` over the keys of a HashMap. Change: a move of the owner by `match nom`.
-# The owner is an enum that holds a HashMap; the start reads the payload.
-# The view is used after the change, so the program is refused.
+# PRELUDE: borrow/matrix/prelude.sushi
+# PRELUDE: borrow/matrix/prelude_map.sushi
 # EXPECT_ERROR_CODES_EXACT: CE2412
 
 use <collections/hashmap>
-
-struct P:
-    string n
-    string m
-
-fn eat(nom string[] xs) i32:
-    return xs.len() as i32
-
-fn grow(poke string[] xs) ~:
-    xs.push("eve".concat(""))
-
-fn two(string a, i32 b) ~:
-    assert(b >= 0)
-    println(a)
-
-fn two2(i32 b, string a) ~:
-    assert(b >= 0)
-    println(a)
-
-fn fresh() string[]:
-    return from(["zed".concat("")])
-
-fn pick(peek string[] xs) peek string:
-    return xs[0]
-
-fn make_map() HashMap@(string, i32):
-    let HashMap@(string, i32) m = HashMap.new()
-    m.insert("ann".concat(""), 1)
-    return m
-
-fn fresh_map() HashMap@(string, i32):
-    let HashMap@(string, i32) m = HashMap.new()
-    m.insert("zed".concat(""), 1)
-    return m
-
-fn eat_map(nom HashMap@(string, i32) xs) i32:
-    return xs.len() as i32
-
-fn grow_map(poke HashMap@(string, i32) xs) ~:
-    xs.insert("eve".concat(""), 3)
-
-fn grow_n_map(poke HashMap@(string, i32) xs) i32:
-    xs.insert("eve".concat(""), 3)
-    return 0
 
 enum V:
     A(HashMap@(string, i32))
