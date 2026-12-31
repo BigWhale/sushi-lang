@@ -7,6 +7,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Callable, Iterable, Mapping, Optional
 
+from sushi_lang.internals import errors as er
 from sushi_lang.internals.report import Span
 from sushi_lang.semantics.method_effects import (ADDRESS_OF, EFFECT_FAMILIES, effect_of)
 from sushi_lang.semantics.param_modes import Convention
@@ -25,11 +26,11 @@ from sushi_lang.semantics.slir.rows import nothing, row_of
 from sushi_lang.semantics.slir.terminators import successors
 
 #: The code of a change of an owner while a view of it is live.
-CHANGED_WHILE_VIEWED = "CE2412"
+CHANGED_WHILE_VIEWED = er.ERR.CE2412.code
 #: A `poke` reference beside a live `poke` reference of the same storage, and a mix of a
 #: `peek` and a `poke` reference.
-TWO_WRITERS = "CE2403"
-WRITER_AND_READER = "CE2407"
+TWO_WRITERS = er.ERR.CE2403.code
+WRITER_AND_READER = er.ERR.CE2407.code
 
 #: The place of a `BeginBorrow`: its block, and its index in the block.
 _At = tuple[int, int]
