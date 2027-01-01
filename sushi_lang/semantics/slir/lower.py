@@ -92,7 +92,7 @@ from sushi_lang.semantics.slir import places as p
 from sushi_lang.semantics.slir import rvalues as r
 from sushi_lang.semantics.slir import statements as st
 from sushi_lang.semantics.slir import terminators as tm
-from sushi_lang.semantics.slir.drops import DropPlacement, FlowState
+from sushi_lang.semantics.slir.drops import DropPlacement, FlowState, with_origin
 from sushi_lang.semantics.unit_reuse import object_label
 from sushi_lang.semantics.slir.function import (
     STAGE, SlirBlock, SlirFunction, SlirLocal, SlirProgram, Walk,
@@ -394,7 +394,7 @@ class Lowering:
     found_flags: set[ShirLocalId] = field(default_factory=set)
     found_unknown: set[tuple[ShirId, ShirLocalId]] = field(default_factory=set)
     found_loans: set[BackEdgeLoan] = field(default_factory=set)
-    takes: dict[p.Place, tuple[p.Field, ...]] = field(default_factory=dict)
+    takes: dict[p.Place, dict[p.Field, Span]] = field(default_factory=dict)
     calls: dict[ShirId, bool] = field(default_factory=dict)
     walk_owners: dict[LocalId, p.Place] = field(default_factory=dict)
     walks: list[Walk] = field(default_factory=list)
@@ -650,10 +650,14 @@ class Lowering:
                                         detail="a view into an owning place reached SLIR")
             value = value.value
         moves = moves_of(value)
-        left = dict.fromkeys(part for moved in moves for part in self.takes.pop(moved, ()))
-        for part in left:
+        left: dict[p.Field, Span] = {}
+        for moved in moves:
+            for part, taken_at in self.takes.pop(moved, {}).items():
+                left.setdefault(part, taken_at)
+        for part, taken_at in left.items():
             if part not in moves:
-                self.emit(self.placement.drop_part(part, span))
+                self.emit(with_origin(self.placement.drop_part(part, taken_at),
+                                      st.ChangeOrigin.MOVE))
         origin = self.store_origin
         if isinstance(value, CallValue):
             if any(convention is Convention.INOUT for _, convention in value.args):

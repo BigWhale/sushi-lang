@@ -478,7 +478,8 @@ def address_local(low: Lowering, answer: Type, method: BuiltinMethod,
     low.emit([st.StorageLive(local, span)])
     low.write(p.Local(local), CallValue(
         st.Builtin(row, ()), ((p.Copy(owner), receiver_convention(row)), *args)), span)
-    low.walk_owners[local] = next(iter(_address_owner(low, owner)), p.root_of(owner))
+    low.walk_owners[local] = next(
+        iter(_address_owner(low, owner)), p.root_of(owner, keep_fields=True))
     return local
 
 

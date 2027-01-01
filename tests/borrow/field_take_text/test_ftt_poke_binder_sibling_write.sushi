@@ -1,0 +1,18 @@
+# A write of a sibling field does not end a `poke` binder (ruling R5).
+# EXPECT_STDOUT_EXACT: "eve\nnew\n"
+# EXPECT_NO_LEAKS: true
+
+struct R:
+    string[] a
+    string[] b
+
+fn main() i32:
+    let R r = R(from(["ann".concat("")]), from(["cid".concat("")]))
+    match r.a.get(0):
+        Maybe.Some(poke x) ->
+            r.b := from(["new".concat("")])
+            x := "eve".concat("")
+            println(x)
+        Maybe.None -> ~
+    println(r.b[0])
+    return 0

@@ -1,0 +1,17 @@
+# A write of a sibling field does not end a `peek` binder (ruling R5).
+# EXPECT_STDOUT_EXACT: "ann\nnew\n"
+# EXPECT_NO_LEAKS: true
+
+struct R:
+    string[] a
+    string[] b
+
+fn main() i32:
+    let R r = R(from(["ann".concat("")]), from(["cid".concat("")]))
+    match r.a.get(0):
+        Maybe.Some(peek x) ->
+            r.b := from(["new".concat("")])
+            println(x)
+        Maybe.None -> ~
+    println(r.b[0])
+    return 0

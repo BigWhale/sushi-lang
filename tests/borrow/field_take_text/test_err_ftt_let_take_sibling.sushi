@@ -1,0 +1,16 @@
+# A take of a field in a `let` ends a view of its sibling: the location is the field.
+# EXPECT_ERROR_CODES_EXACT: CE2412
+# EXPECT_STDERR_CONTAINS: ":13:26: error [CE2412]"
+# EXPECT_STDERR_CONTAINS: "help: move after the last use of 'x', or bind an independent value with `.clone()`"
+
+struct R:
+    string[] a
+    string[] b
+
+fn main() i32:
+    let R r = R(from(["ann".concat("")]), from(["cid".concat("")]))
+    let string x = r.a[0]
+    let string[] q = nom r.b
+    println(x)
+    println(q.len())
+    return 0

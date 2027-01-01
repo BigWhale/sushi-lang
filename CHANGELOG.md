@@ -155,6 +155,11 @@ All notable changes to Sushi Lang will be documented in this file.
 
 ### Fixed
 
+- **CE2412 for a take of a field points at the field, and its help says "move" (#1700).** With
+  `let x = r.a[0]`, `eat(nom r.b)` ends `x`, because the take spends the whole `r`. The error
+  was at the whole call, and the help said "assign".
+- **A `peek` or `poke` binder of `r.a.get(0)` borrows `r.a`, and not the whole `r` (#1700).** A
+  write of `r.b` in the arm was CE2412. It is legal, as with a bare binder.
 - **A `peek` return over a fixed array points at the array of the caller when a bound or a later
   argument is a call (#1690).** With `fn w(peek G g) peek string[]`, `return g.words[one(0)..3]`
   of a `string[4]` field answered a view of a copy in the stack frame of the function, which is
