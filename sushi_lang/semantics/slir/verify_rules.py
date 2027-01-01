@@ -4,7 +4,8 @@ A failed rule is the internal error CE0158, and the diagnostic names the rule by
 these texts. The structure check (`verify.py`), the call check (`verify_calls.py`), the
 check of an array value (`verify_arrays.py`), the check of a function value and of an
 iterator value (`verify_values.py`), the dataflow (`verify_flow.py`), the region check
-(`verify_regions.py`), the check of the loans (`verify_loans.py`) and the `ptr` quarantine (`verify_quarantine.py`) share them.
+(`verify_regions.py`), the check of the loans (`verify_loans.py`), the cross-check of the loans
+(`verify_provenance.py`) and the `ptr` quarantine (`verify_quarantine.py`) share them.
 """
 from __future__ import annotations
 
@@ -38,6 +39,8 @@ ARRAY_VALUE = "an array value"
 LENGTH_SLICE = "a length and a slice"
 VIEW = "a view"
 VIEW_LOAN = "a loan of each view"
+COVERED_VIEW = "the owners of a region cover the view"
+FRAME_ADDRESS = "no frame address in the return slot"
 PEEK_RETURN = "a peek return"
 ADDRESS_LOCAL = "an address local"
 ELEMENT_MOVE = "no move of an element"

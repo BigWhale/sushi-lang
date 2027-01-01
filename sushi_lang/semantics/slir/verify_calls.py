@@ -12,10 +12,12 @@ argument.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
-from typing import TYPE_CHECKING, Callable, Optional, TypeAlias
+from dataclasses import dataclass, field
+from typing import TYPE_CHECKING, Any, Callable, Optional, TypeAlias
 
 from sushi_lang.internals.report import Span
+from sushi_lang.semantics.borrowed_return import (
+    RECEIVER_POSITION, BorrowedReturn, borrowed_return_of, source_positions)
 from sushi_lang.semantics.conversions import CONVERSION_METHOD
 from sushi_lang.semantics.generics.name_mangling import extension_symbol
 from sushi_lang.semantics.generics.type_display import display_type
@@ -46,6 +48,7 @@ if TYPE_CHECKING:
         ExtensionMethod, ExtensionTable, FuncSig, FunctionTable)
     from sushi_lang.semantics.passes.collect.perks import PerkImplementationTable
     from sushi_lang.semantics.slir.verify import Check
+    from sushi_lang.semantics.tables import SymbolTables
 
 
 @dataclass(frozen=True, slots=True)
@@ -54,6 +57,24 @@ class DeclaredParams:
     extern declares no parameter, so the rule reads the declared prefix alone."""
     conventions: tuple[Convention, ...]
     var_arg: bool = False
+    #: The record of a `peek` return, and the name of each parameter but the receiver.
+    borrowed: Optional[BorrowedReturn] = field(default=None, compare=False)
+    names: tuple[str, ...] = field(default=(), compare=False)
+
+    @staticmethod
+    def of(decl: Any, receiver: tuple[Convention, ...] = ()) -> DeclaredParams:
+        """The parameters of the declaration or the signature `decl`, the receiver first."""
+        return DeclaredParams(
+            receiver + tuple(mode.convention for mode in declared_modes(decl.params)),
+            borrowed=borrowed_return_of(decl),
+            names=tuple(param.name for param in decl.params))
+
+    def sources(self, tables: SymbolTables) -> tuple[int, ...]:
+        """The positions in `Call.args` of the sources of a `peek` return; empty for an owned
+        answer."""
+        offset = len(self.conventions) - len(self.names)
+        return tuple(0 if at == RECEIVER_POSITION else at + offset
+                     for at in source_positions(self.borrowed, self.names, tables) or ())
 
 
 #: The declared parameters of a `Direct` callee, or None when the build declares none.
@@ -69,8 +90,7 @@ def _perk_params(perk_impls: Optional[PerkImplementationTable], symbol: str,
         return None
     method = entry.method
     receiver = () if method.is_static else (receiver_mode(method.self_mode).convention,)
-    return DeclaredParams(receiver + tuple(
-        mode.convention for mode in declared_modes(method.params)))
+    return DeclaredParams.of(method, receiver)
 
 
 def function_of(funcs: FunctionTable, symbol: str, name: str) -> Optional[FuncSig]:
@@ -109,7 +129,7 @@ def declared_params(funcs: FunctionTable, extensions: ExtensionTable,
     declared mode, and a variadic one has `var_arg`."""
     sig = function_of(funcs, callee.symbol, callee.name)
     if sig is not None:
-        return DeclaredParams(tuple(mode.convention for mode in declared_modes(sig.params)))
+        return DeclaredParams.of(sig)
     owner, dot, method = callee.name.rpartition(".")
     if dot and method == CONVERSION_METHOD:
         return _conversion_params(owner, callee.symbol)
@@ -117,8 +137,7 @@ def declared_params(funcs: FunctionTable, extensions: ExtensionTable,
         record = extension_of(extensions, callee.symbol, method)
         if record is not None:
             receiver = () if record.is_static else (receiver_mode(record.self_mode).convention,)
-            return DeclaredParams(receiver + tuple(
-                mode.convention for mode in declared_modes(record.params)))
+            return DeclaredParams.of(record, receiver)
         return _perk_params(perk_impls, callee.symbol, method)
     extern = None if externals is None else externals.by_link_name(
         callee.symbol, callee.name, callee.block)
