@@ -1,0 +1,76 @@
+# The answer of a method with a `peek` return over a value out of `Own.get()` borrows the owner of
+# the `Own`, also when the argument is a call: a move or a change of the owner while the view
+# lives is refused, and so is a change by the argument itself. Each function has one fault (#1691).
+# EXPECT_ERROR_CODES_EXACT: CE2412, CE2412, CE2412, CE2412, CE2412, CE2412
+# EXPECT_STDERR_CONTAINS: test_err_get_out_receiver_called_argument.sushi:43:13: error [CE2412]: cannot mutate 'h' while 'w' borrows from it
+# EXPECT_STDERR_CONTAINS: test_err_get_out_receiver_called_argument.sushi:50:13: error [CE2412]: cannot mutate 'h' while 'w' borrows from it
+# EXPECT_STDERR_CONTAINS: test_err_get_out_receiver_called_argument.sushi:56:5: error [CE2412]: cannot mutate 'h' while 'w' borrows from it
+# EXPECT_STDERR_CONTAINS: test_err_get_out_receiver_called_argument.sushi:62:5: error [CE2412]: cannot mutate 'h' while 'w' borrows from it
+struct Plain:
+    i32[4] cells
+
+struct Holder:
+    Own@(Plain) o
+    Own@(string[4]) words
+    string name
+
+extend Plain mid(peek self, i32 n) peek i32[]:
+    return self.cells[n..]
+
+extend string[4] tail(peek self, i32 n) peek string[]:
+    return self[n..]
+
+fn one(i32 k) i32:
+    return k + 1
+
+fn make() Holder:
+    return Holder(Own.alloc(Plain([1, 2, 3, 4])), Own.alloc(["a".concat("0"), "b".concat("1"), "c".concat("2"), "d".concat("3")]), "n".concat(""))
+
+fn eat(nom Holder h) ~:
+    println(h.name)
+
+fn swap(poke Holder h) i32:
+    h.o := Own.alloc(Plain([5, 6, 7, 8]))
+    return 1
+
+fn swap_words(poke Holder h) i32:
+    h.words := Own.alloc(["e".concat("0"), "f".concat("1"), "g".concat("2"), "h".concat("3")])
+    return 1
+
+fn moved_after_a_let() ~:
+    let Holder h = make()
+    let i32[] w = h.o.get().mid(one(0))
+    eat(nom h)
+    println(w[0])
+
+fn moved_after_a_rebind() ~:
+    let Holder h = make()
+    let i32[] w = h.o.get().cells[0..]
+    w := h.o.get().mid(one(0))
+    eat(nom h)
+    println(w[0])
+
+fn changed_after_a_let() ~:
+    let Holder h = make()
+    let string[] w = h.words.get().tail(one(0))
+    h.words := Own.alloc(["e".concat("0"), "f".concat("1"), "g".concat("2"), "h".concat("3")])
+    println(w[0])
+
+fn changed_after_a_let_of_a_field() ~:
+    let Holder h = make()
+    let i32[] w = h.o.get().mid(one(0))
+    h.o := Own.alloc(Plain([5, 6, 7, 8]))
+    println(w[0])
+
+fn changed_by_the_argument() ~:
+    let Holder h = make()
+    let i32[] w = h.o.get().mid(swap(poke h))
+    println(w[0])
+
+fn text_changed_by_the_argument() ~:
+    let Holder h = make()
+    let string[] w = h.words.get().tail(swap_words(poke h))
+    println(w[0])
+
+fn main() i32:
+    return 0

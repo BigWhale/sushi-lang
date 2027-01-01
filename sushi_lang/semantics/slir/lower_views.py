@@ -493,8 +493,9 @@ def kept_for_a_view(low: Lowering, place: p.Place, span: Span) -> p.Place:
 
 
 def ends_with_the_statement(low: Lowering, place: p.Place) -> bool:
-    """Whether `place` is inline in a temporary of the statement. An address local is no
-    storage of its place."""
+    """Whether `place` is inline in a temporary of the statement. An address local is not the
+    storage of its place, and the place of one outlives the statement: lowering makes no
+    address local over a place that answers true here (`agg.addressed`)."""
     root = p.root_of(place)
     return (isinstance(root, p.Local) and low.placement.is_temporary(root.id)
             and not low.placement.is_address(root.id) and is_inline(low, place))
