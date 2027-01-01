@@ -1,0 +1,31 @@
+# The keys own text and the walked view is a map (#1689): each key is a key of the first map.
+# EXPECT_STDOUT_EXACT: "20 true\n"
+# EXPECT_NO_LEAKS: true
+# EXPECT_NO_OVERREAD: true
+use <collections/hashmap>
+
+struct G:
+    HashMap@(string, i32) a
+    HashMap@(string, i32) b
+
+fn nth(peek G g, i32 n) peek HashMap@(string, i32):
+    if (n == 0):
+        return g.a
+    return g.b
+
+fn main() i32:
+    let HashMap@(string, i32) p = HashMap.new()
+    foreach(i in 0..20):
+        p.insert("k{i}", i)
+    let HashMap@(string, i32) q = HashMap.new()
+    q.insert("z", 9)
+    let G r = G(p, q)
+    let i32 count = 0
+    let bool first = true
+    let HashMap@(string, i32) m = nth(peek r, 0)
+    foreach(k in m.keys()):
+        count := count + 1
+        first := first and k.starts_with("k")
+        m := nth(peek r, 1)
+    println("{count} {first}")
+    return 0

@@ -8,15 +8,16 @@ fn main() -> i32 {
     let _4: u64
     let _5: bool
     let _6: i32[] view                     // v
-    let _7: i64
+    let _7: i32[] view
     let _8: i64
-    let _9: bool
-    let _10: i32                           // n
-    let _11: bool
-    let _12: i32[]
-    let _13: ~
-    let _14: i64
-    let _15: ~
+    let _9: i64
+    let _10: bool
+    let _11: i32                           // n
+    let _12: bool
+    let _13: i32[]
+    let _14: ~
+    let _15: i64
+    let _16: ~
 
   bb0:
     StorageLive(_1)
@@ -39,42 +40,46 @@ fn main() -> i32 {
     _6 = copy (_2[const 0_i64])
     StorageDead(_3)
     StorageLive(_7)
-    _7 = len(_6)
-    BeginBorrow(b1, [_2], peek spine, for _7)
+    BeginBorrow(b1, [_2], peek, for _7)
+    _7 = copy _6
     StorageLive(_8)
-    _8 = const 0_i64
+    _8 = len(_7)
+    BeginBorrow(b2, [_2], peek spine, for _8)
+    StorageLive(_9)
+    _9 = const 0_i64
     goto -> bb3
 
   bb3:
-    StorageLive(_9)
-    _9 = copy _8 < copy _7
-    switchInt(copy _9) -> [0: bb6, otherwise: bb4]
+    StorageLive(_10)
+    _10 = copy _9 < copy _8
+    switchInt(copy _10) -> [0: bb6, otherwise: bb4]
 
   bb4:
-    StorageDead(_9)
-    StorageLive(_10)
-    _10 = copy (_6[copy _8])
+    StorageDead(_10)
     StorageLive(_11)
-    _11 = user copy _10 == const 2_i32
-    switchInt(copy _11) -> [0: bb9, otherwise: bb8]
+    _11 = copy (_7[copy _9])
+    StorageLive(_12)
+    _12 = user copy _11 == const 2_i32
+    switchInt(copy _12) -> [0: bb9, otherwise: bb8]
 
   bb5:
-    _8 = copy _8 + const 1_i64
+    _9 = copy _9 + const 1_i64
     goto -> bb3
 
   bb6:
-    StorageDead(_9)
+    StorageDead(_10)
     goto -> bb7
 
   bb7:
+    StorageDead(_9)
     StorageDead(_8)
     StorageDead(_7)
-    StorageLive(_14)
-    _14 = call builtin array.len(copy _2 @guaranteed)
     StorageLive(_15)
-    _15 = call builtin println@(i64)(copy _14 @guaranteed)
+    _15 = call builtin array.len(copy _2 @guaranteed)
+    StorageLive(_16)
+    _16 = call builtin println@(i64)(copy _15 @guaranteed)
+    StorageDead(_16)
     StorageDead(_15)
-    StorageDead(_14)
     _0 = const 0_i32
     StorageDead(_6)
     Drop(_2)
@@ -82,21 +87,21 @@ fn main() -> i32 {
     return
 
   bb8:
-    StorageDead(_11)
-    StorageLive(_12)
-    _12 = [copy _10]
-    StorageLive(_13)
-    _13 = call builtin array.push(copy _2 @inout, move _12 @owned)
-    StorageDead(_13)
     StorageDead(_12)
-    StorageDead(_10)
+    StorageLive(_13)
+    _13 = [copy _11]
+    StorageLive(_14)
+    _14 = call builtin array.push(copy _2 @inout, move _13 @owned)
+    StorageDead(_14)
+    StorageDead(_13)
+    StorageDead(_11)
     goto -> bb7
 
   bb9:
-    StorageDead(_11)
+    StorageDead(_12)
     goto -> bb10
 
   bb10:
-    StorageDead(_10)
+    StorageDead(_11)
     goto -> bb5
 }

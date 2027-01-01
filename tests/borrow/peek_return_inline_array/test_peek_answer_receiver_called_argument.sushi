@@ -1,0 +1,70 @@
+# The receiver of a method with a `peek` return is read where it is when a later argument is a
+# call: the answer points into the storage of the caller (#1690).
+# EXPECT_STDOUT_EXACT: "cells 7 20\nwhole 7 g1\narg 7 g1\nargpoke 7 g1\nelement 7 y1\nrecv 7 g1\n"
+# EXPECT_NO_LEAKS
+struct G:
+    string[4] words
+    i32[4] cells
+    string name
+
+fn one(i32 a) i32:
+    return a + 1
+
+fn bump(poke i32 n) i32:
+    n := n + 1
+    return n
+
+extend string[4] tail(peek self, i32 n) peek string[]:
+    return self[n..4]
+
+extend i32[4] itail(peek self, i32 n) peek i32[]:
+    return self[n..4]
+
+extend G gtail(peek self, i32 n) peek string[]:
+    return self.words[n..4]
+
+fn ftail(peek string[4] w, i32 n) peek string[]:
+    return w[n..4]
+
+fn recv(peek G g) peek string[]:
+    return g.words.tail(one(0))
+
+fn recv_cells(peek G g) peek i32[]:
+    return g.cells.itail(one(0))
+
+fn recv_whole(peek G g) peek string[]:
+    return g.gtail(one(0))
+
+fn recv_element(peek G[] gs) peek string[]:
+    return gs[one(0)].gtail(one(0))
+
+fn arg(peek G g) peek string[]:
+    return ftail(peek g.words, one(0))
+
+fn arg_poke(peek G g) peek string[]:
+    let i32 n = 0
+    return ftail(peek g.words, bump(poke n))
+
+fn use_stack() i32:
+    let i32[64] z = [7; 64]
+    return z[3]
+
+fn make(string p) G:
+    return G([p.concat("0"), p.concat("1"), p.concat("2"), p.concat("3")], [10, 20, 30, 40], p.concat("n"))
+
+fn main() i32:
+    let G g = make("g")
+    let G[] gs = from([make("x"), make("y")])
+    let i32[] b = recv_cells(peek g)
+    println("cells {use_stack()} {b[0]}")
+    let string[] d = recv_whole(peek g)
+    println("whole {use_stack()} {d[0]}")
+    let string[] e = arg(peek g)
+    println("arg {use_stack()} {e[0]}")
+    let string[] f = arg_poke(peek g)
+    println("argpoke {use_stack()} {f[0]}")
+    let string[] c = recv_element(peek gs)
+    println("element {use_stack()} {c[0]}")
+    let string[] a = recv(peek g)
+    println("recv {use_stack()} {a[0]}")
+    return 0

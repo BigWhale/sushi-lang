@@ -1,0 +1,97 @@
+# Each base of a slice with a call in a bound is read where it is: a nested field, an element of
+# an array of structs, a row of an array of arrays, an array of `string[]`, a reference, the answer
+# of a call, a constant and a unit `var` (#1690).
+# EXPECT_STDOUT_EXACT: "nested 7 h1\nelement 7 s1\ncomputed 7 s1\ninline 7 q1\ngrid 7 b1\nlists 7 m0\nref 7 g1\npoke 7 x1\ncall 7 s1\nslice 7 g2\nconst 7 k1\nvar 7 v1\n"
+# EXPECT_NO_LEAKS
+struct G:
+    string[4] words
+    string name
+
+struct H:
+    G g
+    G[] rows
+    G[2] pair
+    string[3][2] grid
+    string[][3] lists
+
+const string[4] FIXED = ["k0", "k1", "k2", "k3"]
+
+var string[4] kept = ["v0", "v1", "v2", "v3"]
+
+fn one(i32 a) i32:
+    return a + 1
+
+fn use_stack() i32:
+    let i32[64] z = [7; 64]
+    return z[3]
+
+fn of_rows(peek H h) peek G[]:
+    return h.rows
+
+fn nested(peek H h) peek string[]:
+    return h.g.words[one(0)..3]
+
+fn element(peek H h) peek string[]:
+    return h.rows[1].words[one(0)..3]
+
+fn computed_element(peek H h) peek string[]:
+    return h.rows[one(0)].words[one(0)..3]
+
+fn inline_element(peek H h) peek string[]:
+    return h.pair[1].words[one(0)..3]
+
+fn grid(peek H h) peek string[]:
+    return h.grid[1][one(0)..3]
+
+fn lists(peek H h) peek string[][]:
+    return h.lists[one(0)..3]
+
+fn through_reference(peek G g) peek string[]:
+    let peek string[4] w = g.words
+    return w[one(0)..3]
+
+fn through_poke(poke G g) peek string[]:
+    return g.words[one(0)..3]
+
+fn through_call(peek H h) peek string[]:
+    return of_rows(peek h)[1].words[one(0)..3]
+
+fn of_slice(peek G g) peek string[]:
+    return g.words[one(0)..4][one(0)..2]
+
+fn make(string p) G:
+    return G([p.concat("0"), p.concat("1"), p.concat("2"), p.concat("3")], p.concat("n"))
+
+fn main() i32:
+    let G g = make("g")
+    let string[3][2] grid = [["a".concat("0"), "a".concat("1"), "a".concat("2")],
+                             ["b".concat("0"), "b".concat("1"), "b".concat("2")]]
+    let string[][3] lists = [from(["l".concat("0")]), from(["m".concat("0")]),
+                             from(["n".concat("0")])]
+    let H h = H(make("h"), from([make("r"), make("s")]), [make("p"), make("q")], nom grid, nom lists)
+    let string[] f = nested(peek h)
+    println("nested {use_stack()} {f[0]}")
+    let string[] i = element(peek h)
+    println("element {use_stack()} {i[0]}")
+    let string[] j = computed_element(peek h)
+    println("computed {use_stack()} {j[0]}")
+    let string[] k = inline_element(peek h)
+    println("inline {use_stack()} {k[0]}")
+    let string[] l = grid(peek h)
+    println("grid {use_stack()} {l[0]}")
+    let string[][] m = lists(peek h)
+    println("lists {use_stack()} {m[0][0]}")
+    let string[] p = through_reference(peek g)
+    println("ref {use_stack()} {p[0]}")
+    let G x = make("x")
+    let string[] w = through_poke(poke x)
+    println("poke {use_stack()} {w[0]}")
+    let string[] r = through_call(peek h)
+    println("call {use_stack()} {r[0]}")
+    let string[] v = of_slice(peek g)
+    println("slice {use_stack()} {v[0]}")
+    let string[] s = FIXED[one(0)..3]
+    println("const {use_stack()} {s[0]}")
+    let string[] t = kept[one(0)..3]
+    println("var {use_stack()} {t[0]}")
+    return 0

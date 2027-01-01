@@ -114,7 +114,9 @@ def held_receiver(low: Lowering, value: e.ShirExpr, operand: p.Operand, conventi
     receiver is in a region from its position on, so the check of a view sees a change of its
     owner by the argument (CE2412): a built-in method reads a value receiver at the end
     (`settled`), and a receiver by address is an address local of the statement. A bare local
-    or `var` that the call writes keeps its address, and an address local is a region already."""
+    or `var` that the call writes keeps its address, and an address local is a region already.
+    A receiver in a temporary of the statement is read there: no argument can name the
+    temporary, and a view in one has its region (`ends_with_the_statement`)."""
     if not isinstance(operand, p.Copy) or not any_calls(low, later):
         return operand
     if not convention.by_address:
@@ -123,16 +125,27 @@ def held_receiver(low: Lowering, value: e.ShirExpr, operand: p.Operand, conventi
     root = p.root_of(operand.place)
     if isinstance(root, p.Local) and low.placement.is_address(root.id):
         return operand
+    if views.ends_with_the_statement(low, operand.place):
+        return operand
     if convention is Convention.INOUT and isinstance(value, (e.LocalRef, e.StorageRef)):
         return operand
-    mode = BorrowMode.POKE if convention is Convention.INOUT else BorrowMode.PEEK
+    return p.Copy(addressed(low, value, operand.place,
+                            BorrowMode.POKE if convention is Convention.INOUT
+                            else BorrowMode.PEEK))
+
+
+def addressed(low: Lowering, value: e.ShirExpr, place: p.Place, mode: BorrowMode) -> p.Place:
+    """An address local of the statement over `place`, the place of `value`, which is in no
+    temporary of the statement (`views.ends_with_the_statement`): a reader after a
+    later call reads the storage where it is, and the region lets the check of a view see a
+    change of its owner by that call (CE2412)."""
     ident = low.new_local(low.type_of(value), None, None, False)
-    low.placement.temporary(ident, False)
-    owners = list(dict.fromkeys((operand.place, *views.owners_of(low, operand.place))))
+    low.placement.temporary_address(ident)
+    owners = list(dict.fromkeys((place, *views.owners_of(low, place))))
     low.emit([st.StorageLive(ident, value.loc),
               *low.placement.begin_region(ident, owners, value.loc, mode),
-              st.Assign(p.Local(ident), r.Ref(operand.place, mode), value.loc)])
-    return p.Copy(p.Local(ident))
+              st.Assign(p.Local(ident), r.Ref(place, mode), value.loc)])
+    return p.Local(ident)
 
 
 def read_beside_a_writer(low: Lowering, value: e.ShirExpr, operand: p.Operand) -> p.Operand:

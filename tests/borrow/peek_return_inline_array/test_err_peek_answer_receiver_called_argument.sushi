@@ -1,0 +1,67 @@
+# The answer of a method with a `peek` return over the answer of another call with a `peek` return
+# borrows the owner behind both, also when the argument is a call. Each function has one fault
+# (#1690).
+# EXPECT_ERROR_CODES_EXACT: CE2412, CE2412, CE2412, CE2412
+# EXPECT_STDERR_CONTAINS: test_err_peek_answer_receiver_called_argument.sushi:45:13: error [CE2412]: cannot mutate 'g' while 'w' borrows from it
+# EXPECT_STDERR_CONTAINS: test_err_peek_answer_receiver_called_argument.sushi:52:13: error [CE2412]: cannot mutate 'g' while 'w' borrows from it
+# EXPECT_STDERR_CONTAINS: test_err_peek_answer_receiver_called_argument.sushi:58:5: error [CE2412]: cannot mutate 'g' while 'w' borrows from it
+# EXPECT_STDERR_CONTAINS: test_err_peek_answer_receiver_called_argument.sushi:63:40: error [CE2412]: cannot mutate 'g' while 'g.all()' borrows from it
+struct G:
+    i32[4] cells
+    string[4] words
+    string name
+
+extend i32[4] tail(peek self, i32 n) peek i32[]:
+    return self[n..]
+
+extend string[4] text_tail(peek self, i32 n) peek string[]:
+    return self[n..]
+
+fn cells(peek G g) peek i32[4]:
+    return g.cells
+
+fn words(peek G g) peek string[4]:
+    return g.words
+
+extend G all(peek self) peek string[4]:
+    return self.words
+
+fn one(i32 k) i32:
+    return k + 1
+
+fn make() G:
+    return G([1, 2, 3, 4], ["a".concat("0"), "b".concat("1"), "c".concat("2"), "d".concat("3")], "n".concat(""))
+
+fn eat(nom G g) ~:
+    println(g.name)
+
+fn edit(poke G g) i32:
+    g.words[1] := "new".concat("er")
+    return 1
+
+fn moved_after_a_let() ~:
+    let G g = make()
+    let string[] w = words(peek g).text_tail(one(0))
+    eat(nom g)
+    println(w[0])
+
+fn moved_after_a_rebind() ~:
+    let G g = make()
+    let i32[] w = g.cells[0..]
+    w := cells(peek g).tail(one(0))
+    eat(nom g)
+    println(w[0])
+
+fn changed_after_a_let() ~:
+    let G g = make()
+    let string[] w = words(peek g).text_tail(one(0))
+    g.words[1] := "new".concat("er")
+    println(w[0])
+
+fn changed_by_the_argument() ~:
+    let G g = make()
+    let string[] w = g.all().text_tail(edit(poke g))
+    println(w[0])
+
+fn main() i32:
+    return 0

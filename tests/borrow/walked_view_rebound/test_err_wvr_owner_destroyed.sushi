@@ -1,0 +1,10 @@
+# A `destroy` of the owner of the walked view in the body is an error (#1689). The next round
+# destroys it again, which is an error of its own.
+# EXPECT_ERROR_CODES_EXACT: CE2412, CE2406
+fn main() i32:
+    let i32[] c = from([1, 2])
+    let i32[] z = c[0..]
+    foreach(x in z.iter()):
+        c.destroy()
+        println(x)
+    return 0

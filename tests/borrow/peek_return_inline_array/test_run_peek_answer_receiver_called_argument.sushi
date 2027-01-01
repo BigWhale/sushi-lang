@@ -1,0 +1,99 @@
+# The receiver of a method with a `peek` return is the answer of a call with a `peek` return, and
+# its argument is a call: the answer is a view of a copy that lives as long as the view (#1690).
+# Each line calls `stack()` between the write and the read of the view.
+# EXPECT_STDOUT_EXACT: "7 2\n7 6\n7 g1\n7 2\n7 11\n7 12\n7 6\n7 7\n1 g1\n2 g1\n7 1\n7 2\nn\n"
+# EXPECT_NO_LEAKS
+# EXPECT_NO_OVERREAD
+struct Plain:
+    i32[4] cells
+
+struct Rows:
+    Plain[] rows
+
+struct G:
+    Plain p
+    i32[4] cells
+    string[4] words
+    i32[] flat
+    string name
+
+extend Plain mid(peek self, i32 n) peek i32[]:
+    return self.cells[n..]
+
+extend i32[4] tail(peek self, i32 n) peek i32[]:
+    return self[n..]
+
+extend string[4] text_tail(peek self, i32 n) peek string[]:
+    return self[n..]
+
+extend Rows at(peek self, i32 i) peek Plain:
+    return self.rows[i]
+
+fn plain(peek G g) peek Plain:
+    return g.p
+
+fn cells(peek G g) peek i32[4]:
+    return g.cells
+
+fn words(peek G g) peek string[4]:
+    return g.words
+
+fn one(i32 k) i32:
+    return k + 1
+
+fn stack() i32:
+    let i64[128] z = [7 as i64; 128]
+    return z[3] as i32
+
+fn make() G:
+    return G(Plain([1, 2, 3, 4]), [5, 6, 7, 8], ["g".concat("0"), "g".concat("1"), "g".concat("2"), "g".concat("3")], from([1, 2, 3]), "n".concat(""))
+
+fn eat(nom G g) ~:
+    println(g.name)
+
+fn of_each_receiver(peek G g) ~:
+    let i32[] a = plain(peek g).mid(one(0))
+    println("{stack()} {a[0]}")
+    let i32[] b = cells(peek g).tail(one(0))
+    println("{stack()} {b[0]}")
+    let string[] c = words(peek g).text_tail(one(0))
+    println("{stack()} {c[0]}")
+    let i32[] d = plain(peek g).cells.tail(one(0))
+    println("{stack()} {d[0]}")
+
+fn of_a_method() ~:
+    let Rows r = Rows(from([Plain([1, 2, 3, 4]), Plain([10, 11, 12, 13])]))
+    let i32[] w = r.at(1).mid(one(0))
+    println("{stack()} {w[0]}")
+    w := r.at(one(0)).mid(one(1))
+    println("{stack()} {w[0]}")
+
+fn in_a_loop(peek G g) ~:
+    foreach(i in 0..2):
+        let i32[] v = cells(peek g).tail(one(i))
+        println("{stack()} {v[0]}")
+
+fn in_a_walk(peek G g) ~:
+    let string[] w = g.words[0..]
+    let i32[] v = g.flat[0..2]
+    foreach(x in v.iter()):
+        w := words(peek g).text_tail(one(0))
+        println("{x} {w[0]}")
+
+# The argument reads the value that the view had before the rebind.
+fn of_an_argument_that_reads_the_view() ~:
+    let Rows r = Rows(from([Plain([0, 1, 2, 4])]))
+    let i32[] w = r.rows[0].cells[0..]
+    foreach(_ in 0..2):
+        w := r.at(0).mid(one(w[0]))
+        println("{stack()} {w[0]}")
+
+fn main() i32:
+    let G g = make()
+    of_each_receiver(peek g)
+    of_a_method()
+    in_a_loop(peek g)
+    in_a_walk(peek g)
+    of_an_argument_that_reads_the_view()
+    eat(nom g)
+    return 0

@@ -1,0 +1,71 @@
+# A bound that changes the fixed array of its slice is refused, for each base: a local, a `poke`
+# parameter, a field, a reference and a unit `var`. So is a change of the owner while the slice is
+# live (#1690).
+# EXPECT_ERROR_CODES_EXACT: CE2412 CE2412 CE2412 CE2412 CE2412 CE2412 CE2412 CE2412 CE2412 CE2412
+# EXPECT_STDERR_CONTAINS: is read here, by `w[...]`, after the change
+# EXPECT_STDERR_CONTAINS: is read here, by `g.words[...]`, after the change
+# EXPECT_STDERR_CONTAINS: 'v' borrows from 'g' here
+struct G:
+    string[4] words
+    string name
+
+var string[4] kept = ["v0", "v1", "v2", "v3"]
+
+fn one(i32 a) i32:
+    return a + 1
+
+fn edit(poke string[4] w) i32:
+    w[1] := "new".concat("er")
+    return 1
+
+fn edit_g(poke G g) i32:
+    g.words[1] := "new".concat("er")
+    return 1
+
+fn edit_var() i32:
+    kept[1] := "new".concat("er")
+    return 1
+
+fn show(string[] v) ~:
+    println(v[0])
+
+fn local() ~:
+    let string[4] w = ["a".concat("1"), "b".concat("2"), "c".concat("3"), "d".concat("4")]
+    let string[] v = w[edit(poke w)..3]
+    show(v)
+
+fn local_end() ~:
+    let string[4] w = ["a".concat("1"), "b".concat("2"), "c".concat("3"), "d".concat("4")]
+    show(w[0..=edit(poke w)])
+
+fn param(poke string[4] w) ~:
+    show(w[edit(poke w)..3])
+
+fn field(poke G g) ~:
+    show(g.words[edit_g(poke g)..3])
+
+fn field_itself(poke G g) ~:
+    show(g.words[edit(poke g.words)..3])
+
+fn reference(poke G g) ~:
+    let poke string[4] w = g.words
+    show(w[edit(poke w)..3])
+
+fn peeked() ~:
+    let string[4] w = ["a".concat("1"), "b".concat("2"), "c".concat("3"), "d".concat("4")]
+    let peek string[4] x = w
+    show(x[edit(poke w)..3])
+
+fn of_var() ~:
+    show(kept[edit_var()..3])
+
+fn of_var_poke() ~:
+    show(kept[edit(poke kept)..3])
+
+fn after(poke G g) ~:
+    let string[] v = g.words[one(0)..3]
+    edit_g(poke g)
+    show(v)
+
+fn main() i32:
+    return 0

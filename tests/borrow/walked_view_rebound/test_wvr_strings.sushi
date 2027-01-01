@@ -1,0 +1,22 @@
+# The walked view has elements that own text: the loop reads each descriptor from the first
+# view (#1689).
+# EXPECT_STDOUT_EXACT: "alpha alpha \nbeta beta \ngamma gamma \n0\nalpha alpha \nbeta beta \ngamma gamma \nalpha alpha \n"
+# EXPECT_NO_LEAKS: true
+# EXPECT_NO_OVERREAD: true
+fn main() i32:
+    let string[] a = from(["alpha ".repeat(2), "beta ".repeat(2), "gamma ".repeat(2)])
+    let string[] v = a[0..]
+    foreach(s in v.iter()):
+        v := v[1..]
+        println(s)
+    println(v.len())
+    let string[] p = a[0..]
+    foreach(peek s in p.iter()):
+        println(s)
+        p := p[1..]
+    let string[] b = a[0..]
+    foreach(s in b.iter()):
+        b := b[3..]
+        println(s)
+        break
+    return 0

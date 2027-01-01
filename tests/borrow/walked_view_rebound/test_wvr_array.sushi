@@ -1,0 +1,30 @@
+# A `foreach` reads the walked view one time, at the loop entry (#1689). A rebind of the view
+# in the body is legal, and the loop walks the first view to its end. The view has the new
+# value after the loop.
+# EXPECT_STDOUT_EXACT: "1\n2\n3\n4\n5\n6\n0\n1\n2\n3\n1\n1\n2\n3\n9 8\n"
+# EXPECT_NO_LEAKS: true
+# EXPECT_NO_OVERREAD: true
+fn main() i32:
+    let i32[] a = from([1, 2, 3, 4, 5, 6])
+    let i32[] v = a[0..]
+    foreach(x in v.iter()):
+        v := v[1..]
+        println(x)
+    println(v.len())
+    let i32[] p = a[0..3]
+    foreach(peek i32 x in p.iter()):
+        println(x)
+        p := p[1..]
+    let i32[] b = a[0..3]
+    foreach(x in b.iter()):
+        b := b[3..]
+        println(x)
+        break
+    let i32[] other = from([7, 9, 8])
+    let i32[] w = other[0..]
+    foreach(x in a[0..3].iter()):
+        if (x == 1):
+            w := w[1..]
+        println(x)
+    println("{w[0]} {w[1]}")
+    return 0

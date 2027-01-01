@@ -6,9 +6,10 @@ the convention of its typecheck row. `clone`, and `expect`, `realise` and `err` 
 (`lower_arrays.string_get`). `div_floor` and `rem_floor` of an integer have the checks
 of `/` and `%` before the call (`lower_division.py`). A get-out whose answer owns
 (`answers_view`) answers a view of its receiver, and a call with a `peek` return whose
-answer owns answers a view of its source arguments (`lower_views.py`). Each arm is a free function that takes the `Lowering`
-of `lower.py` first; the tables of `lower.py` name them. This module reads `lower.py` for
-its types only.
+answer owns answers a view of its source arguments (`lower_views.py`). At the root of a slice and
+at the receiver of a call with a `peek` return, a plain answer of the two is such a view too
+(`viewed_answer`). Each arm is a free function that takes the `Lowering` of `lower.py` first;
+the tables of `lower.py` name them. This module reads `lower.py` for its types only.
 """
 from __future__ import annotations
 
@@ -94,8 +95,7 @@ def call(low: Lowering, node: e.Call) -> Value:
     if isinstance(resolved.callee, Builtin) and divides(resolved.callee):
         division.check_division(low, value.args[0][0], value.args[1][0], low.type_of(node),
                                 node.loc)
-    if (isinstance(resolved.callee, Builtin) and answers_view(resolved.callee.method)
-            and low.owns(low.type_of(node))):
+    if _views_its_receiver(resolved) and low.owns(low.type_of(node)):
         return views.view_of(low, value, value.args[0][0])
     sources = low.typeck.sources_of(node.shir_id)
     if (sources is not None and low.owns(low.type_of(node))
@@ -118,13 +118,23 @@ def call(low: Lowering, node: e.Call) -> Value:
 def viewed_answer(low: Lowering, node: e.ShirExpr) -> Value:
     """The value of `node`, which a view can hold an address of: the root of a slice, or the
     receiver of a call with a `peek` return. The answer of a call with a `peek` return is a view
-    of its sources there, also when its type owns nothing. Any other read of a plain answer is a
-    copy."""
+    of its sources there, and the answer of a get-out a view of its receiver, also when its type
+    owns nothing. Any other read of a plain answer is a copy."""
     value = low.value(node)
+    if not isinstance(node, e.Call) or not isinstance(value, CallValue):
+        return value
     sources = low.typeck.sources_of(node.shir_id)
-    if isinstance(node, e.Call) and isinstance(value, CallValue) and sources is not None:
+    if sources is not None:
         return _view_of_its_sources(low, node, value, sources)
+    if _views_its_receiver(low.typeck.callee_of(node.shir_id)):
+        return views.view_of(low, value, value.args[0][0])
     return value
+
+
+def _views_its_receiver(resolved: Optional[ResolvedCall]) -> bool:
+    """Whether the callee is a built-in get-out, whose answer is a view of its receiver."""
+    return (resolved is not None and isinstance(resolved.callee, Builtin)
+            and answers_view(resolved.callee.method))
 
 
 def _kept_sources(low: Lowering, node: e.Call, callee: Callee,
