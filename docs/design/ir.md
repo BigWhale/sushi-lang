@@ -3375,7 +3375,9 @@ local that holds a lent iterator. No statement ends a region: the region is open
 later read of `view` can come. A `spine` region (printed `peek spine`) reads the length of
 its loans only: the length local of a direct walk. A change of a part under its loans, which
 moves no storage, does not reach it, and neither does a built-in that writes its receiver in
-place (#956).
+place (#956). The length of a fixed array is a constant, so the walk of one has its `spine` region
+on the counter: a write of the whole array, a move and a drop of its owner reach it, and a write
+of one element does not (#1710). A constant and a temporary have no such region.
 
 **The loans.** A loan is a FIELD PLACE: the owner, and each step of the loan row that names
 a field of a struct or a slot of an enum variant (`lower_views.loan_places`). A step that

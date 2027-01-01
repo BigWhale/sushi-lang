@@ -404,7 +404,9 @@ def reference_place(low: Lowering, expr: e.ShirExpr, *, new_value: bool = False)
     one, the pointee of an `Own` (`o.get()`, `Deref(Field(place, 0))`), the slot of a map
     (`m.get_or_insert(k, v)`, the `Deref` of the address that the call answers), or a part of
     a constant, read in its home (`Lowering.constant_place`, ir.md 8.9). With `new_value`,
-    any other root goes into a temporary of the statement: the container of a direct walk."""
+    any other root goes into a temporary of the statement: the container of a direct walk. The
+    answer of a call with a `peek` return is a view of its sources there, also when it owns
+    nothing (`lower_calls.viewed_answer`)."""
     walked = walk_place(expr, Step.MEMBER | Step.INDEX | Step.CALL,
                         crosses_call=lambda call: _is_place_step(low, call))
     root = walked.node
@@ -415,7 +417,8 @@ def reference_place(low: Lowering, expr: e.ShirExpr, *, new_value: bool = False)
         place = low.constant_place(root, held=True)
     elif new_value and isinstance(root, ShirNode):
         held = cast(e.ShirExpr, root)
-        place = p.Local(low.temporary(low.value(held), low.type_of(held), held.loc))
+        place = p.Local(low.temporary(
+            calls.viewed_answer(low, held), low.type_of(held), held.loc))
     elif isinstance(root, e.Try):
         place = _payload_place(low, root)
     else:

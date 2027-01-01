@@ -99,6 +99,15 @@ def test_a_write_behind_a_descriptor_under_a_view_of_a_struct_is_no_fault():
     assert _under_a_view_of_a_struct(p.Index(p.Field(_local(1), 2), zero)) == 0
 
 
+def test_a_whole_write_reaches_a_spine_region_and_a_write_of_an_element_does_not():
+    zero = p.Const(k.Int(0, I64))
+    spine = st.BeginBorrow(BorrowId(0), (_local(1),), BorrowMode.PEEK, LocalId(2), SPAN,
+                           spine=True)
+    for changed, faults in ((_local(1), 1), (p.Index(_local(1), zero), 0)):
+        assert len(_check(_live(1), _live(2), spine, _set(2, r.Use(zero)), _plain(changed),
+                          _read(READS[0]), types=[BLANK, ArrayType(I32, 4), I64, BLANK])) == faults
+
+
 def test_a_change_after_the_last_read_is_no_fault():
     assert _check(_live(1), _text(1), *_viewed(_local(1), _local(1)), _read(READS[0]),
                   _poke(_local(1))) == []

@@ -370,17 +370,24 @@ def _counted(low: Lowering, stmt: s.Loop, source: s.Items, range_: e.Range) -> N
         (None, ((source.binder, item(at)),)),), item_type=range_item_type(low, range_))
 
 
+def counter_of(low: Lowering, span: Span) -> LocalId:
+    """The counter of a counted loop, at 0."""
+    return low.temporary(r.Use(i64(0)), BuiltinType.I64, span)
+
+
 def counted_walk(low: Lowering, stmt: s.Loop, count: p.Operand,
                  binds: Callable[[p.Operand], tuple[Binds, ...]],
-                 item_type: Optional[Type] = None) -> None:
-    """The counter `k` at 0, a header that compares it with `count`, the body, which writes
+                 item_type: Optional[Type] = None,
+                 counter: Optional[LocalId] = None) -> None:
+    """The counter `k` at 0 (`counter`, when the caller made it), a header that compares it with `count`, the body, which writes
     the binders of `binds` at `k`, a step block that adds one to `k`, and the exit block.
     The count and `k` are i64, the width of an index and a length (docs/adr/0001). A range
     gives its `item_type`: `binds` gets a copy of `k` at the item type that steps with it
     and wraps, because an item of the range is in the range of its type. An i64 range
     reads `k` itself."""
     span = stmt.loc
-    counter = low.temporary(r.Use(i64(0)), BuiltinType.I64, span)
+    if counter is None:
+        counter = counter_of(low, span)
     at = counter
     if item_type is not None and item_type != BuiltinType.I64:
         at = low.temporary(r.Use(integer(0, item_type)), item_type, span)

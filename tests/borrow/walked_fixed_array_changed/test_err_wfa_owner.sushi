@@ -1,0 +1,34 @@
+# A move or a `destroy` of the owner of a walked fixed array reaches the next round (#1710).
+# EXPECT_ERROR_CODES_EXACT: CE2412, CE2412, CE2412
+# EXPECT_STDERR_CONTAINS: "test_err_wfa_owner.sushi:24:9: error [CE2412]"
+# EXPECT_STDERR_CONTAINS: "test_err_wfa_owner.sushi:28:9: error [CE2412]"
+# EXPECT_STDERR_CONTAINS: "test_err_wfa_owner.sushi:32:30: error [CE2412]"
+struct Holder:
+    i32[4] o
+    i32[4] p
+    string name
+
+struct Outer:
+    Holder holder
+
+fn make() Holder:
+    return Holder([1, 2, 3, 4], [5, 5, 5, 5], "h{1}")
+
+fn take(nom Holder h) i32:
+    return h.o[0]
+
+fn main() i32:
+    let Holder h = make()
+    foreach(x in h.o.iter()):
+        println("{x}")
+        h := make()
+    let Own@(Holder) k = Own.alloc(make())
+    foreach(x in k.get().o.iter()):
+        println(x)
+        k.destroy()
+        k := Own.alloc(make())
+    let Holder m = make()
+    foreach(x in m.o.iter()):
+        println(x + take(nom m))
+        m := make()
+    return 0

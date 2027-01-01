@@ -215,7 +215,7 @@ class _ViewCheck:
         begins = [self.begins[each] for each in sorted(at.path.regions(view))]
         spine = all(begin.spine for begin in begins)
         if spine:
-            found = [] if _keeps_the_storage(at.node) else _freed_or_moved(found)
+            found = [] if _keeps_the_storage(at.node) else self.reaches_a_length(found, at)
         hit = _first_hit(found, begins, at.path, spine, partial(self.makes_old, view))
         if hit is None or not _first_of_its_owner(self.seen, view, hit[0]):
             return None
@@ -224,6 +224,18 @@ class _ViewCheck:
             reads = tuple(sorted([at.node.span, *(read for read in reads
                                                   if read != at.node.span)], key=_key))
         return Fault(CHANGED_WHILE_VIEWED, hit[0], view, hit[1].span, reads)
+
+    def reaches_a_length(self, found: list[Touch], at: _Moment) -> list[Touch]:
+        """The changes of `found` that can reach a `spine` region: a change that frees or moves,
+        and a write of a whole place by the statement itself. An address in a part of a local names
+        its place with no steps (`through`), so the place of a whole write has the type of what
+        the statement writes."""
+        written = st.written_place(at.node) if isinstance(at.node, (st.Assign, st.Call)) else None
+        whole = [] if written is None else [
+            place for place in (written, *through(written, at.path.addresses))
+            if self.copies.same_type(place, written)]
+        return [change for change in found
+                if change.frees or change.is_move or change.place in whole]
 
     def makes_old(self, view: LocalId, change: Touch, reached: list[p.Place]) -> bool:
         """Whether `view` reads a copy of `change.place` (`borrowck/copies.py`), so that it does

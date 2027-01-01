@@ -225,19 +225,6 @@ KNOWN_CELLS: tuple[Known, ...] = (
     Known(1708, FALSE_REFUSAL, "CE2412", {
         "binding": ("iterator_let",), "change": VIEW_CHANGES, "position": _ROUNDS}),
 
-    # A walk of an inline fixed array has no loan, so a write of the whole array is accepted. An
-    # item that owns has a loan, so there the fault is in the next round only.
-    Known(1710, UNSOUND, OTHER_OUTPUT, {
-        "storage": ("fixed", *_INLINE), "producer": ("place",), "binding": ("walked_place",),
-        "iterator": ("iter",), "element": ("i32",), "change": ("rebind_owner",), "position": _ROUNDS}),
-    Known(1710, UNSOUND, OTHER_OUTPUT, {
-        "storage": ("fixed", *_INLINE), "producer": ("place",), "binding": ("walked_place",),
-        "iterator": ("iter",), "element": ("string", "struct"), "change": ("rebind_owner",), "position": ("loop",)}),
-    # The walk of an answer out of an `Own` has no loan also. It reads a copy.
-    Known(1710, MISSED_REFUSAL, NO_ERROR, {
-        "storage": ("own_inline",), "producer": _ANSWERS, "binding": ("walked_place",),
-        "element": ("i32",), "change": ("rebind_owner",), "position": _ROUNDS}),
-
     # A view of the answer of a `peek` call over a plain fixed array reads a copy, and does not
     # show a later write of an element. A slice out of an `Own` of such an array is the same form:
     # `get` is the call.
