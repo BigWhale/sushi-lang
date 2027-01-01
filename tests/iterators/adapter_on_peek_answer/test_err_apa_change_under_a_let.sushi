@@ -1,0 +1,16 @@
+# A `let` of the iterator of the answer of a `peek` return borrows the argument to its last walk.
+# EXPECT_ERROR_CODES_EXACT: CE2412
+# EXPECT_STDERR_CONTAINS: ":13:5: error [CE2412]"
+
+use <collections/iter>
+
+fn both(peek string[2] r) peek string[2]:
+    return r
+
+fn main() i32:
+    let string[2] f = ["eve".concat(""), "fay".concat("")]
+    let Iterator@(peek string) it = both(peek f).iter()
+    f[0] := "zed".concat("")
+    foreach(x in it):
+        println(x)
+    return 0

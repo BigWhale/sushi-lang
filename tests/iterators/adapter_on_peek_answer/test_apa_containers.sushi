@@ -1,0 +1,41 @@
+# The answer of a `peek` return is a `List`, a `HashMap`, a fixed array, or the payload of a `??`.
+# EXPECT_STDOUT_EXACT: "0 ann\n1 bob\n0 ann\n0 bob\n0 eve\n1 fay\n0 bob\n"
+# EXPECT_NO_LEAKS: true
+
+use <collections/hashmap>
+
+fn same(peek List@(string) l) peek List@(string):
+    return l
+
+fn map(peek HashMap@(string, string) m) peek HashMap@(string, string):
+    return m
+
+fn both(peek string[2] r) peek string[2]:
+    return r
+
+fn rest(peek string[] r) peek string[] | StdError:
+    return Result.Ok(r[1..])
+
+fn run() ~ | StdError:
+    let List@(string) l = List.new()
+    l.push("ann".concat(""))
+    l.push("bob".concat(""))
+    foreach(x in same(peek l).iter().enumerate()):
+        println("{x.0} {x.1}")
+    let HashMap@(string, string) m = HashMap.new()
+    m.insert("ann".concat(""), "bob".concat(""))
+    foreach(x in map(peek m).keys().enumerate()):
+        println("{x.0} {x.1}")
+    foreach(x in map(peek m).values().enumerate()):
+        println("{x.0} {x.1}")
+    let string[2] f = ["eve".concat(""), "fay".concat("")]
+    foreach(x in both(peek f).iter().enumerate()):
+        println("{x.0} {x.1}")
+    let string[] a = from(["ann".concat(""), "bob".concat("")])
+    foreach(x in rest(peek a)??.iter().enumerate()):
+        println("{x.0} {x.1}")
+    return Result.Ok(~)
+
+fn main() i32:
+    run().expect("run")
+    return 0

@@ -265,19 +265,6 @@ KNOWN_CELLS: tuple[Known, ...] = (
         "storage": ("inline_field",), "binding": ("view_field",), "element": ("i32",),
         "change": ("rebind_owner",), "position": _ROUNDS}),
 
-    # An adapter on the iterator of the answer of a `peek` call is refused. An answer that is a
-    # plain fixed array is a copy, and is not refused.
-    Known(1715, FALSE_REFUSAL, "CE2411", {
-        "producer": ("peek_return_of_slice", "slice_of_peek_return"),
-        "binding": ("walked_place",), "iterator": ("filter", "enumerate")}),
-    Known(1715, FALSE_REFUSAL, "CE2411", {
-        "storage": tuple(name for name in STORAGES if name not in _INLINE),
-        "producer": ("peek_return",), "binding": ("walked_place",),
-        "iterator": ("filter", "enumerate")}),
-    Known(1715, FALSE_REFUSAL, "CE2411", {
-        "storage": _INLINE, "producer": ("peek_return",), "binding": ("walked_place",),
-        "iterator": ("filter", "enumerate"), "element": ("string", "struct")}),
-
     # A rebind of a view that `enumerate` walks is refused when the elements own.
     Known(1716, FALSE_REFUSAL, "CE2412", {
         "binding": ("walked_view",), "iterator": ("enumerate",), "element": ("string", "struct"),

@@ -1,0 +1,12 @@
+# An adapter on the iterator of the answer of a `peek` return walks the argument: nothing moves.
+# EXPECT_STDOUT_EXACT: "2\n3\n"
+# EXPECT_NO_LEAKS: true
+
+fn rest(peek i32[] r) peek i32[]:
+    return r[1..]
+
+fn main() i32:
+    let i32[] a = from([1, 2, 3])
+    foreach(x in rest(peek a).iter().filter(nom |i32 n| n > 0)):
+        println(x)
+    return 0

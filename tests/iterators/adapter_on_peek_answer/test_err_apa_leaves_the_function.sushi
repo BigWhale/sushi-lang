@@ -1,0 +1,17 @@
+# An owned return cannot hand out the iterator of the answer of a `peek` return: it is lent.
+# EXPECT_ERROR_CODES_EXACT: CE2411
+# EXPECT_STDERR_CONTAINS: "this iterator borrows 'a'"
+
+use <collections/iter>
+
+fn rest(peek string[] r) peek string[]:
+    return r[1..]
+
+fn made(peek string[] a) Iterator@(peek string):
+    return rest(peek a).iter()
+
+fn main() i32:
+    let string[] a = from(["ann".concat(""), "bob".concat("")])
+    foreach(x in made(peek a)):
+        println(x)
+    return 0

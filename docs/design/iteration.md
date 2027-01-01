@@ -385,7 +385,9 @@ writable alternative.
 makes a LENT iterator: its state is a stack slot of the function (an `entry_alloca`, no
 `malloc`), because a lent iterator stays in its function, and its `drop_fn` is
 null. A lent iterator that leaves through a `peek` return or goes to a lent parameter of a
-user function moves its state to the heap (below). A producer over a TEMPORARY (`from([1, 2]).iter()`, `make_map().keys()`) makes an
+user function moves its state to the heap (below). The answer of a call with a `peek` return that
+owns (`rest(peek a).iter()`) is a view of its sources, so its iterator is lent too, and borrows the
+owners of the sources. A producer over a TEMPORARY (`from([1, 2]).iter()`, `make_map().keys()`) makes an
 OWNED iterator: the iterator takes the temporary, and its state holds the cursor and the
 container on the heap. A range and `Iterator.new` are owned too. The `drop_fn` of an owned
 state destroys the container or the value it holds, and then frees the state. A `drop_fn`

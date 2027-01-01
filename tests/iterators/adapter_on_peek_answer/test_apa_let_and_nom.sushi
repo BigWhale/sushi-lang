@@ -1,0 +1,29 @@
+# The iterator of the answer of a `peek` return is lent, so a `let` holds it and a `nom` parameter takes it.
+# EXPECT_STDOUT_EXACT: "bob\ncid\neve\nfay\nbob\ncid\nfay\n"
+# EXPECT_NO_LEAKS: true
+
+use <collections/iter>
+
+fn rest(peek string[] r) peek string[]:
+    return r[1..]
+
+fn both(peek string[2] r) peek string[2]:
+    return r
+
+fn walk(nom Iterator@(peek string) it) ~:
+    foreach(x in it):
+        println(x)
+    return ~
+
+fn main() i32:
+    let string[] a = from(["ann".concat(""), "bob".concat(""), "cid".concat("")])
+    let string[2] f = ["eve".concat(""), "fay".concat("")]
+    let Iterator@(peek string) it = rest(peek a).iter()
+    let Iterator@(peek string) jt = both(peek f).iter()
+    foreach(x in it):
+        println(x)
+    foreach(x in jt):
+        println(x)
+    walk(nom rest(peek a).iter())
+    walk(nom both(peek f).iter().filter(nom |string s| s.starts_with("f")))
+    return 0
