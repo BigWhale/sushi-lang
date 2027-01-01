@@ -7,9 +7,10 @@ Usage:
     uv run python tests/borrow_sweep.py --list                   the names, no compilation
 
 It is not a part of `tests/run_tests.py` and not a pytest test. It compiles through
-`./sushic` and writes to a temporary directory only. Exit 0: no finding. Exit 1: a finding,
-or a program that is not valid Sushi (a fault of the generator). The parts are in
-`tests/borrow_sweep/`; `docs/agents/testing.md` states the rules.
+`./sushic` and writes its programs to a temporary directory; it builds the leak interposer in
+`tests/leakcheck/bin/`, which git ignores. Exit 0: no finding. Exit 1: a finding, or a program
+that is not valid Sushi (a fault of the generator). The parts are in `tests/borrow_sweep/`;
+`docs/agents/testing.md` states the rules.
 """
 from __future__ import annotations
 
@@ -22,8 +23,12 @@ from pathlib import Path
 
 from borrow_sweep.axes import AXES
 from borrow_sweep.cells import cell_named, cells
-from borrow_sweep.run import Bench, described, summary
+from borrow_sweep.run import Bench, Result, described, summary
 from run_tests import build_leakcheck, leakcheck_lib_path
+
+# The summary file is written again after this number of cells, so that a run that is stopped
+# leaves the findings that it has.
+SUMMARY_INTERVAL = 50
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 
@@ -91,17 +96,25 @@ def main() -> int:
             return 1 if result.verdict.red else 0
 
         start = time.monotonic()
-        results = []
-        for result in bench.results(selected, args.jobs):
-            results.append(result)
-            if result.verdict.red:
-                print(f"[{result.verdict.kind}] {result.cell.name}  {result.verdict.detail}",
-                      flush=True)
-        text = summary(results, whole=not only)
-    print(text, end="")
+        results: list[Result] = []
+
+        def written_summary() -> str:
+            text = summary(results, whole=not only, planned=len(selected))
+            if args.summary is not None:
+                args.summary.write_text(text, encoding="utf-8")
+            return text
+
+        try:
+            for result in bench.results(selected, args.jobs):
+                results.append(result)
+                if result.verdict.red:
+                    print(f"[{result.verdict.kind}] {result.cell.name}  {result.verdict.detail}",
+                          flush=True)
+                if len(results) % SUMMARY_INTERVAL == 0:
+                    written_summary()
+        finally:
+            print(written_summary(), end="")
     print(f"{time.monotonic() - start:.0f} s with {args.jobs} jobs")
-    if args.summary is not None:
-        args.summary.write_text(text, encoding="utf-8")
     return 1 if any(result.verdict.red for result in results) else 0
 
 

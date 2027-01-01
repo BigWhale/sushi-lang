@@ -2,7 +2,7 @@
 
 In a piece, `$r` is the name of the owner, `$E` is the element type, and `$T` is the type of
 the owner. An owner holds the elements 1, 2, 3, 4, and 5, 6, 7, 8 in its second place when it
-has one. A write puts 9 in the element 1, and a rebind puts 11, 12, 13, 14.
+has one. A write puts 9 in the element at `WRITTEN`, and a rebind puts 11, 12, 13, 14.
 """
 from __future__ import annotations
 
@@ -22,18 +22,26 @@ ELEMENTS: dict[str, Element] = {
     "i32": Element("i32", True, "", (
         "fn mk(i32 n) $E:\n    return n\n\n"
         "fn copy($E x) $E:\n    return x\n\n"
-        "fn show($E x) ~:\n    println(\"{x}\")\n")),
+        "fn show($E x) ~:\n    println(\"{x}\")\n\n"
+        "fn show_at(i32 k, $E x) ~:\n    println(\"{k} {x}\")\n")),
     "string": Element("string", False, "", (
         "fn mk(i32 n) $E:\n    return \"s{n}\"\n\n"
         "fn copy($E x) $E:\n    return x.clone()\n\n"
-        "fn show($E x) ~:\n    println(\"{x}\")\n")),
+        "fn show($E x) ~:\n    println(\"{x}\")\n\n"
+        "fn show_at(i32 k, $E x) ~:\n    println(\"{k} {x}\")\n")),
     "struct": Element("Row", False, "struct Row:\n    string name\n    i32 n\n", (
         "fn mk(i32 n) $E:\n    return Row(\"r{n}\", n)\n\n"
         "fn copy($E x) $E:\n    return x.clone()\n\n"
-        "fn show($E x) ~:\n    println(\"{x.name} {x.n}\")\n")),
+        "fn show($E x) ~:\n    println(\"{x.name} {x.n}\")\n\n"
+        "fn show_at(i32 k, $E x) ~:\n    println(\"{k} {x.name} {x.n}\")\n")),
     # The element of a string. Only the storages of a string have it.
     "char": Element("string", False, "", ""),
 }
+
+# The index of the element that the change `write` writes. Each first view holds it, and no walk
+# reads it in its first round: a round before the write cannot show the write.
+WRITTEN = 2
+WRITTEN_VALUE = "9"        # the end of each line that shows the written element
 
 SEQUENCE = "sequence"      # a view with elements and slices
 TEXT = "text"              # a view of a string
@@ -61,7 +69,7 @@ class Storage:
 def _direct(place: str, value: str, *, push: bool, destroy: bool,
             move: bool = True) -> dict[str, tuple[str, ...]]:
     changes: dict[str, tuple[str, ...]] = {
-        "write": (f"{place}[1] := mk(9)",),
+        "write": (f"{place}[{WRITTEN}] := mk(9)",),
         "rebind_owner": (f"{place} := {value}",),
     }
     if push:
@@ -102,7 +110,7 @@ STORAGES: dict[str, Storage] = {
         second_place="$r.p"),
     "own": Storage(
         SEQUENCE, "Own@($E[])", "$r.get()", "$E[]", f"Own.alloc({_OWN_ARRAY})",
-        {"write": ("let poke $E[] q = $r.get()", "q[1] := mk(9)"),
+        {"write": ("let poke $E[] q = $r.get()", f"q[{WRITTEN}] := mk(9)"),
          "push": ("let poke $E[] q = $r.get()", "q.push(mk(9))"),
          "rebind_owner": (f"$r := Own.alloc({_NEW_ARRAY})",),
          "move": ("println(eat(nom $r))",),
@@ -110,7 +118,7 @@ STORAGES: dict[str, Storage] = {
     "own_inline": Storage(
         SEQUENCE, "Holder", "$r.o.get().cells", "$E[4]",
         f"Holder(Own.alloc(Cells({_OWN_CELLS})), Own.alloc(Cells({with_k(_CELLS, 5)})), \"h{{1}}\")",
-        {"write": ("let poke Cells q = $r.o.get()", "q.cells[1] := mk(9)"),
+        {"write": ("let poke Cells q = $r.o.get()", f"q.cells[{WRITTEN}] := mk(9)"),
          "rebind_owner": (f"$r.o := Own.alloc(Cells({_NEW_CELLS}))",),
          "move": ("println(eat(nom $r))",),
          "destroy": ("$r.o.destroy()",)},
@@ -120,7 +128,7 @@ STORAGES: dict[str, Storage] = {
     "map_value": Storage(
         SEQUENCE, "HashMap@(i32, $E[])", "$r.get(1).or_err(nom Gone.Nothing)??", "$E[]",
         "filled(1)",
-        {"write": ("match $r.get(1):", "    Maybe.Some(poke q) -> q[1] := mk(9)",
+        {"write": ("match $r.get(1):", f"    Maybe.Some(poke q) -> q[{WRITTEN}] := mk(9)",
                    "    Maybe.None -> ~"),
          "push": (f"$r.insert(1, {_NEW_ARRAY})",),
          "rebind_owner": ("$r := filled(11)",),
@@ -152,7 +160,7 @@ STORAGES: dict[str, Storage] = {
         functions="fn text(i32 k) string:\n    return \"t{k}u{k + 1}v{k + 2}\"\n"),
     "map": Storage(
         TABLE, "Holder", "$r.o", "HashMap@(i32, $E)", "Holder(filled(1), filled(5), \"h{1}\")",
-        {"write": ("$r.o.insert(1, mk(9))",),
+        {"write": (f"$r.o.insert({WRITTEN}, mk(9))",),
          "push": ("$r.o.insert(9, mk(9))",),
          "rebind_owner": ("$r.o := filled(11)",),
          "move": ("println(eat(nom $r))",),
@@ -215,10 +223,13 @@ ITERATORS: dict[str, Walk] = {
     "entries": Walk(".entries()", TABLE),
 }
 
-CHANGES = ("none", "rebind_view", "write", "push", "rebind_owner", "move", "destroy")
+# The changes of the view local. `reslice_view` takes its new value out of the view itself.
+VIEW_CHANGES = ("rebind_view", "reslice_view")
+CHANGES = ("none", *VIEW_CHANGES, "write", "push", "rebind_owner", "move", "destroy")
 # A straight binding: before the read, after it, before it in an `if`, and in a loop after the
 # read, so that the next round reads the view. In a walk the read is the one of the item:
-# `exit` is the change after the last read of a round that leaves the loop.
+# `exit` is the change after the last read of a round that leaves the loop. A move or a `destroy`
+# before the read of a walk leaves the loop after the read, because a second one is an error.
 POSITIONS = ("before", "after", "arm", "loop", "exit")
 
 AXES: dict[str, tuple[str, ...]] = {

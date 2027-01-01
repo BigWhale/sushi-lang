@@ -6,6 +6,7 @@ import shutil
 import signal
 import subprocess
 import sys
+import traceback
 from collections import Counter
 from collections.abc import Iterable, Iterator
 from concurrent.futures import ThreadPoolExecutor
@@ -17,6 +18,7 @@ from .programs import Programs, programs
 from .verdict import (
     KNOWN,
     KNOWN_CELLS,
+    GENERATOR_FAULT,
     REFUSED,
     VERDICTS,
     Compiled,
@@ -57,7 +59,8 @@ class Bench:
                                   env={**os.environ, "NO_COLOR": "1"})
         except subprocess.TimeoutExpired:
             return Compiled(-1, "the compiler did not end")
-        return Compiled(done.returncode, done.stderr)
+        return Compiled(done.returncode, done.stderr,
+                        has_binary=done.returncode not in (0, 1) or binary.is_file())
 
     def run(self, binary: Path) -> Ran:
         preload = "DYLD_INSERT_LIBRARIES" if sys.platform == "darwin" else "LD_PRELOAD"
@@ -81,6 +84,15 @@ class Bench:
         return Outcome(compiled, self.run(binary) if compiled.accepted else None)
 
     def result(self, number: int, cell: Cell, *, always_twin: bool = False) -> Result:
+        """The outcome of a cell. An exception is a verdict of the cell: it stops no other one."""
+        try:
+            return self.measured(number, cell, always_twin)
+        except Exception as fault:
+            nothing = Outcome(Compiled(-1, "".join(traceback.format_exception(fault))))
+            return Result(cell, Programs("", ""), nothing, None,
+                          Verdict(GENERATOR_FAULT, f"{type(fault).__name__}: {fault}"))
+
+    def measured(self, number: int, cell: Cell, always_twin: bool) -> Result:
         """The twin is compiled for an accepted program only: a refusal needs no truth."""
         written = programs(cell)
         place = self.directory / f"cell_{number}"
@@ -93,7 +105,7 @@ class Bench:
         finally:
             shutil.rmtree(place, ignore_errors=True)
         return Result(cell, written, view, twin,
-                      with_known(cell, judge(cell, view, twin)))
+                      with_known(cell, judge(cell, view, twin, written.changed)))
 
     def results(self, cells: Iterable[Cell], jobs: int) -> Iterator[Result]:
         """In the order of the cells. The first cell runs alone: it builds the stdlib."""
@@ -126,14 +138,21 @@ def described(result: Result) -> str:
     ])
 
 
-def unused_known(results: list[Result], known: tuple[Known, ...] = KNOWN_CELLS) -> list[int]:
-    """The issues of the list that no cell of the run shows."""
-    seen = {result.verdict.issue for result in results}
-    return sorted({entry.issue for entry in known} - seen)
+def unused_known(results: list[Result], known: tuple[Known, ...] = KNOWN_CELLS) -> list[Known]:
+    """The entries of the list that have a cell in the run, and that no cell shows."""
+    unused = []
+    for entry in known:
+        covered = [result.verdict for result in results if entry.covers(result.cell)]
+        if covered and entry.found() not in covered:
+            unused.append(entry)
+    return unused
 
 
-def summary(results: list[Result], *, whole: bool) -> str:
-    """The counts, the red cells in full, and the names of the refused and the known cells."""
+def summary(results: list[Result], *, whole: bool, planned: int | None = None) -> str:
+    """The counts, the red cells in full, and the names of the refused and the known cells.
+
+    `planned` is the number of cells that the run selected: a run that stopped says so.
+    """
     counts = Counter(result.verdict.kind for result in results)
     lines = [described(result) for result in results if result.verdict.red]
     lines += ["Known cells (each has an open issue):"] if counts[KNOWN] else []
@@ -146,9 +165,15 @@ def summary(results: list[Result], *, whole: bool) -> str:
     lines += ["Red cells:"] if red else []
     lines += [f"  {result.cell.name}  {result.verdict.kind}: {result.verdict.detail}"
               for result in red]
-    if whole:
-        lines += [f"No cell shows #{issue}. If its fix is merged, remove its entry from "
-                  f"KNOWN_CELLS." for issue in unused_known(results)]
+    complete = planned is None or len(results) == planned
+    if whole and complete:
+        lines += [f"No cell shows #{entry.issue} ({entry.kind}: {entry.detail}) in the cells "
+                  f"{entry.cells}. If its fix is merged, remove this entry from KNOWN_CELLS."
+                  for entry in unused_known(results)]
+    issues = Counter(result.verdict.issue for result in results if result.verdict.kind == KNOWN)
+    lines += [f"#{issue}: {count} known cells" for issue, count in sorted(issues.items())]
+    if not complete:
+        lines.append(f"NOT COMPLETE: {len(results)} of {planned} cells")
     lines.append(f"{len(results)} cells: "
                  + ", ".join(f"{counts[kind]} {kind}" for kind in VERDICTS))
     return "\n".join(lines) + "\n"

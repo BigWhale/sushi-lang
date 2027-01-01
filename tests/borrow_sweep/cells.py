@@ -13,6 +13,7 @@ from .axes import (
     STORAGES,
     TABLE,
     TEXT,
+    VIEW_CHANGES,
     WALKS,
 )
 
@@ -55,6 +56,9 @@ def _view_is_fixed(storage: str, producer: str) -> bool:
     return STORAGES[storage].view == "$E[4]" and not PRODUCERS[producer].sliced
 
 
+# A second one of these changes is a fault with no view.
+ONE_TIME = ("move", "destroy")
+
 _ADAPTERS = ("filter", "enumerate")
 _MAIN_PRODUCERS = ("place", "slice", "peek_return")
 _OTHER_HOMES = ("parameter", "unit_variable")
@@ -91,19 +95,21 @@ RULES: tuple[Rule, ...] = (
     Rule("a lambda cannot take an owning struct (CE2094)", ("iterator", "element"),
          lambda i, e: i == "filter" and e == "struct"),
     Rule("the storage does not permit the change", ("storage", "change"),
-         lambda s, c: c not in ("none", "rebind_view") and c not in STORAGES[s].changes),
+         lambda s, c: c not in ("none", *VIEW_CHANGES) and c not in STORAGES[s].changes),
     Rule("a move of a plain value is a copy", ("storage", "element", "change"),
          lambda s, e, c: s == "fixed" and ELEMENTS[e].plain and c == "move"),
     Rule("there is no view local to rebind", ("binding", "change"),
-         lambda b, c: b in ("walked_place", "argument") and c == "rebind_view"),
+         lambda b, c: b in ("walked_place", "argument") and c in VIEW_CHANGES),
     Rule("an exit is an exit of a walk", ("binding", "position"),
          lambda b, p: p == "exit" and b not in WALKS),
     Rule("an argument is read one time, by its call", ("binding", "position"),
          lambda b, p: b == "argument" and p not in ("before", "after")),
     Rule("a second move or destroy in a loop is a fault with no view",
          ("binding", "change", "position"),
-         lambda b, c, p: c in ("move", "destroy") and (
-             p == "loop" or (b in WALKS and p in ("before", "arm")))),
+         lambda b, c, p: c in ONE_TIME and (p == "loop" or (b in WALKS and p == "arm"))),
+    Rule("a slice of the view has another type than the view", ("storage", "producer", "change"),
+         lambda s, p, c: c == "reslice_view"
+         and (_view_is_fixed(s, p) or _shape(s) == TABLE)),
     Rule("a peek return needs a parameter that owns (CE2438)", ("storage", "producer", "element"),
          lambda s, p, e: s == "fixed" and PRODUCERS[p].call != "" and ELEMENTS[e].plain),
     Rule("a let or an argument of a plain fixed array is a copy, not a view",
@@ -114,7 +120,7 @@ RULES: tuple[Rule, ...] = (
          ("producer", "binding"), lambda p, b: p == "place" and b == "rebind"),
     Rule("an element, a wrapper and a view of a struct are not rebindable (S9)",
          ("binding", "change"),
-         lambda b, c: b in ("element", "wrapper", "view_field") and c == "rebind_view"),
+         lambda b, c: b in ("element", "wrapper", "view_field") and c in VIEW_CHANGES),
     Rule("the owner has no second view of this type", ("storage", "producer", "binding", "change"),
          lambda s, p, b, c: (b == "rebind" or c == "rebind_view")
          and _view_is_fixed(s, p) and not STORAGES[s].second_place),
@@ -139,7 +145,7 @@ RULES: tuple[Rule, ...] = (
     _thinned("an adapter: a storage of each kind", ("storage", "iterator"),
              lambda s, i: i in _ADAPTERS and s not in ("array", "inline_field", "own_inline")),
     _thinned("an adapter: fewer changes", ("iterator", "change"),
-             lambda i, c: i in _ADAPTERS and c not in ("none", "rebind_view", "write")),
+             lambda i, c: i in _ADAPTERS and c not in ("none", *VIEW_CHANGES, "write")),
     _thinned("an adapter: fewer positions", ("iterator", "position"),
              lambda i, at: i in _ADAPTERS and at not in ("before", "loop")),
     _thinned("a struct is an owning element, as a string is: three bindings",
@@ -151,6 +157,10 @@ RULES: tuple[Rule, ...] = (
              lambda e, c: e == "struct" and c not in ("none", "rebind_view", "write")),
     _thinned("a struct is an owning element, as a string is: two positions",
              ("element", "position"), lambda e, at: e == "struct" and at not in ("before", "loop")),
+    _thinned("a slice of the view itself: two producers", ("producer", "change"),
+             lambda p, c: c == "reslice_view" and p not in ("slice", "peek_return_of_slice")),
+    _thinned("a slice of the view itself: two positions", ("change", "position"),
+             lambda c, at: c == "reslice_view" and at not in ("before", "loop")),
     _thinned("a freed buffer of plain elements is a freed buffer of strings",
              ("storage", "element", "change"),
              lambda s, e, c: ELEMENTS[e].plain and c in ("push", "move", "destroy")
@@ -224,19 +234,23 @@ def cell_named(name: str) -> Cell:
 _BY_POKE = ("own", "own_inline", "map_value")
 
 
+def _reads_a_copied_item(cell: Cell) -> bool:
+    """The walk reads its view at the start of the round, leaves after the change, and shows an
+    item that is a copy: no read of the view follows the change."""
+    return (cell.walks and cell.change in ONE_TIME and cell.binding != "peek_item"
+            and (ELEMENTS[cell.element].plain or cell.iterator == "keys"))
+
+
 def must_be_legal(cell: Cell) -> bool:
     """Is a borrow error on this cell a false refusal?"""
     if cell.binding == "peek_item" and cell.position == "exit" and cell.storage in _BY_POKE \
             and cell.change in ("write", "push"):
         return False
-    if cell.change == "none" or cell.position in ("after", "exit"):
+    if cell.change == "none" or cell.position in ("after", "exit") or _reads_a_copied_item(cell):
         return True
     plain = ELEMENTS[cell.element].plain
-    if cell.change == "rebind_view":
-        # A slice out of an `Own` of plain values reads a hidden copy in the frame, and the
-        # rebind in a loop writes that copy again.
-        again = cell.walks or cell.position == "loop"
-        return not (cell.storage == "own_inline" and plain and again)
+    if cell.change in VIEW_CHANGES:
+        return True
     if cell.change == "write":
         # A map has no plain write: `insert` can move the entries.
         direct = cell.storage not in (*_BY_POKE, "map")
@@ -250,7 +264,9 @@ def must_be_refused(cell: Cell) -> bool:
     The run can be clean for such a program, for example when the view reads a hidden copy, so
     the output alone does not find it.
     """
-    if cell.position in ("after", "exit") or cell.change in ("none", "rebind_view"):
+    if cell.change in ("none", *VIEW_CHANGES):
+        return False
+    if cell.position in ("after", "exit") or _reads_a_copied_item(cell):
         return False
     if cell.change == "write":
         # A direct walk reads the length of its container only. The item of the round is dead at
@@ -258,3 +274,12 @@ def must_be_refused(cell: Cell) -> bool:
         next_round = cell.binding == "walked_place" and cell.position == "loop"
         return not ELEMENTS[cell.element].plain and not next_round
     return True
+
+
+def shows_the_write(cell: Cell) -> bool:
+    """Does a read of the view follow the write of an element, so that it shows the value?
+
+    The walk of a map has no such read: its twin walks copies that no `insert` writes.
+    """
+    return (cell.change == "write" and cell.position not in ("after", "exit")
+            and not (cell.walks and STORAGES[cell.storage].shape == TABLE))
