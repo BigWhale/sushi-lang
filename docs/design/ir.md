@@ -4616,6 +4616,27 @@ The verifier checks:
   its storage. The answer of a
   step of a walk has no region: the region of each binder names the iterator. The rule is
   CE0158 (`a loan of each view`, `VIEW_LOAN`)
+- the owners of a region cover the view: a second opinion on the owner list that the lowering
+  writes. A forward dataflow (`borrowck/provenance.py`) computes the PROVENANCE of each value:
+  the storage places that an address in it can point into. It reads what each statement does,
+  and no owner list. Where a value and a region of the view meet (the write in an open region,
+  or the `BeginBorrow` after the write), the region names each place of the provenance, a
+  place that holds it, or reaches it through an address local or the regions of a view that it
+  names. A constant needs no loan, and a temporary needs none while it lives: a `Drop` of one
+  that a later statement reads through a view breaks the rule too. A `spine` region names the
+  container of its length, or the map that its cursor steps. A disagreement is
+  a fault of the lowering or of the dataflow, never of the program: CE0158 (`COVERED_VIEW`).
+  The origin of an address is a `Ref`, a `Slice`, a shallow copy of a value that owns, and the
+  `address_of` and `cursor_next` rows. A copy, a slice, a part and an aggregate keep the
+  provenance, and a join of two paths takes the union. Of a callee the dataflow reads facts of
+  the callee only: the sources of a `peek` return (`borrowed_return.source_positions`, from the
+  declaration), and the rows of `method_effects.py` (`VIEW_ANSWERS`, `gives_an_address`). A
+  built-in family, a built-in method or an intrinsic that can give an address and has no row
+  is CE0158, never an empty provenance
+- no frame address in the return slot: at each `return`, the provenance of `_0` holds no local
+  of the function, no inline storage of a parameter that comes by value, and nothing that a
+  `nom` parameter owns. What an iterator parameter walks reads as storage of the caller. CE0158
+  (`FRAME_ADDRESS`)
 - an address local (8.2): ONE `Ref` writes it on each path, and a `Ref` writes a local,
   never a part of one. It is never the place of a `DropIfSet` as a
   whole and never `Move`d, at its root or at a part; the write of an owning part drops the
@@ -4662,7 +4683,7 @@ the verifier: no function comes from a body with the origin `TemplateCheck` (9.1
 stage refuses such a body with the internal error CE0000 (`lower_function`,
 `semantics/slir/lower.py`).
 
-**The modules.** The verifier is seven modules of `semantics/slir/`. `verify.py` holds the
+**The modules.** The verifier is eight modules of `semantics/slir/`. `verify.py` holds the
 entry (`SlirVerifier.verify`, `verify_function`) and the structure check, statement by
 statement. `verify_calls.py` holds the checks of a call: the conventions of a `Direct`
 callee (`declared_params`), the conventions of a container static (`argument_conventions`),
@@ -4682,10 +4703,11 @@ use. Where a region ends, and a change of an owner in a region, are the check of
 before the dataflow of the moves and the drops, which does not read a view local.
 It also refuses a read of a view through a slice or a reference of a local whose storage ended
 on a path (rule `no use of a local outside its storage`, `borrowck/storage.py`, #1685).
-`verify_loans.py` holds the rule `a loan of each view`, right after it. `verify_values.py` holds the checks of a function value and of an iterator
+`verify_loans.py` holds the rule `a loan of each view`, right after it. `verify_provenance.py`
+holds the two rules that read the provenance, after it. `verify_values.py` holds the checks of a function value and of an iterator
 value: the conventions of an `Indirect` call, the capture places, the parts of an
 `AggClosure` and of an `AggIterator`, and the stack-state iterator. `verify_rules.py` holds
-the names of the rules, which the six others share. The
+the names of the rules, which the seven others share. The
 SLIR stage gives the verifier each
 function that the lowering finished, on every compile, before the function meets the next
 stage. A failed rule is the internal error CE0158, at the span of the statement, with the

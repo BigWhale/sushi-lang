@@ -387,6 +387,8 @@ class Lowering:
     # The view local that lowering rebinds now: the storage that its new value reads lives in
     # the block of the local.
     rebound: Optional[LocalId] = None
+    # Whether lowering is in the iterable of a `foreach` that walks an iterator value.
+    iterable: bool = False
     # The nodes whose temporary a view can hold an address of (`lower_calls.viewed_answer`).
     viewed: set[ShirId] = field(default_factory=set)
     found_flags: set[ShirLocalId] = field(default_factory=set)
@@ -715,7 +717,7 @@ class Lowering:
                 if isinstance(part, p.Move) and isinstance(part.place, p.Local)
                 for owner in self.owners_of_a_lent(part.place.id)))
         return list(dict.fromkeys(owner for part in value.parts if isinstance(part, p.Copy)
-                                  for owner in views.owners_of(self, part.place)))
+                                  for owner in views.owners_of_items(self, part.place)))
 
     def taken_owners(self, place: p.Place) -> list[p.Place]:
         """The owners that a value moved out of `place` keeps: the owners of the open regions

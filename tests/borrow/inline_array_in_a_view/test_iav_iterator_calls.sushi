@@ -1,0 +1,57 @@
+# A function takes a lent iterator over the array of a view local and answers an item or an
+# iterator, and a method answers a lent iterator over an array of its receiver, a view local.
+# EXPECT_STDOUT_EXACT: "a1\na2\na1\na2\nc1\nc2\na1\n1\n2\n3\n2\n3\n1\n"
+# EXPECT_NO_LEAKS: true
+# EXPECT_NO_OVERREAD: true
+use <collections/iter>
+struct Cell:
+    string[2] o
+
+struct G:
+    string[2] o
+    i32[3] n
+    Cell[2] c
+
+fn first(nom Iterator@(peek string) it, string other) peek string:
+    foreach(w in it):
+        return w
+    return other
+
+fn cell(nom Iterator@(peek Cell) it, Cell other) peek Cell:
+    foreach(w in it):
+        return w
+    return other
+
+fn skip_one(nom Iterator@(peek string) it) peek Iterator@(peek string):
+    return it.skip(1)
+
+extend G walk(peek self) peek Iterator@(i32):
+    return self.n.iter()
+
+fn main() i32:
+    let G g = G(["a{1}", "a{2}"], [1, 2, 3], [Cell(["c{1}", "c{2}"]), Cell(["d{1}", "d{2}"])])
+    let string[2] v = g.o
+    let string s = first(nom v.iter(), "-")
+    println(s)
+    let string z = first(nom g.o.iter().skip(1), "-")
+    println(z)
+    println(first(nom v.iter(), "-"))
+    foreach(x in skip_one(nom v.iter())):
+        println(x)
+    let Cell[2] cs = g.c
+    let Cell k = cell(nom cs.iter(), cs[1])
+    println(k.o[0..][0])
+    println(k.o[1])
+    let G h = g
+    println(h.o[0])
+    let G[] gs = from([h])
+    foreach(q in gs.iter()):
+        foreach(x in q.walk()):
+            println(x)
+        foreach(x in q.walk().skip(1)):
+            println(x)
+        let Iterator@(i32) it = q.walk()
+        match it.next():
+            Maybe.Some(n) -> println(n)
+            Maybe.None -> println("none")
+    return 0

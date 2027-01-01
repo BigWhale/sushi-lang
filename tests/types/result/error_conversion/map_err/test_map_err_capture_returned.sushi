@@ -1,0 +1,30 @@
+# A `map_err` whose lambda captures a value, under a `??`: the answer points into no part of the
+# lambda.
+# EXPECT_STDOUT_EXACT: "StdError.Error 4\n7\n"
+# EXPECT_NO_LEAKS: true
+error AppError:
+    Bad(string)
+    Low(i32)
+
+fn parse(string s) i32 | StdError:
+    if (s.len() == 0):
+        return Result.Err(StdError.Error)
+    return Result.Ok(7)
+
+fn wrap(string s, i32 line) i32 | AppError:
+    let string t = s.trim()
+    let i32 v = parse(t).map_err(|nom StdError e| AppError.Bad("{e} {line}"))??
+    return Result.Ok(v)
+
+fn show(string s, i32 line) ~:
+    match wrap(s, line):
+        Result.Ok(n) -> println(n)
+        Result.Err(e) ->
+            match e:
+                AppError.Bad(text) -> println(text)
+                AppError.Low(n) -> println("low {n}")
+
+fn main() i32:
+    show("  ", 4)
+    show(" x ", 5)
+    return 0

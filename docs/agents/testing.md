@@ -1,4 +1,4 @@
-# Testing: the runner, its gates and the docs sweep
+# Testing: the runner, its gates, the docs sweep and the borrow sweep
 
 This file holds the details of the test runner: the flags, the gates that run as runner
 steps, the fixture rules and the docs sweep. The core rules (one runner, a flag selects,
@@ -208,3 +208,35 @@ picks one. Outcomes: pass (exit 0 or 1), expected-error, skip, fail (drift).
   hatch is `# docs-sweep: skip (reason)` / `# docs-sweep: error CExxxx` in the file's
   LEADING comment block.
 - Output and cache both go to a temp dir (`--cache-dir`), so the tree stays clean.
+
+## The borrow sweep
+
+`uv run python tests/borrow_sweep.py` writes and runs a fixed product of borrow programs
+(#1707): storage of the owner, producer of the view, binding form, iterator, element type,
+change, position. It tests what no author wrote down. It is not a fixture run and not a pytest
+test: it compiles through `./sushic` and writes its programs to a temporary directory. It builds
+the leak interposer in `tests/leakcheck/bin/`, which git ignores. A workflow
+(`weekly-borrow-sweep.yml`) runs it each week and on a manual start; a pull request does not.
+
+- **When to start it by hand**: after a change to `sushi_lang/semantics/slir/borrowck/`, to the
+  loans of the `borrow` pass or to the lowering of a view or of a walk. `--only AXIS=VALUE`
+  (more than one is legal) keeps a part, `--cell <name>` prints one cell with its twin and the
+  two outputs, `--list` prints the names, `--sushic <path>` selects another compiler, and
+  `--full` adds the cells that the product leaves to another cell.
+- **The oracle.** Each program has a twin in which each view is a clone. An accepted program
+  must end clean in the guard mode with the output of its twin. Findings: `unsound`, `missed
+  refusal` (no error for a change of storage that the view reads later), `internal error` and
+  `false refusal`: an error on a cell that must be legal (`must_be_legal` in
+  `tests/borrow_sweep/cells.py`), an error with a code that is not one of the change
+  (`REFUSAL_CODES` in `tests/borrow_sweep/verdict.py`), or an error that is not on a line of the
+  change. A `generator fault` is a program that is not valid Sushi, a twin that does not show a
+  write that the view shows, or an exception in the sweep: correct the generator. Each one gives
+  exit 1.
+- **A finding becomes an issue and then a small fixture under `tests/borrow/`.** The sweep finds
+  fixtures; it does not replace them.
+- **`KNOWN_CELLS`** (`tests/borrow_sweep/verdict.py`) names the cells of an open issue, which
+  are not red. An entry names one verdict with its whole detail (the codes, and the name of a
+  broken verifier rule), so another fault in the same cells stays red. Remove the entry when the
+  fix is merged; a whole run names each entry that no cell shows.
+- **`--summary <file>`** writes the summary again after each 50 cells. A run that was stopped
+  leaves a summary that says `NOT COMPLETE`.

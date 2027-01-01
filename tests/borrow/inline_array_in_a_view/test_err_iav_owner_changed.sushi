@@ -1,0 +1,40 @@
+# A change of the owner while a slice, a walk or the answer of a method over the array of a
+# view local is read later.
+# EXPECT_ERROR_CODES_EXACT: CE2412, CE2412, CE2412, CE2412
+# EXPECT_STDERR_CONTAINS: "test_err_iav_owner_changed.sushi:22:5"
+# EXPECT_STDERR_CONTAINS: "test_err_iav_owner_changed.sushi:27:9"
+# EXPECT_STDERR_CONTAINS: "test_err_iav_owner_changed.sushi:33:9"
+# EXPECT_STDERR_CONTAINS: "test_err_iav_owner_changed.sushi:38:5"
+struct G:
+    string[2] o
+
+extend G part(peek self) peek string[]:
+    return self.o[0..1]
+
+fn fresh() G:
+    return G(["z{1}", "z{2}"])
+
+fn main() i32:
+    let G g = G(["a{1}", "a{2}"])
+    let string[2] v = g.o
+    let string[] s = v[0..1]
+    println(s[0])
+    g := fresh()
+    println(s[0])
+    let G h = fresh()
+    let string[2] w = h.o
+    foreach(x in w.iter().filter(nom |string t| t.len() > 0)):
+        h.o := ["y{1}", "y{2}"]
+        println(x)
+    let List@(G) list = List.new()
+    list.push(fresh())
+    foreach(each in list.iter()):
+        let string[] t = each.part()
+        list.push(fresh())
+        println(t[0])
+    let G k = fresh()
+    let string[2] y = k.o
+    let string[] z = y[1..]
+    k := fresh()
+    println(z[0])
+    return 0

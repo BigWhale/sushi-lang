@@ -452,6 +452,12 @@ fn main() i32:
     return 0
 ```
 
+A walk through an adapter (`v.iter().filter(f)`, `v.iter().enumerate()`) has the same rule
+(#1712). The state of a lent iterator holds a copy of the descriptor of a `T[]`, but the address
+of a fixed array `T[N]`, so for that one the loop copies the view first. An iterator that a `let`
+holds reads the view itself: a rebind of `v` before its last read is
+[CE2412](../error-catalog.md#ce2412).
+
 The loan of the walk is on the owners of the view: a change, a move or a `destroy` of `a` in
 the body is [CE2412](../error-catalog.md#ce2412), also after a rebind of `v`. Go (`range`
 copies the slice header), Rust (`iter()` of a `&[T]` borrows the data and not the variable) and

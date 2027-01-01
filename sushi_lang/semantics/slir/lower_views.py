@@ -18,7 +18,8 @@ from typing import TYPE_CHECKING, Literal, Optional, Sequence, TypeAlias, cast
 
 from sushi_lang.internals import errors as er
 from sushi_lang.internals.report import Span
-from sushi_lang.semantics.borrowed_return import RECEIVER_POSITION, call_sources
+from sushi_lang.semantics.borrowed_return import (
+    RECEIVER_POSITION, call_sources, points_into, viewed_item)
 from sushi_lang.semantics.method_effects import (
     OWN_FAMILY, address_row, answers_view, receiver_convention)
 from sushi_lang.semantics.ownership import Ownership
@@ -42,7 +43,8 @@ from sushi_lang.semantics.slir.ids import LocalId
 from sushi_lang.semantics.slir.place_types import is_inline, type_of_place
 from sushi_lang.semantics.slir.function import STAGE
 from sushi_lang.semantics.slir.lower_values import CallValue, Value, ViewValue
-from sushi_lang.semantics.typesys import EnumType, PointerType, ReferenceType, StructType, Type
+from sushi_lang.semantics.typesys import (
+    ArrayType, EnumType, PointerType, ReferenceType, StructType, Type)
 
 if TYPE_CHECKING:
     from sushi_lang.semantics.slir.lower import Lowering
@@ -85,14 +87,17 @@ def rebind_view(low: Lowering, stmt: s.Assign, target: e.LocalRef) -> None:
     """`v := <view>` of a view local, to a view of a part of its owners (docs/design/slices.md,
     S9): a write of the local in the region that its `let` began. The old value owns
     nothing, so nothing drops. The new value has a region of its own, over the owners of
-    the places that it reads: the old region is over the old value."""
+    the places that it reads: the old region is over the old value. The answer of a call
+    comes with its owners, and a view local there holds what the answer points into."""
     ident = low.local_of(target.local, target.loc)
     outer, low.rebound = low.rebound, ident
     try:
         written, held = _view_of(low, stmt.value)
     finally:
         low.rebound = outer
-    owners = list(dict.fromkeys(owner for place in held for owner in owners_of(low, place)))
+    answered = isinstance(stmt.value, (e.Call, e.Try))
+    owners = list(dict.fromkeys(owner for place in held for owner in (
+        (place,) if answered else owners_of(low, place))))
     low.write(p.Local(ident), written, stmt.loc)
     low.emit(low.placement.begin_region(ident, owners, stmt.loc))
 
@@ -524,24 +529,30 @@ def view_of_answer(low: Lowering, call: e.Call, value: CallValue, sources: tuple
     """The answer of a call of a function with a `peek` return (ir.md 8.9). The call takes the
     iterator at a `nom Iterator@(T)` parameter, and the answer can be an item of it, which is
     in the storage of the owners of the iterator (the row of `borrow`)."""
+    item = viewed_item(low.type_of(call))
     taken = low.typeck.lent_positions_of(call.shir_id)
-    view = view_of_sources(low, value, tuple(at for at in sources if at not in taken), method)
-    owners = [place for owner in low.answers.ownership.taken_owners_of(call.shir_id) or ()
-              for place in owners_of(low, _owner(low, owner, call.loc))]
+    view = view_of_sources(low, value, tuple(at for at in sources if at not in taken), method,
+                           item)
+    walked = [_owner(low, owner, call.loc)
+              for owner in low.answers.ownership.taken_owners_of(call.shir_id) or ()]
+    owners = [owner for place in walked for owner in owners_of(
+        low, place, by_address=points_into(item, type_of_place(low, place)))]
     return ViewValue(value, tuple(dict.fromkeys((*view.owners, *owners))))
 
 
 def view_of_sources(low: Lowering, value: CallValue, sources: tuple[int, ...],
-                    method: bool) -> ViewValue:
+                    method: bool, item: Optional[Type] = None) -> ViewValue:
     """The answer of a call with a `peek` return (ir.md 8.9): a view over the field place of
     the operand of each argument at a position of the source row, the receiver of a method
-    first, or over the owners of a view local (`owners_of`). A constant has no owner."""
+    first, or over the owners of a view local (`owners_of`). An answer with items of the type
+    `item` can hold an address in an operand that goes by address. A constant has no owner."""
     offset = 1 if method else 0
-    operands = [value.args[0 if position == RECEIVER_POSITION else position + offset][0]
-                for position in sources]
-    owners = [owner for operand in operands
+    args = [value.args[0 if position == RECEIVER_POSITION else position + offset]
+            for position in sources]
+    owners = [owner for operand, convention in args
               if isinstance(operand, (p.Copy, p.Move))
-              for owner in owners_of(low, operand.place)]
+              for owner in owners_of(low, operand.place, by_address=convention.by_address
+                                     and points_into(item, type_of_place(low, operand.place)))]
     return ViewValue(value, tuple(dict.fromkeys(owners)))
 
 
@@ -553,16 +564,29 @@ def view_of(low: Lowering, value: r.Use | CallValue, read: p.Operand) -> ViewVal
     return ViewValue(value, tuple(owners_of(low, read.place)))
 
 
-def owners_of(low: Lowering, base: p.Place) -> list[p.Place]:
-    """The owners of the storage that `base` reads: its field place (`places.root_of`),
-    or the owners of the open regions of its root when the root is a view local (a slice of
-    a slice, of `trim()`, of a `let` of a view), which owns nothing and which a rebind may
-    write again (slices.md, S9). A view of a constant has no owner."""
+def owners_of(low: Lowering, base: p.Place, *, by_address: bool = False) -> list[p.Place]:
+    """The owners of the storage that a copy of `base` reads: its field place
+    (`places.root_of`), or the owners of the open regions of its root when the root is a view
+    local (a slice of a slice, of `trim()`, of a `let` of a view), which owns nothing and which
+    a rebind may write again (slices.md, S9). A view of a constant has no owner. An address
+    into `base` (`by_address`) reads the storage of the view local too, when `base` is inline
+    there: the local is then the first owner. No statement of the source writes a view local
+    with no name, so that one is no owner."""
     root = p.root_of(base)
+    place = p.root_of(base, keep_fields=True)
     if not (isinstance(root, p.Local) and low.locals[root.id.index].view):
-        return [p.root_of(base, keep_fields=True)]
-    return list(dict.fromkeys(owner for region in low.placement.open_regions()
-                              if region.view == root.id for owner in region.owners))
+        return [place]
+    held = low.locals[root.id.index].name is not None and is_inline(low, base)
+    return list(dict.fromkeys((
+        *([place] if by_address and held else ()),
+        *(owner for region in low.placement.open_regions()
+          if region.view == root.id for owner in region.owners))))
+
+
+def owners_of_items(low: Lowering, base: p.Place) -> list[p.Place]:
+    """The owners of what a slice or a lent iterator of `base` reads: each one holds the
+    address of the items, and the items of a fixed array are in the place itself."""
+    return owners_of(low, base, by_address=isinstance(type_of_place(low, base), ArrayType))
 
 
 #: How a read of a `Result` or a `Maybe` holds the wrapper that it switches on: in its

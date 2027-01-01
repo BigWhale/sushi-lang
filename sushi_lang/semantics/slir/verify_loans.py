@@ -67,7 +67,7 @@ class _Loans:
 
 def check_loans(check: Check) -> None:
     """CE0158 at the first value of a view that a statement reads and that has no loan."""
-    facts = _facts_of(check)
+    facts = facts_of(check)
     if not facts.views:
         return
     function = check.function
@@ -92,7 +92,7 @@ def check_loans(check: Check) -> None:
 # -- the views of a function ----------------------------------------------------------------
 
 
-def _facts_of(check: Check) -> _Loans:
+def facts_of(check: Check) -> _Loans:
     function = check.function
     facts = _Loans(check, address_locals(function))
     slots = {local for local, _ in address_defs(function).values()} - facts.addresses
@@ -432,7 +432,12 @@ NO_OWNER: tuple[NoOwner, ...] = (
 )
 
 
+def needs_no_loan(facts: _Loans, view: Optional[LocalId], owner: p.Place | str) -> bool:
+    """Whether `owner`, behind `view`, has a row of `NO_OWNER`."""
+    return any(row.holds(facts, view, owner) for row in NO_OWNER)
+
+
 def _has_no_owner(facts: _Loans, view: Optional[LocalId], source: p.Place) -> bool:
     """Whether each owner behind `source` has a row of `NO_OWNER`."""
-    return all(any(row.holds(facts, view, owner) for row in NO_OWNER)
+    return all(needs_no_loan(facts, view, owner)
                for owner, owns in _behind(facts, source).items() if owns)

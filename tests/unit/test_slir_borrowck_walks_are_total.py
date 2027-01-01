@@ -25,7 +25,7 @@ from sushi_lang.semantics.slir import statements as st
 from sushi_lang.semantics.slir import terminators as tm
 from sushi_lang.semantics.slir import liveness, verify_flow, verify_loans, verify_regions
 from sushi_lang.semantics.slir.borrowck import (
-    destroys, moves, storage, summary, touches, views)
+    destroys, moves, provenance, storage, summary, touches, views)
 from sushi_lang.semantics.slir.ids import BlockId
 from sushi_lang.semantics.slir.rows import row_of
 
@@ -44,6 +44,9 @@ WALKS = {
     "FACTS": (views, "_apply"),
     "POINTS": (storage, "_points"),
     "GIVES": (storage, "_given"),
+    "STEPS": (provenance, "step"),
+    "PROVENANCE": (provenance, "given"),
+    "ITERATORS": (provenance, "_of_an_aggregate"),
     "WRITTEN": (views, "_through_the_view"),
     "FLOW": (verify_flow, "through"),
     "SUCCESSORS": (tm, "successors"),
@@ -60,6 +63,8 @@ KINDS = {"SUCCESSORS": TERMINATORS, "OPERANDS": STATEMENTS, "WRITES": STATEMENTS
          "NAMES": STATEMENTS,
          "SOURCES": set(typing.get_args(r.Rvalue)) | set(typing.get_args(st.SlirCallee)),
          "GIVES": set(typing.get_args(r.Rvalue)) | set(typing.get_args(st.SlirCallee)),
+         "PROVENANCE": set(typing.get_args(r.Rvalue)) | set(typing.get_args(st.SlirCallee)),
+         "ITERATORS": set(typing.get_args(r.IterSource)),
          "ASKS": set(typing.get_args(st.SlirCallee)) | {r.IterNew}}
 
 

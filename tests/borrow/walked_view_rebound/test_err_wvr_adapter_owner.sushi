@@ -1,0 +1,42 @@
+# A change of the owner in the body of a walk through an adapter, before and after a rebind of
+# the walked view (#1712).
+# EXPECT_ERROR_CODES_EXACT: CE2412, CE2412, CE2412
+# EXPECT_STDERR_CONTAINS: "test_err_wvr_adapter_owner.sushi:29:9"
+# EXPECT_STDERR_CONTAINS: "test_err_wvr_adapter_owner.sushi:35:9"
+# EXPECT_STDERR_CONTAINS: "test_err_wvr_adapter_owner.sushi:40:9"
+struct G:
+    string[2] o
+    string[2] p
+
+struct H:
+    Own@(G) g
+
+fn pick(peek G g, i32 n) peek string[2]:
+    if (n == 0):
+        return g.o
+    return g.p
+
+fn field(peek H h, i32 n) peek string[2]:
+    if (n == 0):
+        return h.g.get().o
+    return h.g.get().p
+
+fn main() i32:
+    let G g = G(["a{1}", "a{2}"], ["b{1}", "b{2}"])
+    let G f = G(["a{1}", "a{2}"], ["b{1}", "b{2}"])
+    let string[2] v = pick(peek g, 0)
+    foreach(x in v.iter().filter(nom |string s| s.len() > 0)):
+        g.o := ["c{1}", "c{2}"]
+        println(x)
+    let string[2] w = pick(peek f, 0)
+    foreach(x in w.iter().enumerate()):
+        w := pick(peek f, 1)
+        println(x.1)
+        f.o := ["c{1}", "c{2}"]
+    let H h = H(Own.alloc(G(["a{1}", "a{2}"], ["b{1}", "b{2}"])))
+    let string[2] u = h.g.get().o
+    foreach(x in u.iter().enumerate()):
+        u := field(peek h, 1)
+        h := H(Own.alloc(G(["a{1}", "a{2}"], ["b{1}", "b{2}"])))
+        println(x.1)
+    return 0

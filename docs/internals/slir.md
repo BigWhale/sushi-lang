@@ -311,10 +311,11 @@ The error is a fault in the compiler, not in the program. The code is registered
 `sushi_lang/internals/errors/internal.py`. The tests are
 `tests/unit/test_slir_verifier.py`, `test_slir_verifier_arrays.py`,
 `test_slir_verifier_globals.py`, `test_slir_verifier_libraries.py`,
-`test_slir_verifier_values.py`, `test_slir_verify_regions.py` and `test_slir_verify_loans.py`.
+`test_slir_verifier_values.py`, `test_slir_verify_regions.py`, `test_slir_verify_loans.py` and
+`test_slir_verify_provenance.py`.
 
 The order of the checks in `verify_function` is: the structure, the `ptr` quarantine (a
-public function only), the capture places, the stack iterators, the regions, the loans, and the
+public function only), the capture places, the stack iterators, the regions, the loans, the provenance, and the
 dataflow. The names of the rules are the constants of `verify_rules.py`.
 
 | Rule | Module | What it refuses |
@@ -355,6 +356,8 @@ dataflow. The names of the rules are the constants of `verify_rules.py`.
 | one drop or move on every path | `verify_flow.py` | An owning local must be dropped or moved one time on each path. The verifier refuses:<br>A drop two times.<br>A drop after a move.<br>A read after a drop.<br>A drop of a local that holds no value.<br>A write or a `StorageDead` while the local holds a value.<br>A `return` while the local holds a value.<br>An `inout` parameter that holds no value at a `return`.<br>A move of a parameter that the function does not own.<br>A drop of a borrowed parameter.<br>A drop flag that does not agree with the state of its local.<br>A take that leaves an owning part with no `Drop`. |
 | a view | `verify_regions.py` (and `verify.py`, `verify_arrays.py`) | A view local that is written by no copy, that drops or moves, or that gives an owning part to an owned argument: a view owns nothing. Which write of a view local is legal is the check of a view (`borrowck/`). |
 | a loan of each view | `verify_loans.py` | A value of a view that a statement reads and that no `BeginBorrow` names an owner of. See [The loan of a view](#the-loan-of-a-view). |
+| the owners of a region cover the view | `verify_provenance.py` | A region that does not name the storage that its view points into. See [The provenance of a view](#the-provenance-of-a-view). |
+| no frame address in the return slot | `verify_provenance.py` | A `_0` that points into a local of the function, or into a parameter that the frame holds, at a `return`. |
 | an address local | `verify_regions.py` | A `Ref` that does not come before each use, or an address local that moves or drops as a whole. |
 | no ptr at a public signature | `verify_quarantine.py` | A `ptr`, or a type that holds one, in a public signature. |
 
@@ -403,6 +406,47 @@ only, and of a call that takes an iterator with no loan (one that a parameter br
 storage of the caller). The answer of a step of a walk has no region of its own: the region
 of each binder names the iterator or the map.
 
+### The provenance of a view
+
+The lowering writes the owner list of each region by hand. The cross-check
+(`verify_provenance.py`) does not trust it: it computes what each view points into from the
+finished statements (`borrowck/provenance.py`) and compares.
+
+An `Origin` is a place with its own root (a local, a parameter, a `var`, a constant), and how
+the value points at it: a shallow copy of the value there (`VALUE`), the address of the place
+(`ADDRESS`), or an address of any part of it (`UNDER`). `Held` is the value of a local: its
+origins, and whether it owns the rest. A local that owns is the origin of each copy out of it; a
+local that a `Copy` writes hands on the origins of its source. Three closed tables give the
+value of each node: `PROVENANCE` (each rvalue class and each callee class), `ITERATORS` (each
+producer and each adapter) and `FAMILIES` (each family of built-in methods). A method of a
+container or a string answers an address, a view, a value that the receiver owned
+(`MethodEffect.gives_held`) or a new value (`NEW_ANSWERS`); any other one that can hold an
+address is CE0158. The cross-check reads the loans of a region where it compares them, and no
+other fact that comes from a region or from `verify_loans.py`.
+
+What the cross-check does not see, on purpose:
+
+- **A temporary.** A hidden local needs no loan, except when it is the one origin of a view
+  local with a source name: that region names the hidden owner. The check then judges the life of
+  the temporary: a `Drop` of it while a later statement reads a value that points into it is
+  CE0158. A `DropIfSet` is not judged, because the flag can say that the value moved out.
+- **An iterator parameter.** SLIR does not say whether the iterator owns its container. What it
+  walks reads as storage of the caller and needs no loan, also when the iterator owns it
+  (`nom from([..]).iter()` at the call).
+- **A named local that holds only a literal.** The literal is static storage, so the local is no
+  origin, and a region that names another owner passes.
+- **A deep place.** A place keeps two heap steps (an element, a pointee). A deeper place reads
+  as any part of the place at the bound, in a loan and in an origin.
+- **A plain copy.** A plain value has no owner, except in a view local and in the temporary of
+  a get-out. A raw `ptr` has no provenance.
+- **A call that stores through an `Inout` argument.** The provenance of that argument does not
+  change.
+- **A method of a type parameter** has no declaration. In a check-only function its answer reads
+  each argument when a view local takes it, else it is a new value.
+- **A lost `spine` region.** The region of a length names the container that the `Len` reads,
+  and the region of a cursor names the map that each step reads. A length or a cursor with no
+  region is not found.
+
 ### Stated gaps
 
 The verifier refuses a shape that no lowering makes yet, and that it does not check, with
@@ -415,7 +459,8 @@ The verifier does not check the element type of a `List@(T)` index place. It hol
 table that resolves the argument of the list. The follow-up is issue #1278.
 
 The rule of an address in ended storage does not judge a lent iterator, a reference in a field
-of a value, or the answer of a function at its `return` (CE2443 is the check there).
+of a value, or the answer of a function at its `return` (CE2443 is the check there for the
+user, and the rule "no frame address in the return slot" for the lowering).
 
 The rule "a loan of each view" has two gaps:
 
@@ -429,7 +474,8 @@ The rule "a loan of each view" has two gaps:
 `verify.py` is at its limit of 600 lines. Never add a rule to it. Put a rule that checks a
 value or a place in `verify_values.py`, a rule that checks a call in `verify_calls.py`,
 a rule of a view local or of an address local in `verify_regions.py`, and a rule of the
-loans of a view in `verify_loans.py`. A rule of
+loans of a view in `verify_loans.py`, or in `verify_provenance.py` when it compares a loan with
+what the view points into. A rule of
 the order of a view or of a move is no rule of the verifier: it is the check on SLIR
 (`borrowck/`). Add the name of the rule to
 `verify_rules.py`. Add a test to the test file of the module: `test_slir_verifier_values.py`,
