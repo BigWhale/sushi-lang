@@ -1,0 +1,44 @@
+# A lent iterator with an adapter walks a fixed array that is inside a view local: in a `let`
+# view, a `foreach` binder, and a `match` binder of a `List` and of a `HashMap`.
+# EXPECT_STDOUT_EXACT: "a1\na2\n0 a1\n1 a2\n0 b1\n1 b2\nb2\nb1\n0 c1\n1 c2\n"
+# EXPECT_NO_LEAKS: true
+# EXPECT_NO_OVERREAD: true
+use <collections/hashmap>
+use <collections/iter>
+
+struct G:
+    string[2] o
+    i32 n
+
+fn pick(peek G g) peek string[2]:
+    return g.o
+
+fn main() i32:
+    let G g = G(["a{1}", "a{2}"], 1)
+    let string[2] v = g.o
+    foreach(x in v.iter().filter(nom |string s| s.len() > 0)):
+        println(x)
+    let string[2] w = pick(peek g)
+    foreach(x in w.iter().enumerate()):
+        println("{x.0} {x.1}")
+    let List@(G) list = List.new()
+    list.push(G(["b{1}", "b{2}"], 2))
+    foreach(each in list.iter()):
+        foreach(x in each.o.iter().enumerate()):
+            println("{x.0} {x.1}")
+    match list.get(0):
+        Maybe.Some(each) ->
+            foreach(x in each.o.iter().skip(1)):
+                println(x)
+            let Iterator@(peek string) it = each.o.iter().take(1)
+            foreach(x in it):
+                println(x)
+        Maybe.None -> println("none")
+    let HashMap@(string, G) m = HashMap.new()
+    m.insert("k", G(["c{1}", "c{2}"], 3))
+    match m.get("k"):
+        Maybe.Some(each) ->
+            foreach(x in each.o.iter().enumerate()):
+                println("{x.0} {x.1}")
+        Maybe.None -> println("none")
+    return 0

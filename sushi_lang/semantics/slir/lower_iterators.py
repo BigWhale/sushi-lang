@@ -47,8 +47,9 @@ from sushi_lang.semantics.slir import rvalues as r
 from sushi_lang.semantics.slir import statements as st
 from sushi_lang.semantics.slir.function import Walk
 from sushi_lang.semantics.slir.lower_values import ViewValue
+from sushi_lang.semantics.slir.place_types import is_inline, type_of_place
 from sushi_lang.semantics.typesys import (
-    BuiltinType, EnumType, FunctionType, IteratorType, PointerType, Type, deref_type,
+    ArrayType, BuiltinType, EnumType, FunctionType, IteratorType, PointerType, Type, deref_type,
 )
 
 if TYPE_CHECKING:
@@ -111,10 +112,29 @@ def _container(low: Lowering, producer: Builtin, span: Span
     owners = views.owners_of(low, place)
     if low.placement.is_temporary(root.id):
         return place, owners, None
-    view = ViewValue(r.Use(p.Copy(place)), tuple(owners))
-    held = cast(Type, deref_type(low.type_of(producer.recv)))
-    copy = low.temporary(view, held, span)
+    copy = _copy_of_a_view(low, producer, place, span)
     return p.Local(copy), owners, copy
+
+
+def _copy_of_a_view(low: Lowering, producer: Builtin, place: p.Place, span: Span) -> LocalId:
+    """A hidden view local of the statement with a copy of the container `place`, which is in a
+    view local."""
+    view = ViewValue(r.Use(p.Copy(place)), tuple(views.owners_of(low, place)))
+    return low.temporary(view, cast(Type, deref_type(low.type_of(producer.recv))), span)
+
+
+def _lent_container(low: Lowering, producer: Builtin, span: Span) -> p.Place:
+    """The place that a lent iterator walks. In the iterable of a `foreach`, a fixed array in a
+    view local is a copy of the view, as the container of a direct walk is: the iterator holds
+    the address of a fixed array, so a rebind of the view in the body must not reach it. The
+    state of any other container is its own copy of the view."""
+    place = views.reference_place(low, producer.recv)
+    root = p.root_of(place)
+    if (low.iterable and isinstance(root, p.Local) and low.locals[root.id.index].view
+            and not low.placement.is_temporary(root.id) and is_inline(low, place)
+            and isinstance(type_of_place(low, place), ArrayType)):
+        return p.Local(_copy_of_a_view(low, producer, place, span))
+    return place
 
 
 def _cursor(low: Lowering, stmt: s.Loop, source: s.Items) -> None:
@@ -232,7 +252,7 @@ def producer_value(low: Lowering, node: e.Call, callee: Builtin) -> r.Aggregate:
     heap = not lent or bool(ownership.lent_on_heap(node.shir_id))
     if produces_from_a_text(callee.method.family, callee.method.name, len(node.args)):
         return _text_value(low, node, callee, lent, heap)
-    part = (p.Copy(views.reference_place(low, callee.recv)) if lent
+    part = (p.Copy(_lent_container(low, callee, node.loc)) if lent
             else low.operand(callee.recv))
     container = cast(Type, deref_type(low.type_of(callee.recv)))
     view = HASHMAP_VIEWS.get(callee.method.name)
@@ -393,4 +413,9 @@ def _walked_iterator(low: Lowering, stmt: s.Loop, iterable: e.ShirExpr) -> p.Pla
     of the loop statement, which takes the value."""
     if low.answers.ownership.in_place_of(stmt.shir_id):
         return agg.place_of(low, cast(e.LocalRef, iterable))
-    return p.Local(low.temporary(r.Use(low.operand(iterable)), low.type_of(iterable), stmt.loc))
+    outer, low.iterable = low.iterable, True
+    try:
+        value = low.operand(iterable)
+    finally:
+        low.iterable = outer
+    return p.Local(low.temporary(r.Use(value), low.type_of(iterable), stmt.loc))

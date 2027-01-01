@@ -1,0 +1,44 @@
+# The same slices of a fixed array of plain elements: a slice as an argument, in a `foreach`
+# binder of a `List` and of a `HashMap`, and in a `match` binder.
+# EXPECT_STDOUT_EXACT: "1\n3\n3\n5\n5\n"
+use <collections/hashmap>
+
+struct Row:
+    i32[3] cells
+    string name
+
+struct Vec:
+    f64[3] at
+    string name
+
+fn sum(i32[] xs) i32:
+    let i32 t = 0
+    foreach(x in xs.iter()):
+        t := t + x
+    return t
+
+fn total(f64[] xs) f64:
+    let f64 t = 0.0
+    foreach(x in xs.iter()):
+        t := t + x
+    return t
+
+fn main() i32:
+    let List@(Row) rows = List.new()
+    rows.push(Row([1, 2, 3], "n{1}"))
+    foreach(row in rows.iter()):
+        println(sum(row.cells[0..1]))
+        println(sum(row.cells[0..2]))
+    let HashMap@(string, Vec) m = HashMap.new()
+    m.insert("k", Vec([1.0, 2.0, 3.0], "v{1}"))
+    foreach(v in m.values()):
+        println(total(v.at[0..2]))
+    match m.get("k"):
+        Maybe.Some(v) -> println(total(v.at[1..]))
+        Maybe.None -> println("none")
+    let Row r = Row([4, 5, 6], "r{1}")
+    let i32[3] v = r.cells
+    let i32[] s = v[0..]
+    s := v[1..2]
+    println(s[0])
+    return 0

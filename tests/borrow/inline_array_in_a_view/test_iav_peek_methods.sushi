@@ -1,0 +1,49 @@
+# A method with a `peek` return takes a view local by address, and its answer points into the
+# array of that local. The argument of the method can be a call.
+# EXPECT_STDOUT_EXACT: "3\n1\n1 2\nb1\nc1\nb1\n6\n"
+# EXPECT_NO_LEAKS: true
+# EXPECT_NO_OVERREAD: true
+struct P:
+    i32[4] buf
+    string name
+
+struct Row:
+    string[3] cells
+
+extend P view(peek self, i32 n) peek i32[]:
+    return self.buf[0..n]
+
+extend string[3] rest(peek self) peek string[]:
+    return self[1..]
+
+fn one(i32 a) i32:
+    return a + 1
+
+fn sum(i32[] xs) i32:
+    let i32 t = 0
+    foreach(x in xs.iter()):
+        t := t + x
+    return t
+
+fn show(string[] xs) ~:
+    println(xs[0])
+
+fn main() i32:
+    let List@(P) ps = List.new()
+    ps.push(P([1, 2, 3, 4], "a{1}"))
+    foreach(q in ps.iter()):
+        println(sum(q.view(2)))
+        let i32[] w = q.view(one(0))
+        println(sum(w))
+        w := q.view(one(1))
+        println("{w[0]} {w[1]}")
+    let Row r = Row(["a{1}", "b{1}", "c{1}"])
+    let string[3] c = r.cells
+    show(c.rest())
+    show(c.rest()[1..])
+    let string[] x = c.rest()
+    println(x[0])
+    match ps.get(0):
+        Maybe.Some(q) -> println(sum(q.view(one(2))))
+        Maybe.None -> println("none")
+    return 0

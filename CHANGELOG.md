@@ -167,6 +167,12 @@ All notable changes to Sushi Lang will be documented in this file.
   of the loop entry now and walks it to its end. The same is true for `.keys()`, `.values()` and
   `.entries()` of a view of a `HashMap`, where the walk went on in the buckets of the second map.
   A change of the owner of the view in the body stays CE2412.
+- **A `foreach` through an adapter reads the walked view one time too (#1712).** With
+  `foreach(x in v.iter().filter(f)):` or `v.iter().enumerate()`, where `v` is a view of a fixed
+  array `T[N]`, a `v := pick(peek g, 1)` in the body changed the next items. The loop now walks
+  the array of the loop entry to its end, as `foreach(x in v.iter())` does. A slice
+  that a rebind takes from such a view (`s := v[1..]`) reads the view itself: a rebind of `v`
+  before a later read of `s` compiled and gave the items of the new array, and it is CE2412 now.
 - **A long chain of `trim()`, `tleft()` or `tright()` calls builds fast at `O2` and `O3` (#1559).**
   The build time grew much faster than the length of the chain: 80 `tleft()` calls took about 12
   seconds, and they take less than one second now.

@@ -283,11 +283,11 @@ def _lent_type(low: Lowering, value: e.ShirExpr) -> DynamicArrayType:
 def _view_local(low: Lowering, base: p.Place, start: p.Operand, end: p.Operand, ty: Type,
                 span: Span) -> p.Place:
     """A view local of the type `ty` that `Slice(base, start, end)` writes, in a region over
-    the owners of `base` (`lower_views.owners_of`)."""
+    the owners of `base` (`lower_views.owners_of_items`)."""
     ident = low.new_local(ty, None, None, view=True)
     low.placement.temporary(ident, False)
     low.emit([st.StorageLive(ident, span)])
-    owners = views.owners_of(low, base)
+    owners = views.owners_of_items(low, base)
     low.emit(low.placement.begin_region(ident, owners, span))
     low.emit([st.Assign(p.Local(ident), r.Slice(base, start, end), span)])
     return p.Local(ident)

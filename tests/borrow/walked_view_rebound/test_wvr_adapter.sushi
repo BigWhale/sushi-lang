@@ -1,0 +1,69 @@
+# A walk through an adapter reads its view one time when the view is a fixed array: a rebind of
+# the view in the body does not reach the walk (#1712).
+# EXPECT_STDOUT_EXACT: "a1\na2\n0 a1\n1 a2\na1\na2\n0 a1\n1 a2\na1\na2\na1 a1\na2 a2\n"
+# EXPECT_NO_LEAKS: true
+# EXPECT_NO_OVERREAD: true
+struct Name:
+    string text
+
+struct Part:
+    Name[2] names
+
+struct G:
+    string[2] o
+    string[2] p
+    Part q
+    Part r
+
+struct H:
+    Own@(G) g
+
+fn pick(peek G g, i32 n) peek string[2]:
+    if (n == 0):
+        return g.o
+    return g.p
+
+fn part(peek G g, i32 n) peek Part:
+    if (n == 0):
+        return g.q
+    return g.r
+
+fn field(peek H h, i32 n) peek string[2]:
+    if (n == 0):
+        return h.g.get().o
+    return h.g.get().p
+
+fn make() G:
+    return G(["a{1}", "a{2}"], ["b{1}", "b{2}"], Part([Name("a{1}"), Name("a{2}")]),
+             Part([Name("b{1}"), Name("b{2}")]))
+
+fn main() i32:
+    let G g = make()
+    let string[2] v = pick(peek g, 0)
+    foreach(x in v.iter().filter(nom |string s| s.len() > 0)):
+        v := pick(peek g, 1)
+        println(x)
+    v := pick(peek g, 0)
+    foreach(x in v.iter().enumerate()):
+        v := pick(peek g, 1)
+        println("{x.0} {x.1}")
+    let Part w = part(peek g, 0)
+    foreach(x in w.names.iter().skip(0)):
+        w := part(peek g, 1)
+        println(x.text)
+    w := part(peek g, 0)
+    foreach(x in w.names.iter().enumerate()):
+        w := part(peek g, 1)
+        println("{x.0} {x.1.text}")
+    let H h = H(Own.alloc(make()))
+    let string[2] u = h.g.get().o
+    foreach(x in u.iter().filter(nom |string s| s.len() > 0)):
+        u := field(peek h, 1)
+        println(x)
+    u := field(peek h, 0)
+    v := pick(peek g, 0)
+    foreach(x in u.iter().zip(nom v.iter())):
+        u := field(peek h, 1)
+        v := pick(peek g, 1)
+        println("{x.0} {x.1}")
+    return 0
