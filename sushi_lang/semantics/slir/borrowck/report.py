@@ -5,7 +5,7 @@ change comes from `Touch.origin`, and this module is the one reader of `origin` 
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import AbstractSet, Callable, Optional, Sequence, TypeAlias
 
 from sushi_lang.internals import errors as er
@@ -474,6 +474,32 @@ def _opaque_parameter(function: SlirFunction, place: p.Place) -> Optional[TypePa
     found: list[object] = []
     holds_declared_resource(function.locals[root.id.index].ty, frozenset(), found=found)
     return next((each for each in found if isinstance(each, TypeParameter)), None)
+
+
+def by_source_name(function: SlirFunction, faults: Sequence[Fault]) -> list[Fault]:
+    """`faults` with the view that the source names in place of its hidden copy in a walk
+    (`Walk.copy`). A change that reaches the two is one fault, with the reads of each."""
+    copies = {walk.copy: walk for walk in function.walks if walk.copy is not None}
+    told: dict[tuple[object, ...], Fault] = {}
+    for fault in faults:
+        walk = copies.get(fault.view) if fault.view is not None else None
+        began = None if walk is None else _last_begin(function, walk)
+        if walk is not None and walk.source is not None and began is not None:
+            fault = replace(fault, view=walk.source[0], loan_span=began)
+        key = (fault.code, fault.view, fault.change.place, _key(fault.change.span))
+        known = told.get(key)
+        told[key] = (fault if known is None
+                     else replace(known, reads=(*known.reads, *fault.reads)))
+    return list(told.values())
+
+
+def _last_begin(function: SlirFunction, walk: Walk) -> Optional[Span]:
+    """The last place before `walk` that gives the view that it walks a value."""
+    begins = [stmt.span for block in function.blocks for stmt in block.statements
+              if isinstance(stmt, st.BeginBorrow) and walk.source is not None
+              and stmt.view == walk.source[0]]
+    before = [span for span in begins if _position(span) <= _position(walk.header)]
+    return max(before or begins, key=_position, default=None)
 
 
 def of_a_walk(function: SlirFunction, fault: Fault) -> bool:

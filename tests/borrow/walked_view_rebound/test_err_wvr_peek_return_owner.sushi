@@ -1,0 +1,19 @@
+# The walked view is the answer of a call with a `peek` return, in an outer loop (#1689): a
+# change of its owner in the body is an error.
+# EXPECT_ERROR_CODES_EXACT: CE2412
+struct R:
+    i32[] a
+    i32[] b
+
+fn nth(peek R r, i32 n) peek i32[]:
+    if (n == 0):
+        return r.a
+    return r.b
+
+fn main() i32:
+    let R r = R(from([1, 2, 3, 4]), from([9]))
+    foreach(_ in 0..3):
+        let i32[] x = nth(peek r, 0)[0..]
+        foreach(q in x.iter()):
+            r.a.push(q)
+    return 0

@@ -481,6 +481,10 @@ fn main() i32:
 `.entries()`) or any type that has a `next()` method that answers `Maybe@(T)`. No perk is
 necessary. See [Iteration](design/iteration.md).
 
+A rebind of the walked view in the body does not change what the loop walks: with
+`let i32[] v = a[0..]`, a `v := v[1..]` in `foreach(x in v.iter())` is legal, and the loop walks
+the first view to its end.
+
 ### Break and Continue
 
 ```sushi

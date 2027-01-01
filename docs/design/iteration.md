@@ -433,9 +433,29 @@ container that the loop walks, and what a lent iterator borrows. So the body can
 owner of a view that only the evaluation reads: `foreach(n in v.clone().iter())`,
 `foreach(n in make(v).iter())` for an owned return, and `foreach(n in z.iter().take(v.len()))`
 (#1612, #1613). A walk of the view (`v.iter()`, `v[0..2].iter()`), of the answer of a `peek`
-return over it, or of a lent iterator with it as an input (`map`, `chain`, `zip`) reads it on
-each round, and a change of its owner that reaches the next round is
+return over it, or of a lent iterator with it as an input (`map`, `chain`, `zip`) reads the
+storage of its owner on each round, and a change of the owner that reaches the next round is
 **[CE2412](../error-catalog.md#ce2412)**. The compiler rule is in `ir.md` 7.9.
+
+**The walk reads its view one time** (#1689). A `foreach` over `v.iter()`, or over `m.keys()`,
+`m.values()` or `m.entries()`, where `v` or `m` is a view, copies the view (not the elements
+that it views) at the loop entry, and each round reads that copy. So a rebind of the view in
+the body is legal, and the loop walks the first view to its end:
+
+```sushi
+fn main() i32:
+    let i32[] a = from([1, 2, 3])
+    let i32[] v = a[0..]
+    foreach(x in v.iter()):
+        v := v[1..]
+        println(x)                     # 1 2 3
+    return 0
+```
+
+The loan of the walk is on the owners of the view: a change, a move or a `destroy` of `a` in
+the body is [CE2412](../error-catalog.md#ce2412), also after a rebind of `v`. Go (`range`
+copies the slice header), Rust (`iter()` of a `&[T]` borrows the data and not the variable) and
+C++ (`begin` and `end` of a `span` are taken one time) have the same rule.
 
 **A returned iterator.** A lent iterator leaves its function in one form: a function or a
 method with a borrowed return, `peek Iterator@(T)` (#1229, `borrow-model.md` §10h).
