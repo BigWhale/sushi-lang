@@ -1,0 +1,30 @@
+# EXPECT_RUNTIME_EXIT: 0
+# EXPECT_STDOUT_EXACT: "b2\nc3\n"
+# EXPECT_NO_LEAKS
+# EXPECT_DUMP_SLIR: test_slir_called_bound_inline_array.slir
+#
+# A `T[N]` is its storage. A slice with a call in a bound, and a receiver by address with a call in
+# a later argument, hold the array through a `ref` in a region, and the view reads that place: no
+# `copy` of the array is in the frame of the function (ir.md 8.9, #1690).
+
+struct G:
+    string[2] words
+
+fn one() i32:
+    return 1
+
+extend string[2] tail(peek self, i32 n) peek string[]:
+    return self[n..]
+
+fn sliced(peek G g) peek string[]:
+    return g.words[one()..]
+
+fn received(peek G g) peek string[]:
+    return g.words.tail(one())
+
+fn main() i32:
+    let G a = G(["a".concat("1"), "b".concat("2")])
+    let G b = G(["d".concat("4"), "c".concat("3")])
+    println(sliced(peek a)[0])
+    println(received(peek b)[0])
+    return 0

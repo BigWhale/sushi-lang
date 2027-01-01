@@ -44,7 +44,7 @@ from sushi_lang.semantics.slir.lower_control import (
     I64_MAX, i64, index_operand, int_of, range_operands, widen_index)
 from sushi_lang.semantics.slir.lower_values import Value
 from sushi_lang.semantics.typesys import (
-    ArrayType, BuiltinType, DynamicArrayType, StructType, Type, deref_type,
+    ArrayType, BorrowMode, BuiltinType, DynamicArrayType, StructType, Type, deref_type,
 )
 
 if TYPE_CHECKING:
@@ -118,9 +118,7 @@ def view(low: Lowering, base: p.Place, node: e.Slice) -> p.Place:
     span = node.loc
     ty = low.type_of(node.base)
     if low.owns(ty):
-        written_bounds = [bound for bound in (node.start, node.end) if bound is not None]
-        settled = agg.settled(low, node.base, p.Copy(base), written_bounds)
-        base = settled.place if isinstance(settled, p.Copy) else base
+        base = _base_before_bounds(low, base, node)
     start = index_operand(low, node.start)
     written = None if node.end is None else index_operand(low, node.end)
     dots = p.Const(k.text("..=" if node.inclusive else ".."))
@@ -145,6 +143,21 @@ def view(low: Lowering, base: p.Place, node: e.Slice) -> p.Place:
     if isinstance(deref_type(ty), ArrayType):
         base = views.kept_for_a_view(low, base, node.base.loc)
     return _view_local(low, base, start, stop, low.type_of(node), span)
+
+
+def _base_before_bounds(low: Lowering, base: p.Place, node: e.Slice) -> p.Place:
+    """The owning base of a slice, held in a region from before its bounds when a bound can
+    call, so the check of a view sees a change of it by the bound. A fixed array is its
+    storage, so the slice reads it through an address (`agg.addressed`); a copy would put the
+    elements in the frame of the function (#1690). An array in a temporary of the statement,
+    and any other base, go into a view local (`agg.settled`)."""
+    bounds = [bound for bound in (node.start, node.end) if bound is not None]
+    if (isinstance(deref_type(low.type_of(node.base)), ArrayType)
+            and not views.ends_with_the_statement(low, base)):
+        return (agg.addressed(low, node.base, base, BorrowMode.PEEK)
+                if agg.any_calls(low, bounds) else base)
+    settled = agg.settled(low, node.base, p.Copy(base), bounds)
+    return settled.place if isinstance(settled, p.Copy) else base
 
 
 def _exclusive_end(low: Lowering, base: p.Place, ty: Type, bounds: tuple[p.Operand, ...],

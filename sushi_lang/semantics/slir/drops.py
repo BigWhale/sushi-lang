@@ -156,6 +156,13 @@ class DropPlacement:
         if owning:
             self._owning_addresses.add(local)
 
+    def temporary_address(self, local: LocalId) -> None:
+        """An address local of the statement that lowering is in. Nothing is rebound through
+        it."""
+        self.temporary(local, False)
+        self._addresses.add(local)
+        self._never_moved.add(local)
+
     def is_address(self, local: LocalId) -> bool:
         return local in self._addresses
 

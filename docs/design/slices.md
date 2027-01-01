@@ -173,7 +173,10 @@ a `List@(T)` reaches it as an argument and as a receiver.
   the lowering copies the array into a hidden local of the block of the view, after the bounds
   (`kept_for_a_view`, `semantics/slir/lower_views.py`), and the slice borrows the owners of the
   answer (#1685). A rebind in a loop writes that local in each round, so a read of the view of
-  an earlier round after the write is CE2412 (`semantics/slir/borrowck/storage.py`).
+  an earlier round after the write is CE2412 (`semantics/slir/borrowck/storage.py`). An array that
+  is a place is never copied: when a bound can call, the lowering holds it before the bounds
+  through an address local of the statement (`addressed`, `semantics/slir/lower_aggregate.py`),
+  and the slice reads it there (#1690).
 - **SLIR and the backend.** SLIR lowering (`view`, `semantics/slir/lower_arrays.py`) puts
   the bounds into locals of the statement, adds one to an inclusive end after the check
   `0 <= b < i64::MAX` (`_exclusive_end`, before the `CharRange` of a string), and emits the check
