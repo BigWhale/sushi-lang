@@ -248,18 +248,6 @@ KNOWN_CELLS: tuple[Known, ...] = (
         "storage": ("own_inline",), "producer": ("slice", "slice_called_bound"),
         "binding": ("let", "rebind", "walked_view", "iterator_let"), "element": ("i32",), "change": ("write",), "position": _ROUNDS}),
 
-    # A walk through an adapter reads the rebound view when the view is an inline array. With
-    # `enumerate`, a rebind before the read has the error of #1716. After the fix of #1712 in the
-    # lowering, expect a pass or `false refusal: CE2412` here: give such a cell to #1716.
-    Known(1712, UNSOUND, OTHER_OUTPUT, {
-        "storage": _INLINE, "producer": ("place", "peek_return"), "binding": ("walked_view",),
-        "iterator": ("filter",), "element": ("string",), "change": ("rebind_view",),
-        "position": _ROUNDS}),
-    Known(1712, UNSOUND, OTHER_OUTPUT, {
-        "storage": _INLINE, "producer": ("place", "peek_return"), "binding": ("walked_view",),
-        "iterator": ("enumerate",), "element": ("string",), "change": ("rebind_view",),
-        "position": ("loop",)}),
-
     # The loan of the answer of a `peek` call is on the whole owner, and a write of a whole inline
     # array is accepted as the write of a plain part of it.
     Known(1713, UNSOUND, OTHER_OUTPUT, {
