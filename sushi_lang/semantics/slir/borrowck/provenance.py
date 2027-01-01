@@ -24,7 +24,7 @@ from sushi_lang.semantics.slir import terminators as tm
 from sushi_lang.semantics.slir.borrowck.touches import makes_an_address, through
 from sushi_lang.semantics.slir.function import SlirFunction, address_locals
 from sushi_lang.semantics.slir.ids import BlockId, LocalId
-from sushi_lang.semantics.slir.place_types import type_of_place
+from sushi_lang.semantics.slir.place_types import is_inline, type_of_place
 from sushi_lang.semantics.slir.printer import show
 from sushi_lang.semantics.slir.rows import none, row_of
 from sushi_lang.semantics.slir.terminators import successors
@@ -220,11 +220,13 @@ class Provenance:
         return p.Deref(base), True
 
     def normal(self, place: p.Place) -> p.Place:
-        """`place` in the form of the place of an `Origin`."""
-        if not isinstance(place, (p.Field, p.Index, p.Downcast, p.Deref)):
-            return place
-        base = self.normal(place.base)
-        return self.part(base, place)[0]
+        """`place` in the form of the place of an `Origin`. The bound of the heap steps ends it,
+        and each later step is a part of the place there."""
+        steps, exact = p.with_bases(place)[::-1], True
+        place = steps[0]
+        for step in steps[1:]:
+            place, exact = self._stepped(place, exact, step)
+        return place
 
     def storage(self, state: State, place: p.Place) -> frozenset[tuple[p.Place, bool]]:
         """Where `place` is: each place with its own root, and whether it is exact. Not exact
@@ -260,27 +262,27 @@ class Provenance:
         """What a shallow copy of the value at `place` points into."""
         found: set[Origin] = set()
         for at, exact in self.storage(state, place):
-            held = self._holder(state, at)
+            held = self.holder(state, at)
             if held is None or held.owns:
                 found.add(Origin(at, Points.VALUE if exact else Points.UNDER))
             if held is not None:
-                found |= self._projected(held.origins, at, exact)
+                found |= self.projected(held.origins, at, exact)
         return frozenset(found)
 
     def taken(self, state: State, place: p.Place) -> Held:
         """The value that a move takes out of `place`: its owner is the reader."""
         taken = _NOTHING
         for at, exact in self.storage(state, place):
-            held = self._holder(state, at)
+            held = self.holder(state, at)
             taken = taken.joined(_NEW if held is None else Held(
-                self._projected(held.origins, at, exact), held.owns))
+                self.projected(held.origins, at, exact), held.owns))
         return taken
 
-    def _holder(self, state: State, at: p.Place) -> Optional[Held]:
+    def holder(self, state: State, at: p.Place) -> Optional[Held]:
         root = p.with_bases(at)[-1]
         return state.values.get(root.id) if isinstance(root, p.Local) else None
 
-    def _projected(self, origins: _Origins, at: p.Place, exact: bool) -> _Origins:
+    def projected(self, origins: _Origins, at: p.Place, exact: bool) -> _Origins:
         """`origins` of a whole local, read at the part `at` of it."""
         steps = p.with_bases(at)[-2::-1]
         if not origins or exact and not steps:
@@ -492,9 +494,9 @@ def _lent(flow: Provenance, state: State, place: p.Place) -> _Origins:
     found: set[Origin] = set()
     for at, exact in flow.storage(state, place):
         found.add(Origin(at, Points.ADDRESS if exact else Points.UNDER))
-        held = flow._holder(state, at)
+        held = flow.holder(state, at)
         if held is not None:
-            found |= under(flow._projected(held.origins, at, exact))
+            found |= under(flow.projected(held.origins, at, exact))
     return frozenset(found)
 
 
@@ -550,7 +552,19 @@ def _item(flow: Provenance, state: State, iterator: p.Place) -> Held:
     ty = deref_type(flow.type_of(iterator))
     if isinstance(ty, IteratorType) and not lends_a_part(ty):
         return _NEW
-    return Held(under(flow.read(state, iterator)))
+    return Held(under(_copied_out(flow, state, flow.read(state, iterator), None)))
+
+
+def _copied_out(flow: Provenance, state: State, walked: _Origins,
+                item: Optional[Type]) -> _Origins:
+    """What a shallow copy of an item points into, when its iterator walks `walked`. A local
+    that owns nothing holds views only, and the copy of one points behind that local, except
+    for a view of items of the type `item` (`points_into`)."""
+    def holds_views(origin: Origin) -> bool:
+        held = flow.holder(state, origin.place)
+        return (held is not None and not held.owns and is_inline(flow.function, origin.place)
+                and not points_into(item, flow.type_of(origin.place)))
+    return frozenset(each for each in walked if not holds_views(each))
 
 
 # -- the answer of each callee --------------------------------------------------------------------
@@ -570,8 +584,12 @@ def _answer_of_a_function(flow: Provenance, state: State, callee: st.Direct,
     found = _NOTHING
     for operand, convention in (call.args if positions is None
                                 else [call.args[at] for at in positions]):
-        found = found.joined(Held(flow.read(state, operand.place)) if isinstance(operand, p.Copy)
-                             else flow.operand(state, operand))
+        given = Held(flow.read(state, operand.place)) if isinstance(
+            operand, p.Copy) else flow.operand(state, operand)
+        if not isinstance(operand, p.Const) and isinstance(
+                deref_type(flow.type_of(operand.place)), IteratorType):
+            given = Held(_copied_out(flow, state, given.origins, item), given.owns)
+        found = found.joined(given)
         if (convention.by_address and isinstance(operand, p.Copy)
                 and points_into(item, flow.type_of(operand.place))):
             found = found.joined(Held(frozenset(
@@ -628,9 +646,11 @@ def _of_a_container(flow: Provenance, state: State, method: BuiltinMethod, call:
     return _NEW
 
 
-def _of_a_wrapper(flow: Provenance, state: State, _: BuiltinMethod, call: st.Call) -> Held:
-    """A method of a `Result` or a `Maybe` answers the payload of its receiver or an argument."""
-    return flow.parts(state, [each for each, _ in call.args])
+def _of_a_wrapper(flow: Provenance, state: State, method: BuiltinMethod, call: st.Call) -> Held:
+    """A method of a `Result` or a `Maybe` answers the payload of its receiver or an argument.
+    The function of a `map_err` gives no address (`_walks_one`)."""
+    given = call.args[:1] if method.name == "map_err" else call.args
+    return flow.parts(state, [each for each, _ in given])
 
 
 def _of_an_iterator(flow: Provenance, state: State, method: BuiltinMethod, call: st.Call) -> Held:

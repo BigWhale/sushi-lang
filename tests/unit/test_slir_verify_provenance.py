@@ -19,23 +19,24 @@ from sushi_lang.semantics.slir import constants as k
 from sushi_lang.semantics.slir import places as p
 from sushi_lang.semantics.slir import rvalues as r
 from sushi_lang.semantics.slir import statements as st
-from sushi_lang.semantics.slir.borrowck.provenance import FAMILIES, NEW_VALUES
+from sushi_lang.semantics.slir.borrowck.provenance import FAMILIES, NEW_VALUES, Provenance
 from sushi_lang.semantics.slir.function import SlirFunction, SlirLocal
 from sushi_lang.semantics.slir.ids import BlockId, BorrowId, LocalId
 from sushi_lang.semantics.slir.verify import Check
 from sushi_lang.semantics.slir.verify_provenance import check_provenance
 from sushi_lang.semantics.typesys import (
-    ArrayType, BorrowMode, BuiltinType, DynamicArrayType, PointerType)
+    ArrayType, BorrowMode, BuiltinType, DynamicArrayType, FunctionType, PointerType)
 
 from tests.unit.test_slir_verifier import (
     BLANK, BOOL, GUARANTEED, I32, SPAN, STRING, _block, _copy, _dead, _goto, _live, _local,
-    _passes, _ret, _set, _switch,
+    _move, _passes, _ret, _set, _switch, _text,
 )
 
 COVER = "the owners of a region cover the view"
 FRAME = "no frame address in the return slot"
 BY_ADDRESS = Convention.IN_GUARANTEED
 CELLS, VIEW, NAMES = ArrayType(I32, 4), DynamicArrayType(I32), DynamicArrayType(STRING)
+TEXTS, MAPS = ArrayType(STRING, 2), FunctionType((STRING,), STRING, None)
 ZERO, TWO = (p.Const(k.Int(at, BuiltinType.I64)) for at in (0, 2))
 
 
@@ -70,6 +71,13 @@ def _wrong(function: SlirFunction, rule: str, *shown: str) -> None:
     assert caught.value.params["rule"] == rule
     for text in shown:
         assert text in caught.value.params["detail"]
+
+
+def _agrees(function: SlirFunction) -> None:
+    """The cross-check alone accepts `function`."""
+    check = Check(function, frozenset(), lambda _: None, None, TypeTables.of(None))
+    check.structure()
+    check_provenance(check)
 
 
 PARAMS = {"names": {1: "s", 2: "t"}, "params": ((1, GUARANTEED), (2, GUARANTEED))}
@@ -169,6 +177,63 @@ def test_the_address_of_a_slot_is_in_its_container():
     _passes(_first(1))
 
 
+def _in_a_view(*owners: int) -> SlirFunction:
+    """`_3` is a copy of the fixed array `s`, and `_4` a slice of that copy."""
+    return _function(
+        [BLANK, TEXTS, NAMES, TEXTS, NAMES],
+        _block(0, _ret(), _live(3), _begin(3, 1), _set(3, r.Use(_copy(1))),
+               _live(4), _begin(4, *owners), _slice(4, 3), _dead(4), _dead(3), _blank()),
+        views={3, 4}, names={1: "s", 2: "t", 3: "v"}, params=((1, BY_ADDRESS), (2, GUARANTEED)))
+
+
+def test_a_slice_of_an_inline_array_in_a_view_is_in_the_view():
+    _passes(_in_a_view(3, 1))
+    _wrong(_in_a_view(1), COVER, "for _4", "_3")
+
+
+def _nested(depth: int) -> DynamicArrayType | BuiltinType:
+    return DynamicArrayType(_nested(depth - 1)) if depth else STRING
+
+
+def _deep(steps: int, *loan: int) -> SlirFunction:
+    """`_2` is a copy of the string behind `steps` elements of `s`, in a region over the place
+    of the elements `loan` of `s`, or of the parameter `_3`."""
+    def element(at: tuple[int, ...]) -> p.Place:
+        place: p.Place = _local(1)
+        for each in at:
+            place = p.Index(place, p.Const(k.Int(each, I32)))
+        return place
+    owner = element(loan) if loan else _local(3)
+    return _function(
+        [BLANK, _nested(steps), STRING, NAMES],
+        _block(0, _ret(), _live(2),
+               st.BeginBorrow(BorrowId(0), (owner,), BorrowMode.PEEK, LocalId(2), SPAN),
+               _set(2, r.Use(p.Copy(element((0,) * steps)))), _dead(2), _blank()),
+        views={2}, names={1: "s", 3: "t"}, params=((1, GUARANTEED), (3, GUARANTEED)))
+
+
+@pytest.mark.parametrize("steps", [1, 2, 3, 4])
+def test_a_place_behind_heap_steps_is_covered_at_each_depth(steps):
+    for depth in range(1, steps + 1):
+        _passes(_deep(steps, *(0,) * depth))
+    _wrong(_deep(steps), COVER, "for _2", "_1")
+
+
+def test_a_field_behind_the_bound_of_the_heap_steps_is_a_part_of_the_bound():
+    """A later step adds nothing to the place at the bound: the place of the sum does not
+    exist."""
+    flow = Provenance(_deep(3, 0), frozenset(), TypeTables.of(None), lambda _: None, _never)
+    bound = p.Index(p.Index(_local(1), p.ANY_SLOT), p.ANY_SLOT)
+    assert flow.normal(p.Index(p.Index(_local(1), ZERO), ZERO)) == bound
+    deeper = p.Index(p.Index(p.Index(_local(1), ZERO), ZERO), ZERO)
+    assert flow.normal(deeper) == bound
+    assert flow.normal(p.Field(p.Downcast(p.Field(deeper, 0), "Some"), 0)) == bound
+
+
+def _never(detail: str, _span: object):
+    raise AssertionError(detail)
+
+
 # -- the return slot -------------------------------------------------------------------------
 
 
@@ -202,6 +267,20 @@ def test_a_frame_address_on_one_path_is_refused():
         _block(1, _goto(3), _begin(0, 1), _slice(0, 1)),
         _block(2, _goto(3), _begin(0, 2), _slice(0, 2)), _block(3, _ret()),
         views={0}, names={1: "s"}, params=((1, BY_ADDRESS), (3, GUARANTEED))), FRAME, "_2")
+
+
+def test_the_function_of_a_map_err_is_not_in_its_answer():
+    def answered(*args: tuple[p.Operand, Convention], name: str = "map_err") -> SlirFunction:
+        call = st.Call(_local(0), st.Builtin(BuiltinMethod("result", name, True), ()), args,
+                       SPAN)
+        return _function([STRING, NAMES, MAPS, STRING, NAMES],
+                         _block(0, _ret(), _live(4), _begin(4, 1), _slice(4, 1), _dead(4),
+                                _live(3), _text(3), call),
+                         views={4}, names={1: "s", 2: "f"},
+                         params=((1, GUARANTEED), (2, Convention.OWNED)))
+    taken, function = (_move(3), Convention.OWNED), (_copy(2), GUARANTEED)
+    _agrees(answered(taken, function))
+    _wrong(answered(taken, function, name="realise"), FRAME, "_2")
 
 
 # -- the tables ------------------------------------------------------------------------------

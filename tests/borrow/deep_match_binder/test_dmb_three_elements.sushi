@@ -1,0 +1,30 @@
+# A `match` binder, a view and a reference of a part behind three elements of dynamic arrays.
+# EXPECT_STDOUT_EXACT: "x1\nn1\nn1\nx1\n"
+# EXPECT_NO_LEAKS: true
+# EXPECT_NO_OVERREAD: true
+struct Leaf:
+    Maybe@(string) opt
+    string name
+
+struct Mid:
+    Leaf[] leaves
+
+struct Top:
+    Mid[] mids
+
+fn main() i32:
+    let Top[] tops = from([Top(from([Mid(from([Leaf(Maybe.Some("x{1}"), "n{1}")]))]))])
+    match tops[0].mids[0].leaves[0].opt:
+        Maybe.Some(s) -> println(s)
+        Maybe.None -> println("none")
+    let string v = tops[0].mids[0].leaves[0].name
+    println(v)
+    let peek string q = tops[0].mids[0].leaves[0].name
+    println(q)
+    foreach(t in tops.iter()):
+        foreach(m in t.mids.iter()):
+            foreach(l in m.leaves.iter()):
+                match l.opt:
+                    Maybe.Some(z) -> println(z)
+                    Maybe.None -> println("none")
+    return 0
