@@ -10,6 +10,7 @@ from typing import Callable, Iterable, Mapping, Optional, TypeVar
 
 from sushi_lang.internals import errors as er
 from sushi_lang.internals.report import Span
+from sushi_lang.semantics.borrowed_return import answered_item, points_into
 from sushi_lang.semantics.method_effects import (ADDRESS_OF, EFFECT_FAMILIES, effect_of)
 from sushi_lang.semantics.param_modes import Convention
 from sushi_lang.semantics.shir.callee import BuiltinMethod
@@ -208,6 +209,18 @@ class _ViewCheck:
             return mine
         return _freed_or_moved(mine) if view in at.during else []
 
+    def replaces_an_array(self, view: LocalId, node: st.SlirStatement | tm.SlirTerminator
+                          ) -> Callable[[Touch], bool]:
+        """Whether a change writes a whole inline array that `view` can point into. The loan of
+        the answer of a `peek` call is the whole source, because the signature does not say which
+        part the answer points into, so the type of the written place says it (#1713). A reference that begins
+        writes nothing."""
+        if isinstance(node, st.BeginBorrow):
+            return lambda _: False
+        local = self.function.locals[view.index]
+        item = answered_item(local.ty, local.by_address)
+        return lambda change: points_into(item, type_of_place(self.function, change.place))
+
     def fault_of(self, view: LocalId, found: list[Touch], at: _Moment) -> Optional[Fault]:
         """The fault of `view` for the first change of `found` that reaches one of its loans,
         or None. The call that makes the change is a read of the view too, when its callee
@@ -216,7 +229,8 @@ class _ViewCheck:
         spine = all(begin.spine for begin in begins)
         if spine:
             found = [] if _keeps_the_storage(at.node) else self.reaches_a_length(found, at)
-        hit = _first_hit(found, begins, at.path, spine, partial(self.makes_old, view))
+        hit = _first_hit(found, begins, at.path, self.replaces_an_array(view, at.node), spine,
+                         partial(self.makes_old, view))
         if hit is None or not _first_of_its_owner(self.seen, view, hit[0]):
             return None
         reads = _reads_after(self.blocks, at.block, at.index, view)
@@ -630,7 +644,8 @@ class _Readers:
         return known
 
 
-def _first_hit(changes: list[Touch], regions: list[st.BeginBorrow], path: _Path, spine: bool,
+def _first_hit(changes: list[Touch], regions: list[st.BeginBorrow], path: _Path,
+               replaces: Callable[[Touch], bool], spine: bool,
                makes_old: Callable[[Touch, list[p.Place]], bool]
                ) -> Optional[tuple[Touch, st.BeginBorrow]]:
     """The first change that reaches a loan of a region, or a part under it that the view holds a
@@ -644,25 +659,27 @@ def _first_hit(changes: list[Touch], regions: list[st.BeginBorrow], path: _Path,
     for change in sorted(changes, key=through_an_address):
         for region in regions:
             loans = [found for loan in region.loans for found in path.reach(loan)]
-            if any(_reaches(change, loan, spine) for loan in loans) or (
+            if any(_reaches(change, loan, replaces, spine) for loan in loans) or (
                     any(same_storage(change.place, loan) for loan in loans)
                     and makes_old(change, loans)):
                 return change, region
     return None
 
 
-def _reaches(change: Touch, loan: p.Place, spine: bool = False) -> bool:
+def _reaches(change: Touch, loan: p.Place, replaces: Callable[[Touch], bool],
+             spine: bool = False) -> bool:
     """Whether `change` reaches the storage that `loan` names. A write that frees nothing
     and moves nothing, of a part under the loan (a plain element or field), keeps the
     storage of the view: a view that is a descriptor reads the new value, and for a view that is
-    a copy `_ViewCheck.makes_old` has the answer. A `spine` region (the length that a
+    a copy `_ViewCheck.makes_old` has the answer. A write of a whole inline array that the
+    view can point into (`replaces`) reaches the view. A `spine` region (the length that a
     walk reads, `BeginBorrow.spine`) is reached by no change of a part under its loans."""
     if not same_storage(change.place, loan):
         return False
     under = _under(_blind(change.place), _blind(loan))
     if spine and under:
         return False
-    return change.frees or change.is_move or not under
+    return change.frees or change.is_move or not under or replaces(change)
 
 
 def _keeps_the_storage(node: st.SlirStatement | tm.SlirTerminator) -> bool:

@@ -11,7 +11,7 @@ from typing import Optional, TypeAlias
 
 from sushi_lang.internals.report import Span
 from sushi_lang.semantics import method_effects as me
-from sushi_lang.semantics.borrowed_return import points_into, viewed_item
+from sushi_lang.semantics.borrowed_return import answered_item, points_into
 from sushi_lang.semantics.ffi_boundary import (
     STRING_FROM_VALID_BYTES_FUNCTION, STRING_REPAIRED_FUNCTION)
 from sushi_lang.semantics.generics.iterators import CONSUMERS, NEXT, holds_an_iterator, lends_a_part
@@ -23,7 +23,8 @@ from sushi_lang.semantics.slir import statements as st
 from sushi_lang.semantics.slir import terminators as tm
 from sushi_lang.semantics.slir.borrowck.touches import makes_an_address, through
 from sushi_lang.semantics.slir.borrowck.views import forward
-from sushi_lang.semantics.slir.function import SlirBlock, SlirFunction, address_locals
+from sushi_lang.semantics.slir.function import (
+    SlirBlock, SlirFunction, address_locals, held_by_address)
 from sushi_lang.semantics.slir.ids import BlockId, LocalId
 from sushi_lang.semantics.slir.place_types import is_inline, type_of_place
 from sushi_lang.semantics.slir.printer import show
@@ -225,7 +226,7 @@ class Provenance:
         """Where `place` is: each place with its own root, and whether it is exact. Not exact
         is any part of it."""
         if isinstance(place, p.Local):
-            if place.id not in self.addresses:
+            if place.id not in self.addresses and not held_by_address(self.function, place):
                 return frozenset({(place, True)})
             return frozenset((each.place, each.points is Points.ADDRESS)
                              for each in state.values.get(place.id, _NOTHING).origins)
@@ -314,7 +315,7 @@ class Provenance:
         local = self.function.locals[dest.id.index] if isinstance(dest, p.Local) else None
         ty = self.type_of(dest)
         views = local is not None and (
-            local.view or local.name is None and local.id.index != 0 and _gets_out(node)
+            local.view or local.by_address or local.name is None and local.id.index != 0 and _gets_out(node)
             or isinstance(node, r.Len) and local.id in self.viewed)
         if not views and not makes_an_address(stmt) and not self.holds(ty):
             return _NEW
@@ -437,8 +438,14 @@ def _new(*_: object) -> Held:
     return _NEW
 
 
-def _of_a_use(flow: Provenance, state: State, node: r.Use, _: st.Assign) -> Held:
-    """A constant is static storage, and the local that holds it owns none."""
+def _of_a_use(flow: Provenance, state: State, node: r.Use, stmt: st.Assign) -> Held:
+    """A constant is static storage, and the local that holds it owns none. A local by address
+    gets the address of the place, or of a copy that is its own storage."""
+    if held_by_address(flow.function, stmt.place):
+        if not node.copied and isinstance(node.operand, p.Copy):
+            return _address_in(flow, state, node.operand.place)
+        if not flow.holds(flow.type_of(stmt.place)):
+            return _NOTHING
     if isinstance(node.operand, p.Copy):
         return Held(flow.read(state, node.operand.place))
     held = flow.operand(state, node.operand)
@@ -502,8 +509,12 @@ def _lent(flow: Provenance, state: State, place: p.Place) -> _Origins:
 
 
 def _of_a_ref(flow: Provenance, state: State, node: r.Ref, _: st.Assign) -> Held:
+    return _address_in(flow, state, node.place)
+
+
+def _address_in(flow: Provenance, state: State, place: p.Place) -> Held:
     return Held(frozenset(Origin(at, Points.ADDRESS if exact else Points.UNDER)
-                          for at, exact in flow.storage(state, node.place)))
+                          for at, exact in flow.storage(state, place)))
 
 
 # -- the value of each iterator -----------------------------------------------------------------
@@ -584,7 +595,7 @@ def _answer_of_a_function(flow: Provenance, state: State, callee: st.Direct,
     unknown = isinstance(call.dest, p.Local) and flow.function.locals[call.dest.id.index].view
     if positions == () or positions is None and not unknown:
         return _NEW
-    item = viewed_item(flow.type_of(call.dest))
+    item = answered_item(flow.type_of(call.dest), callee.answers_address)
     found = _NOTHING
     for operand, convention in (call.args if positions is None
                                 else [call.args[at] for at in positions]):

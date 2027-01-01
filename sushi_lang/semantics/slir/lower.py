@@ -54,6 +54,7 @@ from typing import TYPE_CHECKING, Callable, Iterator, Literal, Optional, Sequenc
 
 from sushi_lang.internals import errors as er
 from sushi_lang.internals.report import Reporter, Span
+from sushi_lang.semantics.borrowed_return import answers_address
 from sushi_lang.semantics.drop_set import drop_type_names
 from sushi_lang.semantics.generics.extension_targets import called_as, copy_name
 from sushi_lang.semantics.ownership import Ownership
@@ -352,7 +353,8 @@ def lower_function(decl: object, answers: BodyTables, *, decls: DeclNames, name:
         lowering = Lowering(answers, decls, drops, shir_locals, learned, label, tables,
                             unit=unit if home is None else home, overflow=overflow)
         lowering.new_local(ret, None, None, view=(borrows and lowering.owns(ret)
-                                                  and not answers_an_iterator(ret)))
+                                                  and not answers_an_iterator(ret)),
+                           by_address=answers_address(borrows, ret))
         params = lowering.parameters()
         lowering.lower_block(ret)
         return lowering, params
@@ -424,10 +426,10 @@ class Lowering:
     # -- locals --------------------------------------------------------------------------
 
     def new_local(self, ty: Type, name: Optional[str], loc: Optional[Span],
-                  view: bool = False) -> LocalId:
+                  view: bool = False, by_address: bool = False) -> LocalId:
         """The next SLIR local (L4): ids in the order that lowering makes the locals."""
         ident = LocalId(len(self.locals))
-        self.locals.append(SlirLocal(ident, ty, name, loc, view))
+        self.locals.append(SlirLocal(ident, ty, name, loc, view, by_address))
         return ident
 
     def owns(self, ty: Type) -> bool:
@@ -629,6 +631,8 @@ class Lowering:
     def ret(self, stmt: s.Return) -> None:
         if stmt.shir_id == self.expression_return:
             closures.expression_return(self, stmt)
+        elif self.locals[RETURN_SLOT.index].by_address:
+            self.finish(views.answer_in_place(self, stmt.value), stmt.loc)
         else:
             self.finish(self.value(stmt.value), stmt.loc)
 
@@ -680,7 +684,8 @@ class Lowering:
         local, in a region over its owners; the region of the view of a call that changes a
         source starts after the call."""
         view = isinstance(value, ViewValue)
-        ident = self.new_local(ty, None, None, view)
+        ident = self.new_local(ty, None, None, view,
+                               isinstance(value, ViewValue) and value.by_address)
         owning = self.owns(ty) and not view
         if held:
             self.placement.declare(ident, owning, beside)

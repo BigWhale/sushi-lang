@@ -169,11 +169,15 @@ a `List@(T)` reaches it as an argument and as a receiver.
   makes inside the chain is in a region over the owners of the local, not over the local
   (`view_of_sources`), so the write of the local is no change of an owner.
 - **The storage of a fixed array.** A slice of a `T[N]` is an address in the storage of the
-  array. The answer of a call with a `peek` return is a copy in a temporary of the statement, so
-  the lowering copies the array into a hidden local of the block of the view, after the bounds
-  (`kept_for_a_view`, `semantics/slir/lower_views.py`), and the slice borrows the owners of the
-  answer (#1685). The answer of a get-out that gives a plain value (`o.get().cells[1..3]` of an
-  `Own`) follows the same rule: the slice borrows the owner of the receiver (#1691). A rebind in
+  array. The answer of a call with a `peek T[N]` return is the ADDRESS of the array, so a slice of
+  it reads the real storage, and a later write of a plain element shows through the slice
+  (#1711). The slice borrows the owners of the answer (#1685). The address goes into a temporary
+  of the statement, and after the bounds into a hidden local of the block of the view
+  (`kept_for_a_view`, `semantics/slir/lower_views.py`; `SlirLocal.by_address`). An answer with no
+  place that outlives its function (a part of a plain parameter, a copy in a `let`) is a copy in
+  the spare storage of that local. The payload of an `Own` in a place (`o.get().cells[1..3]`) is
+  read where it is too, and the slice borrows the owner of the receiver (#1691). Any other array
+  in a temporary (a field of a `peek` struct answer) is copied into the hidden local. A rebind in
   a loop writes that local in each round, so a read of the view of an earlier round after the
   write is CE2412 (`semantics/slir/borrowck/storage.py`). An array that is a place is never
   copied: when a bound can call, the lowering holds it before the bounds through an address

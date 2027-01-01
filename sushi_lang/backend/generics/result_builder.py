@@ -4,6 +4,7 @@ from typing import TYPE_CHECKING, Optional
 
 import llvmlite.ir as ir
 
+from sushi_lang.semantics.borrowed_return import answers_address
 from sushi_lang.semantics.typesys import EnumType, Type
 from sushi_lang.internals.errors import raise_internal_error
 from sushi_lang.backend.memory.allocas import entry_alloca
@@ -74,6 +75,11 @@ def declared_return_ll(codegen: 'LLVMCodegen', fn) -> ir.Type:
     """The LLVM return type of a callable: its channel Result, its bare return, or void."""
     value_type = call_value_type(codegen, fn)
     return codegen.types.ll_type(value_type) if value_type else ir.VoidType()
+
+
+def declares_address(codegen: 'LLVMCodegen', fn) -> bool:
+    """Whether a callable answers the address of its value (`peek T[N]`)."""
+    return answers_address(fn.borrowed, call_value_type(codegen, fn))
 
 
 def build_ok_variant(

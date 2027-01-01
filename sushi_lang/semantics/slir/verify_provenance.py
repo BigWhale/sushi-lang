@@ -57,7 +57,7 @@ def check_provenance(check: Check) -> None:
 
 def _can_hold_an_address(function: SlirFunction) -> bool:
     """Whether the function has a region, or a `peek` return."""
-    return function.locals[0].view or isinstance(function.locals[0].ty, IteratorType) or any(
+    return function.locals[0].view or function.locals[0].by_address or isinstance(function.locals[0].ty, IteratorType) or any(
         isinstance(stmt, st.BeginBorrow)
         for block in function.blocks for stmt in block.statements)
 

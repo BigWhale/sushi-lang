@@ -221,24 +221,12 @@ KNOWN_CELLS: tuple[Known, ...] = (
         "storage": ("fixed", *_INLINE), "producer": _ANSWERS, "binding": ("argument",),
         "element": ("struct",), "change": ("move",), "position": ("before",)}),
 
-    # A view of the answer of a `peek` call over a plain fixed array reads a copy, and does not
-    # show a later write of an element. A slice out of an `Own` of such an array is the same form:
-    # `get` is the call.
+    # An adapter on the iterator of a plain fixed array that a `peek` call answers walks a copy of
+    # the array: the iterator owns it.
     Known(1711, UNSOUND, OTHER_OUTPUT, {
-        "storage": _INLINE, "producer": _ANSWERS, "binding": _LATER_READ, "element": ("i32",),
-        "change": ("write",), "position": _ROUNDS}),
-    Known(1711, UNSOUND, OTHER_OUTPUT, {
-        "storage": ("own_inline",), "producer": ("slice", "slice_called_bound"),
-        "binding": ("let", "rebind", "walked_view", "iterator_let"), "element": ("i32",), "change": ("write",), "position": _ROUNDS}),
-
-    # The loan of the answer of a `peek` call is on the whole owner, and a write of a whole inline
-    # array is accepted as the write of a plain part of it.
-    Known(1713, UNSOUND, OTHER_OUTPUT, {
-        "storage": ("inline_field",), "producer": ("peek_return_of_slice",),
-        "binding": _LATER_READ, "element": ("i32",), "change": ("rebind_owner",), "position": _ROUNDS}),
-    Known(1713, MISSED_REFUSAL, NO_ERROR, {
-        "storage": ("inline_field",), "producer": _ANSWERS, "binding": _LATER_READ,
-        "element": ("i32",), "change": ("rebind_owner",), "position": _ROUNDS}),
+        "storage": _INLINE, "producer": ("peek_return",), "binding": ("walked_place",),
+        "iterator": ("filter", "enumerate"), "element": ("i32",), "change": ("write",),
+        "position": ("before", "loop")}),
 
 )
 

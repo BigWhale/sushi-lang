@@ -833,7 +833,7 @@ a `string` is behind a pointer, and each copy of the value views the same buffer
 INLINE in its value, so a copy of the value has a copy of the elements, in the stack frame of the
 function. A name with no `peek` and no `poke` holds such a copy: a plain parameter (a plain `self`
 too), a `let`, a bare binder of a `match`, a `foreach` or a destructure. So does a temporary: the
-answer of a `peek T[N]` or a `peek` struct function, `o.get()` in a value. A slice of a `T[N]`
+answer of a `peek` struct function, `o.get()` in a value. A slice of a `T[N]`
 there, and an iterator over it, point at the frame, which is dead after the return. That is
 [CE2443](../error-catalog.md#ce2443):
 
@@ -864,7 +864,10 @@ call or of a `??` is no place (CE2404), a binder of a destructure or of a nested
 mode, and a rebound name is no reference. For these the help is the default one: return another
 view of the source, or an owned value. A chain of `let peek` and `let poke` points at the first
 place; one plain `let` in the chain is a copy. A return of an inline value itself (`return r`,
-`return r.a` from a `peek i32[4]`) is legal, because the caller gets the value and no address of it.
+`return r.a` from a `peek i32[4]`) is legal. The answer of a `peek T[N]` is the address of the
+array where its place outlives the function, and a view of the answer reads the storage of the
+source (#1711). For an array in the frame the function copies the value into storage that the
+caller gives, so the caller never gets an address of the frame.
 
 The rule is by the STORAGE, not by the form (`passes/borrow/frame_storage.py`): `frame_place`
 answers whether a place is in the frame, and `frame_view` whether a value holds an address of it.
@@ -883,7 +886,11 @@ consuming use, a store, a return and a `nom` of the answer are the consuming use
 borrowed wrapper (§10d). `longer(a, b)` freezes `a` and `b` even when the function returns
 only from `a`: to avoid that, the caller gives `b` with `nom`, or the function takes a plain
 value. A plain answer (an `i32` from a template at `T = i32`) is a copy, and it still freezes
-the owners, because the source set is the same at every type argument. A plain field or
+the owners, because the source set is the same at every type argument. A write of a plain PART of an owner stays
+legal while the answer lives, and the answer reads the new value. A write of a whole inline array
+that the answer can point into, or of a plain struct that holds one, is CE2412: the signature
+does not say which part the answer points into, so the type of the written place decides
+(#1713). A plain field or
 element that is read out of the answer (`s.trim()[0]`) is a copy too, and a `let` of it freezes
 nothing. A change of a field in the same statement is refused only when a source reads that
 field: `p.left.grow(p.right[0].trim())` and `"{p.a.trim()} {change(poke p.b)}"` are legal, when

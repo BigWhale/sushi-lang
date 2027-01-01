@@ -15,7 +15,7 @@ from sushi_lang.internals.report import Span
 from sushi_lang.semantics.param_modes import Convention
 from sushi_lang.semantics.shir.ids import DeclId
 from sushi_lang.semantics.slir.ids import BlockId, LocalId
-from sushi_lang.semantics.slir.places import Local
+from sushi_lang.semantics.slir.places import Local, Place
 from sushi_lang.semantics.slir.rvalues import Ref
 from sushi_lang.semantics.slir.statements import Assign, SlirStatement
 from sushi_lang.semantics.slir.terminators import SlirTerminator
@@ -29,12 +29,15 @@ STAGE = "slir"
 class SlirLocal:
     """`name` is the source name of the local, for a diagnostic; None for a temporary.
     `view` marks a borrowed view: a `Copy` writes it, and it never drops or moves (ir.md
-    8.2)."""
+    8.2). `by_address` marks a local that holds the address of its value and not the bytes: a
+    read of it reads the storage where it is. An answer with no place of its own goes into the
+    storage that belongs to the local."""
     id: LocalId
     ty: Type
     name: Optional[str]
     loc: Optional[Span]
     view: bool = False
+    by_address: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -93,6 +96,11 @@ def address_locals(function: SlirFunction) -> frozenset[LocalId]:
     return frozenset(stmt.place.id for block in function.blocks for stmt in block.statements
                      if isinstance(stmt, Assign) and isinstance(stmt.rvalue, Ref)
                      and isinstance(stmt.place, Local))
+
+
+def held_by_address(function: SlirFunction, place: Optional[Place]) -> bool:
+    """Whether `place` is a whole local that holds the address of its value."""
+    return isinstance(place, Local) and function.locals[place.id.index].by_address
 
 
 @dataclass(slots=True)

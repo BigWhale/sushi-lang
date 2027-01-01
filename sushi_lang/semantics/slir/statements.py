@@ -34,11 +34,13 @@ class Direct:
     name. `template` is for the destroy summary (`borrowck/summary.py`), in the SLIR of a
     template body only: the unit and the written name of the declaration that a generic
     callee has there. It is None for a method of a type parameter, whose body only a copy
-    knows."""
+    knows. `answers_address` is for a `peek` return of a `T[N]`: the answer is the address of
+    the array (`borrowed_return.answers_address`)."""
     symbol: str
     name: str
     block: Optional[tuple[Optional[str], str]] = None
     template: Optional[tuple[Optional[str], str]] = field(default=None, compare=False)
+    answers_address: bool = field(default=False, compare=False)
 
 
 @dataclass(frozen=True, slots=True)

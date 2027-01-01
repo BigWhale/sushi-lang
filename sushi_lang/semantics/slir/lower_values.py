@@ -52,9 +52,12 @@ class ShortCircuit:
 class ViewValue:
     """A borrowed view, before lowering knows the place that takes it (ir.md 8.2): a `Copy`
     of a place that an owner keeps, or a call whose answer is a view. The place that takes it
-    is a view local, in a region over each place of `owners`."""
+    is a view local, in a region over each place of `owners`. With `by_address` a temporary for
+    it holds the address of the value, so a view of the temporary reads the storage of the
+    owner."""
     value: r.Use | CallValue
     owners: tuple[p.Place, ...]
+    by_address: bool = False
 
 
 Value: TypeAlias = r.Rvalue | CallValue | ShortCircuit | ViewValue

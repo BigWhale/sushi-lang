@@ -176,6 +176,15 @@ All notable changes to Sushi Lang will be documented in this file.
   `i32[4] o`, `h.o := [7, 7, 7, 7]` in the body of `foreach(x in h.o.iter())` compiled, and the later
   rounds read the new array. With `string` elements the write compiled when it came after the last
   read of the item. A write of one element stays legal, and a later round reads it.
+- **A write of a whole inline array under a view that a `peek` call answers is CE2412 (#1713).**
+  With `fn cut(peek G g) peek i32[]` that answers `g.o[1..3]` of an `i32[4]` field, the write
+  `g.o := [11, 12, 13, 14]` compiled while the view was read later. A write of one plain
+  element stays legal, and the view reads the new value.
+- **A view of the answer of a `peek T[N]` function reads the real array (#1711).** With
+  `fn cells(peek G g) peek i32[4]`, the slice `cells(peek g)[1..]` and a `peek self` method on
+  `cells(peek g)` read a copy, so a later `g.c[1] := 99` did not show through the view. The
+  answer is now the address of the array, as the direct form `g.c[1..]` is. A slice out of an
+  `Own` (`o.get().cells[1..3]`) reads the payload in the same way.
 - **A `peek` return over a fixed array points at the array of the caller when a bound or a later
   argument is a call (#1690).** With `fn w(peek G g) peek string[]`, `return g.words[one(0)..3]`
   of a `string[4]` field answered a view of a copy in the stack frame of the function, which is

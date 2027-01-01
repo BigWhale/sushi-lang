@@ -215,7 +215,11 @@ AggKind: TypeAlias = AggStruct | AggTuple | AggVariant | AggArray | AggClosure |
 
 @dataclass(frozen=True, slots=True)
 class Use:
+    """The value of `operand`. Into a local that holds an address (`SlirLocal.by_address`) it is
+    the address of the place, and with `copied` the address of a copy in the storage of the
+    local: the place ends before the reader of the local."""
     operand: Operand
+    copied: bool = False
 
 
 @dataclass(frozen=True, slots=True)

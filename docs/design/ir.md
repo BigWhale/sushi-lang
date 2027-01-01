@@ -2760,6 +2760,16 @@ by a `Copy` of a place, by the aggregate of the `Ok` or the `Err` of a `peek T |
 call whose answer is a view. A `peek` return of a plain type gives an ordinary `_0`: the
 answer is a plain copy.
 
+**A local by address.** The answer of a `peek T[N]` function is the address of the array
+(#1711). The LLVM function answers a pointer, and its last parameter is a slot of the caller: an
+array in the frame of the function is copied there, and the answer is the address of the slot.
+`_0` of such a function, and the view local that holds the answer for a view of it, have the
+type `T[N]` and the mark `by address` (`SlirLocal.by_address`): a read of the local reads the
+storage of the source. Any other read of the answer copies it. A `Result` holds its payload
+inline, so the answer of a `peek T[N] | E` stays a copy. The payload of an `Own` in a place is
+held in the same way. The row `answers_from_the_frame` of `borrow` says which `return` gives an
+array in the frame.
+
 **An address local.** A reference binding points INTO a place: `let poke T x = <place>`,
 `let peek T x = <place>`, a `peek` or `poke` binder of a pattern, and `Own(poke x)`. Its
 local is an ADDRESS local. Its one write on each path is `Ref(place, mode)` (8.7), before
