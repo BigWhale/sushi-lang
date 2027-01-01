@@ -1,4 +1,4 @@
-# Testing: the runner, its gates and the docs sweep
+# Testing: the runner, its gates, the docs sweep and the borrow sweep
 
 This file holds the details of the test runner: the flags, the gates that run as runner
 steps, the fixture rules and the docs sweep. The core rules (one runner, a flag selects,
@@ -208,3 +208,27 @@ picks one. Outcomes: pass (exit 0 or 1), expected-error, skip, fail (drift).
   hatch is `# docs-sweep: skip (reason)` / `# docs-sweep: error CExxxx` in the file's
   LEADING comment block.
 - Output and cache both go to a temp dir (`--cache-dir`), so the tree stays clean.
+
+## The borrow sweep
+
+`uv run python tests/borrow_sweep.py` writes and runs a fixed product of borrow programs
+(#1707): storage of the owner, producer of the view, binding form, iterator, element type,
+change, position. It tests what no author wrote down. It is not a fixture run and not a pytest
+test: it compiles through `./sushic` and writes to a temporary directory only. A workflow
+(`weekly-borrow-sweep.yml`) runs it each week and on a manual start; a pull request does not.
+
+- **When to start it by hand**: after a change to `sushi_lang/semantics/slir/borrowck/`, to the
+  loans of the `borrow` pass or to the lowering of a view or of a walk. `--only AXIS=VALUE`
+  (more than one is legal) keeps a part, `--cell <name>` prints one cell with its twin and the
+  two outputs, `--list` prints the names, `--sushic <path>` selects another compiler, and
+  `--full` adds the cells that the product leaves to another cell.
+- **The oracle.** Each program has a twin in which each view is a clone. An accepted program
+  must end clean in the guard mode with the output of its twin. Findings: `unsound`, `missed
+  refusal` (no error for a change of storage that the view reads later), `internal error` and
+  `false refusal` (`must_be_legal` in `tests/borrow_sweep/cells.py`). A `generator fault` is a
+  program that is not valid Sushi: correct the generator. Each one gives exit 1.
+- **A finding becomes an issue and then a small fixture under `tests/borrow/`.** The sweep finds
+  fixtures; it does not replace them.
+- **`KNOWN_CELLS`** (`tests/borrow_sweep/verdict.py`) names the cells of an open issue, which
+  are not red. Remove the entry when the fix is merged; a whole run names each entry that no
+  cell shows.
