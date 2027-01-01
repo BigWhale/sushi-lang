@@ -198,6 +198,11 @@ All notable changes to Sushi Lang will be documented in this file.
   view, also for `row(peek g).mid()` with a `peek self` method: the storage of the answer ended
   with the statement. In a loop, a read of the view of an earlier round after the next round
   stores its answer is CE2412.
+- **A slice of a plain value out of `Own.get()` borrows the owner of the `Own` in each position
+  (#1691).** After `w := h.o.get().cells[1..3]`, a move or a change of `h` while `w` lives is
+  CE2412; it compiled when the payload owns nothing. The same is true for the slice in an operand:
+  `f(h.o.get().cells[0..4], change(poke h))` is CE2412, and so is a slice out of
+  `HashMap.get_or_insert()`. A `let` of such a slice was correct.
 - **A view that a loop rebinds borrows the owner of each value that it can have at the head of
   the loop (#1687).** With `v := s.b[0..]` at the end of a loop body, a walk or a `match` of `v`
   in the next round reads `s.b`, so a change of `s.b` under it is CE2412. It compiled, and the
