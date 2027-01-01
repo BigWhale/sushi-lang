@@ -22,12 +22,12 @@ from sushi_lang.semantics.slir import rvalues as r
 from sushi_lang.semantics.slir import statements as st
 from sushi_lang.semantics.slir import terminators as tm
 from sushi_lang.semantics.slir.borrowck.touches import makes_an_address, through
-from sushi_lang.semantics.slir.function import SlirFunction, address_locals
+from sushi_lang.semantics.slir.borrowck.views import forward
+from sushi_lang.semantics.slir.function import SlirBlock, SlirFunction, address_locals
 from sushi_lang.semantics.slir.ids import BlockId, LocalId
 from sushi_lang.semantics.slir.place_types import is_inline, type_of_place
 from sushi_lang.semantics.slir.printer import show
 from sushi_lang.semantics.slir.rows import none, row_of
-from sushi_lang.semantics.slir.terminators import successors
 from sushi_lang.semantics.type_walk import walk_named_types
 from sushi_lang.semantics.typesys import (
     ArrayType, IteratorType, PointerType, ReferenceType, Type, deref_type, owns_resource)
@@ -137,37 +137,30 @@ class Provenance:
     _index: dict[int, int] = field(default_factory=dict)
     _holds: dict[Optional[Type], bool] = field(default_factory=dict)
 
-    def points(self) -> Iterator[tuple[_Node, State]]:
-        """Each node that a path reaches, with the facts before it. The caller reads a state
-        before it asks for the next one."""
+    def points(self) -> Iterator[tuple[BlockId, int, _Node, State]]:
+        """Each node that a path reaches, its block and its index there, with the facts before
+        it. The caller reads a state before it asks for the next one."""
         function = self.function
         self.addresses = address_locals(function)
         self.begins = [stmt for block in function.blocks for stmt in block.statements
                        if isinstance(stmt, st.BeginBorrow)]
         self.viewed = frozenset(region.view for region in self.begins)
         self._index = {id(region): at for at, region in enumerate(self.begins)}
-        blocks = {block.id: block for block in function.blocks}
-        at_top: dict[BlockId, State] = {
-            function.entry: State({local: self._brought_in(local) for local, _ in function.params})}
-        work = [function.entry]
-        while work:
-            block = blocks[work.pop()]
-            state = at_top[block.id].copied()
-            for node in (*block.statements, block.terminator):
-                self.step(state, node)
-            for target in successors(block.terminator):
-                known = at_top.get(target)
-                met = state.copied() if known is None else known.joined(state)
-                if met != known:
-                    at_top[target] = met
-                    if target not in work:
-                        work.append(target)
+        at_top = forward(
+            function, State({local: self._brought_in(local) for local, _ in function.params}),
+            self._after, State.joined)
         for block in function.blocks:
             if block.id in at_top:
                 state = at_top[block.id].copied()
-                for node in (*block.statements, block.terminator):
-                    yield node, state
+                for index, node in enumerate((*block.statements, block.terminator)):
+                    yield block.id, index, node, state
                     self.step(state, node)
+
+    def _after(self, block: SlirBlock, state: State) -> State:
+        state = state.copied()
+        for node in (*block.statements, block.terminator):
+            self.step(state, node)
+        return state
 
     def _brought_in(self, param: LocalId) -> Held:
         """The value of a parameter. SLIR does not say whether an iterator owns what it walks:
@@ -312,15 +305,17 @@ class Provenance:
         return Held(under(found.origins), found.owns)
 
     def given(self, state: State, stmt: _Write) -> Held:
-        """The value that `stmt` writes. A plain value holds no address, but a view local, and
-        a temporary that holds the answer of a get-out, name the owner of what they copy."""
+        """The value that `stmt` writes. A plain value holds no address, but a view local, a
+        temporary that holds the answer of a get-out, and a length in a region name the owner of
+        what they read."""
         dest = st.written_place(stmt)
         assert dest is not None
         node = stmt.rvalue if isinstance(stmt, st.Assign) else stmt.callee
         local = self.function.locals[dest.id.index] if isinstance(dest, p.Local) else None
         ty = self.type_of(dest)
         views = local is not None and (
-            local.view or local.name is None and local.id.index != 0 and _gets_out(node))
+            local.view or local.name is None and local.id.index != 0 and _gets_out(node)
+            or isinstance(node, r.Len) and local.id in self.viewed)
         if not views and not makes_an_address(stmt) and not self.holds(ty):
             return _NEW
         held = row_of(PROVENANCE, node, "provenance of a value")(self, state, node, stmt)
@@ -450,6 +445,12 @@ def _of_a_use(flow: Provenance, state: State, node: r.Use, _: st.Assign) -> Held
     return Held(held.origins) if isinstance(node.operand, p.Const) else held
 
 
+def _of_a_len(flow: Provenance, state: State, node: r.Len, _: st.Assign) -> Held:
+    """A length is read from the value that holds the items, so a change that moves the items
+    makes it stale."""
+    return Held(flow.read(state, node.place))
+
+
 def _of_a_clone(flow: Provenance, state: State, node: r.Clone, _: st.Assign) -> Held:
     """A deep copy is a new value. The copy of an iterator has a state of its own, with a copy
     of each container that the state owns, and it walks each storage that the state borrows."""
@@ -508,15 +509,18 @@ def _of_a_ref(flow: Provenance, state: State, node: r.Ref, _: st.Assign) -> Held
 # -- the value of each iterator -----------------------------------------------------------------
 
 
-def _walks_a_container(flow: Provenance, state: State, source: r.IterSource,
+def _walks_a_container(flow: Provenance, state: State,
+                       source: r.IterElements | r.IterMapView | r.IterText,
                        parts: tuple[p.Operand, ...]) -> Held:
-    """A cursor walks what it reads, or the container or the text that it took. The state can
-    hold its own copy of the delimiter of `split`, and no item points into the delimiter."""
+    """A lent cursor walks what it reads, and an owned one the container or the text that it
+    took, or its own copy of a plain array. The state can hold its own copy of the delimiter of
+    `split`, and no item points into the delimiter."""
     if isinstance(source, r.IterText) and source.delimiter == "copied":
         parts = parts[:1]
-    read = [_lent(flow, state, part.place) if isinstance(part, p.Copy)
+    read = [_lent(flow, state, part.place) if source.lent and isinstance(part, p.Copy)
             else flow.operand(state, part).origins for part in parts]
-    owns = isinstance(parts[0], p.Move) and flow.operand(state, parts[0]).owns
+    owns = not (source.lent and isinstance(parts[0], p.Copy)) and flow.operand(
+        state, parts[0]).owns
     return Held(under(frozenset().union(*read)), owns)
 
 
@@ -625,9 +629,15 @@ NEW_VALUES = frozenset({
     "List.with_capacity", "HashMap.new", "Own.alloc", "interp", "to_str"})
 
 
+#: The methods of a container or a string whose answer is a new value. A method with the effect
+#: `gives_held` hands over a value that its receiver owned, and needs no row.
+NEW_ANSWERS = frozenset({
+    (me.ARRAY_FAMILY, "s"), (me.ARRAY_FAMILY, "ss"), (me.STRING_FAMILY, "concat")})
+
+
 def _of_a_container(flow: Provenance, state: State, method: BuiltinMethod, call: st.Call) -> Held:
     """A method of a container or a string: the address of a slot, a view of what the receiver
-    holds (the rows of `VIEW_ANSWERS`), or a new value."""
+    holds (the rows of `VIEW_ANSWERS`), or a new value (`NEW_ANSWERS`)."""
     receiver = call.args[0][0] if call.args else None
     if me.gives_an_address(method) and isinstance(receiver, p.Copy):
         keys = method.name == f"{me.CURSOR_NEXT}keys"
@@ -643,6 +653,10 @@ def _of_a_container(flow: Provenance, state: State, method: BuiltinMethod, call:
         if method.family == me.STRING_FAMILY:
             return Held(under(flow.read(state, receiver.place)))
         return Held(under(flow.read(state, p.Index(receiver.place, p.ANY_SLOT))))
+    if (method.family, method.name) not in NEW_ANSWERS and not (
+            method.family != me.STRING_FAMILY and me.effect_of(method.name).gives_held):
+        flow.fail(f"{show(call)} can give an address, and its method has no transfer rule",
+                  call.span)
     return _NEW
 
 
@@ -681,7 +695,7 @@ FAMILIES: Mapping[str, Callable[..., Held]] = {
 PROVENANCE: Mapping[type, Callable[..., Held]] = {
     r.Use: _of_a_use, r.Clone: _of_a_clone, r.Aggregate: _of_an_aggregate,
     r.Slice: _of_a_slice, r.Ref: _of_a_ref, r.Binary: _new, r.Unary: _new, r.Cast: _new,
-    r.Discriminant: _new, r.Len: _new, r.CharRange: _new, r.CharDecode: _new,
+    r.Discriminant: _new, r.Len: _of_a_len, r.CharRange: _new, r.CharDecode: _new,
     st.Direct: _answer_of_a_function, st.Indirect: _answer_of_a_value,
     st.Builtin: _answer_of_a_builtin,
 }

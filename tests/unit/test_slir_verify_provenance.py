@@ -28,7 +28,7 @@ from sushi_lang.semantics.typesys import (
     ArrayType, BorrowMode, BuiltinType, DynamicArrayType, FunctionType, PointerType)
 
 from tests.unit.test_slir_verifier import (
-    BLANK, BOOL, GUARANTEED, I32, SPAN, STRING, _block, _copy, _dead, _goto, _live, _local,
+    BLANK, BOOL, GUARANTEED, I32, I64, SPAN, STRING, _block, _copy, _dead, _goto, _live, _local,
     _move, _passes, _ret, _set, _switch, _text,
 )
 
@@ -234,6 +234,67 @@ def _never(detail: str, _span: object):
     raise AssertionError(detail)
 
 
+# -- the length and the cursor of a walk ------------------------------------------------------
+
+
+def _measured(owner: int) -> SlirFunction:
+    """`_3` is the length of the parameter `s`, in a `spine` region over `owner`."""
+    region = st.BeginBorrow(BorrowId(0), (_local(owner),), BorrowMode.PEEK, LocalId(3), SPAN, True)
+    return _function([BLANK, NAMES, NAMES, I64],
+                     _block(0, _ret(), _live(3), _set(3, r.Len(_local(1))), region, _dead(3),
+                            _blank()), **PARAMS)
+
+
+def test_the_region_of_a_length_names_its_container():
+    _passes(_measured(1))
+    _wrong(_measured(2), COVER, "spine, for _3", "_1")
+    _wrong(_measured(3), COVER, "spine, for _3", "_1")
+
+
+def _stepped(owner: int) -> SlirFunction:
+    """`_3` is a cursor in a `spine` region over `owner`, and a step of the map `s` reads it."""
+    region = st.BeginBorrow(BorrowId(0), (_local(owner),), BorrowMode.PEEK, LocalId(3), SPAN, True)
+    step = BuiltinMethod("hashmap", "cursor_next.values", False)
+    return _function(
+        [BLANK, NAMES, NAMES, I64, NAMES],
+        _block(0, _ret(), _live(3), _set(3, r.Use(ZERO)), region, _live(4),
+               st.Call(_local(4), st.Builtin(step, ()),
+                       ((_copy(1), BY_ADDRESS), (_copy(3), Convention.INOUT)), SPAN),
+               _dead(4), _dead(3), _blank()), names={1: "s", 2: "t"},
+        params=((1, BY_ADDRESS), (2, BY_ADDRESS)))
+
+
+def test_the_region_of_a_cursor_names_its_map():
+    _agrees(_stepped(1))
+    _wrong(_stepped(2), COVER, "spine, for _3", "_1")
+
+
+# -- a temporary beside an owner --------------------------------------------------------------
+
+
+def _beside(*after: st.SlirStatement) -> SlirFunction:
+    """`_5` is a view of the parameter `s` on one path and of the temporary `_3` on the other,
+    `after` is at the join, and `_6` is a copy of `_5` in a region over `s`."""
+    def arm(at: int, source: int, *made: st.SlirStatement):
+        return _block(at, _goto(3), *made, _begin(5, source), _set(5, r.Use(_copy(source))))
+    return _function(
+        [BLANK, STRING, STRING, STRING, BOOL, STRING, STRING],
+        _block(0, _switch(4, 1, 2), _live(3), _text(3), _live(5)), arm(1, 1), arm(2, 3),
+        _block(3, _ret(), _live(6), _begin(6, 1), _set(6, r.Use(_copy(5))), *after),
+        views={5, 6}, names={1: "s"}, params=((1, GUARANTEED), (4, GUARANTEED)))
+
+
+def _read(view: int) -> st.Call:
+    return st.Call(_local(0), st.Builtin(Intrinsic("println"), (STRING,)),
+                   ((_copy(view), GUARANTEED),), SPAN)
+
+
+def test_a_temporary_beside_an_owner_lives_as_long_as_the_view():
+    drop = st.Drop(_local(3), SPAN)
+    _agrees(_beside(_read(6), drop, _dead(6), _dead(5), _dead(3)))
+    _wrong(_beside(drop, _read(6), _dead(6), _dead(5), _dead(3)), COVER, "Drop(_3)", "_6")
+
+
 # -- the return slot -------------------------------------------------------------------------
 
 
@@ -288,7 +349,9 @@ def test_the_function_of_a_map_err_is_not_in_its_answer():
 
 @pytest.mark.parametrize("method", [
     BuiltinMethod("made_up", "peer", False), BuiltinMethod("iterator", "peer", False),
-    Intrinsic("peer")], ids=["family", "iterator method", "intrinsic"])
+    BuiltinMethod("list", "peer", False), BuiltinMethod("string", "peer", False),
+    Intrinsic("peer")],
+    ids=["family", "iterator method", "container method", "string method", "intrinsic"])
 def test_a_callee_with_no_transfer_rule_is_refused(method):
     call = st.Call(_local(2), st.Builtin(method, ()), ((_copy(1), GUARANTEED),), SPAN)
     _wrong(_function([BLANK, STRING, STRING],
