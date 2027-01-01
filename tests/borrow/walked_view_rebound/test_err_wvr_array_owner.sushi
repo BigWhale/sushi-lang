@@ -1,0 +1,29 @@
+# The walk keeps its loan on the owner of the view (#1689): a change, a rebind or a move of
+# the owner in the body is an error.
+# EXPECT_ERROR_CODES_EXACT: CE2412, CE2412, CE2412, CE2412, CE2412
+fn take(nom i32[] a) i64:
+    return a.len()
+
+fn main() i32:
+    let i32[] a = from([1, 2, 3, 4, 5, 6])
+    let i32[] v = a[0..]
+    foreach(x in v.iter()):
+        a.push(7)
+        println(x)
+    let i32[] p = a[0..]
+    foreach(peek i32 x in p.iter()):
+        println(x)
+        a.push(7)
+    let i32[] q = a[0..]
+    foreach(x in q.iter()):
+        a := from([1])
+        println(x)
+    let i32[] both = a[0..]
+    foreach(x in both.iter()):
+        both := both[1..]
+        a.push(x)
+    let i32[] b = from([1, 2])
+    let i32[] w = b[0..]
+    foreach(x in w.iter()):
+        println("{x} {take(nom b)}")
+    return 0

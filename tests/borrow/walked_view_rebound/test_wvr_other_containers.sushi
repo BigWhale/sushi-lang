@@ -1,0 +1,45 @@
+# The walked view is a fixed array, a `List@(T)`, or a field of a view of a struct (#1689).
+# The loop walks the first value of each one.
+# EXPECT_STDOUT_EXACT: "a1\na2\n1\n2\n3\nx1\nx2\na1\na2\n"
+# EXPECT_NO_LEAKS: true
+# EXPECT_NO_OVERREAD: true
+struct Row:
+    string[2] names
+    List@(i32) sizes
+    string[] tags
+
+fn nth(peek Row[] rows, i32 n) peek Row:
+    return rows[n]
+
+fn names(peek Row[] rows, i32 n) peek string[2]:
+    return rows[n].names
+
+fn sizes(peek Row[] rows, i32 n) peek List@(i32):
+    return rows[n].sizes
+
+fn main() i32:
+    let List@(i32) one = List.new()
+    one.push(1)
+    one.push(2)
+    one.push(3)
+    let List@(i32) two = List.new()
+    two.push(8)
+    let Row[] rows = from([Row(["a{1}", "a{2}"], one, from(["x{1}", "x{2}"])),
+                           Row(["b{1}", "b{2}"], two, from([]))])
+    let string[2] n = names(peek rows, 0)
+    foreach(s in n.iter()):
+        n := names(peek rows, 1)
+        println(s)
+    let List@(i32) l = sizes(peek rows, 0)
+    foreach(s in l.iter()):
+        l := sizes(peek rows, 1)
+        println(s)
+    let Row r = nth(peek rows, 0)
+    foreach(t in r.tags.iter()):
+        r := nth(peek rows, 1)
+        println(t)
+    r := nth(peek rows, 0)
+    foreach(peek s in r.names.iter()):
+        println(s)
+        r := nth(peek rows, 1)
+    return 0

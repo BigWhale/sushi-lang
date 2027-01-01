@@ -155,6 +155,12 @@ All notable changes to Sushi Lang will be documented in this file.
 
 ### Fixed
 
+- **A `foreach` reads the walked view one time, so a rebind of the view in the body is safe
+  (#1689).** With `let i32[] v = a[0..]`, a `v := v[1..]` in the body of `foreach(x in v.iter())`
+  compiled, and the later rounds read after the end of the shorter view. The loop keeps the view
+  of the loop entry now and walks it to its end. The same is true for `.keys()`, `.values()` and
+  `.entries()` of a view of a `HashMap`, where the walk went on in the buckets of the second map.
+  A change of the owner of the view in the body stays CE2412.
 - **A long chain of `trim()`, `tleft()` or `tright()` calls builds fast at `O2` and `O3` (#1559).**
   The build time grew much faster than the length of the chain: 80 `tleft()` calls took about 12
   seconds, and they take less than one second now.

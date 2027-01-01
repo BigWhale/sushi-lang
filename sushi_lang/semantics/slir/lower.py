@@ -106,7 +106,7 @@ from sushi_lang.semantics.slir.lower_values import (
 from sushi_lang.semantics.slir.borrowck.destroys import check_destroys
 from sushi_lang.semantics.slir.borrowck.moves import check_moves, one_error_per_move
 from sushi_lang.semantics.slir.borrowck.report import (
-    Asked, of_a_walk, report, report_destroys, report_moves)
+    Asked, by_source_name, of_a_walk, report, report_destroys, report_moves)
 from sushi_lang.semantics.slir.borrowck.summary import DestroySummary, Written
 from sushi_lang.semantics.slir.borrowck.views import check_views
 from sushi_lang.semantics.slir.place_types import runs_a_drop, type_of_place
@@ -200,8 +200,9 @@ class SlirStage:
             destroys = summary.destroys_in(each)
             refused = check_destroys(each, destroys)
             moves = check_moves(each, destroys, runs_a_drop(each, drops))
-            faults = check_views(each, var_changes=_var_rows(each, self.var_changes),
-                                 owns=_owns_place(each, drops))
+            faults = by_source_name(each, check_views(
+                each, var_changes=_var_rows(each, self.var_changes),
+                owns=_owns_place(each, drops)))
             moves, reads = one_error_per_move(moves, [
                 (root.id, fault.change.span,
                  fault.loan_span if of_a_walk(each, fault) else None)

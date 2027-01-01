@@ -1,0 +1,57 @@
+# A walk of `.keys()`, `.values()` or `.entries()` of a view of a map reads the view one time
+# (#1689): each loop walks the 20 entries of the first map, and no entry of the second one.
+# The order of a map is not fixed, so each loop prints its count and its sum.
+# EXPECT_STDOUT_EXACT: "keys 20 190 1\nvalues 20 190 1\nentries 20 380 1\npeek 20 190 1\n"
+# EXPECT_NO_LEAKS: true
+# EXPECT_NO_OVERREAD: true
+use <collections/hashmap>
+
+struct G:
+    HashMap@(i32, i32) a
+    HashMap@(i32, i32) b
+
+fn nth(peek G g, i32 n) peek HashMap@(i32, i32):
+    if (n == 0):
+        return g.a
+    return g.b
+
+fn main() i32:
+    let HashMap@(i32, i32) p = HashMap.new()
+    foreach(i in 0..20):
+        p.insert(i, i)
+    let HashMap@(i32, i32) q = HashMap.new()
+    q.insert(5000, 9000)
+    let G r = G(p, q)
+    let i32 count = 0
+    let i32 sum = 0
+    let HashMap@(i32, i32) m = nth(peek r, 0)
+    foreach(k in m.keys()):
+        m := nth(peek r, 1)
+        count := count + 1
+        sum := sum + k
+    println("keys {count} {sum} {m.len()}")
+    count := 0
+    sum := 0
+    m := nth(peek r, 0)
+    foreach(v in m.values()):
+        m := nth(peek r, 1)
+        count := count + 1
+        sum := sum + v
+    println("values {count} {sum} {m.len()}")
+    count := 0
+    sum := 0
+    m := nth(peek r, 0)
+    foreach(each in m.entries()):
+        m := nth(peek r, 1)
+        count := count + 1
+        sum := sum + each.key + each.value
+    println("entries {count} {sum} {m.len()}")
+    count := 0
+    sum := 0
+    m := nth(peek r, 0)
+    foreach(peek v in m.values()):
+        count := count + 1
+        sum := sum + v
+        m := nth(peek r, 1)
+    println("peek {count} {sum} {m.len()}")
+    return 0

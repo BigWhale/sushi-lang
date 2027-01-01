@@ -50,12 +50,13 @@ class Walk:
     round reads (the length or the cursor of a direct walk, or the iterator), `header` the
     span of its reads there, `rounds` the span of the statements that bind the item, and
     `walked` the span of the iterable. `source` is the local that the iterable reads, with
-    its span."""
+    its span. `copy` is the hidden copy of `source` that a direct walk of a view reads."""
     view: Optional[LocalId]
     header: Span
     rounds: Span
     walked: Span
     source: Optional[tuple[LocalId, Span]] = None
+    copy: Optional[LocalId] = None
 
 
 @dataclass(frozen=True, slots=True)

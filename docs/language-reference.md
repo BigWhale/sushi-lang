@@ -1438,6 +1438,12 @@ declares, a generic instantiation (`Maybe@(i32)`), a qualified name (`geo.Vec`),
 reference form (`poke Point p`), which is the long spelling of `poke p`. A type that
 the iterator's element does not match is **[CE2034](error-catalog.md#ce2034)**.
 
+**The loop reads the walked view one time.** When `v` is a view (`let i32[] v = a[0..]`),
+`foreach(x in v.iter())` keeps the view that `v` has at the loop entry. A rebind of `v` in the
+body (`v := v[1..]`) does not change what the loop walks. The same is true for `.keys()`,
+`.values()` and `.entries()` of a view of a map. A change of the owner `a` in the body is
+**[CE2412](error-catalog.md#ce2412)**.
+
 **`_` discards the item.** A loop that only repeats its body writes `_` as the binder, as
 a `match` pattern does. `_` binds nothing and the body cannot name it, so it is never
 [CW1001](error-catalog.md#cw1001) (an unused name). A NAMED binder that the body never reads is still [CW1001](error-catalog.md#cw1001).

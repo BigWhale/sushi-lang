@@ -1,0 +1,9 @@
+# The elements own text (#1689): a push into the owner of the walked view is an error.
+# EXPECT_ERROR_CODES_EXACT: CE2412
+fn main() i32:
+    let string[] a = from(["alpha ".repeat(2), "beta ".repeat(2)])
+    let string[] v = a[0..]
+    foreach(s in v.iter()):
+        println(s)
+        a.push("gamma")
+    return 0

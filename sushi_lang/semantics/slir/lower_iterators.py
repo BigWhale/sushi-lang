@@ -8,8 +8,9 @@ buckets. A `continue` goes to the header.
 
 A bare binder of an owning item is a view local, and a `peek` or a `poke` binder is an address
 local (`lower_control._bind`), in a region over the root of the container. The container
-is the place of its receiver, or a new value in a temporary of the loop statement, which
-drops at the end of the statement. The loop statement holds the cursor and the counter too.
+is the place of its receiver, a copy of the view when the receiver is a view local, or a new
+value in a temporary of the loop statement, which drops at the end of the statement. The loop
+statement holds the cursor and the counter too.
 
 A producer, a range and `Iterator.new` as a value are ONE `Aggregate(AggIterator)`, with the
 row of the source and the heap decision of `borrow`. An `IteratorValue` walk and a `Protocol`
@@ -45,6 +46,7 @@ from sushi_lang.semantics.slir import places as p
 from sushi_lang.semantics.slir import rvalues as r
 from sushi_lang.semantics.slir import statements as st
 from sushi_lang.semantics.slir.function import Walk
+from sushi_lang.semantics.slir.lower_values import ViewValue
 from sushi_lang.semantics.typesys import (
     BuiltinType, EnumType, FunctionType, IteratorType, PointerType, Type, deref_type,
 )
@@ -72,8 +74,9 @@ def loop(low: Lowering, stmt: s.Loop) -> None:
 
 
 def _record_walk(low: Lowering, stmt: s.Loop, source: s.Items,
-                 view: Optional[p.Place]) -> None:
-    """Record the walk of `stmt` (`Walk`), which reads `view` on each round."""
+                 view: Optional[p.Place], copy: Optional[LocalId] = None) -> None:
+    """Record the walk of `stmt` (`Walk`), which reads `view` on each round, and the `copy` of
+    a view that it walks."""
     def crosses(call: e.ShirExpr) -> bool:
         resolved = low.typeck.callee_of(call.shir_id)
         return resolved is not None and isinstance(resolved.callee, Builtin)
@@ -83,7 +86,7 @@ def _record_walk(low: Lowering, stmt: s.Loop, source: s.Items,
     read = (low.ids[root.local], root.loc) if (
         isinstance(root, e.LocalRef) and root.local in low.ids) else None
     low.walks.append(Walk(view.id if isinstance(view, p.Local) else None, stmt.loc,
-                          stmt.body.loc, source.iterable.loc, read))
+                          stmt.body.loc, source.iterable.loc, read, copy))
 
 
 def _producer(low: Lowering, iterable: e.ShirExpr) -> Builtin:
@@ -95,9 +98,23 @@ def _producer(low: Lowering, iterable: e.ShirExpr) -> Builtin:
     return resolved.callee
 
 
-def _container(low: Lowering, producer: Builtin) -> p.Place:
-    """The place of the container of a direct walk."""
-    return views.reference_place(low, producer.recv, new_value=True)
+def _container(low: Lowering, producer: Builtin, span: Span
+               ) -> tuple[p.Place, list[p.Place], Optional[LocalId]]:
+    """The place of the container of a direct walk, its owners, and its local when it is a copy
+    of a view. The walk reads a view one time: the container of a walk of a view local is a
+    copy of the view in a hidden view local of the loop statement, so a rebind of the view in
+    the body does not reach the walk. A temporary has no name, so no body can rebind it."""
+    place = views.reference_place(low, producer.recv, new_value=True)
+    root = p.root_of(place)
+    if not isinstance(root, p.Local) or not low.locals[root.id.index].view:
+        return place, [place], None
+    owners = views.owners_of(low, place)
+    if low.placement.is_temporary(root.id):
+        return place, owners, None
+    view = ViewValue(r.Use(p.Copy(place)), tuple(owners))
+    held = cast(Type, deref_type(low.type_of(producer.recv)))
+    copy = low.temporary(view, held, span)
+    return p.Local(copy), owners, copy
 
 
 def _cursor(low: Lowering, stmt: s.Loop, source: s.Items) -> None:
@@ -105,15 +122,11 @@ def _cursor(low: Lowering, stmt: s.Loop, source: s.Items) -> None:
     in a region over the container (or the owners of a view): each round reads it, and a
     change that moves the storage of the container makes it stale."""
     producer = _producer(low, source.iterable)
-    base = _container(low, producer)
+    base, owners, copy = _container(low, producer, stmt.loc)
     count = arrays.length_of(low, base, low.type_of(producer.recv), stmt.loc)
     if isinstance(count, p.Copy) and isinstance(count.place, p.Local):
-        root = p.root_of(base)
-        viewed = isinstance(root, p.Local) and low.locals[root.id.index].view
-        low.emit(low.placement.begin_region(
-            count.place.id, views.owners_of(low, base) if viewed else [base], stmt.loc,
-            spine=True))
-    _record_walk(low, stmt, source, count.place if isinstance(count, p.Copy) else None)
+        low.emit(low.placement.begin_region(count.place.id, owners, stmt.loc, spine=True))
+    _record_walk(low, stmt, source, count.place if isinstance(count, p.Copy) else None, copy)
     ctl.counted_walk(low, stmt, count, lambda at: _binds(source, p.Index(base, at)))
 
 
@@ -136,17 +149,14 @@ def _map_cursor(low: Lowering, stmt: s.Loop, source: s.Items, kind: HashMapCurso
     header, body, the block of the tag on the `None` edge, exit."""
     span = stmt.loc
     producer = _producer(low, source.iterable)
-    owner = _container(low, producer)
+    owner, owners, copy = _container(low, producer, span)
     answer, some = _step_answer(low, source, span)
     stepped = _step_local(low, answer, True, owner, span)
     if isinstance(kind.view, Keys):
         low.walk_owners[stepped] = p.Index(low.walk_owners[stepped], p.KEY_SLOT)
     cursor = low.temporary(r.Use(ctl.i64(0)), BuiltinType.I64, span)
-    root = p.root_of(owner)
-    viewed = isinstance(root, p.Local) and low.locals[root.id.index].view
-    low.emit(low.placement.begin_region(
-        cursor, views.owners_of(low, owner) if viewed else [owner], span, spine=True))
-    _record_walk(low, stmt, source, p.Local(cursor))
+    low.emit(low.placement.begin_region(cursor, owners, span, spine=True))
+    _record_walk(low, stmt, source, p.Local(cursor), copy)
     method = replace(producer.method, name=f"{CURSOR_NEXT}{kind.view.name}")
     step = _header_step(low, stmt, stepped, st.Builtin(method, ()), (
         (p.Copy(owner), Convention.IN_GUARANTEED),

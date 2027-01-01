@@ -824,8 +824,9 @@ that can move or free storage that something still reads, with [`CE2412`](error-
 - **A `foreach` over a container.** While a loop walks `c.iter()`, `.keys()`, `.values()` or
   `.entries()`, a change to `c` that can move or free its storage is [`CE2412`](error-catalog.md#ce2412): `push`, `insert`,
   `pop`, `remove`, `clear`, a rebind, or a `poke`/`nom` of `c`. A note shows the loop header.
-  If `c` is a view (`let i32[] c = g[0]`, or a bare binding), each round reads `g` through it, so
-  a change of `g` in the body is [`CE2412`](error-catalog.md#ce2412) too.
+  If `c` is a view (`let i32[] c = g[0]`, or a bare binding), each round reads the storage of `g`,
+  so a change of `g` in the body is [`CE2412`](error-catalog.md#ce2412) too. A rebind of the view `c`
+  itself is legal: the loop walks the view that `c` had at the loop entry.
 - **A bare `foreach` item of an owning element** freezes its container for the body.
 - **A bare pattern binding of an owning payload** freezes its owner for the arm.
 - **A view before a `foreach` with a `poke` item.** `foreach(poke x in xs.iter())` writes the
