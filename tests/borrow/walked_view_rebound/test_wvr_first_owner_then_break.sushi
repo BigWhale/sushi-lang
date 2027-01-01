@@ -1,0 +1,70 @@
+# The legal twin (#1689): after the change of the first owner, a `break` ends the walk, so no
+# round reads that owner again. The view keeps its value of the second owner.
+# EXPECT_STDOUT_EXACT: "x0 y0\nz0 y0\n1 7\n5 7\n3 7\n1 7\n4 7\n1 7\n1 7\nx0 y0\n1 y0\n"
+# EXPECT_NO_LEAKS: true
+# EXPECT_NO_OVERREAD: true
+struct G:
+    i32[] a
+    i32[] b
+    string[] s
+    string[] t
+
+fn make() G:
+    return G(from([1, 2, 3]), from([7, 8, 9]), from(["x".concat("0"), "x".concat("1")]), from(["y".concat("0"), "y".concat("1")]))
+
+fn element() ~:
+    let G g = make()
+    let string[] v = g.s[0..]
+    foreach(x in v.iter()):
+        v := g.t[0..]
+        println("{x} {v[0]}")
+        g.s[0] := "z".concat("0")
+        break
+    println("{g.s[0]} {v[0]}")
+
+# A write of a plain element frees nothing, so it needs no `break`: the walk reads the new value.
+fn plain_element() ~:
+    let G g = make()
+    let i32[] v = g.a[0..]
+    foreach(x in v.iter()):
+        v := g.b[0..]
+        g.a[1] := 5
+        println("{x} {v[0]}")
+
+fn push() ~:
+    let G g = make()
+    let i32[] v = g.a[0..]
+    foreach(x in v.iter()):
+        v := g.b[0..]
+        println("{x} {v[0]}")
+        g.a.push(4)
+        break
+    println("{g.a.len()} {v[0]}")
+
+fn rebind() ~:
+    let G g = make()
+    let i32[] v = g.a[0..]
+    foreach(x in v.iter()):
+        v := g.b[0..]
+        println("{x} {v[0]}")
+        g.a := from([5])
+        break
+    println("{g.a.len()} {v[0]}")
+
+fn text() ~:
+    let G g = make()
+    let string[] v = g.s[0..]
+    foreach(x in v.iter()):
+        v := g.t[0..]
+        println("{x} {v[0]}")
+        g.s := from(["z".concat("0")])
+        break
+    println("{g.s.len()} {v[0]}")
+
+fn main() i32:
+    element()
+    plain_element()
+    push()
+    rebind()
+    text()
+    return 0

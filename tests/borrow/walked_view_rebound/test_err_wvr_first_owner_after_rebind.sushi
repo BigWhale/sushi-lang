@@ -1,0 +1,47 @@
+# A rebind of the walked view to a view of another owner does not end the loan of the walk on the
+# first owner (#1689): the walk still reads that owner, so a change that frees its storage is an
+# error. Each function has one fault.
+# EXPECT_ERROR_CODES_EXACT: CE2412, CE2412, CE2412, CE2412
+# EXPECT_STDERR_CONTAINS: test_err_wvr_first_owner_after_rebind.sushi:22:9: error [CE2412]
+# EXPECT_STDERR_CONTAINS: test_err_wvr_first_owner_after_rebind.sushi:30:9: error [CE2412]
+# EXPECT_STDERR_CONTAINS: test_err_wvr_first_owner_after_rebind.sushi:37:9: error [CE2412]
+# EXPECT_STDERR_CONTAINS: test_err_wvr_first_owner_after_rebind.sushi:44:9: error [CE2412]
+struct G:
+    i32[] a
+    i32[] b
+    string[] s
+    string[] t
+
+fn make() G:
+    return G(from([1, 2, 3]), from([7, 8, 9]), from(["x".concat("0"), "x".concat("1")]), from(["y".concat("0"), "y".concat("1")]))
+
+fn element(poke G g) ~:
+    let string[] v = g.s[0..]
+    foreach(x in v.iter()):
+        v := g.t[0..]
+        g.s[0] := "z".concat("0")
+        println("{x} {v[0]}")
+
+fn push(poke G g) ~:
+    let i32[] v = g.a[0..]
+    foreach(x in v.iter()):
+        v := g.b[0..]
+        println("{x} {v[0]}")
+        g.a.push(4)
+
+fn rebind(poke G g) ~:
+    let i32[] v = g.a[0..]
+    foreach(x in v.iter()):
+        v := g.b[0..]
+        println("{x} {v[0]}")
+        g.a := from([5])
+
+fn text(poke G g) ~:
+    let string[] v = g.s[0..]
+    foreach(x in v.iter()):
+        v := g.t[0..]
+        println("{x} {v[0]}")
+        g.s := from(["z".concat("0")])
+
+fn main() i32:
+    return 0

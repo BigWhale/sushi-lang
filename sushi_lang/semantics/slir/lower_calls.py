@@ -8,8 +8,8 @@ of `/` and `%` before the call (`lower_division.py`). A get-out whose answer own
 (`answers_view`) answers a view of its receiver, and a call with a `peek` return whose
 answer owns answers a view of its source arguments (`lower_views.py`). At the root of a slice and
 at the receiver of a call with a `peek` return, a plain answer of the two is such a view too
-(`viewed_answer`). Each arm is a free function that takes the `Lowering` of `lower.py` first; the tables of `lower.py` name them. This module reads `lower.py` for
-its types only.
+(`viewed_answer`). Each arm is a free function that takes the `Lowering` of `lower.py` first;
+the tables of `lower.py` name them. This module reads `lower.py` for its types only.
 """
 from __future__ import annotations
 
