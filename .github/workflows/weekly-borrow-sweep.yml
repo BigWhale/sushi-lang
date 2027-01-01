@@ -22,7 +22,10 @@ jobs:
       - name: Set up Sushi toolchain
         uses: ./.github/actions/setup-sushi
 
+      # Shorter than the limit of the job, so that the upload runs after a time-out too: the
+      # sweep writes the summary of the cells that it has done as it proceeds.
       - name: Sweep the generated borrow programs
+        timeout-minutes: 100
         run: |
           export PATH="$HOME/.local/bin:$PATH"
           uv run python tests/borrow_sweep.py --summary borrow-sweep-summary.txt

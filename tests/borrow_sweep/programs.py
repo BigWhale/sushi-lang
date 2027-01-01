@@ -10,12 +10,22 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
-from .axes import ELEMENTS, ITERATORS, PRODUCERS, SEQUENCE, STORAGES, TABLE, TEXT
-from .cells import Cell
+from .axes import (
+    ELEMENTS,
+    ITERATORS,
+    PRODUCERS,
+    SEQUENCE,
+    STORAGES,
+    TABLE,
+    TEXT,
+    VIEW_CHANGES,
+    WRITTEN,
+)
+from .cells import ONE_TIME, Cell
 
 INDENT = "    "
 OWNER = "a"
-ITEM_AT = 1                                    # the element that the change `write` writes
+MARK = "\0"                                    # ends each line of the change, until it is counted
 
 _COMMON_FUNCTIONS = (
     "fn one(i32 n) i32:\n    return n + 1\n",
@@ -30,10 +40,18 @@ _FUNCTION_NAME = re.compile(r"^fn (\w+)\(", re.M)
 class Programs:
     view: str
     twin: str
+    changed: frozenset[int] = frozenset()      # the lines of `view` that hold the change
 
 
 def programs(cell: Cell) -> Programs:
-    return Programs(_Writer(cell, twin=False).program(), _Writer(cell, twin=True).program())
+    view = _Writer(cell, twin=False).program()
+    changed = frozenset(number for number, line in enumerate(view.split("\n"), 1) if MARK in line)
+    twin = _Writer(cell, twin=True).program()
+    return Programs(view.replace(MARK, ""), twin.replace(MARK, ""), changed)
+
+
+def _marked(lines: list[str]) -> list[str]:
+    return [line + MARK for line in lines]
 
 
 def _indented(lines: list[str]) -> list[str]:
@@ -95,7 +113,7 @@ class _Writer:
             return [f"println({name}.len())",
                     "foreach(i in 1..20):",
                     f"    match {name}.get(i):",
-                    "        Maybe.Some(x) -> show(x)",
+                    "        Maybe.Some(x) -> show_at(i, x)",
                     "        Maybe.None -> ~"]
         return [f"foreach(i in 0..{name}.len()):", f"    show({name}[i])"]
 
@@ -108,16 +126,17 @@ class _Writer:
         change = self.cell.change
         if change == "none":
             return []
-        if change == "rebind_view":
-            return [f"v := {self.second_view()}{self.clone}"]
-        lines = self.owner_change(self.owner)
+        if change in VIEW_CHANGES:
+            value = "v[1..]" if change == "reslice_view" else self.second_view()
+            return [*_marked([f"v := {value}{self.clone}"]), "println(churn())"]
+        lines = _marked(self.owner_change(self.owner))
         if self.twin and change == "write":
             lines += self.mirrored_write()
         return lines
 
     def bound_value(self) -> str:
         """What the binding form binds, out of the view."""
-        at = ITEM_AT - self.offset
+        at = WRITTEN - self.offset
         if self.cell.binding == "element":
             return f"{self.first_view()}[{at}]{self.clone}"
         if self.cell.binding == "wrapper":
@@ -135,10 +154,10 @@ class _Writer:
         if binding == "view_field":
             return self.write_through("v")
         if self.cell.walks:
-            return [f"w[{ITEM_AT - self.offset}] := mk(9)"] if self.storage.shape == SEQUENCE else []
+            return [f"w[{WRITTEN - self.offset}] := mk(9)"] if self.storage.shape == SEQUENCE else []
         if self.storage.shape == TABLE:
-            return [f"v.insert({ITEM_AT}, mk(9))"]
-        return [f"v[{ITEM_AT - self.offset}] := mk(9)"]
+            return [f"v.insert({WRITTEN}, mk(9))"]
+        return [f"v[{WRITTEN - self.offset}] := mk(9)"]
 
     def write_through(self, root: str) -> list[str]:
         lines = [line.replace("$r", root) for line in self.storage.changes["write"]]
@@ -190,13 +209,14 @@ class _Writer:
             changed = "changed()" if self.storage.home == "unit" else f"changed(poke {root})"
         second = changed if before else "0"
         if not self.twin:
-            lines = [f"look({self.first_view()}, {second})"]
+            call = [f"look({self.first_view()}, {second})"]
+            lines = _marked(call) if before else call
         else:
             lines = [f"let {self.view_type} v = {self.first_view()}{self.clone}", f"let i32 k = {second}"]
             lines += self.mirrored_write() if before and change == "write" else []
             lines.append("look(v, k)")
         if change != "none" and not before:
-            lines.append(f"println({changed})")
+            lines += _marked([f"println({changed})"])
         return lines
 
     def walk_body(self) -> list[str]:
@@ -246,8 +266,9 @@ class _Writer:
 
     @property
     def leaves_at_the_end(self) -> bool:
-        """A walk of a map leaves after the last entry: the first one is not known."""
-        return self.cell.position == "exit" and self.storage.shape == TABLE
+        """A walk of a map leaves at the last entry: the first one is not known."""
+        return self.storage.shape == TABLE and (self.cell.position == "exit" or (
+            self.cell.position == "before" and self.cell.change in ONE_TIME))
 
     def round(self) -> list[str]:
         item = "w[at]" if self.twin else "x"
@@ -261,16 +282,18 @@ class _Writer:
         if self.cell.iterator == "keys":
             show = [f"println({item})"]
         elif self.cell.iterator == "entries":
-            show = [f"println({'ks[at]' if self.twin else 'x.key'})",
-                    f"show({item if self.twin else 'x.value'})"]
+            show = [f"show_at(ks[at], {item})" if self.twin else "show_at(x.key, x.value)"]
         elif self.walk.shows_index:
             show = ["println(at)", *show]
         change = self.change() if self.cell.position != "after" else []
         if self.leaves_at_the_end:
-            return [*lines, *show, "round := round + 1", "if (round == 4):",
-                    *_indented([*change, "break"])]
+            last_round = ["round := round + 1", "if (round == 4):"]
+            if self.cell.position == "exit":
+                return [*lines, *show, *last_round, *_indented([*change, "break"])]
+            return [*lines, *last_round, *_indented([*change, *show, "break"]), *show]
+        once = ["break"] if self.cell.change in ONE_TIME else []
         return lines + {
-            "before": [*change, *show],
+            "before": [*change, *show, *once],
             "after": show,
             "arm": ["round := round + 1", "if (round == 1):", *_indented(change), *show],
             "loop": [*show, *change],
