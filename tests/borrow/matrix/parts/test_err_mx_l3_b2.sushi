@@ -1,7 +1,7 @@
 # Matrix cell L3xB2. Part: the change takes another field, and the view is direct. Base: B2 (a name in a `match` arm, a move of the owner).
 # PRELUDE: borrow/matrix/prelude.sushi
 # EXPECT_ERROR_CODES_EXACT: CE2412
-# EXPECT_STDERR_CONTAINS: ":17:13: error [CE2412]"
+# EXPECT_STDERR_CONTAINS: ":17:21: error [CE2412]"
 
 struct R:
     string[] a

@@ -1,7 +1,7 @@
 # Matrix cell S5pokexC11. Start: a `poke` name in a `match` arm. Change: a take of the field that is the owner.
 # PRELUDE: borrow/matrix/prelude.sushi
 # EXPECT_ERROR_CODES_EXACT: CE2412
-# EXPECT_STDERR_CONTAINS: ":14:13: error [CE2412]"
+# EXPECT_STDERR_CONTAINS: ":14:21: error [CE2412]"
 
 struct Q:
     string[] xs
