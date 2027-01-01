@@ -124,17 +124,6 @@ def changes_a_source(written: object) -> bool:
         convention is Convention.INOUT for _, convention in written.args)
 
 
-def lent_region(low: Lowering, local: ShirLocalId, ident: LocalId,
-                span: Span) -> list[st.SlirStatement]:
-    """The region of a `let` that holds a lent iterator, over the owners of its loan rows,
-    from the write of the value on: the call that answers it may change an owner (a `poke
-    self` method). It owns its value, so it is no view local. Any other `let` of a new value
-    has no region."""
-    if low.answers.ownership.loans_of_view(local) is None:
-        return []
-    return low.placement.begin_region(ident, loan_places(low, local, span), span)
-
-
 def views_local(low: Lowering, value: e.ShirExpr, local: ShirLocalId) -> bool:
     """Whether `value` is a view of the local `local` in a region of its own: no name of
     the local, and its root, through each view call, each `??`, each place step and the
@@ -248,27 +237,37 @@ def bind_view(low: Lowering, local: ShirLocalId, value: r.Rvalue, span: Span,
     place = value.operand.place
     walked = _address_owner(low, place)
     owners = (list(walked) if walked else owners_of(low, place)
-              if _is_view_local(low, place) else [place])
+              if is_view_local(low, place) else [place])
     return [st.StorageLive(ident, span), *low.placement.begin_region(ident, owners, span),
             st.Assign(p.Local(ident), value, span)]
 
 
-def _is_view_local(low: Lowering, place: p.Place) -> bool:
+def is_view_local(low: Lowering, place: p.Place) -> bool:
     root = p.root_of(place)
     return isinstance(root, p.Local) and low.locals[root.id.index].view
+
+
+def _is_walked_item(low: Lowering, place: p.Place) -> bool:
+    """Whether `place` is in the hidden view local that a `foreach` with a pattern binds."""
+    root = p.root_of(place)
+    return (isinstance(root, p.Local) and root.id in low.shir_of
+            and low.locals[root.id.index].view and low.locals[root.id.index].name is None)
 
 
 def bind_part_view(low: Lowering, local: ShirLocalId, read: p.Copy,
                    roots: tuple[p.Place, ...], span: Span) -> None:
     """A binder of an owning part of a borrowed value (ir.md 8.9): a view local of the
     block, written with the `Copy` of its part place, in a region over the owners of its
-    loan rows, or over the `roots` that the value reads when no local owns the value."""
+    loan rows, or over the `roots` that the value reads when no local owns the value. The
+    item of a walk is a view local with no source name: its loan rows name the view that the
+    loop walks, but the item is in the storage of the owners of its own region (`owners_of`)."""
     loans = low.answers.ownership.loans_of_view(local)
     if loans is None:
         er.raise_internal_error("CE0000", span=span,
                                 detail="a view binder of a destructure with no loan row "
                                        "reached SLIR")
-    owners = loan_places(low, local, span) if loans else list(roots)
+    owners = (list(roots) if not loans else owners_of(low, read.place)
+              if _is_walked_item(low, read.place) else loan_places(low, local, span))
     ident, _ = low.bind(local, span, view=True)
     low.placement.declare(ident, False)
     low.emit([st.StorageLive(ident, span)])

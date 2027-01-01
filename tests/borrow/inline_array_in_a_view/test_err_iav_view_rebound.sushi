@@ -1,10 +1,11 @@
-# A slice, a lent iterator and the answer of a method point into the view local itself, so a
-# rebind of that local while one of them is read later is an error.
+# A slice, the iterator that a function answers and the answer of a method point into the view
+# local itself, so a rebind of that local while one of them is read later is an error. An
+# iterator that the `let` makes holds a copy of the view (#1708, `test_wvr_iterator_let.sushi`).
 # EXPECT_ERROR_CODES_EXACT: CE2412, CE2412, CE2412, CE2412
-# EXPECT_STDERR_CONTAINS: "test_err_iav_view_rebound.sushi:26:5"
 # EXPECT_STDERR_CONTAINS: "test_err_iav_view_rebound.sushi:30:5"
-# EXPECT_STDERR_CONTAINS: "test_err_iav_view_rebound.sushi:36:5"
-# EXPECT_STDERR_CONTAINS: "test_err_iav_view_rebound.sushi:41:5"
+# EXPECT_STDERR_CONTAINS: "test_err_iav_view_rebound.sushi:34:5"
+# EXPECT_STDERR_CONTAINS: "test_err_iav_view_rebound.sushi:40:5"
+# EXPECT_STDERR_CONTAINS: "test_err_iav_view_rebound.sushi:45:5"
 use <collections/iter>
 
 struct G:
@@ -13,6 +14,9 @@ struct G:
 
 extend string[2] rest(peek self) peek string[]:
     return self[1..]
+
+fn skipped(peek string[2] xs) peek Iterator@(peek string):
+    return xs.iter().skip(1)
 
 fn pick(peek G g, i32 n) peek string[2]:
     if (n == 0):
@@ -26,7 +30,7 @@ fn main() i32:
     v := pick(peek g, 1)
     println(s[0])
     let string[2] w = pick(peek g, 0)
-    let Iterator@(peek string) it = w.iter().skip(1)
+    let Iterator@(peek string) it = skipped(peek w)
     w := pick(peek g, 1)
     foreach(x in it):
         println(x)

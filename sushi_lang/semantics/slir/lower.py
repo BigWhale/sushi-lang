@@ -50,7 +50,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
 from functools import partial
-from typing import TYPE_CHECKING, Callable, Iterator, Optional, Sequence, TypeAlias
+from typing import TYPE_CHECKING, Callable, Iterator, Literal, Optional, Sequence, TypeAlias
 
 from sushi_lang.internals import errors as er
 from sushi_lang.internals.report import Reporter, Span
@@ -387,8 +387,9 @@ class Lowering:
     # The view local that lowering rebinds now: the storage that its new value reads lives in
     # the block of the local.
     rebound: Optional[LocalId] = None
-    # Whether lowering is in the iterable of a `foreach` that walks an iterator value.
-    iterable: bool = False
+    # How long the lent iterator that lowering makes now lives: the iterable of a `foreach`, or
+    # the value of a `let`. None for an iterator that ends in its own expression.
+    iterator_life: Optional[Literal["loop", "block"]] = None
     # The nodes whose temporary a view can hold an address of (`lower_calls.viewed_answer`).
     viewed: set[ShirId] = field(default_factory=set)
     found_flags: set[ShirLocalId] = field(default_factory=set)
@@ -605,11 +606,11 @@ class Lowering:
         elif self.answers.ownership.ownership_of(stmt.value.shir_id) is Ownership.REJECT:
             views.rebind_view(self, stmt, target)
         elif stmt.is_init:
-            value = self.value(stmt.value)
+            value, owners = iterators.let_value(self, stmt.value, target.local)
             ident = self.declare_binder(target.local, stmt.loc)
             self.emit([st.StorageLive(ident, stmt.loc)])
             self.write(p.Local(ident), value, stmt.loc)
-            self.emit(views.lent_region(self, target.local, ident, stmt.loc))
+            self.emit(self.placement.begin_region(ident, owners, stmt.loc))
             self.declared = ident
         else:
             rebinds.rebind(self, stmt, target)

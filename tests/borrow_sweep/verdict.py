@@ -4,7 +4,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
-from .axes import STORAGES, STRAIGHT, TABLE, VIEW_CHANGES, WALKS, WRITTEN_VALUE
+from .axes import STORAGES, STRAIGHT, TABLE, WALKS, WRITTEN_VALUE
 from .cells import Cell, must_be_legal, must_be_refused, shows_the_write
 
 PASS = "pass"
@@ -221,10 +221,6 @@ KNOWN_CELLS: tuple[Known, ...] = (
         "storage": ("fixed", *_INLINE), "producer": _ANSWERS, "binding": ("argument",),
         "element": ("struct",), "change": ("move",), "position": ("before",)}),
 
-    # A rebind of the view local that an iterator in a `let` walks is refused.
-    Known(1708, FALSE_REFUSAL, "CE2412", {
-        "binding": ("iterator_let",), "change": VIEW_CHANGES, "position": _ROUNDS}),
-
     # A walk of an inline fixed array has no loan, so a write of the whole array is accepted. An
     # item that owns has a loan, so there the fault is in the next round only.
     Known(1710, UNSOUND, OTHER_OUTPUT, {
@@ -265,10 +261,6 @@ KNOWN_CELLS: tuple[Known, ...] = (
         "storage": ("inline_field",), "binding": ("view_field",), "element": ("i32",),
         "change": ("rebind_owner",), "position": _ROUNDS}),
 
-    # A rebind of a view that `enumerate` walks is refused when the elements own.
-    Known(1716, FALSE_REFUSAL, "CE2412", {
-        "binding": ("walked_view",), "iterator": ("enumerate",), "element": ("string", "struct"),
-        "change": VIEW_CHANGES, "position": ("before", "arm")}),
 )
 
 

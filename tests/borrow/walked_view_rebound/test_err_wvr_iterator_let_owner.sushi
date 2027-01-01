@@ -1,0 +1,55 @@
+# The loan of an iterator in a `let` is on the owners of the view that it walks (#1708): a
+# change of the owner in the body is an error, also after a rebind of the view local.
+# EXPECT_ERROR_CODES_EXACT: CE2412, CE2412, CE2412, CE2412, CE2412
+# EXPECT_STDERR_CONTAINS: cannot mutate 'a' while 'it' borrows from it
+# EXPECT_STDERR_CONTAINS: cannot mutate 'b' while 'words' borrows from it
+# EXPECT_STDERR_CONTAINS: test_err_wvr_iterator_let_owner.sushi:28:9
+# EXPECT_STDERR_CONTAINS: test_err_wvr_iterator_let_owner.sushi:35:9
+# EXPECT_STDERR_CONTAINS: test_err_wvr_iterator_let_owner.sushi:42:9
+# EXPECT_STDERR_CONTAINS: test_err_wvr_iterator_let_owner.sushi:47:5
+# EXPECT_STDERR_CONTAINS: test_err_wvr_iterator_let_owner.sushi:54:9
+use <collections/hashmap>
+use <collections/iter>
+
+struct G:
+    string[2] o
+
+fn whole(peek G g) peek string[2]:
+    return g.o
+
+fn all(peek HashMap@(i32, i32) m) peek HashMap@(i32, i32):
+    return m
+
+fn main() i32:
+    let i32[] a = from([1, 2, 3])
+    let i32[] v = a[0..]
+    let Iterator@(i32) it = v.iter()
+    foreach(x in it):
+        a.push(7)
+        println(x)
+    let string[] b = from(["a{1}", "a{2}", "a{3}"])
+    let string[] w = b[0..]
+    let Iterator@(peek string) words = w.iter()
+    foreach(x in words):
+        w := w[1..]
+        b.push("c")
+        println(x)
+    let G g = G(["a{1}", "a{2}"])
+    let string[2] f = whole(peek g)
+    let Iterator@(peek string) fixed = f.iter()
+    foreach(x in fixed):
+        f := whole(peek g)
+        g.o := ["b{1}", "b{2}"]
+        println(x)
+    let i32[] c = from([1, 2, 3])
+    let i32[] u = c[0..]
+    let Iterator@(i32) later = u.iter()
+    c := from([4])
+    foreach(x in later):
+        println(x)
+    let HashMap@(i32, i32) p = HashMap.new()
+    let HashMap@(i32, i32) m = all(peek p)
+    let Iterator@(i32) keys = m.keys()
+    foreach(k in keys):
+        p.insert(k + 1, 1)
+    return 0

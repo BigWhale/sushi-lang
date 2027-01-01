@@ -1,0 +1,71 @@
+# An iterator in a `let` holds its own copy of the view that it walks: a rebind of the view
+# local in the body does not reach the walk (#1708).
+# EXPECT_STDOUT_EXACT: "1\n2\n3\n0\na1\na2\na3\n0\na1\na2\n0 a1\n1 a2\na1\na2\na1\na1\na2\na3\na1\na2\na3\n"
+# EXPECT_NO_LEAKS: true
+# EXPECT_NO_OVERREAD: true
+use <collections/iter>
+
+struct G:
+    string[2] o
+    string[2] p
+
+fn pick(peek G g, i32 n) peek string[2]:
+    if (n == 0):
+        return g.o
+    return g.p
+
+fn walk(string[] xs) peek Iterator@(peek string):
+    return xs.iter().filter(nom |string s| s.len() > 0)
+
+fn main() i32:
+    let i32[] a = from([1, 2, 3])
+    let i32[] v = a[0..]
+    let Iterator@(i32) it = v.iter()
+    foreach(x in it):
+        v := v[1..]
+        println(x)
+    println(v.len())
+
+    let string[] b = from(["a{1}", "a{2}", "a{3}"])
+    let string[] w = b[0..]
+    let Iterator@(peek string) words = w.iter()
+    foreach(x in words):
+        w := w[1..]
+        println(x)
+    println(w.len())
+
+    # The state of an iterator over a fixed array has the address of the array.
+    let G g = G(["a{1}", "a{2}"], ["b{1}", "b{2}"])
+    let string[2] f = pick(peek g, 0)
+    let Iterator@(peek string) fixed = f.iter()
+    f := pick(peek g, 1)
+    foreach(x in fixed):
+        f := pick(peek g, 1)
+        println(x)
+    f := pick(peek g, 0)
+    let Iterator@((i64, peek string)) numbered = f.iter().enumerate()
+    foreach((i, x) in numbered):
+        f := pick(peek g, 1)
+        println("{i} {x}")
+
+    # A `let` in a loop makes a new copy in each round.
+    foreach(n in 1..=2):
+        f := pick(peek g, 0)
+        let Iterator@(peek string) each = f.iter().skip(0)
+        f := pick(peek g, 1)
+        foreach(x in each.take(3 - n)):
+            println(x)
+
+    # The same through a move into another `let`, and through a call.
+    w := b[0..]
+    let Iterator@(peek string) first = w.iter()
+    let Iterator@(peek string) second = first
+    foreach(x in second):
+        w := w[3..]
+        println(x)
+        w := b[0..]
+    let Iterator@(peek string) called = walk(w)
+    foreach(x in called):
+        w := b[2..]
+        println(x)
+    return 0
