@@ -1,0 +1,26 @@
+# A method with a `peek self` answers a slice of its own `string[4]` with a call in a bound: the
+# slice reads the storage of the receiver (#1690).
+# EXPECT_STDOUT_EXACT: "self 7 g1\n"
+# EXPECT_NO_LEAKS
+struct G:
+    string[4] words
+    string name
+
+fn one(i32 a) i32:
+    return a + 1
+
+fn use_stack() i32:
+    let i32[64] z = [7; 64]
+    return z[3]
+
+extend G part(peek self, i32 n) peek string[]:
+    return self.words[n.abs()..3]
+
+fn make(string p) G:
+    return G([p.concat("0"), p.concat("1"), p.concat("2"), p.concat("3")], p.concat("n"))
+
+fn main() i32:
+    let G g = make("g")
+    let string[] e = g.part(-1)
+    println("self {use_stack()} {e[0]}")
+    return 0

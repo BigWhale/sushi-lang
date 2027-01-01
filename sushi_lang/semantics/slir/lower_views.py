@@ -481,16 +481,23 @@ def kept_for_a_view(low: Lowering, place: p.Place, span: Span) -> p.Place:
     """The place that a view holds an address of: `place`, or its copy in a hidden view local of
     the block when `place` is inline in a temporary of the statement, because the view can live
     after the statement. For a rebind, the block is the one of the view (`Lowering.rebound`)."""
-    root = p.root_of(place)
-    if (not isinstance(root, p.Local) or not low.placement.is_temporary(root.id)
-            or not is_inline(low, place)):
+    if not ends_with_the_statement(low, place):
         return place
+    root = cast(p.Local, p.root_of(place))
     held = low.locals[root.id.index]
     ty = type_of_place(low, place)
     if ty is None or low.owns(held.ty) and not held.view:
         return place
     copy = ViewValue(r.Use(p.Copy(place)), tuple(owners_of(low, place)))
     return p.Local(low.temporary(copy, ty, span, held=True, beside=low.rebound))
+
+
+def ends_with_the_statement(low: Lowering, place: p.Place) -> bool:
+    """Whether `place` is inline in a temporary of the statement. An address local is no
+    storage of its place."""
+    root = p.root_of(place)
+    return (isinstance(root, p.Local) and low.placement.is_temporary(root.id)
+            and not low.placement.is_address(root.id) and is_inline(low, place))
 
 
 def view_of_item(low: Lowering, call: e.Call, value: CallValue, receiver: e.ShirExpr,

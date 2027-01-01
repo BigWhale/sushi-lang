@@ -1,0 +1,181 @@
+unit test_slir_called_bound_inline_array
+
+fn one() -> i32 {
+    let _0: i32
+
+  bb0:
+    _0 = const 1_i32
+    return
+}
+
+fn sliced(_1: G @in_guaranteed) -> string[] {
+    let _0: string[] view
+    let _2: string[2]
+    let _3: i32
+    let _4: i64
+    let _5: u64
+    let _6: bool
+    let _7: string[] view
+
+  bb0:
+    StorageLive(_2)
+    BeginBorrow(b0, [(_1.0)], peek, for _2)
+    _2 = ref peek (_1.0)
+    StorageLive(_3)
+    _3 = call @one()
+    StorageLive(_4)
+    _4 = copy _3 as i64
+    _5 = copy _4 as u64
+    _6 = copy _5 <= const 2_u64
+    switchInt(copy _6) -> [0: bb1, otherwise: bb2]
+
+  bb1:
+    trap RE2028(copy _4, const "..", const 2_i64, const 2_i64)
+
+  bb2:
+    StorageLive(_7)
+    BeginBorrow(b1, [_2], peek, for _7)
+    _7 = slice(_2, copy _4, const 2_i64)
+    _0 = copy _7
+    StorageDead(_7)
+    StorageDead(_4)
+    StorageDead(_3)
+    StorageDead(_2)
+    return
+}
+
+fn received(_1: G @in_guaranteed) -> string[] {
+    let _0: string[] view
+    let _2: string[2]
+    let _3: i32
+
+  bb0:
+    StorageLive(_2)
+    BeginBorrow(b0, [(_1.0)], peek, for _2)
+    _2 = ref peek (_1.0)
+    StorageLive(_3)
+    _3 = call @one()
+    _0 = call @string[2].tail(copy _2 @in_guaranteed, copy _3 @guaranteed)
+    StorageDead(_3)
+    StorageDead(_2)
+    return
+}
+
+fn main() -> i32 {
+    let _0: i32
+    let _1: string
+    let _2: string
+    let _3: string[2]
+    let _4: G                              // a
+    let _5: string
+    let _6: string
+    let _7: string[2]
+    let _8: G                              // b
+    let _9: string[] view
+    let _10: i64
+    let _11: u64
+    let _12: bool
+    let _13: ~
+    let _14: string[] view
+    let _15: i64
+    let _16: u64
+    let _17: bool
+    let _18: ~
+
+  bb0:
+    StorageLive(_1)
+    _1 = call builtin string.concat(const "a" @guaranteed, const "1" @guaranteed)
+    StorageLive(_2)
+    _2 = call builtin string.concat(const "b" @guaranteed, const "2" @guaranteed)
+    StorageLive(_3)
+    _3 = [move _1, move _2]
+    StorageLive(_4)
+    _4 = G(move _3)
+    StorageDead(_3)
+    StorageDead(_2)
+    StorageDead(_1)
+    StorageLive(_5)
+    _5 = call builtin string.concat(const "d" @guaranteed, const "4" @guaranteed)
+    StorageLive(_6)
+    _6 = call builtin string.concat(const "c" @guaranteed, const "3" @guaranteed)
+    StorageLive(_7)
+    _7 = [move _5, move _6]
+    StorageLive(_8)
+    _8 = G(move _7)
+    StorageDead(_7)
+    StorageDead(_6)
+    StorageDead(_5)
+    StorageLive(_9)
+    BeginBorrow(b0, [_4], peek, for _9)
+    _9 = call @sliced(copy _4 @in_guaranteed)
+    StorageLive(_10)
+    _10 = len(_9)
+    _11 = copy _10 as u64
+    _12 = const 0_u64 < copy _11
+    switchInt(copy _12) -> [0: bb1, otherwise: bb2]
+
+  bb1:
+    trap RE2020(const 0_i64, copy _10)
+
+  bb2:
+    StorageLive(_13)
+    _13 = call builtin println@(string)(copy (_9[const 0_i64]) @guaranteed)
+    StorageDead(_13)
+    StorageDead(_10)
+    StorageDead(_9)
+    StorageLive(_14)
+    BeginBorrow(b1, [_8], peek, for _14)
+    _14 = call @received(copy _8 @in_guaranteed)
+    StorageLive(_15)
+    _15 = len(_14)
+    _16 = copy _15 as u64
+    _17 = const 0_u64 < copy _16
+    switchInt(copy _17) -> [0: bb3, otherwise: bb4]
+
+  bb3:
+    trap RE2020(const 0_i64, copy _15)
+
+  bb4:
+    StorageLive(_18)
+    _18 = call builtin println@(string)(copy (_14[const 0_i64]) @guaranteed)
+    StorageDead(_18)
+    StorageDead(_15)
+    StorageDead(_14)
+    _0 = const 0_i32
+    Drop(_8)
+    StorageDead(_8)
+    Drop(_4)
+    StorageDead(_4)
+    return
+}
+
+fn string[2].tail(_1: string[2] @in_guaranteed, _2: i32 @guaranteed) -> string[] {
+    let _0: string[] view
+    let _3: i32
+    let _4: i64
+    let _5: u64
+    let _6: bool
+    let _7: string[] view
+
+  bb0:
+    StorageLive(_3)
+    _3 = copy _2
+    StorageLive(_4)
+    _4 = copy _3 as i64
+    _5 = copy _4 as u64
+    _6 = copy _5 <= const 2_u64
+    switchInt(copy _6) -> [0: bb1, otherwise: bb2]
+
+  bb1:
+    trap RE2028(copy _4, const "..", const 2_i64, const 2_i64)
+
+  bb2:
+    StorageLive(_7)
+    BeginBorrow(b0, [_1], peek, for _7)
+    _7 = slice(_1, copy _4, const 2_i64)
+    _0 = copy _7
+    StorageDead(_7)
+    StorageDead(_4)
+    StorageDead(_3)
+    return
+}

@@ -155,6 +155,12 @@ All notable changes to Sushi Lang will be documented in this file.
 
 ### Fixed
 
+- **A `peek` return over a fixed array points at the array of the caller when a bound or a later
+  argument is a call (#1690).** With `fn w(peek G g) peek string[]`, `return g.words[one(0)..3]`
+  of a `string[4]` field answered a view of a copy in the stack frame of the function, which is
+  dead after the return, and so did `return g.cells.tail(one(0))` with a `peek self` method. The
+  program read wrong data or stopped with a memory fault. A bound that changes the array stays
+  CE2412.
 - **A long chain of `trim()`, `tleft()` or `tright()` calls builds fast at `O2` and `O3` (#1559).**
   The build time grew much faster than the length of the chain: 80 `tleft()` calls took about 12
   seconds, and they take less than one second now.

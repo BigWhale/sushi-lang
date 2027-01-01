@@ -1,0 +1,28 @@
+# The answer of a method with a `peek` return borrows the owner of its receiver, also when a later
+# argument is a call (#1690).
+# EXPECT_ERROR_CODES_EXACT: CE2412
+# EXPECT_STDERR_CONTAINS: cannot mutate 'g' while 'v' borrows from it
+struct G:
+    string[4] words
+    string name
+
+fn one(i32 a) i32:
+    return a + 1
+
+extend string[4] tail(peek self, i32 n) peek string[]:
+    return self[n..4]
+
+fn edit_g(poke G g) i32:
+    g.words[1] := "new".concat("er")
+    return 1
+
+fn show(string[] v) ~:
+    println(v[0])
+
+fn after(poke G g) ~:
+    let string[] v = g.words.tail(one(0))
+    edit_g(poke g)
+    show(v)
+
+fn main() i32:
+    return 0
