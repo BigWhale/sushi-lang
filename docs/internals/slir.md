@@ -213,7 +213,7 @@ not unwind, so a call needs no unwind edge and `Call` is a statement.
 | `Call` | `dest`, `callee`, `args`, `span`, `origin`, `vars_changed`, `destroys_receiver` | Call. `args` is a tuple of `(Operand, Convention)`. The result goes into `dest`. `vars_changed` holds the place of each unit `var` whose storage the callee can change, with whether the change frees there (a `Binary` of a user operator has the same field). `destroys_receiver` is true for a `destroy` method of the program on a whole local; only the printer reads it, and the destroy summary says what the body destroys. |
 | `Drop` | `place`, `span`, `origin` | An unconditional drop (RAII). |
 | `DropIfSet` | `place`, `flag`, `span`, `origin` | The drop of a conditionally moved local. `flag` is a `bool` local. |
-| `BeginBorrow` | `id`, `loans`, `mode`, `view`, `span`, `spine` | The begin of the borrow region of the local `view` over the places `loans`. No statement ends it: it is open while a later read of `view` can come. A `spine` region reads the length of its loans only (the length local of a walk). |
+| `BeginBorrow` | `id`, `loans`, `mode`, `view`, `span`, `spine` | The begin of the borrow region of the local `view` over the places `loans`. No statement ends it: it is open while a later read of `view` can come. A `spine` region reads the length of its loans only (the length local of a walk, or the counter of a walk of a fixed array). |
 | `StorageLive` | `local`, `span` | The storage of the local begins. |
 | `StorageDead` | `local`, `span` | The storage of the local ends. |
 
@@ -444,7 +444,8 @@ What the cross-check does not see, on purpose:
 - **A method of a type parameter** has no declaration. In a check-only function its answer reads
   each argument when a view local takes it, else it is a new value.
 - **A lost `spine` region.** The region of a length names the container that the `Len` reads,
-  and the region of a cursor names the map that each step reads. A length or a cursor with no
+  and the region of a cursor names the map that each step reads. The region of the counter of
+  a walk of a fixed array is not compared with the array. A length, a counter or a cursor with no
   region is not found.
 
 ### Stated gaps
@@ -466,8 +467,8 @@ The rule "a loan of each view" has two gaps:
 
 - A call of a function that has an iterator as its answer, and no region, is not judged. SLIR
   does not say whether the iterator owns its storage.
-- The length local and the cursor of a direct walk are plain integers, so a lost `spine`
-  region is not found.
+- The length local, the counter of a walk of a fixed array and the cursor of a direct walk are
+  plain integers, so a lost `spine` region is not found.
 
 ### Where to add a rule
 

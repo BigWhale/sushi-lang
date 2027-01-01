@@ -221,19 +221,6 @@ KNOWN_CELLS: tuple[Known, ...] = (
         "storage": ("fixed", *_INLINE), "producer": _ANSWERS, "binding": ("argument",),
         "element": ("struct",), "change": ("move",), "position": ("before",)}),
 
-    # A walk of an inline fixed array has no loan, so a write of the whole array is accepted. An
-    # item that owns has a loan, so there the fault is in the next round only.
-    Known(1710, UNSOUND, OTHER_OUTPUT, {
-        "storage": ("fixed", *_INLINE), "producer": ("place",), "binding": ("walked_place",),
-        "iterator": ("iter",), "element": ("i32",), "change": ("rebind_owner",), "position": _ROUNDS}),
-    Known(1710, UNSOUND, OTHER_OUTPUT, {
-        "storage": ("fixed", *_INLINE), "producer": ("place",), "binding": ("walked_place",),
-        "iterator": ("iter",), "element": ("string", "struct"), "change": ("rebind_owner",), "position": ("loop",)}),
-    # The walk of an answer out of an `Own` has no loan also. It reads a copy.
-    Known(1710, MISSED_REFUSAL, NO_ERROR, {
-        "storage": ("own_inline",), "producer": _ANSWERS, "binding": ("walked_place",),
-        "element": ("i32",), "change": ("rebind_owner",), "position": _ROUNDS}),
-
     # A view of the answer of a `peek` call over a plain fixed array reads a copy, and does not
     # show a later write of an element. A slice out of an `Own` of such an array is the same form:
     # `get` is the call.
@@ -252,14 +239,6 @@ KNOWN_CELLS: tuple[Known, ...] = (
     Known(1713, MISSED_REFUSAL, NO_ERROR, {
         "storage": ("inline_field",), "producer": _ANSWERS, "binding": _LATER_READ,
         "element": ("i32",), "change": ("rebind_owner",), "position": _ROUNDS}),
-
-    # A `let` of a struct place copies its plain inline parts.
-    Known(1714, UNSOUND, OTHER_OUTPUT, {
-        "storage": ("inline_field",), "binding": ("view_field",), "element": ("i32",),
-        "change": ("write",), "position": _ROUNDS}),
-    Known(1714, MISSED_REFUSAL, NO_ERROR, {
-        "storage": ("inline_field",), "binding": ("view_field",), "element": ("i32",),
-        "change": ("rebind_owner",), "position": _ROUNDS}),
 
 )
 

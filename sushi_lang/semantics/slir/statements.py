@@ -116,7 +116,7 @@ class DropIfSet:
 class BeginBorrow:
     """The begin of the region `id` of the local `view`, over `loans`: each place that the value
     of `view` reads. No statement ends the region. A `spine` region reads the length of its
-    loans only (docs/design/ir.md 8.6)."""
+    loans only, or is the walk of a fixed array (docs/design/ir.md 8.6)."""
     id: BorrowId
     loans: tuple[Place, ...]
     mode: BorrowMode

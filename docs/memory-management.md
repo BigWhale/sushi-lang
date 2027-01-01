@@ -760,6 +760,33 @@ fn main() i32:
     return 0
 ```
 
+   A borrowed struct holds its own copy of the plain parts of the owner, so a write of a plain
+   field, or of an element of a fixed array in the struct, is [`CE2412`](error-catalog.md#ce2412)
+   too while the binding is still read:
+
+```sushi
+struct Inner:
+    i32 n
+    string name
+
+struct Outer:
+    Inner inner
+
+fn main() i32:
+    let Outer a = Outer(Inner(5, "towel"))
+    let Inner v = a.inner
+
+    # ERROR CE2412: cannot mutate 'a' while 'v' borrows from it
+    # a.inner.n := 42
+
+    println("{v.name} {v.n}")
+    a.inner.n := 42  # OK: 'v' is not read after this
+    return 0
+```
+
+   A borrowed slice or dynamic array reads the storage of the owner, so a write of a plain element
+   is legal there, and the binding shows the new value.
+
 2. **Consuming the binding itself is [`CE2411`](error-catalog.md#ce2411)**, exactly like consuming a `match`/`foreach` binding
    or a direct field read -- `.clone()` is the escape (see
    [Reading Through a Borrow, Without Consuming](#reading-through-a-borrow-without-consuming)).
@@ -827,6 +854,7 @@ that can move or free storage that something still reads, with [`CE2412`](error-
   If `c` is a view (`let i32[] c = g[0]`, or a bare binding), each round reads the storage of `g`,
   so a change of `g` in the body is [`CE2412`](error-catalog.md#ce2412) too. A rebind of the view `c`
   itself is legal: the loop walks the view that `c` had at the loop entry.
+  For a fixed array, a write of the whole array is refused too, and a write of one element is legal.
 - **A bare `foreach` item of an owning element** freezes its container for the body.
 - **A bare pattern binding of an owning payload** freezes its owner for the arm.
 - **A view before a `foreach` with a `poke` item.** `foreach(poke x in xs.iter())` writes the

@@ -165,6 +165,17 @@ All notable changes to Sushi Lang will be documented in this file.
   was at the whole call, and the help said "assign".
 - **A `peek` or `poke` binder of `r.a.get(0)` borrows `r.a`, and not the whole `r` (#1700).** A
   write of `r.b` in the arm was CE2412. It is legal, as with a bare binder.
+- **A write of a plain part under a view of a struct is CE2412 (#1714).** `let Inner v = a.inner`
+  holds its own copy of the plain inline parts of `a.inner`, so `a.inner.n := 99` and
+  `a.inner.cells[1] := 98` compiled and `v` showed the old values. The write is refused while `v` is
+  read later, and so is a write of the whole inline array. The same is true for the item of a
+  `foreach`, a binder of a `match`, the answer of a `peek` call and a slice of an inline array of
+  such a view. A write after the last read of the view stays legal, and so does a write of a plain
+  element under a slice or a dynamic array, which reads the new value.
+- **A write of the whole fixed array in the body of its `foreach` is CE2412 (#1710).** With
+  `i32[4] o`, `h.o := [7, 7, 7, 7]` in the body of `foreach(x in h.o.iter())` compiled, and the later
+  rounds read the new array. With `string` elements the write compiled when it came after the last
+  read of the item. A write of one element stays legal, and a later round reads it.
 - **A `peek` return over a fixed array points at the array of the caller when a bound or a later
   argument is a call (#1690).** With `fn w(peek G g) peek string[]`, `return g.words[one(0)..3]`
   of a `string[4]` field answered a view of a copy in the stack frame of the function, which is

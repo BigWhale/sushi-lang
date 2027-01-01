@@ -164,14 +164,28 @@ def let_value(low: Lowering, expr: e.ShirExpr,
 def _cursor(low: Lowering, stmt: s.Loop, source: s.Items) -> None:
     """`Len` into a local, then the shape of a counted loop. The local of the length is
     in a region over the container (or the owners of a view): each round reads it, and a
-    change that moves the storage of the container makes it stale."""
+    change that moves the storage of the container makes it stale. The length of a fixed array
+    is a constant, so there the counter is in that region."""
     producer = _producer(low, source.iterable)
     base, owners, copy = _container(low, producer, stmt.loc)
     count = arrays.length_of(low, base, low.type_of(producer.recv), stmt.loc)
+    counter = None
     if isinstance(count, p.Copy) and isinstance(count.place, p.Local):
-        low.emit(low.placement.begin_region(count.place.id, owners, stmt.loc, spine=True))
-    _record_walk(low, stmt, source, count.place if isinstance(count, p.Copy) else None, copy)
-    ctl.counted_walk(low, stmt, count, lambda at: _binds(source, p.Index(base, at)))
+        read = count.place.id
+    else:
+        read = counter = ctl.counter_of(low, stmt.loc)
+        owners = _can_change(low, owners)
+    low.emit(low.placement.begin_region(read, owners, stmt.loc, spine=True))
+    _record_walk(low, stmt, source, p.Local(read), copy)
+    ctl.counted_walk(low, stmt, count, lambda at: _binds(source, p.Index(base, at)),
+                     counter=counter)
+
+
+def _can_change(low: Lowering, owners: list[p.Place]) -> list[p.Place]:
+    """The places of `owners` that a body can change: a constant never changes, and no source
+    name reaches a temporary."""
+    return [owner for owner in owners if not isinstance(root := p.root_of(owner), p.Static)
+            and not (isinstance(root, p.Local) and low.placement.is_temporary(root.id))]
 
 
 def _binds(source: s.Items, element: p.Place) -> tuple[ctl.Binds, ...]:

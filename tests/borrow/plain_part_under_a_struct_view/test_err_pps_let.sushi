@@ -1,0 +1,38 @@
+# A `let` of a struct place copies its plain inline parts (#1714): a write of one of them, while
+# the view is read later, is an error.
+# EXPECT_ERROR_CODES_EXACT: CE2412, CE2412, CE2412, CE2412
+# EXPECT_STDERR_CONTAINS: "test_err_pps_let.sushi:24:5: error [CE2412]"
+# EXPECT_STDERR_CONTAINS: "test_err_pps_let.sushi:28:5: error [CE2412]"
+# EXPECT_STDERR_CONTAINS: "test_err_pps_let.sushi:32:5: error [CE2412]"
+# EXPECT_STDERR_CONTAINS: "test_err_pps_let.sushi:36:5: error [CE2412]"
+struct Inner:
+    i32[4] o
+    i32 n
+    i32[] d
+    string name
+
+struct Outer:
+    Inner inner
+    i32 other
+
+fn make() Outer:
+    return Outer(Inner([1, 2, 3, 4], 5, from([1, 2]), "h{1}"), 6)
+
+fn main() i32:
+    let Outer a = make()
+    let Inner v = a.inner
+    a.inner.n := 99
+    println(v.n)
+    let Outer b = make()
+    let Inner w = b.inner
+    b.inner.o[1] := 98
+    println(w.o[1])
+    let Outer c = make()
+    let Inner x = c.inner
+    c.inner.o := [7, 7, 7, 7]
+    println(x.o[1])
+    let Outer d = make()
+    let Inner y = d.inner
+    d.inner.n := d.inner.n + 1
+    println(y.name)
+    return 0

@@ -1,0 +1,13 @@
+# A write of the whole fixed array of strings reaches the next round, also after the last read of
+# the item (#1710).
+# EXPECT_ERROR_CODES_EXACT: CE2412
+# EXPECT_STDERR_CONTAINS: "test_err_wfa_strings.sushi:12:9: error [CE2412]"
+struct Holder:
+    string[2] o
+
+fn main() i32:
+    let Holder h = Holder(["a{1}", "a{2}"])
+    foreach(x in h.o.iter()):
+        println(x)
+        h.o := ["b{1}", "b{2}"]
+    return 0

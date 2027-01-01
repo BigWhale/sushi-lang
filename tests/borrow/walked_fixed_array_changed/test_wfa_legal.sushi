@@ -1,0 +1,48 @@
+# What the body of a walk of a fixed array can change (#1710): one element, which a later round
+# reads, also through a `poke` item in the slot of a container, a sibling field, the whole array
+# before a `break` and after the loop.
+# EXPECT_STDOUT_EXACT: "1\n7\n3\n4\n1\n2\n3\n4\n9\n1\n7\na1\nb2\n1 7\n2 7\n5\n"
+struct Holder:
+    i32[4] o
+    i32[4] p
+    string name
+
+struct Outer:
+    Holder holder
+
+fn make() Holder:
+    return Holder([1, 2, 3, 4], [5, 5, 5, 5], "h{1}")
+
+struct Names:
+    string[2] o
+
+fn main() i32:
+    let Holder h = make()
+    foreach(x in h.o.iter()):
+        h.o[1] := 7
+        println(x)
+    h.o := [1, 2, 3, 4]
+    foreach(x in h.o.iter()):
+        h.p := [9, 9, 9, 9]
+        println(x)
+    println(h.p[0])
+    foreach(x in h.o.iter()):
+        println(x)
+        h.o := [7, 7, 7, 7]
+        break
+    println(h.o[3])
+    let Names n = Names(["a{1}", "a{2}"])
+    foreach(x in n.o.iter()):
+        println(x)
+        n.o[1] := "b{2}"
+    foreach(x in [1, 2].iter()):
+        h.o := [7, 7, 7, 7]
+        println("{x} {h.o[0]}")
+    let i32[4][] grid = from([[1, 2, 3, 4]])
+    match grid.get(0):
+        Maybe.Some(poke row) ->
+            foreach(poke cell in row.iter()):
+                cell := cell + 1
+        Maybe.None -> println("none")
+    println(grid[0][3])
+    return 0

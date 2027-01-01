@@ -1,0 +1,42 @@
+# A walk of a fixed array has a loan on the place of the array (#1710): a local, a nested field,
+# a unit variable, a `poke` item, an item with no name, and a write after the read of the item.
+# EXPECT_ERROR_CODES_EXACT: CE2412, CE2412, CE2412, CE2412, CE2412
+# EXPECT_STDERR_CONTAINS: "test_err_wfa_places.sushi:25:9: error [CE2412]"
+# EXPECT_STDERR_CONTAINS: "test_err_wfa_places.sushi:30:9: error [CE2412]"
+# EXPECT_STDERR_CONTAINS: "test_err_wfa_places.sushi:33:9: error [CE2412]"
+# EXPECT_STDERR_CONTAINS: "test_err_wfa_places.sushi:36:9: error [CE2412]"
+# EXPECT_STDERR_CONTAINS: "test_err_wfa_places.sushi:40:9: error [CE2412]"
+struct Holder:
+    i32[4] o
+    i32[4] p
+    string name
+
+struct Outer:
+    Holder holder
+
+fn make() Holder:
+    return Holder([1, 2, 3, 4], [5, 5, 5, 5], "h{1}")
+
+var i32[4] held = [1, 2, 3, 4]
+
+fn main() i32:
+    let i32[4] a = [1, 2, 3, 4]
+    foreach(x in a.iter()):
+        a := [7, 7, 7, 7]
+        println(x)
+    let Outer b = Outer(make())
+    foreach(x in b.holder.o.iter()):
+        println(x)
+        b.holder.o := [7, 7, 7, 7]
+    foreach(x in held.iter()):
+        println(x)
+        held := [7, 7, 7, 7]
+    let i32[4] c = [1, 2, 3, 4]
+    foreach(_ in c.iter()):
+        c := [7, 7, 7, 7]
+    let i32[4][] grid = from([[1, 2, 3, 4]])
+    let poke i32[4] row = grid[0]
+    foreach(x in grid[0].iter()):
+        row := [7, 7, 7, 7]
+        println(x)
+    return 0

@@ -3378,7 +3378,9 @@ local that holds a lent iterator. No statement ends a region: the region is open
 later read of `view` can come. A `spine` region (printed `peek spine`) reads the length of
 its loans only: the length local of a direct walk. A change of a part under its loans, which
 moves no storage, does not reach it, and neither does a built-in that writes its receiver in
-place (#956).
+place (#956). The length of a fixed array is a constant, so the walk of one has its `spine` region
+on the counter: a write of the whole array, a move and a drop of its owner reach it, and a write
+of one element does not (#1710). A constant and a temporary have no such region.
 
 **The loans.** A loan is a FIELD PLACE: the owner, and each step of the loan row that names
 a field of a struct or a slot of an enum variant (`lower_views.loan_places`). A step that
@@ -3422,7 +3424,13 @@ line 3 of the borrow rule:
   `(poke w, v, 1) | (v, poke w, 2)` a write through `w` reaches no loan of `v`. One overlap rule
   (`places.overlaps`, with each index read as any slot, because two indexes can name one
   slot) compares the places, so a change of a sibling field reaches no view (ruling R5). A
-  write of a plain part under a loan frees and moves nothing, so the view stays. A
+  write of a plain part under a loan frees and moves nothing, so a view that is a descriptor
+  stays, and it reads the new value. A view local of a struct, an enum or a fixed array that owns is
+  a shallow copy of its place, so a write of a plain part that is inline in that place reaches it
+  (#1714). `copies.py` says which views hold such a copy, and which views read one (a slice
+  of an inline array of the view, a walk of it). It reads the place that the view was written
+  from; for the answer of a call, which names no place, it takes each part of the loan with a type
+  that the view holds inline. A
   statement that writes the whole view, and a write through the address local of the region
   itself, are no change of that view. A view has ONE fault, at the first change that reaches it
   in the order of the blocks: a later change of the same view gives no second fault, but a move

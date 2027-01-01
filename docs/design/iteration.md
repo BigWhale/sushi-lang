@@ -439,6 +439,11 @@ return over it, or of a lent iterator with it as an input (`map`, `chain`, `zip`
 storage of its owner on each round, and a change of the owner that reaches the next round is
 **[CE2412](../error-catalog.md#ce2412)**. The compiler rule is in `ir.md` 7.9.
 
+**A fixed array.** The length of a `T[N]` does not change, but a round reads the elements where they
+are. A write of the whole array (`h.o := [7, 7]` in the body of a walk of `h.o.iter()`), a move and
+a `destroy` of its owner are [CE2412](../error-catalog.md#ce2412), for plain and for owning elements
+(#1710). A write of one element is legal, and a later round reads the new value, as for a `T[]`.
+
 **The walk reads its view one time** (#1689). A `foreach` over `v.iter()`, or over `m.keys()`,
 `m.values()` or `m.entries()`, where `v` or `m` is a view, copies the view (not the elements
 that it views) at the loop entry, and each round reads that copy. So a rebind of the view in
