@@ -1,0 +1,57 @@
+# Each view of a struct is a copy of its plain parts (#1714): an element, the item of a walk, a
+# binder of a pattern, the answer of a `peek` call, and a view in a loop.
+# EXPECT_ERROR_CODES_EXACT: CE2412, CE2412, CE2412, CE2412, CE2412
+# EXPECT_STDERR_CONTAINS: "test_err_pps_other_views.sushi:36:5: error [CE2412]"
+# EXPECT_STDERR_CONTAINS: "test_err_pps_other_views.sushi:39:9: error [CE2412]"
+# EXPECT_STDERR_CONTAINS: "test_err_pps_other_views.sushi:43:5: error [CE2412]"
+# EXPECT_STDERR_CONTAINS: "test_err_pps_other_views.sushi:50:9: error [CE2412]"
+# EXPECT_STDERR_CONTAINS: "test_err_pps_other_views.sushi:55:5: error [CE2412]"
+struct Inner:
+    i32[4] o
+    i32 n
+    i32[] d
+    string name
+
+struct Outer:
+    Inner inner
+    i32 other
+
+fn make() Outer:
+    return Outer(Inner([1, 2, 3, 4], 5, from([1, 2]), "h{1}"), 6)
+
+enum Kind:
+    Held(Inner)
+    Empty()
+
+struct Box:
+    Kind kind
+    Inner[2] pair
+
+fn part(peek Outer a) peek Inner:
+    return a.inner
+
+fn main() i32:
+    let Outer[] many = from([make(), make()])
+    let Inner e = many[0].inner
+    many[0].inner.n := 99
+    println(e.n)
+    foreach(item in many.iter()):
+        many[0].other := 99
+        println(item.other)
+    let Outer a = make()
+    let Inner p = part(peek a)
+    a.inner.o[0] := 99
+    println(p.o[0])
+    let Outer b = make()
+    let Inner q = b.inner
+    let i32 k = 0
+    while (k < 2):
+        println(q.n)
+        b.inner.n := 99
+        k := k + 1
+    let Inner[2] pair = [make().inner.clone(), make().inner.clone()]
+    let Box box = Box(Kind.Held(make().inner.clone()), pair)
+    let Inner[2] r = box.pair
+    box.pair[1].n := 99
+    println(r[1].n)
+    return 0

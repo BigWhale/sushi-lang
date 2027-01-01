@@ -1,0 +1,39 @@
+# A write of a plain part through a reference, and a write of a part of a unit variable, are
+# writes of the place that the view of the struct copied (#1714).
+# EXPECT_ERROR_CODES_EXACT: CE2412, CE2412
+# EXPECT_STDERR_CONTAINS: "test_err_pps_through_a_reference.sushi:30:5: error [CE2412]"
+# EXPECT_STDERR_CONTAINS: "test_err_pps_through_a_reference.sushi:37:5: error [CE2412]"
+struct Inner:
+    i32[4] o
+    i32 n
+    i32[] d
+    string name
+
+struct Outer:
+    Inner inner
+    i32 other
+
+fn make() Outer:
+    return Outer(Inner([1, 2, 3, 4], 5, from([1, 2]), "h{1}"), 6)
+
+struct Flat:
+    i32 n
+    string name
+
+struct Unit:
+    Flat flat
+
+var Unit held = Unit(Flat(5, "h"))
+
+fn write(poke Outer a) ~:
+    let Inner v = a.inner
+    a.inner.n := 99
+    println(v.n)
+
+fn main() i32:
+    let Outer a = make()
+    write(poke a)
+    let Flat v = held.flat
+    held.flat.n := 99
+    println(v.n)
+    return 0

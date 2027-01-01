@@ -302,6 +302,17 @@ def test_a_write_that_the_next_round_of_a_direct_walk_reads_is_legal():
     assert must_be_refused(cell_named(walk.format("walked_place").replace("loop", "before")))
 
 
+def test_a_write_of_a_part_that_a_view_of_a_struct_copied_is_refused():
+    write = "{}.place.view_field.none.i32.write.{}"
+    inline = cell_named(write.format("inline_field", "before"))
+    assert must_be_refused(inline) and not must_be_legal(inline)
+    assert judge(inline, _accepted("2\n9\n"), _accepted("2\n9\n")).kind == MISSED_REFUSAL
+    for name in (write.format("field", "before"), write.format("own_inline", "before"),
+                 write.format("inline_field", "after")):
+        assert not must_be_refused(cell_named(name))
+    assert must_be_legal(cell_named(write.format("field", "before")))
+
+
 def test_an_accepted_change_of_freed_storage_is_a_missed_refusal():
     assert judge(_let("move"), _accepted(), _accepted()).kind == MISSED_REFUSAL
 

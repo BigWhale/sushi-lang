@@ -60,6 +60,7 @@ from sushi_lang.semantics.ownership import Ownership
 from sushi_lang.semantics.param_modes import Convention
 from sushi_lang.semantics.places import NAMED_PLACES, Step, walk_place
 from sushi_lang.semantics.generics.iterators import answers_an_iterator, holds_an_iterator
+from sushi_lang.semantics.generics.list import TypeTables
 from sushi_lang.semantics.overflow_mode import OverflowMode
 from sushi_lang.semantics.shir import dispatch
 from sushi_lang.semantics.shir import exprs as e
@@ -202,7 +203,8 @@ class SlirStage:
             moves = check_moves(each, destroys, runs_a_drop(each, drops))
             faults = by_source_name(each, check_views(
                 each, var_changes=_var_rows(each, self.var_changes),
-                owns=_owns_place(each, drops)))
+                owns=_owns_place(each, drops),
+                type_of=partial(type_of_place, each, tables=TypeTables.of(tables))))
             moves, reads = one_error_per_move(moves, [
                 (root.id, fault.change.span,
                  fault.loan_span if of_a_walk(each, fault) else None)

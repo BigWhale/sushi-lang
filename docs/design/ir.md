@@ -3419,7 +3419,13 @@ line 3 of the borrow rule:
   `(poke w, v, 1) | (v, poke w, 2)` a write through `w` reaches no loan of `v`. One overlap rule
   (`places.overlaps`, with each index read as any slot, because two indexes can name one
   slot) compares the places, so a change of a sibling field reaches no view (ruling R5). A
-  write of a plain part under a loan frees and moves nothing, so the view stays. A
+  write of a plain part under a loan frees and moves nothing, so a view that is a descriptor
+  stays, and it reads the new value. A view local of a struct, an enum or a fixed array that owns is
+  a shallow copy of its place, so a write of a plain part that is inline in that place reaches it
+  (#1714). `copies.py` says which views hold such a copy, and which views read one (a slice
+  of an inline array of the view, a walk of it). It reads the place that the view was written
+  from; for the answer of a call, which names no place, it takes each part of the loan with a type
+  that the view holds inline. A
   statement that writes the whole view, and a write through the address local of the region
   itself, are no change of that view. A view has ONE fault, at the first change that reaches it
   in the order of the blocks: a later change of the same view gives no second fault, but a move

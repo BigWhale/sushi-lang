@@ -257,14 +257,6 @@ KNOWN_CELLS: tuple[Known, ...] = (
         "storage": ("inline_field",), "producer": _ANSWERS, "binding": _LATER_READ,
         "element": ("i32",), "change": ("rebind_owner",), "position": _ROUNDS}),
 
-    # A `let` of a struct place copies its plain inline parts.
-    Known(1714, UNSOUND, OTHER_OUTPUT, {
-        "storage": ("inline_field",), "binding": ("view_field",), "element": ("i32",),
-        "change": ("write",), "position": _ROUNDS}),
-    Known(1714, MISSED_REFUSAL, NO_ERROR, {
-        "storage": ("inline_field",), "binding": ("view_field",), "element": ("i32",),
-        "change": ("rebind_owner",), "position": _ROUNDS}),
-
     # An adapter on the iterator of the answer of a `peek` call is refused. An answer that is a
     # plain fixed array is a copy, and is not refused.
     Known(1715, FALSE_REFUSAL, "CE2411", {

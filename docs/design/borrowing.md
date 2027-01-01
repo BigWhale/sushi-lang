@@ -97,6 +97,17 @@ borrow. A change of the owner before a later read of the binding is
 **[CE2412](../error-catalog.md#ce2412)**; a binding whose last read is before the change is
 legal (the check of a view on SLIR, §5).
 
+The binding of a struct (or an enum, or a fixed array of structs) is a shallow copy of its place:
+its plain inline parts are values of its own, and a later write of such a part of the place is not
+seen through it. So a write of a plain inline part (a field, an element of an inline array field,
+the whole inline array) while the binding is read later is
+**[CE2412](../error-catalog.md#ce2412)** too, as a write of an owning part is (#1714). This is the
+rule for now: a binding that is an address of the place is not ruled. A write of a plain part is
+legal, and the view reads the new value, only when the view reads the part through a descriptor: a
+slice, a dynamic array, or a dynamic array in the struct. The same is true for the item of a
+`foreach`, a binder of a pattern and the answer of a `peek` call. A `let peek T x` is a pointer
+(3b), and it reads the new value.
+
 **3b — the reference-typed `let`** binds a POINTER into a place the owner keeps:
 `let poke T x = <place>` writes through, `let peek T x = <place>` reads through. The place
 is a name, a member or index chain off one, an `Own@(T).get()` (the payload's cell), or a

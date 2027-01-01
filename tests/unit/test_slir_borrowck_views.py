@@ -17,7 +17,8 @@ from sushi_lang.semantics.slir import statements as st
 from sushi_lang.semantics.slir.borrowck.views import check_views
 from sushi_lang.semantics.slir.function import SlirBlock, SlirFunction, SlirLocal
 from sushi_lang.semantics.slir.ids import BlockId, BorrowId, LocalId
-from sushi_lang.semantics.typesys import BorrowMode, BuiltinType, DynamicArrayType, StructType, Type
+from sushi_lang.semantics.typesys import (
+    ArrayType, BorrowMode, BuiltinType, DynamicArrayType, StructType, Type)
 
 from tests.unit.test_slir_verifier import (
     BLANK, GUARANTEED, I32, SPAN, STRING, _block, _copy, _goto, _live, _local, _ret, _set,
@@ -71,6 +72,31 @@ def test_a_change_in_an_open_loan_with_a_later_read_is_one_fault():
     assert faults[0].view == LocalId(2)
     assert faults[0].change.span == CHANGE
     assert faults[0].reads == (READS[0],)
+
+
+HELD = StructType(name="Held", fields=(("count", I32), ("cells", ArrayType(I32, 4)),
+                                       ("items", DynamicArrayType(I32)), ("name", STRING)))
+
+
+def _plain(place: p.Place) -> st.Assign:
+    return st.Assign(place, r.Use(p.Const(k.Int(7, I32))), CHANGE)
+
+
+def _under_a_view_of_a_struct(changed: p.Place) -> int:
+    return len(_check(_live(1), *_viewed(_local(1), _local(1)), _plain(changed), _read(READS[0]),
+                      types=[BLANK, HELD, HELD, BLANK]))
+
+
+def test_a_write_of_a_plain_part_under_a_view_of_a_struct_is_a_fault():
+    zero = p.Const(k.Int(0, I64))
+    assert _under_a_view_of_a_struct(p.Field(_local(1), 0)) == 1
+    assert _under_a_view_of_a_struct(p.Field(_local(1), 1)) == 1
+    assert _under_a_view_of_a_struct(p.Index(p.Field(_local(1), 1), zero)) == 1
+
+
+def test_a_write_behind_a_descriptor_under_a_view_of_a_struct_is_no_fault():
+    zero = p.Const(k.Int(0, I64))
+    assert _under_a_view_of_a_struct(p.Index(p.Field(_local(1), 2), zero)) == 0
 
 
 def test_a_change_after_the_last_read_is_no_fault():
