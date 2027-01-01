@@ -418,14 +418,23 @@ the value points at it: a shallow copy of the value there (`VALUE`), the address
 origins, and whether it owns the rest. A local that owns is the origin of each copy out of it; a
 local that a `Copy` writes hands on the origins of its source. Three closed tables give the
 value of each node: `PROVENANCE` (each rvalue class and each callee class), `ITERATORS` (each
-producer and each adapter) and `FAMILIES` (each family of built-in methods).
+producer and each adapter) and `FAMILIES` (each family of built-in methods). A method of a
+container or a string answers an address, a view, a value that the receiver owned
+(`MethodEffect.gives_held`) or a new value (`NEW_ANSWERS`); any other one that can hold an
+address is CE0158. The cross-check reads the loans of a region where it compares them, and no
+other fact that comes from a region or from `verify_loans.py`.
 
 What the cross-check does not see, on purpose:
 
-- **A temporary beside a named owner.** A hidden owner that the region does not name passes when
-  the region names another origin of the value (the row `temporary` of `NO_OWNER`).
-- **An iterator parameter.** SLIR does not say whether it owns its container, so what it walks
-  is storage of the caller and needs no loan.
+- **A temporary.** A hidden local needs no loan, except when it is the one origin of a view
+  local with a source name: that region names the hidden owner. The check then judges the life of
+  the temporary: a `Drop` of it while a later statement reads a value that points into it is
+  CE0158. A `DropIfSet` is not judged, because the flag can say that the value moved out.
+- **An iterator parameter.** SLIR does not say whether the iterator owns its container. What it
+  walks reads as storage of the caller and needs no loan, also when the iterator owns it
+  (`nom from([..]).iter()` at the call).
+- **A named local that holds only a literal.** The literal is static storage, so the local is no
+  origin, and a region that names another owner passes.
 - **A deep place.** A place keeps two heap steps (an element, a pointee). A deeper place reads
   as any part of the place at the bound, in a loan and in an origin.
 - **A plain copy.** A plain value has no owner, except in a view local and in the temporary of
@@ -434,7 +443,9 @@ What the cross-check does not see, on purpose:
   change.
 - **A method of a type parameter** has no declaration. In a check-only function its answer reads
   each argument when a view local takes it, else it is a new value.
-- **A `spine` region** is over a length, which holds no address.
+- **A lost `spine` region.** The region of a length names the container that the `Len` reads,
+  and the region of a cursor names the map that each step reads. A length or a cursor with no
+  region is not found.
 
 ### Stated gaps
 

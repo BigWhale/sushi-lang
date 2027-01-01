@@ -4622,18 +4622,20 @@ The verifier checks:
   and no owner list. Where a value and a region of the view meet (the write in an open region,
   or the `BeginBorrow` after the write), the region names each place of the provenance, a
   place that holds it, or reaches it through an address local or the regions of a view that it
-  names. An owner with a row of `NO_OWNER` needs no loan, as in the rule above. A disagreement is
+  names. A constant needs no loan, and a temporary needs none while it lives: a `Drop` of one
+  that a later statement reads through a view breaks the rule too. A `spine` region names the
+  container of its length, or the map that its cursor steps. A disagreement is
   a fault of the lowering or of the dataflow, never of the program: CE0158 (`COVERED_VIEW`).
   The origin of an address is a `Ref`, a `Slice`, a shallow copy of a value that owns, and the
   `address_of` and `cursor_next` rows. A copy, a slice, a part and an aggregate keep the
   provenance, and a join of two paths takes the union. Of a callee the dataflow reads facts of
   the callee only: the sources of a `peek` return (`borrowed_return.source_positions`, from the
   declaration), and the rows of `method_effects.py` (`VIEW_ANSWERS`, `gives_an_address`). A
-  built-in family, an iterator method or an intrinsic that can give an address and has no row
+  built-in family, a built-in method or an intrinsic that can give an address and has no row
   is CE0158, never an empty provenance
 - no frame address in the return slot: at each `return`, the provenance of `_0` holds no local
   of the function, no inline storage of a parameter that comes by value, and nothing that a
-  `nom` parameter owns. What an iterator parameter walks is storage of the caller. CE0158
+  `nom` parameter owns. What an iterator parameter walks reads as storage of the caller. CE0158
   (`FRAME_ADDRESS`)
 - an address local (8.2): ONE `Ref` writes it on each path, and a `Ref` writes a local,
   never a part of one. It is never the place of a `DropIfSet` as a
