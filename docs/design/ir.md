@@ -3370,7 +3370,10 @@ The place of a `Drop` is a local, or an element of an owning type (8.4). The pla
 a question about a region, and a lent iterator freezes the owners of its place until its
 last use (`iteration.md`, ruling 10). The pass that knows what a view reads writes it down
 (the `Loan` rows of `OwnershipResults`, 7.9), as it writes `Copy` / `Move`, and the lowering
-writes the rows into the `BeginBorrow`. `view` is a view local, an address local (8.2) or a
+writes the rows into the `BeginBorrow`. A row also names the view local that a walk started
+from, and the walk reads a copy of it (`iteration.md`, #1708, #1716). So the region of a `let`
+that holds a lent iterator, and of a part of a walked item, names that local only when the value
+holds its address. `view` is a view local, an address local (8.2) or a
 local that holds a lent iterator. No statement ends a region: the region is open while a
 later read of `view` can come. A `spine` region (printed `peek spine`) reads the length of
 its loans only: the length local of a direct walk. A change of a part under its loans, which

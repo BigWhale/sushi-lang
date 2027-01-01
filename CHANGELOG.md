@@ -173,6 +173,12 @@ All notable changes to Sushi Lang will be documented in this file.
   the array of the loop entry to its end, as `foreach(x in v.iter())` does. A slice
   that a rebind takes from such a view (`s := v[1..]`) reads the view itself: a rebind of `v`
   before a later read of `s` compiled and gave the items of the new array, and it is CE2412 now.
+- **A rebind of a walked view is legal in three more forms.** With `let i32[] v = a[0..]`, each of
+  these was CE2412 for a `v := v[1..]` in the body of the loop, and the loop walks the first view
+  to its end now: an iterator in a `let` (`let Iterator@(i32) it = v.iter()`, then
+  `foreach(x in it)`, #1708), `.enumerate()` over elements that own (#1716), and a pattern that
+  binds a part that owns (`foreach((n, s) in v.iter())`, #1718). A change of the owner `a` stays
+  CE2412.
 - **A long chain of `trim()`, `tleft()` or `tright()` calls builds fast at `O2` and `O3` (#1559).**
   The build time grew much faster than the length of the chain: 80 `tleft()` calls took about 12
   seconds, and they take less than one second now.

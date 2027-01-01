@@ -1,0 +1,28 @@
+# The part of an item of `.enumerate()` that owns is a view of the storage of the owner: it is
+# read after a rebind of the walked view (#1716).
+# EXPECT_STDOUT_EXACT: "0 a1\n1 a2\n2 a3\n0 n1\n1 n2\n0 a2\n1 a3\n0 a1 a1\n1 a2 a2\n"
+# EXPECT_NO_LEAKS: true
+# EXPECT_NO_OVERREAD: true
+struct Name:
+    string text
+
+fn main() i32:
+    let string[] a = from(["a{1}", "a{2}", "a{3}"])
+    let string[] v = a[0..]
+    foreach((i, x) in v.iter().enumerate()):
+        v := a[1..]
+        println("{i} {x}")
+    let Name[] b = from([Name("n{1}"), Name("n{2}")])
+    let Name[] w = b[0..]
+    foreach((i, x) in w.iter().enumerate()):
+        w := w[1..]
+        println("{i} {x.text}")
+    v := a[0..]
+    foreach((i, x) in v.iter().filter(nom |string s| s != "a1").enumerate()):
+        v := v[1..]
+        println("{i} {x}")
+    v := a[0..2]
+    foreach((i, (x, y)) in v.iter().zip(nom v.iter()).enumerate()):
+        v := v[1..]
+        println("{i} {x} {y}")
+    return 0

@@ -454,8 +454,42 @@ fn main() i32:
 
 A walk through an adapter (`v.iter().filter(f)`, `v.iter().enumerate()`) has the same rule
 (#1712). The state of a lent iterator holds a copy of the descriptor of a `T[]`, but the address
-of a fixed array `T[N]`, so for that one the loop copies the view first. An iterator that a `let`
-holds reads the view itself: a rebind of `v` before its last read is
+of a fixed array `T[N]`, so for that one the loop copies the view first. A part of an item that
+a pattern binds (`foreach((i, x) in v.iter().enumerate())`) is in the storage of the owner, as
+the item is (#1716, #1718).
+
+An iterator that a `let` holds has the same rule (#1708): it holds its own copy of the view from
+its `let` on, and for a fixed array the block of the `let` keeps the copy. So a rebind of `v`
+is legal while `it` is live, and the iterator walks the first view:
+
+```sushi
+use <collections/iter>
+
+fn main() i32:
+    let i32[] a = from([1, 2, 3])
+    let i32[] v = a[0..]
+    let Iterator@(i32) it = v.iter()
+    foreach(x in it):
+        v := v[1..]
+        println(x)                     # 1 2 3
+    return 0
+```
+
+A `peek` item points into the storage of the owner and not into the view, so it is legal to read
+it after a rebind of the view:
+
+```sushi
+fn main() i32:
+    let i32[] a = from([1, 2, 3])
+    let i32[] v = a[0..]
+    foreach(peek i32 x in v.iter()):
+        v := v[1..]
+        println(x)                     # 1 2 3
+    return 0
+```
+
+An iterator that a call answers from a view at a `peek T[N]` parameter holds the address of the
+view local: there a rebind of the view before the last read of the iterator is
 [CE2412](../error-catalog.md#ce2412).
 
 The loan of the walk is on the owners of the view: a change, a move or a `destroy` of `a` in

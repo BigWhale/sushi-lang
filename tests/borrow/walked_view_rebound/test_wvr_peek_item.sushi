@@ -1,0 +1,27 @@
+# A `peek` item of a walk points into the storage of the owner, so it is read after a rebind
+# of the walked view (#1708).
+# EXPECT_STDOUT_EXACT: "1\n1\n2\n3\na1\na1\na2\na3\n"
+# EXPECT_NO_LEAKS: true
+# EXPECT_NO_OVERREAD: true
+fn main() i32:
+    let i32[] a = from([1, 2, 3])
+    let i32[] v = a[0..]
+    foreach(peek i32 x in v.iter()):
+        v := v[1..]
+        println(x)
+        break
+    v := a[0..]
+    foreach(peek i32 x in v.iter()):
+        v := v[1..]
+        println(x)
+    let string[] b = from(["a{1}", "a{2}", "a{3}"])
+    let string[] w = b[0..]
+    foreach(peek string x in w.iter()):
+        w := w[1..]
+        println(x)
+        break
+    w := b[0..]
+    foreach(peek string x in w.iter()):
+        w := w[1..]
+        println(x)
+    return 0
