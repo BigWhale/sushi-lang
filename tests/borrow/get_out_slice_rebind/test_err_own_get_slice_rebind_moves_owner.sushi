@@ -1,0 +1,22 @@
+# A rebind to a slice of a plain value out of `Own.get()` borrows the owner of the `Own`: a move
+# of that owner while the view lives is refused (#1691).
+# EXPECT_ERROR_CODES_EXACT: CE2412
+# EXPECT_STDERR_CONTAINS: test_err_own_get_slice_rebind_moves_owner.sushi:20:13: error [CE2412]: cannot mutate 'h' while 'w' borrows from it
+# EXPECT_STDERR_CONTAINS: test_err_own_get_slice_rebind_moves_owner.sushi:21:15
+struct Plain:
+    i32[4] cells
+
+struct Holder:
+    Own@(Plain) o
+    string name
+
+fn eat(nom Holder h) ~:
+    println(h.name)
+
+fn main() i32:
+    let Holder h = Holder(Own.alloc(Plain([1, 2, 3, 4])), "n".concat(""))
+    let i32[] w = h.o.get().cells[0..1]
+    w := h.o.get().cells[1..3]
+    eat(nom h)
+    println("{w[0]}")
+    return 0

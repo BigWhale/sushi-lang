@@ -1,0 +1,98 @@
+# The get-outs that answer a `Maybe`: `get`, `first` and `last` of an array and of a `List`, and
+# `get` of a `HashMap`. A rebind to a slice of the payload borrows the container (#1691). The
+# payload owns, because a slice of a plain payload is a slice of a temporary (CE2437).
+# EXPECT_ERROR_CODES_EXACT: CE2412, CE2412, CE2412, CE2412, CE2412, CE2412, CE2412
+use <collections/hashmap>
+
+error Gone:
+    Nothing
+
+fn row() i32[]:
+    return from([1, 2, 3, 4])
+
+fn eat_rows(nom i32[][] d) ~:
+    println(d.len())
+
+fn eat_list(nom List@(i32[]) l) ~:
+    println(l.len())
+
+fn eat_map(nom HashMap@(i32, i32[]) m) ~:
+    println(m.len())
+
+fn list() List@(i32[]):
+    let List@(i32[]) l = List.new()
+    l.push(row())
+    return l
+
+fn array_get() ~ | Gone:
+    let i32[][] d = from([row()])
+    let i32[] w = d[0][0..1]
+    w := d.get(0).or_err(nom Gone.Nothing)??[1..3]
+    eat_rows(nom d)
+    println(w[0])
+    return Result.Ok(~)
+
+fn array_first() ~ | Gone:
+    let i32[][] d = from([row()])
+    let i32[] w = d[0][0..1]
+    w := d.first().or_err(nom Gone.Nothing)??[1..3]
+    eat_rows(nom d)
+    println(w[0])
+    return Result.Ok(~)
+
+fn array_last() ~ | Gone:
+    let i32[][] d = from([row()])
+    let i32[] w = d[0][0..1]
+    w := d.last().or_err(nom Gone.Nothing)??[1..3]
+    eat_rows(nom d)
+    println(w[0])
+    return Result.Ok(~)
+
+fn list_get() ~ | Gone:
+    let List@(i32[]) l = list()
+    let i32[] w = l.get(0).or_err(nom Gone.Nothing)??[0..1]
+    w := l.get(0).or_err(nom Gone.Nothing)??[1..3]
+    eat_list(nom l)
+    println(w[0])
+    return Result.Ok(~)
+
+fn list_first() ~ | Gone:
+    let List@(i32[]) l = list()
+    let i32[] w = l.first().or_err(nom Gone.Nothing)??[0..1]
+    w := l.first().or_err(nom Gone.Nothing)??[1..3]
+    eat_list(nom l)
+    println(w[0])
+    return Result.Ok(~)
+
+fn list_last() ~ | Gone:
+    let List@(i32[]) l = list()
+    let i32[] w = l.last().or_err(nom Gone.Nothing)??[0..1]
+    w := l.last().or_err(nom Gone.Nothing)??[1..3]
+    eat_list(nom l)
+    println(w[0])
+    return Result.Ok(~)
+
+fn map_get() ~ | Gone:
+    let HashMap@(i32, i32[]) m = HashMap.new()
+    m.insert(1, row())
+    let i32[] w = m.get(1).or_err(nom Gone.Nothing)??[0..1]
+    w := m.get(1).or_err(nom Gone.Nothing)??[1..3]
+    eat_map(nom m)
+    println(w[0])
+    return Result.Ok(~)
+
+fn all() ~ | Gone:
+    array_get()??
+    array_first()??
+    array_last()??
+    list_get()??
+    list_first()??
+    list_last()??
+    map_get()??
+    return Result.Ok(~)
+
+fn main() i32:
+    match all():
+        Result.Ok(_) -> println("ok")
+        Result.Err(_) -> println("gone")
+    return 0

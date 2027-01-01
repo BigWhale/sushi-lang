@@ -3388,7 +3388,11 @@ another name for it), so a view of a part of a whole view also has a loan on the
 behind the whole view. A view with no row (a temporary of a statement: the answer of a
 get-out, the payload of a `??` over a borrowed wrapper, the local that a `Slice` writes) has
 the field place that it reads, or the loans of the region of a view local that it reads (a
-slice of a slice). The region of a binder of a pattern and of a reference `let` is also
+slice of a slice). At the root of a slice, and at the receiver of a call with a `peek` return, the
+answer of a get-out or of a call with a `peek` return is such a view also when its type owns
+nothing (`h.o.get().cells[1..3]` with a plain payload, `lower_calls.viewed_answer`): the region is
+over the owner, never over the temporary that holds the answer (#1685, #1691). Any other read of a
+plain answer is a copy. The region of a binder of a pattern and of a reference `let` is also
 over the root of the place of its `Ref`. A view of a constant has no loan and no region: a
 constant never changes.
 

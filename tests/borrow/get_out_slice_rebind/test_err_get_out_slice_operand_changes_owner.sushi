@@ -1,0 +1,71 @@
+# A slice of a plain value out of `Own.get()` or `HashMap.get_or_insert()` in an operand borrows
+# the owner too: a later operand of the same call, and an index or a bound, cannot change the
+# owner (#1691). A rebind to a slice out of `get_or_insert()` is refused by rule S9, so its faults
+# are here.
+# EXPECT_ERROR_CODES_EXACT: CE2412, CE2412, CE2412, CE2412, CE2412, CE2412, CE2412
+# EXPECT_STDERR_CONTAINS: test_err_get_out_slice_operand_changes_owner.sushi:37:42: error [CE2412]
+use <collections/hashmap>
+
+struct Plain:
+    i32[4] cells
+
+struct Holder:
+    Own@(Plain) o
+
+fn plain() Plain:
+    return Plain([1, 2, 3, 4])
+
+fn make() Holder:
+    return Holder(Own.alloc(plain()))
+
+fn swap(poke Holder h) i32:
+    h.o := Own.alloc(Plain([5, 6, 7, 8]))
+    return 1
+
+fn empty(poke HashMap@(i32, Plain) m) i32:
+    m := HashMap.new()
+    return 1
+
+fn first(i32[] v, i32 k) i32:
+    return v[0] + k
+
+extend i32[] plus(i32 k) i32:
+    return self[0] + k
+
+fn own_argument() ~:
+    let Holder h = make()
+    println(first(h.o.get().cells[0..4], swap(poke h)))
+
+fn own_receiver() ~:
+    let Holder h = make()
+    println(h.o.get().cells[0..4].plus(swap(poke h)))
+
+fn own_index() ~:
+    let Holder h = make()
+    println(h.o.get().cells[0..4][swap(poke h)])
+
+fn own_bound() ~:
+    let Holder h = make()
+    println(h.o.get().cells[0..swap(poke h)][0])
+
+fn map_argument() ~:
+    let HashMap@(i32, Plain) m = HashMap.new()
+    println(first(m.get_or_insert(1, plain()).cells[0..4], empty(poke m)))
+
+fn map_receiver() ~:
+    let HashMap@(i32, Plain) m = HashMap.new()
+    println(m.get_or_insert(1, plain()).cells[0..4].plus(empty(poke m)))
+
+fn map_index() ~:
+    let HashMap@(i32, Plain) m = HashMap.new()
+    println(m.get_or_insert(1, plain()).cells[0..4][empty(poke m)])
+
+fn main() i32:
+    own_argument()
+    own_receiver()
+    own_index()
+    own_bound()
+    map_argument()
+    map_receiver()
+    map_index()
+    return 0
