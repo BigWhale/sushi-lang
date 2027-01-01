@@ -1,0 +1,60 @@
+# The address goes on through a second `peek` return, a part of an answer, a method, a template and
+# a branch, and through an argument of more than 64 bytes (#1711).
+# EXPECT_STDOUT_EXACT: "9\n8\n7\n6\n5\n4\n"
+struct G:
+    i32[4] c
+    i32[3][2] m
+    i64[16] big
+    string s
+
+fn cells(peek G g) peek i32[4]:
+    return g.c
+
+fn again(peek G g) peek i32[4]:
+    return cells(peek g)
+
+fn rows(peek G g) peek i32[3][2]:
+    return g.m
+
+fn row(peek G g, i32 i) peek i32[3]:
+    return rows(peek g)[i]
+
+extend G wide(peek self) peek i64[16]:
+    return self.big
+
+struct Box@(T):
+    T v
+    string s
+
+fn inner@(T)(peek Box@(T) b) peek T:
+    return b.v
+
+fn either(peek G a, peek G b, bool first) peek i32[4]:
+    let peek i32[4] c = b.c
+    if (first):
+        return a.c
+    return c
+
+fn main() i32:
+    let G g = G([1, 2, 3, 4], [[1, 2, 3], [4, 5, 6]], [0; 16], "s")
+    let G h = G([1, 2, 3, 4], [[1, 2, 3], [4, 5, 6]], [0; 16], "s")
+    let i32[] v = again(peek g)[1..]
+    g.c[1] := 9
+    println(v[0])
+    let i32[] w = row(peek g, 1)[1..]
+    g.m[1][1] := 8
+    println(w[0])
+    let i64[] x = g.wide()[10..]
+    g.big[10] := 7
+    println(x[0])
+    let Box@(i32[4]) b = Box([1, 2, 3, 4], "b")
+    let i32[] y = inner(peek b)[1..]
+    b.v[1] := 6
+    println(y[0])
+    let i32[] z = either(peek g, peek h, false)[1..]
+    h.c[1] := 5
+    println(z[0])
+    let i32[] u = either(peek g, peek h, true)[1..]
+    g.c[1] := 4
+    println(u[0])
+    return 0

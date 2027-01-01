@@ -833,7 +833,7 @@ a `string` is behind a pointer, and each copy of the value views the same buffer
 INLINE in its value, so a copy of the value has a copy of the elements, in the stack frame of the
 function. A name with no `peek` and no `poke` holds such a copy: a plain parameter (a plain `self`
 too), a `let`, a bare binder of a `match`, a `foreach` or a destructure. So does a temporary: the
-answer of a `peek T[N]` or a `peek` struct function, `o.get()` in a value. A slice of a `T[N]`
+answer of a `peek` struct function, `o.get()` in a value. A slice of a `T[N]`
 there, and an iterator over it, point at the frame, which is dead after the return. That is
 [CE2443](../error-catalog.md#ce2443):
 
@@ -864,7 +864,10 @@ call or of a `??` is no place (CE2404), a binder of a destructure or of a nested
 mode, and a rebound name is no reference. For these the help is the default one: return another
 view of the source, or an owned value. A chain of `let peek` and `let poke` points at the first
 place; one plain `let` in the chain is a copy. A return of an inline value itself (`return r`,
-`return r.a` from a `peek i32[4]`) is legal, because the caller gets the value and no address of it.
+`return r.a` from a `peek i32[4]`) is legal. The answer of a `peek T[N]` is the address of the
+array where its place outlives the function, and a view of the answer reads the storage of the
+source (#1711). For an array in the frame the function copies the value into storage that the
+caller gives, so the caller never gets an address of the frame.
 
 The rule is by the STORAGE, not by the form (`passes/borrow/frame_storage.py`): `frame_place`
 answers whether a place is in the frame, and `frame_view` whether a value holds an address of it.

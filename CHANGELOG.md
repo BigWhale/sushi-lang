@@ -155,6 +155,11 @@ All notable changes to Sushi Lang will be documented in this file.
 
 ### Fixed
 
+- **A view of the answer of a `peek T[N]` function reads the real array (#1711).** With
+  `fn cells(peek G g) peek i32[4]`, the slice `cells(peek g)[1..]` and a `peek self` method on
+  `cells(peek g)` read a copy, so a later `g.c[1] := 99` did not show through the view. The
+  answer is now the address of the array, as the direct form `g.c[1..]` is. A slice out of an
+  `Own` (`o.get().cells[1..3]`) reads the payload in the same way.
 - **A `peek` return over a fixed array points at the array of the caller when a bound or a later
   argument is a call (#1690).** With `fn w(peek G g) peek string[]`, `return g.words[one(0)..3]`
   of a `string[4]` field answered a view of a copy in the stack frame of the function, which is

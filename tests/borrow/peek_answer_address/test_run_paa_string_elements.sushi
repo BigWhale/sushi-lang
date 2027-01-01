@@ -1,0 +1,22 @@
+# A view of a `peek` answer over a `string[4]` reads the real storage. A write of an element frees
+# the old one, so the view is made again after it (#1711).
+# EXPECT_STDOUT_EXACT: "beta\nnew gamma\n"
+struct G:
+    string[4] c
+    i32 n
+
+fn words(peek G g) peek string[4]:
+    return g.c
+
+extend string[4] tail(peek self, i32 n) peek string[]:
+    return self[n..]
+
+fn main() i32:
+    let G g = G(["alpha", "be".concat("ta"), "gamma", "delta"], 1)
+    let string[] v = words(peek g).tail(1)
+    g.n := 2
+    println(v[0])
+    g.c[2] := "new ".concat("gamma")
+    let string[] u = words(peek g)[1..]
+    println(u[1])
+    return 0

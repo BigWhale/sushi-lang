@@ -70,19 +70,20 @@ OWNERSHIP = SideTable(
     writer="semantics/passes/borrow/",
     read_api=frozenset({
         "ownership_of", "capture_ownership_of", "lent_of", "lent_on_heap", "in_place_of",
-        "item_views_iterator", "taken_owners_of", "loans_of_view", "extra_owners_of", "views",
+        "item_views_iterator", "taken_owners_of", "answers_from_the_frame",
+        "loans_of_view", "extra_owners_of", "views",
         "var_changes_of",
     }),
     write_api=frozenset({
         "record_ownership", "record_capture_ownership",
         "record_lent", "record_lent_on_heap", "record_in_place",
-        "record_item_views_iterator", "record_taken_owners", "record_loans",
+        "record_item_views_iterator", "record_taken_owners", "record_frame_answer", "record_loans",
         "record_var_changes",
     }),
     tables=frozenset({
         "_ownerships", "_capture_ownerships", "_lent_iterators",
         "_lent_on_heap", "_in_place_walks", "_item_views_iterator",
-        "_taken_owners", "_extra_owners", "_loans", "_var_changes",
+        "_taken_owners", "_frame_answers", "_extra_owners", "_loans", "_var_changes",
     }),
 )
 

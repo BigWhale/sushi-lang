@@ -41,7 +41,8 @@ if TYPE_CHECKING:
 
 @dataclass(frozen=True, slots=True)
 class FunctionDecl:
-    """A free function of a unit, a monomorphized instance included."""
+    """A free function of a unit, a monomorphized instance included. `borrowed` is for a
+    `peek` return."""
     name: str
     unit: Optional[str]
     symbol: str
@@ -52,11 +53,13 @@ class FunctionDecl:
     written_channel: Optional[bool]
     resolved_result: Optional[Type]
     body: Optional[DeclId]
+    borrowed: bool = False
 
 
 @dataclass(frozen=True, slots=True)
 class MethodDecl:
-    """An extension method, a static, or a method of a perk implementation."""
+    """An extension method, a static, or a method of a perk implementation. `borrowed` is for a
+    `peek` return."""
     name: str
     symbol: str
     receiver: Optional[Type]
@@ -67,6 +70,7 @@ class MethodDecl:
     written_channel: Optional[bool]
     home_unit: Optional[str]
     body: Optional[DeclId]
+    borrowed: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -184,7 +188,8 @@ class _Builder:
             name=fn.name, unit=unit, symbol=function_symbol(fn.name, unit),
             is_public=fn.is_public, params=self.typed_params(fn.name, fn.params), ret=fn.ret,
             err_type=fn.err_type, written_channel=fn.written_channel,
-            resolved_result=fn.resolved_result, body=self.body(fn))
+            resolved_result=fn.resolved_result, body=self.body(fn),
+            borrowed=fn.borrowed_return is not None)
 
     def extension(self, ext: ExtendDef, unit_name: Optional[str]) -> MethodDecl:
         """An extension method or a static. A STATIC method has no receiver (#542)."""
@@ -194,7 +199,8 @@ class _Builder:
             name=ext.name, symbol=symbol,
             receiver=receiver, by_pointer=_by_pointer(receiver, ext.self_mode),
             params=self.typed_params(ext.name, ext.params), ret=ext.ret, err_type=ext.err_type,
-            written_channel=ext.written_channel, home_unit=ext.home_unit, body=self.body(ext))
+            written_channel=ext.written_channel, home_unit=ext.home_unit, body=self.body(ext),
+            borrowed=ext.borrowed_return is not None)
 
     def perk_method(self, target: Optional[Type], method: FuncDef,
                     params: tuple[tuple[str, Type], ...], ret: Optional[Type],

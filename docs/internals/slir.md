@@ -82,6 +82,13 @@ The rules of the layout:
   `GUARANTEED` (the default, a borrow by value), `IN_GUARANTEED` (`peek`, by address) and
   `INOUT` (`poke`, by address). The printer writes them as `@owned`, `@guaranteed`,
   `@in_guaranteed` and `@inout`.
+- A local `by address` (`SlirLocal.by_address`) holds the address of its value: `_0` of a
+  function that answers `peek T[N]`, the temporary for the answer of a call of one, the payload
+  of an `Own`, and the hidden local that keeps such a place for a view. Its slot is a pointer,
+  and it has SPARE storage for an answer with no place of its own. `_n = copy <place>` gives it
+  the address of the place, and `into the spare` a copy. A local that takes its address out of
+  the spare storage of another one copies the value into its own (`backend/slir/held.py`). Each
+  check reads it as a view local of its type.
 - An address local is a local that a `Ref` writes (`address_locals()`). Its storage is the
   place of another value, so it owns nothing.
 - The ids of a lifted function are its own.

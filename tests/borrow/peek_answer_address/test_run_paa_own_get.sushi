@@ -1,0 +1,42 @@
+# A view out of the payload of an `Own` reads the payload, and no copy of it (#1711).
+# EXPECT_STDOUT_EXACT: "9\n8\n7\n6\n5\n"
+struct Cells:
+    i32[4] cells
+
+struct Holder:
+    Own@(Cells) o
+    Own@(i32[4]) p
+    string name
+
+extend i32[4] tail(peek self, i32 n) peek i32[]:
+    return self[n..]
+
+fn row(peek Holder h) peek i32[4]:
+    return h.o.get().cells
+
+fn bare(peek Holder h) peek i32[4]:
+    return h.p.get()
+
+fn main() i32:
+    let Holder a = Holder(Own.alloc(Cells([1, 2, 3, 4])), Own.alloc([1, 2, 3, 4]), "a")
+    let i32[] v = a.o.get().cells[1..3]
+    let poke Cells q = a.o.get()
+    q.cells[2] := 9
+    println(v[1])
+    let i32[] w = a.o.get().cells.tail(1)
+    q.cells[2] := 8
+    println(w[1])
+    let i32[] z = a.p.get().tail(1)
+    let poke i32[4] s = a.p.get()
+    s[2] := 7
+    println(z[1])
+    let Holder b = Holder(Own.alloc(Cells([1, 2, 3, 4])), Own.alloc([1, 2, 3, 4]), "b")
+    let i32[] x = row(peek b)[1..]
+    let poke Cells r = b.o.get()
+    r.cells[2] := 6
+    println(x[1])
+    let i32[] y = bare(peek b)[1..]
+    let poke i32[4] t = b.p.get()
+    t[2] := 5
+    println(y[1])
+    return 0

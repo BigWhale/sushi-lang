@@ -1,0 +1,27 @@
+# The answer of a `peek` call over a fixed array is the address of the real storage, so a view of
+# it reads a later write of a plain element, as the direct form does (#1711).
+# EXPECT_STDOUT_EXACT: "99\n77\n55\n"
+use <collections/iter>
+
+struct G:
+    i32[4] c
+    string s
+
+extend i32[4] tail(peek self, i32 n) peek i32[]:
+    return self[n..]
+
+fn cells(peek G g) peek i32[4]:
+    return g.c
+
+fn main() i32:
+    let G g = G([1, 2, 3, 4], "s")
+    let i32[] v = cells(peek g).tail(1)
+    g.c[1] := 99
+    println(v[0])
+    let i32[] w = g.c.tail(1)
+    g.c[1] := 77
+    println(w[0])
+    let i32[] u = cells(peek g)[1..]
+    g.c[1] := 55
+    println(u[0])
+    return 0

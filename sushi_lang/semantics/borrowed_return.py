@@ -139,6 +139,23 @@ def borrowed_return_of(decl: Any) -> Optional[BorrowedReturn]:
     return getattr(decl, "borrowed_return", None)
 
 
+def answers_address(borrowed: bool, answer: Optional[Type]) -> bool:
+    """Is the answer of a callable the address of its value? A `T[N]` is inline in its place, so
+    the answer of a `peek T[N]` return is the address of the array, and a view of it reads the
+    storage of the source. Each other answer is a value: a `Result` holds its array inline."""
+    return borrowed and isinstance(answer, ArrayType)
+
+
+def answered_item(ty: Optional[Type], by_address: bool,
+                  resolve: Resolve = lambda ty: ty) -> Optional[Type]:
+    """`viewed_item` of the answer of a call. An answer that is the address of a `T[N]` points at
+    its elements."""
+    held = resolve(ty)
+    if by_address and isinstance(held, ArrayType):
+        return resolve(held.base_type)
+    return viewed_item(ty, resolve)
+
+
 def viewed_item(ty: Optional[Type], resolve: Resolve = lambda ty: ty) -> Optional[Type]:
     """What a view of type `ty`, or a `Result` with one in its `Ok`, points at: the element of
     a `T[]`, or the iterator type itself. None for a type that views no inline array."""
