@@ -82,6 +82,7 @@ from sushi_lang.semantics.slir.verify_globals import drops_a_global, global_drop
 from sushi_lang.semantics.slir.verify_quarantine import check_ptr_quarantine, is_public_function
 from sushi_lang.semantics.slir.borrowck.touches import touches
 from sushi_lang.semantics.slir.verify_loans import check_loans
+from sushi_lang.semantics.slir.verify_provenance import check_provenance
 from sushi_lang.semantics.slir.verify_regions import check_regions
 from sushi_lang.semantics.slir.verify_values import (
     capture_places, closure_value, copies_with_no_transfer, iterator_value, stack_iterators)
@@ -141,7 +142,7 @@ def verify_function(function: SlirFunction, *, drops: frozenset[str],
                     public: bool = False, tables: Optional[SymbolTables] = None) -> None:
     """CE0158 at the first rule of ir.md 8.13 that `function` breaks. With no `tables`, the
     type argument of a `List@(T)` is read with no table to resolve it."""
-    check = Check(function, drops, declared, filename, TypeTables.of(tables))
+    check = Check(function, drops, declared, filename, TypeTables.of(tables), tables)
     check.structure()
     if public:
         check_ptr_quarantine(function, check.fail)
@@ -149,6 +150,7 @@ def verify_function(function: SlirFunction, *, drops: frozenset[str],
     stack_iterators(check, function)
     check_regions(check, function)
     check_loans(check)
+    check_provenance(check)
     Flow(check).run()
 
 
@@ -182,6 +184,7 @@ class Check:
     declared: DeclaredLookup
     filename: Optional[str]
     types: TypeTables
+    tables: Optional[SymbolTables] = None
     blocks: dict[BlockId, SlirBlock] = field(default_factory=dict)
     conventions: dict[LocalId, Convention] = field(default_factory=dict)
     owning: set[LocalId] = field(default_factory=set)

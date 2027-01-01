@@ -19,7 +19,7 @@ _Answer = TypeVar("_Answer")
 
 
 def row_of(table: Mapping[type, Callable[..., _Answer]],
-           node: st.SlirStatement | tm.SlirTerminator | st.SlirCallee | r.IterNew
+           node: st.SlirStatement | tm.SlirTerminator | st.SlirCallee | r.IterSource
            | r.Rvalue,
            walk: str) -> Callable[..., _Answer]:
     """The row of `node` in the table of the walk `walk`."""
