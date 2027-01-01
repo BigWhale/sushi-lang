@@ -1,0 +1,36 @@
+name: Weekly borrow sweep
+
+# The generated borrow programs with a runtime oracle (#1707). A red run is the report: no
+# automation opens an issue. The summary holds the program of each finding. Start it by hand
+# on a branch that changes the borrow checks on SLIR or the lowering of a view.
+on:
+  schedule:
+    - cron: '0 2 * * 0'
+  workflow_dispatch:
+
+jobs:
+  sweep-linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    container:
+      image: debian:trixie-slim
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v6
+
+      - name: Set up Sushi toolchain
+        uses: ./.github/actions/setup-sushi
+
+      - name: Sweep the generated borrow programs
+        run: |
+          export PATH="$HOME/.local/bin:$PATH"
+          uv run python tests/borrow_sweep.py --summary borrow-sweep-summary.txt
+
+      - name: Upload the summary
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: borrow-sweep-summary
+          path: borrow-sweep-summary.txt
+          if-no-files-found: warn
