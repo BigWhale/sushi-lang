@@ -245,15 +245,6 @@ KNOWN_CELLS: tuple[Known, ...] = (
         "iterator": ("filter", "enumerate"), "element": ("i32",), "change": ("write",),
         "position": ("before", "loop")}),
 
-    # The loan of the answer of a `peek` call is on the whole owner, and a write of a whole inline
-    # array is accepted as the write of a plain part of it.
-    Known(1713, UNSOUND, OTHER_OUTPUT, {
-        "storage": ("inline_field",), "producer": ("peek_return_of_slice",),
-        "binding": _LATER_READ, "element": ("i32",), "change": ("rebind_owner",), "position": _ROUNDS}),
-    Known(1713, MISSED_REFUSAL, NO_ERROR, {
-        "storage": ("inline_field",), "producer": _ANSWERS, "binding": _LATER_READ,
-        "element": ("i32",), "change": ("rebind_owner",), "position": _ROUNDS}),
-
     # A `let` of a struct place copies its plain inline parts.
     Known(1714, UNSOUND, OTHER_OUTPUT, {
         "storage": ("inline_field",), "binding": ("view_field",), "element": ("i32",),

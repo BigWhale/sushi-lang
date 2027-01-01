@@ -155,6 +155,10 @@ All notable changes to Sushi Lang will be documented in this file.
 
 ### Fixed
 
+- **A write of a whole inline array under a view that a `peek` call answers is CE2412 (#1713).**
+  With `fn cut(peek G g) peek i32[]` that answers `g.o[1..3]` of an `i32[4]` field, the write
+  `g.o := [11, 12, 13, 14]` compiled while the view was read later. A write of one plain
+  element stays legal, and the view reads the new value.
 - **A view of the answer of a `peek T[N]` function reads the real array (#1711).** With
   `fn cells(peek G g) peek i32[4]`, the slice `cells(peek g)[1..]` and a `peek self` method on
   `cells(peek g)` read a copy, so a later `g.c[1] := 99` did not show through the view. The

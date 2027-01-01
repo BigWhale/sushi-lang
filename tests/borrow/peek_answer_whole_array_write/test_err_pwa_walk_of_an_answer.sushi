@@ -1,0 +1,19 @@
+# A walk of a `peek` answer over a fixed array reads the array in each round, so a write of the
+# whole array in the body is CE2412 (#1713).
+# EXPECT_ERROR_CODES_EXACT: CE2412
+# EXPECT_STDERR_CONTAINS: test_err_pwa_walk_of_an_answer.sushi:17:9: error [CE2412]
+use <collections/iter>
+
+struct G:
+    i32[4] o
+    string s
+
+fn cells(peek G g) peek i32[4]:
+    return g.o
+
+fn main() i32:
+    let G g = G([1, 2, 3, 4], "s")
+    foreach(x in cells(peek g).iter()):
+        g.o := [11, 12, 13, 14]
+        println(x)
+    return 0

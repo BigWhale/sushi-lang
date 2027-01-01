@@ -886,7 +886,11 @@ consuming use, a store, a return and a `nom` of the answer are the consuming use
 borrowed wrapper (§10d). `longer(a, b)` freezes `a` and `b` even when the function returns
 only from `a`: to avoid that, the caller gives `b` with `nom`, or the function takes a plain
 value. A plain answer (an `i32` from a template at `T = i32`) is a copy, and it still freezes
-the owners, because the source set is the same at every type argument. A plain field or
+the owners, because the source set is the same at every type argument. A write of a plain PART of an owner stays
+legal while the answer lives, and the answer reads the new value. A write of a whole inline array
+that the answer can point into, or of a plain struct that holds one, is CE2412: the signature
+does not say which part the answer points into, so the type of the written place decides
+(#1713). A plain field or
 element that is read out of the answer (`s.trim()[0]`) is a copy too, and a `let` of it freezes
 nothing. A change of a field in the same statement is refused only when a source reads that
 field: `p.left.grow(p.right[0].trim())` and `"{p.a.trim()} {change(poke p.b)}"` are legal, when
