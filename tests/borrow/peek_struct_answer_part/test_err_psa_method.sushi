@@ -1,0 +1,64 @@
+# A method on a part of the answer of a `peek` call lends the copy of the part (#1722): with a slice
+# as its answer, with an array by address, on the struct itself, and behind a second `peek` call.
+# EXPECT_ERROR_CODES_EXACT: CE2412, CE2412, CE2412, CE2412
+# EXPECT_STDERR_CONTAINS: "test_err_psa_method.sushi:50:5: error [CE2412]"
+# EXPECT_STDERR_CONTAINS: "test_err_psa_method.sushi:54:5: error [CE2412]"
+# EXPECT_STDERR_CONTAINS: "test_err_psa_method.sushi:58:5: error [CE2412]"
+# EXPECT_STDERR_CONTAINS: "test_err_psa_method.sushi:62:5: error [CE2412]"
+struct In:
+    i32[4] c
+    i32 n
+
+struct Mid:
+    In i
+    i32 m
+
+struct G:
+    In i
+    Mid mid
+    i32[4] other
+    string s
+
+struct Out:
+    G g
+    i32 k
+
+fn inner(peek G g) peek In:
+    return g.i
+
+fn whole(peek Out o) peek G:
+    return o.g
+
+extend G inn(peek self) peek In:
+    return self.i
+
+extend i32[4] tail(peek self, i32 k) peek i32[]:
+    return self[k..]
+
+extend In rest(peek self) peek i32[]:
+    return self.c[1..]
+
+extend In arr(peek self) peek i32[4]:
+    return self.c
+
+fn make() G:
+    return G(In([1, 2, 3, 4], 5), Mid(In([1, 2, 3, 4], 5), 6), [5, 6, 7, 8], "s{1}")
+
+fn main() i32:
+    let G a = make()
+    let i32[] v = inner(peek a).c.tail(1)
+    a.i.c[1] := 8
+    println(v[0])
+    let G b = make()
+    let i32[] w = inner(peek b).rest()
+    b.i.c[1] := 8
+    println(w[0])
+    let G c = make()
+    let i32[] x = inner(peek c).arr()[1..]
+    c.i.c[1] := 8
+    println(x[0])
+    let Out d = Out(make(), 1)
+    let i32[] y = whole(peek d).inn().c[1..]
+    d.g.i.c[1] := 8
+    println(y[0])
+    return 0

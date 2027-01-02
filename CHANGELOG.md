@@ -172,6 +172,12 @@ All notable changes to Sushi Lang will be documented in this file.
   `foreach`, a binder of a `match`, the answer of a `peek` call and a slice of an inline array of
   such a view. A write after the last read of the view stays legal, and so does a write of a plain
   element under a slice or a dynamic array, which reads the new value.
+- **A write of a plain part under a view of a part of a `peek` struct answer is CE2412 (#1722).**
+  With `fn inner(peek G g) peek In`, the view `inner(peek g).c[1..]` reads the copy that the call
+  answers, so `g.i.c[1] := 8` compiled and the view showed the old value. The write is refused while
+  the view is read later. The same is true for a `peek self` method on the part, a `foreach` over
+  the part, and a `let peek` of a part of a view of a struct. A write after the last read stays
+  legal, and so does a write of an element behind a `T[]` field, which the view reads.
 - **A write of the whole fixed array in the body of its `foreach` is CE2412 (#1710).** With
   `i32[4] o`, `h.o := [7, 7, 7, 7]` in the body of `foreach(x in h.o.iter())` compiled, and the later
   rounds read the new array. With `string` elements the write compiled when it came after the last

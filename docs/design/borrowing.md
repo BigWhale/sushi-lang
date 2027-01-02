@@ -108,6 +108,17 @@ slice, a dynamic array, or a dynamic array in the struct. The same is true for t
 `foreach`, a binder of a pattern and the answer of a `peek` call. A `let peek T x` is a pointer
 (3b), and it reads the new value.
 
+The struct that a `peek` call answers is such a copy with no name too, and also when the struct
+owns nothing (#1722). So a view of a plain inline part of the answer reads the copy, and a write of
+that part of the source, while the view is read later, is CE2412: with
+`fn inner(peek G g) peek In` and `let i32[] w = inner(peek g).c[1..]`, the write `g.i.c[1] := 8`
+before the last read of `w` is an error. The same is true for a method on the part
+(`inner(peek g).c.tail(1)`), a `foreach` over it, and a part two levels deep. The signature does not
+say which part of the source the call answers, so a write of another `In` of `g` is an error too. A
+part behind a descriptor (a `T[]` field) and the answer of a `peek T[N]` function are the real
+storage: a write of a plain element there is legal, and the view reads the new value. A `let In v`
+of a plain struct owns its copy, so it is no view.
+
 **3b — the reference-typed `let`** binds a POINTER into a place the owner keeps:
 `let poke T x = <place>` writes through, `let peek T x = <place>` reads through. The place
 is a name, a member or index chain off one, an `Own@(T).get()` (the payload's cell), or a

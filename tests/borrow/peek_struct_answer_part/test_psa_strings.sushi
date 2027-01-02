@@ -1,0 +1,19 @@
+# A write of a `string` element is legal after the last read of the slice (#1722).
+# EXPECT_STDOUT_EXACT: "b2 z9\n"
+struct Names:
+    string[3] c
+
+struct Held:
+    Names i
+    i32 n
+
+fn names(peek Held h) peek Names:
+    return h.i
+
+fn main() i32:
+    let Held h = Held(Names(["a{1}", "b{2}", "c{3}"]), 1)
+    let string[] w = names(peek h).c[1..]
+    print("{w[0]} ")
+    h.i.c[1] := "z{9}"
+    println(h.i.c[1])
+    return 0

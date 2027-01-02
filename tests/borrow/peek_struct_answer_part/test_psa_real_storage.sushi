@@ -1,0 +1,43 @@
+# A view that reads the real storage sees the write (#1722): a part behind a descriptor of a `peek`
+# struct answer, an answer that is a fixed array, and the payload of an `Own`.
+# EXPECT_STDOUT_EXACT: "8\n9\n8\n8\n8\n"
+struct Ds:
+    i32[] xs
+    i32[3] c
+
+struct D:
+    Ds ds
+    i32 k
+
+fn part(peek D d) peek Ds:
+    return d.ds
+
+fn fixed(peek D d) peek i32[3]:
+    return d.ds.c
+
+extend i32[] tail(peek self, i32 k) peek i32[]:
+    return self[k..]
+
+struct In:
+    i32[4] c
+    i32 n
+
+fn main() i32:
+    let D d = D(Ds(from([1, 2, 3]), [1, 2, 3]), 1)
+    let i32[] w = part(peek d).xs[1..]
+    d.ds.xs[1] := 8
+    println(w[0])
+    let i32[] v = part(peek d).xs.tail(1)
+    d.ds.xs[1] := 9
+    println(v[0])
+    let i32[] u = fixed(peek d)[1..]
+    d.ds.c[1] := 8
+    println(u[0])
+    let Own@(In) o = Own.alloc(In([1, 2, 3, 4], 5))
+    let i32[] t = o.get().c[1..]
+    let poke In p = o.get()
+    p.c[1] := 8
+    println(t[0])
+    foreach(x in o.get().c[1..2].iter()):
+        println(x)
+    return 0

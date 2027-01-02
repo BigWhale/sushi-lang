@@ -1,0 +1,39 @@
+# A `foreach` over a plain inline part of the answer of a `peek` call, or over a slice of it, reads
+# the copy on each round (#1722).
+# EXPECT_ERROR_CODES_EXACT: CE2412, CE2412
+# EXPECT_STDERR_CONTAINS: "test_err_psa_walk.sushi:33:9: error [CE2412]"
+# EXPECT_STDERR_CONTAINS: "test_err_psa_walk.sushi:37:9: error [CE2412]"
+struct In:
+    i32[4] c
+    i32 n
+
+struct Mid:
+    In i
+    i32 m
+
+struct G:
+    In i
+    Mid mid
+    i32[4] other
+    string s
+
+struct Out:
+    G g
+    i32 k
+
+fn inner(peek G g) peek In:
+    return g.i
+
+fn make() G:
+    return G(In([1, 2, 3, 4], 5), Mid(In([1, 2, 3, 4], 5), 6), [5, 6, 7, 8], "s{1}")
+
+fn main() i32:
+    let G g = make()
+    foreach(x in inner(peek g).c.iter()):
+        g.i.c[3] := 8
+        println(x)
+    let G h = make()
+    foreach(x in inner(peek h).c[1..].iter()):
+        h.i.c[3] := 8
+        println(x)
+    return 0

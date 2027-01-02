@@ -1,0 +1,41 @@
+# The payload of a `peek` answer with an error channel points into the copy that the receiver is
+# (#1722).
+# EXPECT_ERROR_CODES_EXACT: CE2412
+# EXPECT_STDERR_CONTAINS: "test_err_psa_channel.sushi:38:13: error [CE2412]"
+struct In:
+    i32[4] c
+    i32 n
+
+struct Mid:
+    In i
+    i32 m
+
+struct G:
+    In i
+    Mid mid
+    i32[4] other
+    string s
+
+struct Out:
+    G g
+    i32 k
+
+fn inner(peek G g) peek In:
+    return g.i
+
+extend In tried(peek self, i32 k) peek i32[] | StdError:
+    if (k > 3):
+        return Result.Err(StdError.Error)
+    return Result.Ok(self.c[k..])
+
+fn make() G:
+    return G(In([1, 2, 3, 4], 5), Mid(In([1, 2, 3, 4], 5), 6), [5, 6, 7, 8], "s{1}")
+
+fn main() i32:
+    let G g = make()
+    match inner(peek g).tried(1):
+        Result.Ok(w) ->
+            g.i.c[1] := 8
+            println(w[0])
+        Result.Err(_) -> println("none")
+    return 0
