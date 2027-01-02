@@ -1,0 +1,25 @@
+# The iterator borrows the source of the answer, so it does not leave the function, and a `let` of it
+# over a temporary is refused (#1711).
+# EXPECT_ERROR_CODES_EXACT: CE2411, CE2444
+# EXPECT_STDERR_CONTAINS: ":19:12: error [CE2411]"
+# EXPECT_STDERR_CONTAINS: ":22:29: error [CE2444]"
+use <collections/iter>
+
+struct G:
+    i32[4] c
+    string s
+
+fn plain(G g) peek i32[4]:
+    return g.c
+
+fn cells(peek G g) peek i32[4]:
+    return g.c
+
+fn made(peek G g) Iterator@(i32):
+    return cells(peek g).iter()
+
+fn main() i32:
+    let Iterator@(i32) it = plain(G([1, 2, 3, 4], "s")).iter()
+    foreach(x in it):
+        println(x)
+    return 0

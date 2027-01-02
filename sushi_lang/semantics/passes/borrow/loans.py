@@ -10,7 +10,6 @@ from typing import AbstractSet, Callable, Iterable, Optional, TYPE_CHECKING
 from sushi_lang.internals import errors as er
 from sushi_lang.semantics.borrowed_return import RECEIVER_POSITION, call_sources
 from sushi_lang.semantics.method_effects import gets_a_slot, receiver_convention
-from sushi_lang.semantics.ownership import TypeClass
 from sushi_lang.semantics.param_modes import Convention
 from sushi_lang.semantics.places import Walked, is_place_call, walk_place, Step
 from sushi_lang.semantics.shir import exprs as e
@@ -469,12 +468,9 @@ def _text_owners(checker: 'BorrowChecker', text: e.ShirExpr) -> Optional[tuple['
 def _container_owners(checker: 'BorrowChecker',
                       container: e.ShirExpr) -> Optional[tuple['Owner', ...]]:
     """The owners of a container that a producer reads where it is: a place, or the answer of a
-    call with a `peek` return that owns. An answer that owns nothing (a fixed array of plain
-    elements) is a copy, which the producer takes as it takes a temporary."""
+    call with a `peek` return. None for a temporary, which the producer takes."""
     if names_an_owner(checker, container):
         return _owners_through(checker, owner_of(checker, container))
-    if checker.types.type_class(read_type(checker, container)) is not TypeClass.MOVE:
-        return None
     return _answer_owners(checker, container)
 
 

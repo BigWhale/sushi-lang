@@ -1,0 +1,35 @@
+# The iterator of an answer with no place walks the copy of its own call, which lives as long as the
+# iterator does, and the source of the answer can be a temporary of the statement (#1711).
+# EXPECT_STDOUT_EXACT: "77\n1\n2\n3\n4\n7\n8\n3\n4\n0 1\n1 2\n2 3\n3 4\n"
+# EXPECT_NO_LEAKS: true
+use <collections/iter>
+
+struct G:
+    i32[4] c
+    string s
+
+fn plain(G g) peek i32[4]:
+    return g.c
+
+fn mk() G:
+    return G([1, 2, 3, 4], "s".concat("t"))
+
+fn scribble(i32 n) i32:
+    let i32[32] a = [n; 32]
+    return a[7]
+
+fn main() i32:
+    let G g = mk()
+    let G h = G([5, 6, 7, 8], "h")
+    let Iterator@(i32) it = plain(g).iter()
+    let Iterator@(i32) jt = plain(h).iter().skip(2)
+    println(scribble(77))
+    foreach(x in it):
+        println(x)
+    foreach(x in jt):
+        println(x)
+    foreach(x in plain(mk()).iter().filter(nom |i32 n| n > 2)):
+        println(x)
+    foreach(x in plain(mk()).iter().enumerate()):
+        println("{x.0} {x.1}")
+    return 0

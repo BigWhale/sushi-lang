@@ -465,6 +465,9 @@ of a fixed array `T[N]`, so for that one the loop copies the view first. A part 
 a pattern binds (`foreach((i, x) in v.iter().enumerate())`) is in the storage of the owner, as
 the item is (#1716, #1718).
 
+The answer of a call with a `peek` return has no name and no rebind, so an iterator of a
+`peek T[N]` answer walks the array of the source and makes no copy (#1711).
+
 An iterator that a `let` holds has the same rule (#1708): it holds its own copy of the view from
 its `let` on, and for a fixed array the block of the `let` keeps the copy. So a rebind of `v`
 is legal while `it` is live, and the iterator walks the first view:

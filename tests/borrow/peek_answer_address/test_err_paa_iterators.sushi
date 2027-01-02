@@ -1,0 +1,24 @@
+# The iterator borrows the source of the answer, so a write of the whole array is refused, in the
+# body of the walk and under a `let` (#1711).
+# EXPECT_ERROR_CODES_EXACT: CE2412, CE2412
+# EXPECT_STDERR_CONTAINS: ":18:9: error [CE2412]"
+# EXPECT_STDERR_CONTAINS: ":21:5: error [CE2412]"
+use <collections/iter>
+
+struct G:
+    i32[4] c
+    string s
+
+fn cells(peek G g) peek i32[4]:
+    return g.c
+
+fn main() i32:
+    let G g = G([1, 2, 3, 4], "s")
+    foreach(x in cells(peek g).iter().filter(nom |i32 n| n > 0)):
+        g.c := [5, 6, 7, 8]
+        println(x)
+    let Iterator@(i32) it = cells(peek g).iter()
+    g.c := [1, 2, 3, 4]
+    foreach(x in it):
+        println(x)
+    return 0

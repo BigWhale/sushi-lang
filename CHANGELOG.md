@@ -165,6 +165,11 @@ All notable changes to Sushi Lang will be documented in this file.
   `foreach(x in bare(mk()).iter().enumerate())` was CE2411, and the walk with no adapter compiled.
   The temporary lives to the end of the `foreach`, so the iterator reads it where it is. A `let` of
   such an iterator is CE2444 now, as a `let` of the answer is, and not CE2411.
+- **An iterator of the answer of a `peek T[N]` function walks the real array (#1711).** With
+  `fn cells(peek G g) peek i32[4]`, `cells(peek g).iter().filter(...)`, `.enumerate()` and
+  `let it = cells(peek g).iter()` walked a copy, so a later `g.c[3] := 99` did not show. The
+  iterator borrows `g` now: a write of the whole array while the iterator lives is CE2412, and a
+  `return` of the iterator from a function with an owned return is CE2411.
 - **CE2412 for a take of a field points at the field, and its help says "move" (#1700).** With
   `let x = r.a[0]`, `eat(nom r.b)` ends `x`, because the take spends the whole `r`. The error
   was at the whole call, and the help said "assign".

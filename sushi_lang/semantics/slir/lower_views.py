@@ -421,7 +421,8 @@ def reference_place(low: Lowering, expr: e.ShirExpr, *, new_value: bool = False)
     elif isinstance(root, e.Try):
         place = _payload_place(low, root)
     elif isinstance(root, e.Call) and low.typeck.sources_of(root.shir_id) is not None:
-        answer = p.Local(low.temporary(low.value(root), low.type_of(root), root.loc))
+        answer = p.Local(low.temporary(calls.viewed_answer(low, root), low.type_of(root),
+                                       root.loc))
         place = kept_for_a_view(low, answer, root.loc)
     else:
         er.raise_internal_error("CE0000", span=expr.loc,
