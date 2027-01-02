@@ -467,11 +467,14 @@ def _text_owners(checker: 'BorrowChecker', text: e.ShirExpr) -> Optional[tuple['
 
 def _container_owners(checker: 'BorrowChecker',
                       container: e.ShirExpr) -> Optional[tuple['Owner', ...]]:
-    """The owners of a container that a producer reads where it is: a place, or the answer of a
-    call with a `peek` return. None for a temporary, which the producer takes."""
+    """The owners of a container that a producer reads where it is: a place, the answer of a
+    call with a `peek` return, or a slice of a temporary, which lives to the end of the
+    statement. None for a temporary, which the producer takes."""
     if names_an_owner(checker, container):
         return _owners_through(checker, owner_of(checker, container))
-    return _answer_owners(checker, container)
+    answered = _answer_owners(checker, container)
+    return (_owners_of_root(checker, container)
+            if answered is None and isinstance(container, e.Slice) else answered)
 
 
 def _answer_owners(checker: 'BorrowChecker',

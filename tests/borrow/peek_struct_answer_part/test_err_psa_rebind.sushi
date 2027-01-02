@@ -1,0 +1,75 @@
+# After a rebind of a view to a slice of a part of the `peek` struct answer, a write of the part is
+# an error while the view is read later, as after the `let` (#1728). The cases: a slice, a slice
+# under a method, a fixed array that owns, the payload of a `??`, and a rebind on one path only,
+# and a rebind in a loop.
+# EXPECT_ERROR_CODES_EXACT: CE2412, CE2412, CE2412, CE2412, CE2412, CE2412
+# EXPECT_STDERR_CONTAINS: "'w' borrows from 'g' here"
+struct In:
+    i32[4] c
+    i32 n
+
+struct St:
+    string[] names
+    string[3] fx
+    string t
+
+struct G:
+    In i
+    St st
+    In[2] many
+    string s
+
+extend In part(peek self) peek i32[4]:
+    return self.c
+
+extend i32[] tail(peek self, i32 k) peek i32[]:
+    return self[k..]
+
+fn inner(peek G g) peek In:
+    return g.i
+
+fn st(peek G g) peek St:
+    return g.st
+
+fn many(peek G g) peek In[2]:
+    return g.many
+
+fn maybe(peek G g) peek In | StdError:
+    return Result.Ok(g.i)
+
+fn make() G:
+    return G(In([1, 2, 3, 4], 5), St(from(["ann".concat(""), "bob".concat("")]), ["a".concat(""), "b".concat(""), "c".concat("")], "hello".concat("")), [In([11, 12, 13, 14], 5), In([21, 22, 23, 24], 5)], "s{1}")
+
+fn run() ~ | StdError:
+    let G g = make()
+    let i32[] w = g.i.c[0..]
+    w := inner(peek g).c[1..]
+    g.i.c[1] := 9
+    println(w[0])
+    let i32[] v = g.i.c[0..]
+    v := inner(peek g).c[1..].tail(1)
+    g.i.c[1] := 9
+    println(v[0])
+    let string[] fx = g.st.fx[0..]
+    fx := st(peek g).fx[1..]
+    g.st.fx[1] := "z".concat("")
+    println(fx[0])
+    let i32[] m = g.i.c[0..]
+    m := maybe(peek g)??.c[1..]
+    g.i.c[1] := 9
+    println(m[0])
+    let i32[] u = g.i.c[0..]
+    if (g.i.n == 5):
+        u := inner(peek g).c[1..]
+    g.i.c[1] := 9
+    println(u[0])
+    let i32[] z = g.i.c[0..]
+    foreach(k in 0..3):
+        z := inner(peek g).c[k..]
+        g.i.c[1] := 9
+        println(z[0])
+    return Result.Ok(~)
+
+fn main() i32:
+    run().expect("run")
+    return 0

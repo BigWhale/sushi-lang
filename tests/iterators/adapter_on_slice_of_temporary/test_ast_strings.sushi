@@ -1,0 +1,30 @@
+# An adapter walks a slice of a temporary where it is, as the walk with no adapter does: the
+# temporary lives to the end of the statement (#1730).
+# EXPECT_STDOUT_EXACT: "bob\ncid\n0 bob\n1 cid\nbob\ncid\n0 cid\nbob\ncid\ncid\n2\n"
+# EXPECT_NO_LEAKS: true
+
+use <collections/iter>
+
+fn mk() string[]:
+    return from(["ann".concat(""), "bob".concat(""), "cid".concat("")])
+
+fn walk(nom Iterator@(peek string) it) ~:
+    foreach(x in it):
+        println(x)
+    return ~
+
+fn main() i32:
+    foreach(x in mk()[1..].iter()):
+        println(x)
+    foreach(x in mk()[1..].iter().enumerate()):
+        println("{x.0} {x.1}")
+    foreach(x in mk()[1..].iter().filter(nom |string s| s.starts_with("b"))):
+        println(x)
+    foreach(x in mk()[1..].iter().skip(1)):
+        println(x)
+    foreach(x in mk()[1..][1..].iter().enumerate()):
+        println("{x.0} {x.1}")
+    walk(nom mk()[1..].iter())
+    walk(nom mk()[1..].iter().skip(1))
+    println(mk()[1..].iter().clone_each().collect().len())
+    return 0

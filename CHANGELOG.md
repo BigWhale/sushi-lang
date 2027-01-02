@@ -155,6 +155,14 @@ All notable changes to Sushi Lang will be documented in this file.
 
 ### Fixed
 
+- **A slice of the payload of a `Result` with a plain fixed array compiles (#1729).** With
+  `let Result@(i32[4], Bad) r`, `let i32[] v = r??[1..]` was an internal error (CE0158). The slice
+  reads the array in `r`. A write of `r` while `v` is read later is CE2412, and so is a write of `r`
+  in a bound of the slice (`r??[f(poke r)..]`), which read a copy before.
+- **A view can be rebound to a slice of a part of a `peek` struct answer (#1728).** With
+  `fn inner(peek G g) peek In`, `w := inner(peek g).c[1..]` was CE2426 and CE2411, and
+  `let i32[] w = inner(peek g).c[1..]` compiled. A write of the part while `w` is read later is
+  CE2412, as after the `let`.
 - **An adapter on the iterator of the answer of a `peek` return compiles (#1715).** With
   `fn rest(peek i32[] r) peek i32[]`, the walk `rest(peek a).iter().filter(f)` was CE2411. The
   iterator reads the array of `a` where it is, as `v.iter()` does after a `let` of the answer, so
@@ -165,6 +173,10 @@ All notable changes to Sushi Lang will be documented in this file.
   `foreach(x in bare(mk()).iter().enumerate())` was CE2411, and the walk with no adapter compiled.
   The temporary lives to the end of the `foreach`, so the iterator reads it where it is. A `let` of
   such an iterator is CE2444 now, as a `let` of the answer is, and not CE2411.
+- **An adapter on the iterator of a slice of a temporary compiles (#1730).** With `fn mk() string[]`,
+  `foreach(x in mk()[1..].iter().enumerate())` was CE2411, and the walk with no adapter compiled.
+  The iterator reads the temporary where it is, to the end of the `foreach`. A `let` of such an
+  iterator is CE2444 now, and not CE2411.
 - **An iterator of the answer of a `peek T[N]` function walks the real array (#1711).** With
   `fn cells(peek G g) peek i32[4]`, `cells(peek g).iter().filter(...)`, `.enumerate()` and
   `let it = cells(peek g).iter()` walked a copy, so a later `g.c[3] := 99` did not show. The

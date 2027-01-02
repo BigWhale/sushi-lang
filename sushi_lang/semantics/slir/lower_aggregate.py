@@ -235,7 +235,9 @@ def place_of(low: Lowering,
     each step of the walk to its root, from the root out. A part of a constant is read in
     its home (`Lowering.constant_place`). Any other root that is no place goes into
     a temporary of the statement, which drops it at its end, after its part is read; the
-    root that a view of a `let` keeps goes into a hidden owner local (`lower_views.py`)."""
+    root that a view of a `let` keeps goes into a hidden owner local (`lower_views.py`). The
+    payload of a `??` that reads its wrapper is read where it is, and goes into a view local when
+    a bound can call: a bound that writes the wrapper is then a change under a view (CE2412)."""
     walked = walk_place(expr, Step.MEMBER | Step.INDEX)
     root: object = walked.node
     steps = [cast(e.Field | e.Index | e.Slice, step) for step in reversed(walked.path)]
@@ -250,11 +252,21 @@ def place_of(low: Lowering,
         base = cast(e.ShirExpr, root)
         if any(isinstance(step, e.Slice) for step in steps):
             low.viewed.add(base.shir_id)
-        place = p.Local(low.temporary(low.new_value(base), low.type_of(base), base.loc,
-                                      held=base.shir_id == low.holder))
+        value = low.new_value(base)
+        payload = None if any_calls(low, _bounds(steps)) else (
+            views.payload_read_in_place(base, value))
+        place = payload or p.Local(low.temporary(
+            value, low.type_of(base), base.loc, held=base.shir_id == low.holder))
     else:
         er.raise_internal_error("CE0000", span=expr.loc, detail="a field of no value")
     return project(low, place, steps)
+
+
+def _bounds(steps: Sequence[e.Field | e.Index | e.Slice]) -> list[e.ShirExpr]:
+    """The values that the steps of a place evaluate: each index, and each bound of a slice."""
+    return [value for step in steps if not isinstance(step, e.Field)
+            for value in ((step.index,) if isinstance(step, e.Index) else (step.start, step.end))
+            if value is not None]
 
 
 def project(low: Lowering, place: p.Place,

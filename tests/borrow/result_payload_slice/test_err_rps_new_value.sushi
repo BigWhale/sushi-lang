@@ -1,0 +1,20 @@
+# A slice of a payload that is a new value is an error in a `let`: `??` takes an owning payload out
+# of its local, and `or_err` and `expect` answer a copy of a plain one (#1729, slices.md S8).
+# EXPECT_ERROR_CODES_EXACT: CE2437, CE2437, CE2437
+error Bad:
+    Nope
+
+fn run() ~ | Bad:
+    let Result@(string[2], Bad) s = Result.Ok(["ann".concat(""), "bob".concat("")])
+    let string[] v = s??[1..]
+    println(v[0])
+    let Maybe@(i32[4]) m = Maybe.Some([1, 2, 3, 4])
+    let i32[] w = m.or_err(nom Bad.Nope)??[1..]
+    println(w[0])
+    let i32[] x = m.expect("none")[1..]
+    println(x[0])
+    return Result.Ok(~)
+
+fn main() i32:
+    run().expect("run")
+    return 0

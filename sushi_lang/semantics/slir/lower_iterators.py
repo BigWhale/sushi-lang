@@ -131,9 +131,10 @@ def _lent_container(low: Lowering, producer: Builtin, span: Span) -> p.Place:
     walk is: the iterator holds the address of a fixed array, so a rebind of the view must not
     reach it. The copy lives as long as the iterator (`iterator_life`). A view local with no
     name has no rebind, so the iterator walks what that local holds: the answer of a call with a
-    `peek` return is read where it is. The state of any other container is its own copy of the
+    `peek` return is read where it is, and a part of a temporary in the temporary, which the
+    statement drops at its end. The state of any other container is its own copy of the
     view."""
-    place = views.reference_place(low, producer.recv)
+    place = views.reference_place(low, producer.recv, temporary=True)
     root = p.root_of(place)
     if (low.iterator_life is not None and isinstance(root, p.Local)
             and low.locals[root.id.index].view and low.locals[root.id.index].name is not None
