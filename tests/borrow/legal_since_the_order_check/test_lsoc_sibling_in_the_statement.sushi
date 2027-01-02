@@ -1,0 +1,48 @@
+# A view local, a `let peek` reference and a bare binder of a `match` each view one field. A
+# later part of a statement changes a sibling field, and the statement reads the view after
+# that change. The change frees no storage that the view reads, so each form is legal.
+# EXPECT_STDOUT_EXACT: "Arthur new\nArt 1\n-Arthur- 1\n-x 1\nnew new|new\n"
+# EXPECT_NO_LEAKS
+# EXPECT_NO_OVERREAD
+struct Two:
+    string a
+    string b
+    string[] left
+    string[] right
+
+fn change(poke string s) i64:
+    s := "new".clone()
+    return 1
+
+fn clear(poke string[] xs) i64:
+    xs := from(["new".clone(), "new".clone()])
+    return 1
+
+fn both(string s, poke string t) ~:
+    t := "new".clone()
+    println("{s} {t}")
+
+fn show(string s, i64 n) ~:
+    println("{s} {n}")
+
+fn longer(string a, string b) peek string:
+    if (a.len() > b.len()):
+        return a
+    return b
+
+fn make() Two:
+    return Two(a: "-Arthur-".clone(), b: "-Ford-".clone(), left: from(["-x-".clone(), "-y-".clone()]), right: from(["-Trillian-".clone(), "-Zaphod-".clone()]))
+
+fn main() i32:
+    let Two p = make()
+    let string v = p.a[1..]
+    both(v.trim_chars("-"), poke p.b)
+    let string w = p.a[1..]
+    println("{w.sleft(3)} {change(poke p.b)}")
+    let peek string x = p.a
+    show(longer(x, "a"), change(poke p.b))
+    match p.left.get(0):
+        Maybe.Some(y) -> show(y.sleft(2), clear(poke p.right))
+        Maybe.None -> println("none")
+    println("{p.right[0]} {p.right[1]}|{p.b}")
+    return 0
