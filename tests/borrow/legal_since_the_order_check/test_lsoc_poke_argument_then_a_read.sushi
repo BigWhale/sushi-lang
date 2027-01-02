@@ -1,0 +1,30 @@
+# A `poke` argument ends when its call returns. A later operand, or a later argument, that
+# borrows the same owner starts after the change, so it reads the new value.
+# EXPECT_STDOUT_EXACT: "13\nx zzzzzzzz\n"
+# EXPECT_NO_LEAKS
+# EXPECT_NO_OVERREAD
+extend string mix(string other) peek string:
+    if (other.len() > 100):
+        println(other)
+    return self
+
+fn renew(poke string s) i64:
+    s := "new-{s}"
+    return 1
+
+fn change(poke string s) string:
+    s := "zzzz".repeat(2)
+    return "x"
+
+fn count(string s) i64:
+    return s.len()
+
+fn two(string a, string b) ~:
+    println("{a} {b}")
+
+fn main() i32:
+    let string s = "Mostly {7}"
+    println(renew(poke s) + count(s))
+    let string t = "Harmless {7}"
+    two(change(poke t), t.mix("a"))
+    return 0
