@@ -1,0 +1,45 @@
+# A slice of a plain inline part of the struct that a `peek` call answers reads a copy of the
+# part (#1722): a write of the part, while the slice is read later, is an error. The second part is
+# two levels deep.
+# EXPECT_ERROR_CODES_EXACT: CE2412, CE2412
+# EXPECT_STDERR_CONTAINS: "test_err_psa_slice.sushi:39:5: error [CE2412]"
+# EXPECT_STDERR_CONTAINS: "test_err_psa_slice.sushi:43:5: error [CE2412]"
+# EXPECT_STDERR_CONTAINS: "'w' borrows from 'g' here"
+# EXPECT_STDERR_CONTAINS: "test_err_psa_slice.sushi:38:5"
+struct In:
+    i32[4] c
+    i32 n
+
+struct Mid:
+    In i
+    i32 m
+
+struct G:
+    In i
+    Mid mid
+    i32[4] other
+    string s
+
+struct Out:
+    G g
+    i32 k
+
+fn inner(peek G g) peek In:
+    return g.i
+
+fn mid(peek G g) peek Mid:
+    return g.mid
+
+fn make() G:
+    return G(In([1, 2, 3, 4], 5), Mid(In([1, 2, 3, 4], 5), 6), [5, 6, 7, 8], "s{1}")
+
+fn main() i32:
+    let G g = make()
+    let i32[] w = inner(peek g).c[1..]
+    g.i.c[1] := 8
+    println(w[0])
+    let G h = make()
+    let i32[] u = mid(peek h).i.c[1..]
+    h.mid.i.c[1] := 8
+    println(u[0])
+    return 0

@@ -1,0 +1,19 @@
+# A write of a `string` element under a slice of a part of a `peek` struct answer (#1722).
+# EXPECT_ERROR_CODES_EXACT: CE2412
+# EXPECT_STDERR_CONTAINS: "test_err_psa_strings.sushi:17:5: error [CE2412]"
+struct Names:
+    string[3] c
+
+struct Held:
+    Names i
+    i32 n
+
+fn names(peek Held h) peek Names:
+    return h.i
+
+fn main() i32:
+    let Held h = Held(Names(["a{1}", "b{2}", "c{3}"]), 1)
+    let string[] w = names(peek h).c[1..]
+    h.i.c[1] := "z{9}"
+    println(w[0])
+    return 0

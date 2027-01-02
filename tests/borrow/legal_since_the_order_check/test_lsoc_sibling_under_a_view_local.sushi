@@ -1,0 +1,41 @@
+# A view local views one field. A change of a sibling field in the bound of a slice of the view,
+# and a direct write of a sibling field after a rebind to the answer of a call with a `peek`
+# return, are no changes of the storage that the view reads.
+# EXPECT_STDOUT_EXACT: "a|abc|zz\nDo not be afraid of it|Zaphod\n"
+# EXPECT_NO_LEAKS
+# EXPECT_NO_OVERREAD
+struct Pair:
+    string a
+    string b
+
+struct Guide:
+    string title
+    string motto
+    string author
+
+fn change(poke string s) i64:
+    s := "zz".clone()
+    return 1
+
+fn longer(string a, string b) peek string:
+    if (a.size() > b.size()):
+        return a
+    return b
+
+fn in_a_bound() ~:
+    let Pair p = Pair(a: "abc".clone(), b: "d".clone())
+    let string v = p.a.trim()
+    let string u = v[0..change(poke p.b)]
+    println("{u}|{v}|{p.b}")
+
+fn after_a_rebind() ~:
+    let Guide g = Guide(title: "Mostly Harmless".clone(), motto: "Do not be afraid of it".clone(), author: "Ford".clone())
+    let string v = g.title.trim()
+    v := longer(v, g.motto)
+    g.author := "Zaphod".clone()
+    println("{v}|{g.author}")
+
+fn main() i32:
+    in_a_bound()
+    after_a_rebind()
+    return 0

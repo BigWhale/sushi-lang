@@ -1,0 +1,31 @@
+# A reference to a part of a view local of a struct points into the copy (#1722).
+# EXPECT_ERROR_CODES_EXACT: CE2412
+# EXPECT_STDERR_CONTAINS: "test_err_psa_reference.sushi:29:5: error [CE2412]"
+struct In:
+    i32[4] c
+    i32 n
+
+struct Mid:
+    In i
+    i32 m
+
+struct G:
+    In i
+    Mid mid
+    i32[4] other
+    string s
+
+struct Out:
+    G g
+    i32 k
+
+fn make() G:
+    return G(In([1, 2, 3, 4], 5), Mid(In([1, 2, 3, 4], 5), 6), [5, 6, 7, 8], "s{1}")
+
+fn main() i32:
+    let Out o = Out(make(), 1)
+    let G v = o.g
+    let peek In r = v.i
+    o.g.i.n := 8
+    println(r.n)
+    return 0
