@@ -417,7 +417,7 @@ def reference_place(low: Lowering, expr: e.ShirExpr, *, new_value: bool = False)
         place = p.Local(low.temporary(
             calls.viewed_answer(low, held), low.type_of(held), held.loc))
     elif isinstance(root, e.Try):
-        place = _payload_place(low, root)
+        place = kept_for_a_view(low, _payload_place(low, root), root.loc)
     elif isinstance(root, e.Call) and low.typeck.sources_of(root.shir_id) is not None:
         answer = p.Local(low.temporary(calls.viewed_answer(low, root), low.type_of(root),
                                        root.loc))
@@ -436,7 +436,7 @@ def reference_place(low: Lowering, expr: e.ShirExpr, *, new_value: bool = False)
 def _payload_place(low: Lowering, node: e.Try) -> p.Place:
     """The place of the payload of a `??` that reads a borrowed wrapper through (#1655): the
     payload is a view of the wrapper where it is."""
-    lowered = low.value(node)
+    lowered = calls.viewed_answer(low, node)
     if (not isinstance(lowered, ViewValue) or not isinstance(lowered.value, r.Use)
             or not isinstance(lowered.value.operand, p.Copy)):
         er.raise_internal_error("CE0000", span=node.loc,
@@ -650,7 +650,7 @@ def taken_wrapper(low: Lowering, inner: e.ShirExpr) -> tuple[p.Place, Held]:
     if (low.answers.ownership.ownership_of(inner.shir_id) is Ownership.REJECT
             and isinstance(inner, (e.LocalRef, e.Field, e.Index))):
         return agg.place_of(low, inner), "place"
-    lowered = low.value(inner)
+    lowered = low.new_value(inner)
     if (isinstance(lowered, ViewValue) and isinstance(lowered.value, r.Use)
             and isinstance(lowered.value.operand, p.Copy)):
         return lowered.value.operand.place, "place"

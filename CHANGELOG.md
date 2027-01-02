@@ -173,6 +173,13 @@ All notable changes to Sushi Lang will be documented in this file.
 - **A reference that reads through a view of `r.a` borrows `r.a`, and not the whole `r` (#1720).**
   With `let string[] q = r.a[0..]`, a write of `r.b` was CE2412 while a `peek` binder of `q.get(0)`,
   a `let peek string x = q[0]` or a `peek` item of a walk of `q` was live.
+- **A slice and an iterator of the unwrapped answer of a `peek T[N] | E` call compile (#1721).** With
+  `fn chan(peek G g) peek i32[4] | Bad`, `let i32[] v = chan(peek g)??[1..]`, a `peek self` method on
+  `chan(peek g)??` and `chan(peek g)??.iter().filter(...)` stopped the compiler with an internal
+  error. The `Result` holds the array inline, so the view reads a copy that the block keeps. A write
+  of an element of the source is CE2412 while the view is read later, also in the body of
+  `foreach(x in chan(peek g)??.iter())`, which compiled and walked the old values. The same is true
+  for a view of an inline array in a plain struct that a `peek` call answers.
 - **CE2412 for a take of a field points at the field, and its help says "move" (#1700).** With
   `let x = r.a[0]`, `eat(nom r.b)` ends `x`, because the take spends the whole `r`. The error
   was at the whole call, and the help said "assign".

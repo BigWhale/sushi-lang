@@ -1,0 +1,45 @@
+# A slice of the unwrapped answer of a `peek i32[4] | Bad` call: the `Result` holds the array inline,
+# so the view reads a copy in the block, which lives as long as the view (#1721).
+# EXPECT_STDOUT_EXACT: "2\n9\n11\n3\n9\n9\nok\n"
+# EXPECT_NO_LEAKS: true
+struct In:
+    i32[4] c
+
+struct G:
+    In i
+    string s
+    i32 n
+
+error Bad:
+    Nope
+
+fn chan(peek G g) peek i32[4] | Bad:
+    return Result.Ok(g.i.c)
+
+extend i32[4] tail(peek self, i32 n) peek i32[]:
+    return self[n..]
+
+fn twice(peek G g) peek i32[4] | Bad:
+    return Result.Ok(chan(peek g)??)
+
+fn run() ~ | Bad:
+    let G g = G(In([1, 2, 3, 4]), "s".concat("t"), 1)
+    let i32[] v = chan(peek g)??[1..]
+    println(v[0])
+    g.i.c[1] := 9
+    let i32[] w = chan(peek g)??[1..]
+    println(w[0])
+    g.n := 2
+    println(w[0] + g.n)
+    let i32[] t = chan(peek g)??.tail(2)
+    println(t[0])
+    let i32[] u = twice(peek g)??[1..]
+    println(u[0])
+    println(chan(peek g)??[1..][0])
+    return Result.Ok(~)
+
+fn main() i32:
+    match run():
+        Result.Ok(_) -> println("ok")
+        Result.Err(_) -> println("err")
+    return 0

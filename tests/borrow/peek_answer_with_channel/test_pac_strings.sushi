@@ -1,0 +1,28 @@
+# The same with `string` elements: the source keeps the strings (#1721).
+# EXPECT_STDOUT_EXACT: "bob\nbob\ncid\nnew\nnew\n"
+# EXPECT_NO_LEAKS: true
+struct G:
+    string[3] c
+    string s
+
+error Bad:
+    Nope
+
+fn chan(peek G g) peek string[3] | Bad:
+    return Result.Ok(g.c)
+
+fn run() ~ | Bad:
+    let G g = G(["ann".concat(""), "bob".concat(""), "cid".concat("")], "s")
+    let string[] v = chan(peek g)??[1..]
+    println(v[0])
+    foreach(x in chan(peek g)??.iter().skip(1)):
+        println(x)
+    g.c[1] := "new".concat("")
+    let string[] w = chan(peek g)??[1..]
+    println(w[0])
+    println(chan(peek g)??[1..][0])
+    return Result.Ok(~)
+
+fn main() i32:
+    run().expect("run")
+    return 0

@@ -2766,9 +2766,10 @@ array in the frame of the function is copied there, and the answer is the addres
 `_0` of such a function, and the view local that holds the answer for a view of it, have the
 type `T[N]` and the mark `by address` (`SlirLocal.by_address`): a read of the local reads the
 storage of the source. Any other read of the answer copies it. A `Result` holds its payload
-inline, so the answer of a `peek T[N] | E` stays a copy. The payload of an `Own` in a place is
-held in the same way. The row `answers_from_the_frame` of `borrow` says which `return` gives an
-array in the frame.
+inline, so the answer of a `peek T[N] | E` stays a copy: a view of the payload reads a hidden local
+of the block, and a write of the source under that view is CE2412 (8.6, #1721). The payload of an
+`Own` in a place is held in the same way. The row `answers_from_the_frame` of `borrow` says which
+`return` gives an array in the frame.
 
 **An address local.** A reference binding points INTO a place: `let poke T x = <place>`,
 `let peek T x = <place>`, a `peek` or `poke` binder of a pattern, and `Own(poke x)`. Its
@@ -3435,9 +3436,10 @@ line 3 of the borrow rule:
   (`places.overlaps`, with each index read as any slot, because two indexes can name one
   slot) compares the places, so a change of a sibling field reaches no view (ruling R5). A
   write of a plain part under a loan frees and moves nothing, so a view that is a descriptor
-  stays, and it reads the new value. A view local of a struct, an enum or a fixed array that owns is
-  a shallow copy of its place, so a write of a plain part that is inline in that place reaches it
-  (#1714). `copies.py` says which views hold such a copy, and which views read one (a slice
+  stays, and it reads the new value. A view local of a struct, an enum or a fixed array is a shallow
+  copy of its place, so a write of a plain part that is inline in that place reaches it (#1714). A
+  view local by address (8.2) is no copy. The `Result` of a `peek T[N] | E` call holds the array
+  inline, so a view of its payload reads a copy (#1721). `copies.py` says which views hold such a copy, and which views read one (a slice
   of an inline array of the view, a walk of it). It reads the place that the view was written
   from; for the answer of a call, which names no place, it takes each part of the loan with a type
   that the view holds inline. A

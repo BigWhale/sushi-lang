@@ -217,7 +217,6 @@ KNOWN_CELLS: tuple[Known, ...] = (
         "storage": ("fixed", *_INLINE), "producer": _ANSWERS, "binding": ("argument",),
         "element": ("struct",), "change": ("move",), "position": ("before",)}),
 
-
 )
 
 

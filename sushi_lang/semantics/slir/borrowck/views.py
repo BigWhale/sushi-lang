@@ -128,7 +128,7 @@ class _ViewCheck:
                             address_locals),
             bound=_bound(function, bindings, begins, every_address, var_changes),
             readers=_Readers.in_function(begins, every_address),
-            copies=Copies.of(function, address_locals, owns, type_of))
+            copies=Copies.of(function, address_locals, type_of))
 
     def run(self) -> None:
         at_top = _worlds_at_top(self.function, self.defs)

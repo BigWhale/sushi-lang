@@ -29,15 +29,13 @@ class Copies:
     type_of: TypeOf
 
     @staticmethod
-    def of(function: SlirFunction, addresses: frozenset[LocalId],
-           owns: Optional[Callable[[p.Place], bool]], type_of: TypeOf) -> Copies:
-        """A view of a plain fixed array is the answer of a `peek` call, and no holder."""
+    def of(function: SlirFunction, addresses: frozenset[LocalId], type_of: TypeOf) -> Copies:
+        """A view that holds an address (`SlirLocal.by_address`) is no holder."""
         views = frozenset(local.id for local in function.locals
                           if local.view and local.id not in addresses)
         holders = frozenset(
-            view for view in views
-            if isinstance(_held(type_of(p.Local(view))), (StructType, EnumType, ArrayType))
-            and (owns is None or owns(p.Local(view))))
+            view for view in views if not function.locals[view.index].by_address
+            and isinstance(_held(type_of(p.Local(view))), (StructType, EnumType, ArrayType)))
         read_from: dict[LocalId, tuple[Optional[p.Place], ...]] = {
             local: () for local in (*views, *addresses, *(
                 each.id for each in function.locals if isinstance(each.ty, IteratorType)))}
