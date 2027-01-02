@@ -39,7 +39,7 @@ from .flow import FlowFacts, LoopFrame, restore_flow, snapshot_flow
 from .iterators import adds_owned_storage, is_lent_name
 from .loans import (
     borrowed_call, can_be_lent, changes_what_it_reads, fresh_temporary_of, is_lent, loans_of,
-    owner_of, read_walk, seen_through)
+    owner_of, seen_through)
 from .reads import read_type, view_receiver
 from .references import check_let_reference, declare_reference_binders
 from .kinds import BindingKind, row_of
@@ -180,11 +180,12 @@ def takes_a_smaller_view(checker: 'BorrowChecker', local: LocalId,
 
 def _answers_a_part(checker: 'BorrowChecker', value: e.ShirExpr, call: e.Call) -> bool:
     """Whether `value`, which ends at the borrowed call `call`, is a view that a rebind can
-    take: only slices and view calls stand over the call, no source of it is a temporary, and
-    it takes no iterator with `nom`: SLIR sees no read of the local in a taken iterator."""
-    return (not views_a_taken_iterator(call, checker.answers())
-            and all(isinstance(step, e.Slice) or view_receiver(checker, step) is not None
-                    for step in read_walk(checker, value).path)
+    take: it is the call, a slice or a view call, over any part of the answer, no source of the
+    call is a temporary, and the call takes no iterator with `nom`: SLIR sees no read of the
+    local in a taken iterator."""
+    return ((value is call or isinstance(value, e.Slice)
+             or view_receiver(checker, value) is not None)
+            and not views_a_taken_iterator(call, checker.answers())
             and fresh_temporary_of(checker, loans_of(checker, call)) is None)
 
 

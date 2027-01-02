@@ -155,6 +155,10 @@ All notable changes to Sushi Lang will be documented in this file.
 
 ### Fixed
 
+- **A view can be rebound to a slice of a part of a `peek` struct answer (#1728).** With
+  `fn inner(peek G g) peek In`, `w := inner(peek g).c[1..]` was CE2426 and CE2411, and
+  `let i32[] w = inner(peek g).c[1..]` compiled. A write of the part while `w` is read later is
+  CE2412, as after the `let`.
 - **An adapter on the iterator of the answer of a `peek` return compiles (#1715).** With
   `fn rest(peek i32[] r) peek i32[]`, the walk `rest(peek a).iter().filter(f)` was CE2411. The
   iterator reads the array of `a` where it is, as `v.iter()` does after a `let` of the answer, so
