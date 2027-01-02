@@ -1,0 +1,40 @@
+# The items are structs that own, and the temporary is a struct with the array in a field: a
+# dynamic array, a `List` and a fixed array (#1730).
+# EXPECT_STDOUT_EXACT: "0 bob\n1 cid\nbob 2\ncid 3\n0 cid\n1 bob\n0 bob\n0 b\n1 c\nc\n"
+# EXPECT_NO_LEAKS: true
+
+struct Crew:
+    string name
+    i32 n
+
+struct Ship:
+    Crew[] crew
+    List@(string) log
+    string[3] deck
+
+fn mk() Crew[]:
+    return from([Crew("ann".concat(""), 1), Crew("bob".concat(""), 2), Crew("cid".concat(""), 3)])
+
+fn ship() Ship:
+    let List@(string) log = List.new()
+    log.push("bob".concat(""))
+    return Ship(mk(), log, ["a".concat(""), "b".concat(""), "c".concat("")])
+
+fn main() i32:
+    foreach(x in mk()[1..].iter().enumerate()):
+        println("{x.0} {x.1.name}")
+    foreach(x in mk()[1..].iter().take(1)):
+        println("{x.name} {x.n}")
+    foreach(x in ship().crew[1..].iter().skip(1)):
+        println("{x.name} {x.n}")
+    foreach(x in ship().crew[2..].iter().enumerate()):
+        println("{x.0} {x.1.name}")
+    foreach(x in ship().crew[1..].iter().skip(0).take(1).enumerate()):
+        println("1 {x.1.name}")
+    foreach(x in ship().log[0..].iter().enumerate()):
+        println("{x.0} {x.1}")
+    foreach(x in ship().deck[1..].iter().enumerate()):
+        println("{x.0} {x.1}")
+    foreach(x in ship().deck[1..].iter().skip(1)):
+        println(x)
+    return 0

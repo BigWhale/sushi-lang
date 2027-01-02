@@ -402,14 +402,17 @@ def place_of_steps(place: p.Place, ty: Optional[Type], steps: tuple[str, ...], *
     return place
 
 
-def reference_place(low: Lowering, expr: e.ShirExpr, *, new_value: bool = False) -> p.Place:
+def reference_place(low: Lowering, expr: e.ShirExpr, *, new_value: bool = False,
+                    temporary: bool = False) -> p.Place:
     """The place that a reference points into: a local or a `var`, a field or an element of
     one, the pointee of an `Own` (`o.get()`, `Deref(Field(place, 0))`), the slot of a map
     (`m.get_or_insert(k, v)`, the `Deref` of the address that the call answers), or a part of
     a constant, read in its home (`Lowering.constant_place`, ir.md 8.9). With `new_value`,
     any other root goes into a temporary of the statement: the container of a direct walk. The
     answer of a call with a `peek` return is a view of its sources there, also when it owns
-    nothing (`lower_calls.viewed_answer`)."""
+    nothing (`lower_calls.viewed_answer`). With `temporary`, a root that is a new value goes into
+    a temporary of the statement, and a view stays one that the block can keep: the container of
+    a lent iterator."""
     walked = walk_place(expr, Step.MEMBER | Step.INDEX | Step.CALL,
                         crosses_call=lambda call: _is_place_step(low, call))
     root = walked.node
@@ -422,12 +425,9 @@ def reference_place(low: Lowering, expr: e.ShirExpr, *, new_value: bool = False)
         held = cast(e.ShirExpr, root)
         place = p.Local(low.temporary(
             calls.viewed_answer(low, held), low.type_of(held), held.loc))
-    elif isinstance(root, e.Try):
-        place = kept_for_a_view(low, _payload_place(low, root), root.loc)
-    elif isinstance(root, e.Call) and low.typeck.sources_of(root.shir_id) is not None:
-        answer = p.Local(low.temporary(calls.viewed_answer(low, root), low.type_of(root),
-                                       root.loc))
-        place = kept_for_a_view(low, answer, root.loc)
+    elif isinstance(root, e.Try) or (isinstance(root, ShirNode) and (
+            temporary or low.typeck.sources_of(root.shir_id) is not None)):
+        place = _place_of_answer(low, cast(e.ShirExpr, root), temporary)
     else:
         er.raise_internal_error("CE0000", span=expr.loc,
                                 detail="a reference into no place reached SLIR")
@@ -439,15 +439,23 @@ def reference_place(low: Lowering, expr: e.ShirExpr, *, new_value: bool = False)
     return place
 
 
-def _payload_place(low: Lowering, node: e.Try) -> p.Place:
-    """The place of the payload of a `??` that reads a borrowed wrapper through (#1655): the
-    payload is a view of the wrapper where it is."""
+def _place_of_answer(low: Lowering, node: e.ShirExpr, temporary: bool) -> p.Place:
+    """The place of a view that `node` answers, kept for the block (`kept_for_a_view`). The
+    payload of a `??` that reads a borrowed wrapper through (#1655) is a view of the wrapper
+    where it is, and any other answer goes into a view local. With `temporary`, a new value goes
+    into a temporary of the statement."""
     lowered = calls.viewed_answer(low, node)
-    if (not isinstance(lowered, ViewValue) or not isinstance(lowered.value, r.Use)
-            or not isinstance(lowered.value.operand, p.Copy)):
+    if not isinstance(lowered, ViewValue):
+        if temporary:
+            return p.Local(low.temporary(lowered, low.type_of(node), node.loc))
         er.raise_internal_error("CE0000", span=node.loc,
                                 detail="a reference into no place reached SLIR")
-    return lowered.value.operand.place
+    if (isinstance(node, e.Try) and isinstance(lowered.value, r.Use)
+            and isinstance(lowered.value.operand, p.Copy)):
+        place = lowered.value.operand.place
+    else:
+        place = p.Local(low.temporary(lowered, low.type_of(node), node.loc))
+    return kept_for_a_view(low, place, node.loc)
 
 
 def _is_place_step(low: Lowering, call: e.Call) -> bool:

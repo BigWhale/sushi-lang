@@ -1654,6 +1654,7 @@ fn main() i32:
 |---|---|
 | `xs.iter()`, `m.keys()` over a place | BORROWS the owner of the place: the owner is frozen until the last use of the iterator ([CE2412](error-catalog.md#ce2412)), and the iterator cannot be returned, stored or captured ([CE2411](error-catalog.md#ce2411)); `nom` gives it only to an adapter or a `nom Iterator@(...)` parameter |
 | `from([1, 2]).iter()`, `make().keys()` over a temporary | OWNS the temporary, and moves freely |
+| `make()[1..].iter()` over a slice of a temporary | BORROWS the temporary, which lives to the end of the statement: a `let` of the iterator is [CE2444](error-catalog.md#ce2444) |
 | a range in an `Iterator@(i32)` position | owns its state, and moves freely |
 | `Iterator.new(nom x)` | owns `x`; `x` has `next()` answering `Maybe@(T)`, and the items are owned |
 

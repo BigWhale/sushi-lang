@@ -165,6 +165,10 @@ All notable changes to Sushi Lang will be documented in this file.
   `foreach(x in bare(mk()).iter().enumerate())` was CE2411, and the walk with no adapter compiled.
   The temporary lives to the end of the `foreach`, so the iterator reads it where it is. A `let` of
   such an iterator is CE2444 now, as a `let` of the answer is, and not CE2411.
+- **An adapter on the iterator of a slice of a temporary compiles (#1730).** With `fn mk() string[]`,
+  `foreach(x in mk()[1..].iter().enumerate())` was CE2411, and the walk with no adapter compiled.
+  The iterator reads the temporary where it is, to the end of the `foreach`. A `let` of such an
+  iterator is CE2444 now, and not CE2411.
 - **An iterator of the answer of a `peek T[N]` function walks the real array (#1711).** With
   `fn cells(peek G g) peek i32[4]`, `cells(peek g).iter().filter(...)`, `.enumerate()` and
   `let it = cells(peek g).iter()` walked a copy, so a later `g.c[3] := 99` did not show. The

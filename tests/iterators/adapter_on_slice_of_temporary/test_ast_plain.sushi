@@ -1,0 +1,38 @@
+# The items are plain: a slice of the answer of a call, of a literal, and of the payload of a `??`
+# (#1730).
+# EXPECT_STDOUT_EXACT: "0 2\n1 3\n3\n3\n0 2\n1 3\n3\n0 2\n1 3\n3\n"
+# EXPECT_NO_LEAKS: true
+
+struct Pt:
+    i32 x
+
+fn mk() i32[]:
+    return from([1, 2, 3])
+
+fn made() i32[] | StdError:
+    return Result.Ok(mk())
+
+fn pts() Pt[]:
+    return from([Pt(1), Pt(2), Pt(3)])
+
+fn run() ~ | StdError:
+    foreach(x in mk()[1..].iter().enumerate()):
+        println("{x.0} {x.1}")
+    foreach(x in mk()[1..].iter().filter(nom |i32 i| i > 2)):
+        println(x)
+    foreach(x in mk()[1..].iter().skip(1)):
+        println(x)
+    foreach(x in [1, 2, 3][1..].iter().enumerate()):
+        println("{x.0} {x.1}")
+    foreach(x in made()??[1..].iter().skip(1)):
+        println(x)
+    let Result@(i32[], StdError) r = made()
+    foreach(x in r??[1..].iter().enumerate()):
+        println("{x.0} {x.1}")
+    foreach(p in pts()[1..].iter().filter(nom |Pt p| p.x > 2)):
+        println(p.x)
+    return Result.Ok(~)
+
+fn main() i32:
+    run().expect("run")
+    return 0

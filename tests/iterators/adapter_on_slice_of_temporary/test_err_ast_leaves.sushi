@@ -1,0 +1,16 @@
+# The iterator of a slice of a temporary cannot leave the function (#1730).
+# EXPECT_ERROR_CODES_EXACT: CE2411
+# EXPECT_STDERR_CONTAINS: "this iterator borrows a container"
+
+use <collections/iter>
+
+fn mk() string[]:
+    return from(["ann".concat(""), "bob".concat("")])
+
+fn made() Iterator@(peek string):
+    return mk()[1..].iter().skip(1)
+
+fn main() i32:
+    foreach(x in made()):
+        println(x)
+    return 0

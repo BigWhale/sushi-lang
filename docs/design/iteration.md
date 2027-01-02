@@ -389,7 +389,9 @@ user function moves its state to the heap (below). The answer of a call with a `
 owns (`rest(peek a).iter()`) is a view of its sources, so its iterator is lent too, and borrows the
 owners of the sources. A producer over a TEMPORARY (`from([1, 2]).iter()`, `make_map().keys()`) makes an
 OWNED iterator: the iterator takes the temporary, and its state holds the cursor and the
-container on the heap. A range and `Iterator.new` are owned too. The `drop_fn` of an owned
+container on the heap. A slice of a temporary (`make()[1..].iter()`) cannot be taken, so its iterator is
+LENT: it reads the temporary, which lives to the end of the statement, and a `let` of it is CE2444
+(#1730). A range and `Iterator.new` are owned too. The `drop_fn` of an owned
 state destroys the container or the value it holds, and then frees the state. A `drop_fn`
 never frees a stack slot.
 

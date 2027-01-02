@@ -1,0 +1,30 @@
+# A `let` of the iterator lives after the statement and the temporary does not, so each `let` is an
+# error and no temporary lives longer (#1730).
+# EXPECT_ERROR_CODES_EXACT: CE2444, CE2444, CE2444
+# EXPECT_STDERR_CONTAINS: ":21:37: error [CE2444]"
+# EXPECT_STDERR_CONTAINS: ":22:44: error [CE2444]"
+# EXPECT_STDERR_CONTAINS: ":23:37: error [CE2444]"
+
+use <collections/iter>
+
+struct Ship:
+    string[] crew
+
+fn mk() string[]:
+    return from(["ann".concat(""), "bob".concat("")])
+
+fn ship() Ship:
+    return Ship(mk())
+
+fn main() i32:
+    # The iterator of a slice, an adapter over it, and the iterator of a slice of a field.
+    let Iterator@(peek string) it = mk()[1..].iter()
+    let Iterator@((i64, peek string)) jt = mk()[1..].iter().enumerate()
+    let Iterator@(peek string) kt = ship().crew[1..].iter()
+    foreach(x in it):
+        println(x)
+    foreach(x in jt):
+        println(x.1)
+    foreach(x in kt):
+        println(x)
+    return 0
