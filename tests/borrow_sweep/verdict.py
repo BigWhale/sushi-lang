@@ -208,10 +208,6 @@ KNOWN_CELLS: tuple[Known, ...] = (
     Known(1693, INTERNAL, "CE0158, 'a peek return'", {
         "storage": _INLINE, "producer": ("place",), "element": ("struct",),
         "change": ("rebind_view",)}),
-    # The same, in a program that has the error of #1715 too.
-    Known(1693, INTERNAL, "CE0158, CE2411, 'a peek return'", {
-        "storage": ("fixed", *_INLINE), "producer": _ANSWERS, "binding": ("walked_place",),
-        "iterator": ("enumerate",), "element": ("struct",)}),
     # The same, beside the correct refusal of a change in the call that reads the view.
     Known(1693, INTERNAL, "CE0158, CE2407, 'a peek return'", {
         "storage": ("fixed", *_INLINE), "producer": _ANSWERS, "binding": ("argument",),
