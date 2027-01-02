@@ -1,0 +1,43 @@
+# A slice of the payload that a `match` binds out of a local `Result` or `Maybe`, with a plain
+# and with an owning element, by value and by `peek` (#1729).
+# EXPECT_STDOUT_EXACT: "2\n2\nbob\n2\n2\nbob\n"
+# EXPECT_NO_LEAKS: true
+error Bad:
+    Nope
+
+fn main() i32:
+    let Result@(i32[4], Bad) r = Result.Ok([1, 2, 3, 4])
+    match r:
+        Result.Ok(a) ->
+            let i32[] v = a[1..]
+            println(v[0])
+        Result.Err(_) -> println("none")
+    match r:
+        Result.Ok(peek a) ->
+            let i32[] v = a[1..]
+            println(v[0])
+        Result.Err(_) -> println("none")
+    let Result@(string[2], Bad) s = Result.Ok(["ann".concat(""), "bob".concat("")])
+    match s:
+        Result.Ok(a) ->
+            let string[] v = a[1..]
+            println(v[0])
+        Result.Err(_) -> println("none")
+    let Maybe@(i32[4]) m = Maybe.Some([1, 2, 3, 4])
+    match m:
+        Maybe.Some(a) ->
+            let i32[] v = a[1..]
+            println(v[0])
+        Maybe.None -> println("none")
+    match m:
+        Maybe.Some(peek a) ->
+            let i32[] v = a[1..]
+            println(v[0])
+        Maybe.None -> println("none")
+    let Maybe@(string[2]) t = Maybe.Some(["ann".concat(""), "bob".concat("")])
+    match t:
+        Maybe.Some(a) ->
+            let string[] v = a[1..]
+            println(v[0])
+        Maybe.None -> println("none")
+    return 0

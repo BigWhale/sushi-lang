@@ -1,0 +1,57 @@
+# A write of the `Result` while a slice of its payload is read later is an error, and never a read
+# of an old value or of the payload of another variant (#1729): an assignment, a write of a field,
+# a `poke` call, a write in a bound of the slice, a view through a `peek self` method, and a write
+# under a `peek` binder of a `Maybe`.
+# EXPECT_ERROR_CODES_EXACT: CE2412, CE2412, CE2412, CE2412, CE2412, CE2412
+# EXPECT_STDERR_CONTAINS: "cannot mutate 'a' while 'v' borrows from it"
+# EXPECT_STDERR_CONTAINS: "cannot mutate 'h' while 'w' borrows from it"
+# EXPECT_STDERR_CONTAINS: "cannot mutate 'b' while 'x' borrows from it"
+# EXPECT_STDERR_CONTAINS: "cannot mutate 'c' while 'c??[...]' borrows from it"
+# EXPECT_STDERR_CONTAINS: "cannot mutate 'd' while 'z' borrows from it"
+# EXPECT_STDERR_CONTAINS: "cannot mutate 'm' while 'u' borrows from it"
+error Bad:
+    Nope
+
+struct Holder:
+    Result@(i32[4], Bad) r
+    i32 n
+
+extend i32[4] tail(peek self, i32 k) peek i32[]:
+    return self[k..]
+
+fn clear(poke Result@(i32[4], Bad) r) i32:
+    r := Result.Err(Bad.Nope)
+    return 1
+
+fn run() ~ | Bad:
+    let Result@(i32[4], Bad) a = Result.Ok([1, 2, 3, 4])
+    let i32[] v = a??[1..]
+    a := Result.Err(Bad.Nope)
+    println(v[0])
+    let Holder h = Holder(Result.Ok([1, 2, 3, 4]), 1)
+    let i32[] w = h.r??[1..]
+    h.r := Result.Ok([5, 6, 7, 8])
+    println(w[0])
+    let Result@(i32[4], Bad) b = Result.Ok([1, 2, 3, 4])
+    let i32[] x = b??[1..]
+    println(clear(poke b))
+    println(x[0])
+    let Result@(i32[4], Bad) c = Result.Ok([1, 2, 3, 4])
+    let i32[] y = c??[clear(poke c)..]
+    println(y[0])
+    let Result@(i32[4], Bad) d = Result.Ok([1, 2, 3, 4])
+    let i32[] z = d??.tail(1)
+    d := Result.Err(Bad.Nope)
+    println(z[0])
+    let Maybe@(i32[4]) m = Maybe.Some([1, 2, 3, 4])
+    match m:
+        Maybe.Some(peek p) ->
+            let i32[] u = p[1..]
+            m := Maybe.None
+            println(u[0])
+        Maybe.None -> ~
+    return Result.Ok(~)
+
+fn main() i32:
+    run().expect("run")
+    return 0

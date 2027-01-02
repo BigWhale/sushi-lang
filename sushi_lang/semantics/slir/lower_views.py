@@ -450,12 +450,18 @@ def _place_of_answer(low: Lowering, node: e.ShirExpr, temporary: bool) -> p.Plac
             return p.Local(low.temporary(lowered, low.type_of(node), node.loc))
         er.raise_internal_error("CE0000", span=node.loc,
                                 detail="a reference into no place reached SLIR")
-    if (isinstance(node, e.Try) and isinstance(lowered.value, r.Use)
-            and isinstance(lowered.value.operand, p.Copy)):
-        place = lowered.value.operand.place
-    else:
-        place = p.Local(low.temporary(lowered, low.type_of(node), node.loc))
+    place = payload_read_in_place(node, lowered) or p.Local(
+        low.temporary(lowered, low.type_of(node), node.loc))
     return kept_for_a_view(low, place, node.loc)
+
+
+def payload_read_in_place(node: e.ShirExpr, lowered: Value) -> Optional[p.Place]:
+    """The place of the payload in its wrapper, when `node` is a `??` that reads the wrapper
+    where it is. None for any other value."""
+    if (isinstance(node, e.Try) and isinstance(lowered, ViewValue)
+            and isinstance(lowered.value, r.Use) and isinstance(lowered.value.operand, p.Copy)):
+        return lowered.value.operand.place
+    return None
 
 
 def _is_place_step(low: Lowering, call: e.Call) -> bool:
@@ -655,14 +661,19 @@ Held: TypeAlias = Literal["place", "view", "constant", "value"]
 PLACES = (e.LocalRef, e.StorageRef, e.Field, e.Index, e.Slice)
 
 
-def taken_wrapper(low: Lowering, inner: e.ShirExpr) -> tuple[p.Place, Held]:
+def taken_wrapper(low: Lowering, inner: e.ShirExpr, *,
+                  viewed: bool = False) -> tuple[p.Place, Held]:
     """The place of the wrapper that a `??` switches on, and how the read holds it. A `??`
     TAKES its wrapper: it reads a borrowed wrapper (a `reject` row) where it is, and a
     wrapper that is a view (a nested `??`) through the view. Any other wrapper goes into a
     temporary of the statement: a view local for a view, else a temporary that the `??` can
-    take."""
+    take. With `viewed`, a view can hold an address in the payload, so a wrapper that owns
+    nothing is read where it is too, and the view reads the storage that its region names (#1729)."""
     if (low.answers.ownership.ownership_of(inner.shir_id) is Ownership.REJECT
             and isinstance(inner, (e.LocalRef, e.Field, e.Index))):
+        return agg.place_of(low, inner), "place"
+    if (viewed and isinstance(inner, (e.LocalRef, e.StorageRef, e.Field, e.Index))
+            and low.answers.ownership.ownership_of(inner.shir_id) is not Ownership.MOVE):
         return agg.place_of(low, inner), "place"
     lowered = low.new_value(inner)
     if (isinstance(lowered, ViewValue) and isinstance(lowered.value, r.Use)

@@ -2767,7 +2767,10 @@ array in the frame of the function is copied there, and the answer is the addres
 type `T[N]` and the mark `by address` (`SlirLocal.by_address`): a read of the local reads the
 storage of the source. Any other read of the answer copies it. A `Result` holds its payload
 inline, so the answer of a `peek T[N] | E` stays a copy: a view of the payload reads a hidden local
-of the block, and a write of the source under that view is CE2412 (8.6, #1721). The payload of an
+of the block, and a write of the source under that view is CE2412 (8.6, #1721). The payload of a
+`Result` that is in a place (`r??[1..]`) has a place too: the view reads it there, and a write of
+`r` under the view is CE2412 (#1729). When a bound of the slice can call, the payload goes into a
+view local of the statement first, so a bound that writes `r` is CE2412 also. The payload of an
 `Own` in a place is held in the same way. The row `answers_from_the_frame` of `borrow` says which
 `return` gives an array in the frame.
 

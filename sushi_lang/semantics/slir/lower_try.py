@@ -35,7 +35,8 @@ def try_(low: Lowering, node: e.Try) -> Value:
     declared conversion in the `Err` block, with the move of the error, and the `Err` takes
     its answer. A `??` over a borrowed owning wrapper (a `reject` row at its
     operand) takes nothing: it switches on the wrapper where it is, the `Err` block copies the
-    error, which is plain, and the payload is a view of the wrapper. A `??` over
+    error, which is plain, and the payload is a view of the wrapper. So does a `??` over a place
+    that owns nothing, when a view can hold an address in the payload. A `??` over
     `m.or_err(nom e)` with a borrowed `Maybe` (a `reject` row at the receiver) is ONE shape
     with no call and no `Result` value: it switches on the `Maybe` where it is, the `None`
     block builds `Err(e)` with the move of `e`, and the payload is a view of the `Maybe`
@@ -55,7 +56,8 @@ def try_(low: Lowering, node: e.Try) -> Value:
             low, node.inner)), node.loc)
         borrowed = True
     else:
-        wrapper, held = views.taken_wrapper(low, node.inner)
+        wrapper, held = views.taken_wrapper(low, node.inner,
+                                            viewed=node.shir_id in low.viewed)
         borrowed = held != "value"
         error = (p.Copy if borrowed else p.Move)(p.Field(p.Downcast(wrapper, err), 0))
     take = p.Copy if borrowed else p.Move

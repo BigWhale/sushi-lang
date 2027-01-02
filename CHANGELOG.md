@@ -155,6 +155,10 @@ All notable changes to Sushi Lang will be documented in this file.
 
 ### Fixed
 
+- **A slice of the payload of a `Result` with a plain fixed array compiles (#1729).** With
+  `let Result@(i32[4], Bad) r`, `let i32[] v = r??[1..]` was an internal error (CE0158). The slice
+  reads the array in `r`. A write of `r` while `v` is read later is CE2412, and so is a write of `r`
+  in a bound of the slice (`r??[f(poke r)..]`), which read a copy before.
 - **A view can be rebound to a slice of a part of a `peek` struct answer (#1728).** With
   `fn inner(peek G g) peek In`, `w := inner(peek g).c[1..]` was CE2426 and CE2411, and
   `let i32[] w = inner(peek g).c[1..]` compiled. A write of the part while `w` is read later is

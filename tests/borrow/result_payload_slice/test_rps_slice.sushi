@@ -1,0 +1,53 @@
+# A slice of the payload of a local `Result` with a plain fixed array reads the array in the
+# `Result` (#1729): a local, a field, an element, a unit variable, a nested `??`, an array in a
+# struct payload, a `peek self` method, a rebind, and a write of the sibling field.
+# EXPECT_STDOUT_EXACT: "2\n2\n6\n2\n2\n2\n2\n3\n7\n2\n"
+# EXPECT_NO_LEAKS: true
+error Bad:
+    Nope
+
+struct Part:
+    i32[4] c
+    i32 n
+
+struct Holder:
+    Result@(i32[4], Bad) r
+    i32 n
+
+var Result@(i32[4], Bad) kept = Result.Ok([1, 2, 3, 4])
+
+extend i32[4] tail(peek self, i32 k) peek i32[]:
+    return self[k..]
+
+fn run() ~ | Bad:
+    let Result@(i32[4], Bad) r = Result.Ok([1, 2, 3, 4])
+    let i32[] v = r??[1..]
+    println(v[0])
+    let Holder h = Holder(Result.Ok([1, 2, 3, 4]), 1)
+    let i32[] field = h.r??[1..]
+    h.n := 2
+    println(field[0])
+    let Result@(i32[4], Bad)[2] both = [Result.Ok([1, 2, 3, 4]), Result.Ok([5, 6, 7, 8])]
+    let i32[] element = both[1]??[1..]
+    println(element[0])
+    let i32[] unit = kept??[1..]
+    println(unit[0])
+    let Result@(Result@(i32[4], Bad), Bad) deep = Result.Ok(Result.Ok([1, 2, 3, 4]))
+    let i32[] nested = deep????[1..]
+    println(nested[0])
+    let Result@(Part, Bad) p = Result.Ok(Part([1, 2, 3, 4], 5))
+    let i32[] part = p??.c[1..]
+    println(part[0])
+    let i32[] method = r??.tail(1)
+    println(method[0])
+    v := r??[2..]
+    println(v[0])
+    r := Result.Ok([7, 7, 7, 7])
+    v := r??[0..]
+    println(v[0])
+    println(r??[1..].len() - 1)
+    return Result.Ok(~)
+
+fn main() i32:
+    run().expect("run")
+    return 0

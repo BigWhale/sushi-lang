@@ -1,0 +1,35 @@
+# A walk of the payload of a local `Result`, and of a slice of it, with an adapter and in a `let`
+# (#1729). The payload of a borrowed `Result` with an owning element is a view too.
+# EXPECT_STDOUT_EXACT: "1\n2\n3\n3\n0 2\n1 3\n1\n2\n3\n2\n3\nbob\n"
+# EXPECT_NO_LEAKS: true
+use <collections/iter>
+
+error Bad:
+    Nope
+
+fn strings(peek Result@(string[2], Bad) r) ~ | Bad:
+    let string[] v = r??[1..]
+    println(v[0])
+    return Result.Ok(~)
+
+fn run() ~ | Bad:
+    let Result@(i32[3], Bad) r = Result.Ok([1, 2, 3])
+    foreach(x in r??.iter()):
+        println(x)
+    foreach(x in r??[2..].iter()):
+        println(x)
+    foreach(x in r??[1..].iter().enumerate()):
+        println("{x.0} {x.1}")
+    let Iterator@(i32) it = r??.iter()
+    foreach(x in it):
+        println(x)
+    let Iterator@(i32) jt = r??[1..].iter()
+    foreach(x in jt):
+        println(x)
+    let Result@(string[2], Bad) s = Result.Ok(["ann".concat(""), "bob".concat("")])
+    strings(peek s)??
+    return Result.Ok(~)
+
+fn main() i32:
+    run().expect("run")
+    return 0
