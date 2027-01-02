@@ -1,0 +1,22 @@
+# The items of the temporary are structs that own (#1719).
+# EXPECT_STDOUT_EXACT: "0 bob\n1 cid\nbob 2\ncid 3\n"
+# EXPECT_NO_LEAKS: true
+
+struct Crew:
+    string name
+    i32 n
+
+fn mk() Crew[]:
+    return from([Crew("ann".concat(""), 1), Crew("bob".concat(""), 2), Crew("cid".concat(""), 3)])
+
+fn tail(Crew[] r) peek Crew[]:
+    return r[1..]
+
+fn main() i32:
+    foreach(x in tail(mk()).iter().enumerate()):
+        println("{x.0} {x.1.name}")
+    foreach(x in tail(mk()).iter().take(1)):
+        println("{x.name} {x.n}")
+    foreach(x in tail(mk()).iter().skip(1)):
+        println("{x.name} {x.n}")
+    return 0

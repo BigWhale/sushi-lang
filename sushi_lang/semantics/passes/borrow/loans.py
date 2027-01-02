@@ -462,7 +462,8 @@ def _text_owners(checker: 'BorrowChecker', text: e.ShirExpr) -> Optional[tuple['
         # (#1655): the producer reads it in place while the statement lives, and a `let` of
         # the iterator is refused (`reject_view_of_temporary`).
         return (TemporaryOwner(root.shir_id, root),)
-    return _answer_owners(checker, text)
+    owners = _answer_owners(checker, text)
+    return None if fresh_temporary(checker.borrow_state, owners or ()) is not None else owners
 
 
 def _container_owners(checker: 'BorrowChecker',
@@ -480,12 +481,10 @@ def _container_owners(checker: 'BorrowChecker',
 def _answer_owners(checker: 'BorrowChecker',
                    value: e.ShirExpr) -> Optional[tuple['Owner', ...]]:
     """The owners that a read out of the answer of a call with a `peek` return views, or None
-    when `value` is no such read, or when a source is a temporary of the statement."""
+    when `value` is no such read. A source that is a temporary lives to the end of the
+    statement, and a `let` of the view is refused (`reject_view_of_temporary`)."""
     call = borrowed_call(checker, value)
-    if call is None:
-        return None
-    owners = _call_owners(checker, call)
-    return owners if fresh_temporary(checker.borrow_state, owners) is None else None
+    return None if call is None else _call_owners(checker, call)
 
 
 def _owners_through(checker: 'BorrowChecker', owner: Optional['Owner']) -> tuple['Owner', ...]:

@@ -160,6 +160,11 @@ All notable changes to Sushi Lang will be documented in this file.
   iterator reads the array of `a` where it is, as `v.iter()` does after a `let` of the answer, so
   a `let` can hold it and a `nom Iterator@(T)` parameter can take it. A change of `a` while the
   iterator lives is CE2412.
+- **An adapter on the iterator of an answer of a temporary compiles (#1719).** With
+  `fn bare(string[] r) peek string[]` and `fn mk() string[]`,
+  `foreach(x in bare(mk()).iter().enumerate())` was CE2411, and the walk with no adapter compiled.
+  The temporary lives to the end of the `foreach`, so the iterator reads it where it is. A `let` of
+  such an iterator is CE2444 now, as a `let` of the answer is, and not CE2411.
 - **CE2412 for a take of a field points at the field, and its help says "move" (#1700).** With
   `let x = r.a[0]`, `eat(nom r.b)` ends `x`, because the take spends the whole `r`. The error
   was at the whole call, and the help said "assign".

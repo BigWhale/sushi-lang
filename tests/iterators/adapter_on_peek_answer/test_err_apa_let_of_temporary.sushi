@@ -1,0 +1,22 @@
+# A `let` of the iterator lives after the statement and the temporary does not, so each `let` is an
+# error and no temporary lives longer (#1719).
+# EXPECT_ERROR_CODES_EXACT: CE2444, CE2444
+# EXPECT_STDERR_CONTAINS: ":16:37: error [CE2444]"
+# EXPECT_STDERR_CONTAINS: ":17:44: error [CE2444]"
+
+use <collections/iter>
+
+fn mk() string[]:
+    return from(["ann".concat(""), "bob".concat("")])
+
+fn bare(string[] r) peek string[]:
+    return r[1..]
+
+fn main() i32:
+    let Iterator@(peek string) it = bare(mk()).iter()
+    let Iterator@((i64, peek string)) jt = bare(mk()).iter().enumerate()
+    foreach(x in it):
+        println(x)
+    foreach(x in jt):
+        println(x.1)
+    return 0
