@@ -27,16 +27,16 @@ from sushi_lang.semantics.typesys import (
     ReferenceType, StructType, Type, UnknownType, deref_type)
 
 if TYPE_CHECKING:
-    from sushi_lang.semantics.passes.borrow.state import Place
     from sushi_lang.semantics.tables import SymbolTables
     from sushi_lang.semantics.units import Unit
 
 
 class VarChange(NamedTuple):
-    """One change that can free or move storage of a `var`: the symbol of its global, the
-    place under it, and whether the change can move the storage of that place."""
+    """One change of a `var`: the symbol of its global, the steps from it to the changed part,
+    and whether the change can free or move storage there. A change of a part that owns stops
+    at the container of the first element. A change of a plain part has each step."""
     symbol: str
-    place: Place
+    steps: tuple[str, ...]
     moves_storage: bool = True
 
 
@@ -237,7 +237,7 @@ class VarChangeSummary:
 
     @property
     def is_empty(self) -> bool:
-        """No body of the program changes a `var` that owns."""
+        """No body of the program changes a `var`."""
         return not self._changes
 
     # -- the answers --------------------------------------------------------------------
@@ -368,7 +368,7 @@ class VarChangeSummary:
 
 @dataclass
 class UnitFacts:
-    """The `var`s that own and that the bodies of one unit name, and the calls they make."""
+    """The `var`s that the bodies of one unit name, and the calls they make."""
     named: set[str] = field(default_factory=set)
     calls: set[Target] = field(default_factory=set)
 
@@ -380,13 +380,12 @@ def parameters_of(decl: object, owner: object) -> frozenset[str]:
 
 
 def compute_var_changes(units: Iterable[Unit], tables: SymbolTables) -> VarChangeSummary:
-    """The summary of the whole program. A program with no `var` that owns walks no body."""
+    """The summary of the whole program. A program with no `var` walks no body."""
     from sushi_lang.semantics.ast import ExtendWithDef, PerkDef
     from .var_change_facts import read_body, read_initializer, target_of_declaration
 
     types = ProgramTypes(tables)
-    if not any(record.is_var and types.owns(record.const_type)
-               for declared in tables.constants.by_unit.values()
+    if not any(record.is_var for declared in tables.constants.by_unit.values()
                for record in declared.values()):
         return VarChangeSummary()
     summary = VarChangeSummary(types)

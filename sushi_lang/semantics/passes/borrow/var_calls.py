@@ -137,5 +137,5 @@ def _change(checker: 'BorrowChecker', node: e.ShirExpr, changes: tuple[VarChange
     """Write `changes` as the `var` rows of `node`."""
     if changes:
         checker.table().record_var_changes(node.shir_id, tuple(
-            VarRow(change.symbol, change.place.fields, change.moves_storage)
+            VarRow(change.symbol, change.steps, change.moves_storage)
             for change in changes))

@@ -1,0 +1,68 @@
+# A call whose body writes a whole fixed array of a unit `var` is an error in a walk of the array
+# (#1725), as the write itself is: through one call, two calls, a method, a write of the struct
+# that holds the array, and a `Drop` body.
+# EXPECT_ERROR_CODES_EXACT: CE2412, CE2412, CE2412, CE2412, CE2412, CE2412
+# EXPECT_STDERR_CONTAINS: "test_err_vpw_walk.sushi:50:9: error [CE2412]: cannot mutate 'cells' while 'cells.iter()' borrows from it"
+# EXPECT_STDERR_CONTAINS: "test_err_vpw_walk.sushi:49:5"
+# EXPECT_STDERR_CONTAINS: "test_err_vpw_walk.sushi:53:9: error [CE2412]"
+# EXPECT_STDERR_CONTAINS: "test_err_vpw_walk.sushi:56:9: error [CE2412]"
+# EXPECT_STDERR_CONTAINS: "test_err_vpw_walk.sushi:59:9: error [CE2412]"
+# EXPECT_STDERR_CONTAINS: "test_err_vpw_walk.sushi:62:9: error [CE2412]"
+# EXPECT_STDERR_CONTAINS: "test_err_vpw_walk.sushi:64:32: error [CE2412]"
+struct P:
+    i32 a
+    i32[2] b
+
+struct Guard:
+    i32 n
+
+var i32[2] cells = [1, 2]
+var P p = P(1, [1, 2])
+var i32[2][2] grid = [[1, 2], [3, 4]]
+
+fn reset() ~:
+    cells := [7, 7]
+
+fn reset_through_a_call() ~:
+    reset()
+
+extend i32 store() ~:
+    cells := [self, self]
+
+fn replace_the_struct() ~:
+    p := P(2, [7, 7])
+
+fn replace_a_row() ~:
+    grid[0] := [7, 7]
+
+extend Guard with Drop:
+    fn drop(poke self) ~:
+        cells := [self.n, self.n]
+
+fn guard(i32 n) Guard:
+    return Guard(n)
+
+fn main() i32:
+    # Each walk reads the array on each round.
+    let i32 round = 0
+
+    foreach(x in cells.iter()):
+        reset()
+        println(x)
+    foreach(x in cells.iter()):
+        reset_through_a_call()
+        println(x)
+    foreach(x in cells.iter()):
+        3.store()
+        println(x)
+    foreach(x in p.b.iter()):
+        replace_the_struct()
+        println(x)
+    foreach(x in grid[0].iter()):
+        replace_a_row()
+        println(x)
+    foreach(x in cells.iter()):
+        let Guard held = guard(x)
+        round := round + held.n
+    println(round)
+    return 0

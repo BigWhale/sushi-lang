@@ -153,7 +153,7 @@ class _BodyReader:
             binding = self.member(walked.name, path[0].member)
             record = binding.record if binding is not None and binding.kind == "constant" else None
             path = path[1:]
-        if record is None or not record.is_var or not self.types.owns(record.const_type):
+        if record is None or not record.is_var:
             return None
         symbol = emitted_symbol(record.name, record.unit_name)
         self.named.add(symbol)
@@ -290,27 +290,49 @@ class _BodyReader:
     # -- what a node adds ------------------------------------------------------------------
 
     def change(self, expr: Any, *, moves_storage: bool = True) -> None:
-        """A write of the place of `expr`. A part that owns nothing frees nothing."""
+        """A write of the place of `expr`."""
         if isinstance(expr, a.TupleLiteral):
             for each in expr.elements:
                 self.change(each)
             return
         found = self.place_of(expr)
-        if found is None or not self.types.owns(found.ty):
+        if found is not None:
+            self.change_place(found, moves_storage)
+
+    def change_place(self, found: VarPlace, moves_storage: bool = True) -> None:
+        """A change of a part that owns nothing frees nothing, and has each step of its place."""
+        owns = self.types.owns(found.ty)
+        self.facts.changes.add(VarChange(
+            found.symbol, found.place.fields if owns else found.place.steps,
+            moves_storage and owns))
+
+    def change_receiver(self, expr: Any, method: str, writes: bool) -> None:
+        """A method that changes its receiver: by the declaration of the method (`writes`), or
+        by its name. On a value that owns nothing, only a fixed array has such built-in methods,
+        and each one writes the elements."""
+        effect = effect_of(method)
+        found = self.place_of(expr)
+        if found is None:
             return
-        self.facts.changes.add(VarChange(found.symbol, found.place, moves_storage))
+        if writes or method == NEXT or self.types.owns(found.ty):
+            self.change_place(found, effect.moves_storage or not effect.mutates)
+        elif isinstance(self.types.resolve(deref_type(found.ty)), ArrayType):
+            self.change_place(self.element_of(found))
+
+    def element_of(self, container: VarPlace) -> VarPlace:
+        """Any element of `container`."""
+        place = container.place
+        if place.exact:
+            place = Place((*place.steps, ANY_SLOT), exact=True)
+        return VarPlace(container.symbol, place, self.element_type(container.ty))
 
     def change_items(self, iterable: Any) -> None:
         """A walk with a `poke` item writes the elements of its container."""
         container = (iterable.receiver if isinstance(iterable, (a.DotCall, a.MethodCall))
                      and iterable.method in CONTAINER_ITERATORS else iterable)
         found = self.place_of(container)
-        if found is None or not self.types.owns(self.element_type(found.ty)):
-            return
-        place = found.place
-        if place.exact:
-            place = Place((*place.steps, ANY_SLOT))
-        self.facts.changes.add(VarChange(found.symbol, place))
+        if found is not None:
+            self.change_place(self.element_of(found))
 
     def call(self, *targets: Target) -> None:
         self.facts.calls.update(targets)
@@ -435,7 +457,10 @@ def _foreach(reader: _BodyReader, node: a.Foreach) -> None:
     if receiver_mode(node.item_borrow) is ParamMode.POKE:
         reader.change_items(node.iterable)
     elif isinstance(node.iterable, (a.Name, a.MemberAccess, a.IndexAccess)):
-        reader.change(node.iterable)
+        # The walk of a place of a plain type steps a copy.
+        found = reader.place_of(node.iterable)
+        if found is not None and reader.types.owns(found.ty):
+            reader.change_place(found)
     if not _walks_a_builtin(reader, node.iterable):
         reader.run_iterator(reader.type_of(node.iterable))
         reader.drop_held(node.iterable)
@@ -523,7 +548,8 @@ def _name(reader: _BodyReader, node: a.Name) -> None:
     """A name in a position that is no callee: a read of a `var`, or a function as a value."""
     if reader.is_local(node.id):
         return
-    if reader.place_of(node) is None:
+    found = reader.place_of(node)
+    if found is None or not reader.types.owns(found.ty):
         for sig in reader.functions(node.id):
             _take_function(reader, node.id, sig)
 
@@ -632,7 +658,7 @@ def _dotted(reader: _BodyReader, node: Any) -> None:
     effect = effect_of(method)
     writes = any(each in reader.summary.writers for each in declared)
     if effect.mutates or method == NEXT or writes:
-        reader.change(node.receiver, moves_storage=effect.moves_storage or not effect.mutates)
+        reader.change_receiver(node.receiver, method, writes)
     answers_held = effect.gives_held or method == NEXT
     if effect.drops_held or method in CONSUMERS or answers_held and id(node) not in reader.kept:
         reader.drop_held(node.receiver)

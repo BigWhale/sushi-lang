@@ -1,0 +1,41 @@
+# A call whose body writes the plain `var`, or the whole fixed array, that a reference or a slice
+# reads later is an error (#1725), as the write itself is.
+# EXPECT_ERROR_CODES_EXACT: CE2412, CE2412, CE2412, CE2412
+# EXPECT_STDERR_CONTAINS: "test_err_vpw_reference.sushi:30:5: error [CE2412]: cannot mutate 'count' while 'n' borrows from it"
+# EXPECT_STDERR_CONTAINS: "test_err_vpw_reference.sushi:33:5: error [CE2412]"
+# EXPECT_STDERR_CONTAINS: "test_err_vpw_reference.sushi:36:5: error [CE2412]"
+# EXPECT_STDERR_CONTAINS: "test_err_vpw_reference.sushi:39:5: error [CE2412]"
+struct Row:
+    i32 n
+    string name
+
+var i32 count = 3
+var i32[4] cells = [1, 2, 3, 4]
+var Row row = Row(1, "r")
+
+fn raise() ~:
+    count := count + 1
+
+fn reset() ~:
+    cells := [7, 7, 7, 7]
+
+fn write_an_element() ~:
+    cells[0] := 7
+
+fn renumber() ~:
+    row.n := 9
+
+fn main() i32:
+    let peek i32 n = count
+    raise()
+    println(n)
+    let i32[] part = cells[1..]
+    reset()
+    println(part[0])
+    let peek i32 first = cells[0]
+    write_an_element()
+    println(first)
+    let peek i32 number = row.n
+    renumber()
+    println(number)
+    return 0

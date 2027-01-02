@@ -1,0 +1,75 @@
+# A call whose body writes a plain part of a unit `var` is the same change as the write itself
+# (#1725): under a view of the struct that holds the part, which is read later, it is an error.
+# The write is a field, an element, a whole array, a `poke` and a method of the language.
+# EXPECT_ERROR_CODES_EXACT: CE2412, CE2412, CE2412, CE2412, CE2412, CE2412, CE2412, CE2412
+# EXPECT_STDERR_CONTAINS: "test_err_vpw_struct_view.sushi:50:5: error [CE2412]: cannot mutate 'g' while 'v' borrows from it"
+# EXPECT_STDERR_CONTAINS: "test_err_vpw_struct_view.sushi:49:5"
+# EXPECT_STDERR_CONTAINS: "test_err_vpw_struct_view.sushi:53:5: error [CE2412]"
+# EXPECT_STDERR_CONTAINS: "test_err_vpw_struct_view.sushi:56:5: error [CE2412]"
+# EXPECT_STDERR_CONTAINS: "test_err_vpw_struct_view.sushi:59:5: error [CE2412]"
+# EXPECT_STDERR_CONTAINS: "test_err_vpw_struct_view.sushi:62:5: error [CE2412]"
+# EXPECT_STDERR_CONTAINS: "test_err_vpw_struct_view.sushi:67:5: error [CE2412]"
+# EXPECT_STDERR_CONTAINS: "test_err_vpw_struct_view.sushi:70:5: error [CE2412]"
+# EXPECT_STDERR_CONTAINS: "test_err_vpw_struct_view.sushi:73:5: error [CE2412]"
+struct Sub:
+    i32 n
+    i32[4] c
+    string name
+
+struct V:
+    Sub inner
+
+var V g = V(Sub(5, [1, 2, 3, 4], "h"))
+
+fn bump() ~:
+    g.inner.n := 42
+
+fn bump_through_a_call() ~:
+    bump()
+
+extend i32 store() ~:
+    g.inner.n := self
+
+fn write_an_element() ~:
+    g.inner.c[1] := 42
+
+fn write_the_array() ~:
+    g.inner.c := [7, 7, 7, 7]
+
+fn add(poke i32 n) ~:
+    n := n + 1
+
+fn write_through_poke() ~:
+    add(poke g.inner.n)
+
+fn fill_the_array() ~:
+    g.inner.c.fill(7)
+
+fn main() i32:
+    let Sub v = g.inner
+    bump()
+    println(v.n)
+    let Sub w = g.inner
+    bump_through_a_call()
+    println(w.n)
+    let Sub x = g.inner
+    3.store()
+    println(x.n)
+    let Sub y = g.inner
+    write_an_element()
+    println(y.c[1])
+    let Sub z = g.inner
+    write_the_array()
+    println(z.c[1])
+    let Sub held = g.inner
+    let i32[] part = held.c[1..]
+    println(held.name)
+    write_an_element()
+    println(part[0])
+    let Sub p = g.inner
+    write_through_poke()
+    println(p.n)
+    let Sub q = g.inner
+    fill_the_array()
+    println(q.c[1])
+    return 0
