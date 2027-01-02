@@ -1,0 +1,18 @@
+# The source of the walk is the answer of a method with a `peek` return.
+# EXPECT_STDOUT_EXACT: "bob\n0 ann\n1 bob\n2\n"
+# EXPECT_NO_LEAKS: true
+
+struct Crew:
+    string[] names
+
+extend Crew all(peek self) peek string[]:
+    return self.names
+
+fn main() i32:
+    let Crew c = Crew(from(["ann".concat(""), "bob".concat("")]))
+    foreach(x in c.all().iter().filter(nom |string n| n.starts_with("b"))):
+        println(x)
+    foreach(x in c.all().iter().enumerate()):
+        println("{x.0} {x.1}")
+    println(c.names.len())
+    return 0

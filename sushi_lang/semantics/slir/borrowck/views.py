@@ -5,10 +5,12 @@ a loan of a view overlaps (`touches.py`), while a later read of the view can com
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from functools import partial
 from typing import Callable, Iterable, Mapping, Optional, TypeVar
 
 from sushi_lang.internals import errors as er
 from sushi_lang.internals.report import Span
+from sushi_lang.semantics.borrowed_return import answered_item, points_into
 from sushi_lang.semantics.method_effects import (ADDRESS_OF, EFFECT_FAMILIES, effect_of)
 from sushi_lang.semantics.param_modes import Convention
 from sushi_lang.semantics.shir.callee import BuiltinMethod
@@ -16,12 +18,14 @@ from sushi_lang.semantics.slir import places as p
 from sushi_lang.semantics.slir import statements as st
 from sushi_lang.semantics.typesys import BorrowMode
 from sushi_lang.semantics.slir import terminators as tm
+from sushi_lang.semantics.slir.borrowck.copies import Copies, TypeOf
 from sushi_lang.semantics.slir.borrowck.storage import restarts
 from sushi_lang.semantics.slir.borrowck.touches import (
     Touch, VarChanges, address_defs, places_of, through, touches)
 from sushi_lang.semantics.slir.function import SlirBlock, SlirFunction
 from sushi_lang.semantics.slir.ids import BlockId, LocalId
 from sushi_lang.semantics.slir.liveness import killed_by, live_after, uses
+from sushi_lang.semantics.slir.place_types import type_of_place
 from sushi_lang.semantics.slir.rows import nothing, row_of
 from sushi_lang.semantics.slir.terminators import successors
 
@@ -49,9 +53,11 @@ class Fault:
 
 
 def check_views(function: SlirFunction, *, var_changes: VarChanges,
-                owns: Optional[Callable[[p.Place], bool]] = None) -> list[Fault]:
+                owns: Optional[Callable[[p.Place], bool]] = None,
+                type_of: Optional[TypeOf] = None) -> list[Fault]:
     """Each fault of `function`, in the order of its blocks and statements. `owns` says
-    whether the value of a place owns storage; with none, each place owns."""
+    whether the value of a place owns storage; with none, each place owns. `type_of` gives the
+    type of a place; with none, `type_of_place` of the function."""
     defs = address_defs(function)
     every_address = places_of(defs.values())
     aliases = _changed_while_taken(function, every_address, var_changes)
@@ -60,7 +66,8 @@ def check_views(function: SlirFunction, *, var_changes: VarChanges,
         for at, stmt in enumerate(block.statements) if isinstance(stmt, st.BeginBorrow)}
     if not begins:
         return aliases
-    check = _ViewCheck.of(function, defs, every_address, begins, var_changes, owns)
+    check = _ViewCheck.of(function, defs, every_address, begins, var_changes, owns,
+                          type_of or partial(type_of_place, function))
     check.run()
     return sorted([*_one_fault_each(check.faults), *aliases,
                    *_stored_again(function, check.blocks, check.live, frozenset(check.seen))],
@@ -100,6 +107,7 @@ class _ViewCheck:
     live: Callable[[BlockId, int], frozenset[LocalId]]
     bound: Callable[[BlockId, int], frozenset[LocalId]]
     readers: _Readers
+    copies: Copies
     faults: list[Fault] = field(default_factory=list)
     seen: dict[LocalId, set[p.Place]] = field(default_factory=dict)
     reported: set[LocalId] = field(default_factory=set)
@@ -108,7 +116,7 @@ class _ViewCheck:
     def of(function: SlirFunction, defs: _Defs,
            every_address: dict[LocalId, tuple[p.Place, ...]],
            begins: dict[_At, st.BeginBorrow], var_changes: VarChanges,
-           owns: Optional[Callable[[p.Place], bool]]) -> _ViewCheck:
+           owns: Optional[Callable[[p.Place], bool]], type_of: TypeOf) -> _ViewCheck:
         address_locals = frozenset(local for local, _ in defs.values())
         bindings = frozenset(local for local in address_locals
                              if function.locals[local.index].name is not None)
@@ -119,7 +127,8 @@ class _ViewCheck:
             live=live_after(function, frozenset(begin.view for begin in begins.values()),
                             address_locals),
             bound=_bound(function, bindings, begins, every_address, var_changes),
-            readers=_Readers.in_function(begins, every_address))
+            readers=_Readers.in_function(begins, every_address),
+            copies=Copies.of(function, address_locals, owns, type_of))
 
     def run(self) -> None:
         at_top = _worlds_at_top(self.function, self.defs)
@@ -200,6 +209,18 @@ class _ViewCheck:
             return mine
         return _freed_or_moved(mine) if view in at.during else []
 
+    def replaces_an_array(self, view: LocalId, node: st.SlirStatement | tm.SlirTerminator
+                          ) -> Callable[[Touch], bool]:
+        """Whether a change writes a whole inline array that `view` can point into. The loan of
+        the answer of a `peek` call is the whole source, because the signature does not say which
+        part the answer points into, so the type of the written place says it (#1713). A reference that begins
+        writes nothing."""
+        if isinstance(node, st.BeginBorrow):
+            return lambda _: False
+        local = self.function.locals[view.index]
+        item = answered_item(local.ty, local.by_address)
+        return lambda change: points_into(item, type_of_place(self.function, change.place))
+
     def fault_of(self, view: LocalId, found: list[Touch], at: _Moment) -> Optional[Fault]:
         """The fault of `view` for the first change of `found` that reaches one of its loans,
         or None. The call that makes the change is a read of the view too, when its callee
@@ -207,8 +228,9 @@ class _ViewCheck:
         begins = [self.begins[each] for each in sorted(at.path.regions(view))]
         spine = all(begin.spine for begin in begins)
         if spine:
-            found = [] if _keeps_the_storage(at.node) else _freed_or_moved(found)
-        hit = _first_hit(found, begins, at.path, spine)
+            found = [] if _keeps_the_storage(at.node) else self.reaches_a_length(found, at)
+        hit = _first_hit(found, begins, at.path, self.replaces_an_array(view, at.node), spine,
+                         partial(self.makes_old, view))
         if hit is None or not _first_of_its_owner(self.seen, view, hit[0]):
             return None
         reads = _reads_after(self.blocks, at.block, at.index, view)
@@ -216,6 +238,24 @@ class _ViewCheck:
             reads = tuple(sorted([at.node.span, *(read for read in reads
                                                   if read != at.node.span)], key=_key))
         return Fault(CHANGED_WHILE_VIEWED, hit[0], view, hit[1].span, reads)
+
+    def reaches_a_length(self, found: list[Touch], at: _Moment) -> list[Touch]:
+        """The changes of `found` that can reach a `spine` region: a change that frees or moves,
+        and a write of a whole place by the statement itself. An address in a part of a local names
+        its place with no steps (`through`), so the place of a whole write has the type of what
+        the statement writes."""
+        written = st.written_place(at.node) if isinstance(at.node, (st.Assign, st.Call)) else None
+        whole = [] if written is None else [
+            place for place in (written, *through(written, at.path.addresses))
+            if self.copies.same_type(place, written)]
+        return [change for change in found
+                if change.frees or change.is_move or change.place in whole]
+
+    def makes_old(self, view: LocalId, change: Touch, reached: list[p.Place]) -> bool:
+        """Whether `view` reads a copy of `change.place` (`borrowck/copies.py`), so that it does
+        not see the write. `reached` are the places behind its loans."""
+        return any(self.copies.holds(read, change.place, same_storage)
+                   for read in self.copies.read_by(view, reached))
 
 
 def _freed_or_moved(changes: list[Touch]) -> list[Touch]:
@@ -605,8 +645,11 @@ class _Readers:
 
 
 def _first_hit(changes: list[Touch], regions: list[st.BeginBorrow], path: _Path,
-               spine: bool = False) -> Optional[tuple[Touch, st.BeginBorrow]]:
-    """The first change that reaches a loan of a region, with the region. The loans are the
+               replaces: Callable[[Touch], bool], spine: bool,
+               makes_old: Callable[[Touch, list[p.Place]], bool]
+               ) -> Optional[tuple[Touch, st.BeginBorrow]]:
+    """The first change that reaches a loan of a region, or a part under it that the view holds a
+    copy of (`makes_old`), with the region. The loans are the
     closure through each address local and each view local. A change of the place behind an
     address local comes before the change of the local, so one change has one owner."""
     def through_an_address(change: Touch) -> bool:
@@ -616,22 +659,27 @@ def _first_hit(changes: list[Touch], regions: list[st.BeginBorrow], path: _Path,
     for change in sorted(changes, key=through_an_address):
         for region in regions:
             loans = [found for loan in region.loans for found in path.reach(loan)]
-            if any(_reaches(change, loan, spine) for loan in loans):
+            if any(_reaches(change, loan, replaces, spine) for loan in loans) or (
+                    any(same_storage(change.place, loan) for loan in loans)
+                    and makes_old(change, loans)):
                 return change, region
     return None
 
 
-def _reaches(change: Touch, loan: p.Place, spine: bool = False) -> bool:
+def _reaches(change: Touch, loan: p.Place, replaces: Callable[[Touch], bool],
+             spine: bool = False) -> bool:
     """Whether `change` reaches the storage that `loan` names. A write that frees nothing
     and moves nothing, of a part under the loan (a plain element or field), keeps the
-    storage of the view: the view reads the new value. A `spine` region (the length that a
+    storage of the view: a view that is a descriptor reads the new value, and for a view that is
+    a copy `_ViewCheck.makes_old` has the answer. A write of a whole inline array that the
+    view can point into (`replaces`) reaches the view. A `spine` region (the length that a
     walk reads, `BeginBorrow.spine`) is reached by no change of a part under its loans."""
     if not same_storage(change.place, loan):
         return False
     under = _under(_blind(change.place), _blind(loan))
     if spine and under:
         return False
-    return change.frees or change.is_move or not under
+    return change.frees or change.is_move or not under or replaces(change)
 
 
 def _keeps_the_storage(node: st.SlirStatement | tm.SlirTerminator) -> bool:

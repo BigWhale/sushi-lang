@@ -1,0 +1,20 @@
+# A take of the sibling of the field that a bare binder reads: the location is the argument, and the help says move.
+# EXPECT_ERROR_CODES_EXACT: CE2412
+# EXPECT_STDERR_CONTAINS: ":17:29: error [CE2412]"
+# EXPECT_STDERR_CONTAINS: "help: move after the last use of 'x', or bind an independent value with `.clone()`"
+
+struct R:
+    string[] a
+    string[] b
+
+fn eat(nom string[] xs) i32:
+    return xs.len() as i32
+
+fn main() i32:
+    let R r = R(from(["ann".concat("")]), from(["cid".concat("")]))
+    match r.a.get(0):
+        Maybe.Some(x) ->
+            println(eat(nom r.b))
+            println(x)
+        Maybe.None -> ~
+    return 0

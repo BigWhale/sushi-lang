@@ -82,6 +82,13 @@ The rules of the layout:
   `GUARANTEED` (the default, a borrow by value), `IN_GUARANTEED` (`peek`, by address) and
   `INOUT` (`poke`, by address). The printer writes them as `@owned`, `@guaranteed`,
   `@in_guaranteed` and `@inout`.
+- A local `by address` (`SlirLocal.by_address`) holds the address of its value: `_0` of a
+  function that answers `peek T[N]`, the temporary for the answer of a call of one, the payload
+  of an `Own`, and the hidden local that keeps such a place for a view. Its slot is a pointer,
+  and it has SPARE storage for an answer with no place of its own. `_n = copy <place>` gives it
+  the address of the place, and `into the spare` a copy. A local that takes its address out of
+  the spare storage of another one copies the value into its own (`backend/slir/held.py`). Each
+  check reads it as a view local of its type.
 - An address local is a local that a `Ref` writes (`address_locals()`). Its storage is the
   place of another value, so it owns nothing.
 - The ids of a lifted function are its own.
@@ -213,7 +220,7 @@ not unwind, so a call needs no unwind edge and `Call` is a statement.
 | `Call` | `dest`, `callee`, `args`, `span`, `origin`, `vars_changed`, `destroys_receiver` | Call. `args` is a tuple of `(Operand, Convention)`. The result goes into `dest`. `vars_changed` holds the place of each unit `var` whose storage the callee can change, with whether the change frees there (a `Binary` of a user operator has the same field). `destroys_receiver` is true for a `destroy` method of the program on a whole local; only the printer reads it, and the destroy summary says what the body destroys. |
 | `Drop` | `place`, `span`, `origin` | An unconditional drop (RAII). |
 | `DropIfSet` | `place`, `flag`, `span`, `origin` | The drop of a conditionally moved local. `flag` is a `bool` local. |
-| `BeginBorrow` | `id`, `loans`, `mode`, `view`, `span`, `spine` | The begin of the borrow region of the local `view` over the places `loans`. No statement ends it: it is open while a later read of `view` can come. A `spine` region reads the length of its loans only (the length local of a walk). |
+| `BeginBorrow` | `id`, `loans`, `mode`, `view`, `span`, `spine` | The begin of the borrow region of the local `view` over the places `loans`. No statement ends it: it is open while a later read of `view` can come. A `spine` region reads the length of its loans only (the length local of a walk, or the counter of a walk of a fixed array). |
 | `StorageLive` | `local`, `span` | The storage of the local begins. |
 | `StorageDead` | `local`, `span` | The storage of the local ends. |
 
@@ -444,7 +451,8 @@ What the cross-check does not see, on purpose:
 - **A method of a type parameter** has no declaration. In a check-only function its answer reads
   each argument when a view local takes it, else it is a new value.
 - **A lost `spine` region.** The region of a length names the container that the `Len` reads,
-  and the region of a cursor names the map that each step reads. A length or a cursor with no
+  and the region of a cursor names the map that each step reads. The region of the counter of
+  a walk of a fixed array is not compared with the array. A length, a counter or a cursor with no
   region is not found.
 
 ### Stated gaps
@@ -466,8 +474,8 @@ The rule "a loan of each view" has two gaps:
 
 - A call of a function that has an iterator as its answer, and no region, is not judged. SLIR
   does not say whether the iterator owns its storage.
-- The length local and the cursor of a direct walk are plain integers, so a lost `spine`
-  region is not found.
+- The length local, the counter of a walk of a fixed array and the cursor of a direct walk are
+  plain integers, so a lost `spine` region is not found.
 
 ### Where to add a rule
 

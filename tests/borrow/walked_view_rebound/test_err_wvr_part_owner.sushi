@@ -1,0 +1,32 @@
+# The part of a walked item is a view of the owner of the walked view: a change of the owner
+# is an error, also after a rebind of the view local (#1716, #1718).
+# EXPECT_ERROR_CODES_EXACT: CE2412, CE2412, CE2412, CE2412
+# EXPECT_STDERR_CONTAINS: test_err_wvr_part_owner.sushi:12:9
+# EXPECT_STDERR_CONTAINS: test_err_wvr_part_owner.sushi:18:9
+# EXPECT_STDERR_CONTAINS: test_err_wvr_part_owner.sushi:24:9
+# EXPECT_STDERR_CONTAINS: test_err_wvr_part_owner.sushi:29:9
+fn main() i32:
+    let string[] a = from(["a{1}", "a{2}"])
+    let string[] v = a[0..]
+    foreach((i, x) in v.iter().enumerate()):
+        a.push("b")
+        println("{i} {x}")
+    let (i32, string)[] b = from([(1, "a{1}"), (2, "a{2}")])
+    let (i32, string)[] w = b[0..]
+    foreach((n, s) in w.iter()):
+        w := w[1..]
+        b := from([(3, "b{1}")])
+        println("{n} {s}")
+    let (i32, string)[] c = from([(1, "a{1}"), (2, "a{2}")])
+    let (i32, string)[] u = c[0..]
+    foreach((n, s) in u.iter()):
+        u := u[1..]
+        c.push((3, "b{1}"))
+        println("{n} {s}")
+    let (i32, string)[] d = from([(1, "a{1}"), (2, "a{2}")])
+    let (i32, string)[] t = d[0..]
+    foreach((n, s) in t.iter()):
+        d[0] := (3, "b{1}")
+        println("{n} {s}")
+        break
+    return 0

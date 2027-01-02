@@ -12,7 +12,7 @@ from sushi_lang.semantics.slir import rvalues as r
 from sushi_lang.semantics.slir import statements as st
 from sushi_lang.semantics.slir import terminators as tm
 from sushi_lang.semantics.slir.borrowck.storage import ended_reads
-from sushi_lang.semantics.slir.function import SlirFunction, address_locals
+from sushi_lang.semantics.slir.function import SlirFunction, address_locals, held_by_address
 from sushi_lang.semantics.slir.ids import BlockId, LocalId
 from sushi_lang.semantics.slir.liveness import uses
 from sushi_lang.semantics.slir.printer import show
@@ -34,6 +34,7 @@ def check_regions(check: Check, function: SlirFunction) -> None:
     views = {local.id for local in function.locals if local.view}
     if views:
         _view_locals(check, function, views)
+    _locals_by_address(function, fail)
     for node, view, storage in ended_reads(function):
         fail(IN_STORAGE, f"reads _{view.index}, an address in the storage of _{storage.index}, "
                          f"after the end of that storage", _span(node))
@@ -42,6 +43,21 @@ def check_regions(check: Check, function: SlirFunction) -> None:
         _address_locals(function, addresses, fail)
         _written_before_use(function, addresses, fail)
         _one_ref_on_each_path(function, addresses, fail)
+
+
+def _locals_by_address(function: SlirFunction, fail: Fail) -> None:
+    """A local that holds the address of its value takes it from a place, or from a call that
+    answers an address."""
+    for block in function.blocks:
+        for stmt in block.statements:
+            place = st.written_place(stmt)
+            if not held_by_address(function, place):
+                continue
+            if (not isinstance(stmt.rvalue, r.Use) if isinstance(stmt, st.Assign) else not (
+                    isinstance(stmt, st.Call) and isinstance(stmt.callee, st.Direct)
+                    and stmt.callee.answers_address)):
+                fail(ADDRESS_LOCAL, f"{show(place)} holds an address, and its value has no place",
+                     _span(stmt))
 
 
 def _written_before_use(function: SlirFunction, addresses: frozenset[LocalId],

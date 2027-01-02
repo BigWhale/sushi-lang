@@ -1,0 +1,13 @@
+# A write of the whole fixed array that a `foreach` walks reaches the next round (#1710).
+# EXPECT_STDERR_CONTAINS: "cannot mutate 'h' while 'h.o.iter()' borrows from it"
+# EXPECT_ERROR_CODES_EXACT: CE2412
+# EXPECT_STDERR_CONTAINS: "test_err_wfa_field.sushi:11:9: error [CE2412]"
+struct Holder:
+    i32[4] o
+
+fn main() i32:
+    let Holder h = Holder([1, 2, 3, 4])
+    foreach(x in h.o.iter()):
+        h.o := [7, 7, 7, 7]
+        println(x)
+    return 0

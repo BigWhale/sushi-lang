@@ -35,6 +35,7 @@ from sushi_lang.semantics.places import Step, walk_place
 from sushi_lang.semantics.shir import exprs as e
 from sushi_lang.semantics.shir import stmts as s
 from sushi_lang.semantics.shir.callee import Builtin, Method
+from sushi_lang.semantics.shir.ids import LocalId as ShirLocalId
 from sushi_lang.semantics.shir.loop_kind import (
     HASHMAP_VIEWS, Cursor, HashMapCursor, IteratorValue, Keys, Protocol)
 from sushi_lang.semantics.slir import lower_aggregate as agg
@@ -46,7 +47,7 @@ from sushi_lang.semantics.slir import places as p
 from sushi_lang.semantics.slir import rvalues as r
 from sushi_lang.semantics.slir import statements as st
 from sushi_lang.semantics.slir.function import Walk
-from sushi_lang.semantics.slir.lower_values import ViewValue
+from sushi_lang.semantics.slir.lower_values import Value, ViewValue
 from sushi_lang.semantics.slir.place_types import is_inline, type_of_place
 from sushi_lang.semantics.typesys import (
     ArrayType, BuiltinType, EnumType, FunctionType, IteratorType, PointerType, Type, deref_type,
@@ -116,38 +117,75 @@ def _container(low: Lowering, producer: Builtin, span: Span
     return p.Local(copy), owners, copy
 
 
-def _copy_of_a_view(low: Lowering, producer: Builtin, place: p.Place, span: Span) -> LocalId:
-    """A hidden view local of the statement with a copy of the container `place`, which is in a
-    view local."""
+def _copy_of_a_view(low: Lowering, producer: Builtin, place: p.Place, span: Span,
+                    held: bool = False) -> LocalId:
+    """A hidden view local of the statement, or with `held` of the block, with a copy of the
+    container `place`, which is in a view local."""
     view = ViewValue(r.Use(p.Copy(place)), tuple(views.owners_of(low, place)))
-    return low.temporary(view, cast(Type, deref_type(low.type_of(producer.recv))), span)
+    return low.temporary(view, cast(Type, deref_type(low.type_of(producer.recv))), span, held)
 
 
 def _lent_container(low: Lowering, producer: Builtin, span: Span) -> p.Place:
-    """The place that a lent iterator walks. In the iterable of a `foreach`, a fixed array in a
-    view local is a copy of the view, as the container of a direct walk is: the iterator holds
-    the address of a fixed array, so a rebind of the view in the body must not reach it. The
-    state of any other container is its own copy of the view."""
+    """The place that a lent iterator walks. In the iterable of a `foreach` and in the value of
+    a `let`, a fixed array in a view local is a copy of the view, as the container of a direct
+    walk is: the iterator holds the address of a fixed array, so a rebind of the view must not
+    reach it. The copy lives as long as the iterator (`iterator_life`). The state of any other
+    container is its own copy of the view."""
     place = views.reference_place(low, producer.recv)
     root = p.root_of(place)
-    if (low.iterable and isinstance(root, p.Local) and low.locals[root.id.index].view
-            and not low.placement.is_temporary(root.id) and is_inline(low, place)
+    if (low.iterator_life is not None and isinstance(root, p.Local)
+            and low.locals[root.id.index].view and not low.placement.is_temporary(root.id) and is_inline(low, place)
             and isinstance(type_of_place(low, place), ArrayType)):
-        return p.Local(_copy_of_a_view(low, producer, place, span))
+        return p.Local(_copy_of_a_view(low, producer, place, span,
+                                       held=low.iterator_life == "block"))
     return place
+
+
+def let_value(low: Lowering, expr: e.ShirExpr,
+              local: ShirLocalId) -> tuple[Value, list[p.Place]]:
+    """The value of a `let` that owns its value, and the owners of the region of the local,
+    from the write of the value on: the call that answers the value may change an owner (a
+    `poke self` method). Only a `let` that holds a lent iterator has owners: the ones that the
+    iterator walks (`Lowering.lent_owners`), and the owners of its loan rows. A view local of
+    a row is no owner by itself, because the iterator has a copy of the view: `lent_owners`
+    names the local when the iterator holds its address."""
+    if low.answers.ownership.loans_of_view(local) is None:
+        return low.value(expr), []
+    outer, low.iterator_life = low.iterator_life, "block"
+    try:
+        value = low.value(expr)
+    finally:
+        low.iterator_life = outer
+    named = (place for place in views.loan_places(low, local, expr.loc)
+             if not views.is_view_local(low, place))
+    return value, list(dict.fromkeys((*low.lent_owners(value), *named)))
 
 
 def _cursor(low: Lowering, stmt: s.Loop, source: s.Items) -> None:
     """`Len` into a local, then the shape of a counted loop. The local of the length is
     in a region over the container (or the owners of a view): each round reads it, and a
-    change that moves the storage of the container makes it stale."""
+    change that moves the storage of the container makes it stale. The length of a fixed array
+    is a constant, so there the counter is in that region."""
     producer = _producer(low, source.iterable)
     base, owners, copy = _container(low, producer, stmt.loc)
     count = arrays.length_of(low, base, low.type_of(producer.recv), stmt.loc)
+    counter = None
     if isinstance(count, p.Copy) and isinstance(count.place, p.Local):
-        low.emit(low.placement.begin_region(count.place.id, owners, stmt.loc, spine=True))
-    _record_walk(low, stmt, source, count.place if isinstance(count, p.Copy) else None, copy)
-    ctl.counted_walk(low, stmt, count, lambda at: _binds(source, p.Index(base, at)))
+        read = count.place.id
+    else:
+        read = counter = ctl.counter_of(low, stmt.loc)
+        owners = _can_change(low, owners)
+    low.emit(low.placement.begin_region(read, owners, stmt.loc, spine=True))
+    _record_walk(low, stmt, source, p.Local(read), copy)
+    ctl.counted_walk(low, stmt, count, lambda at: _binds(source, p.Index(base, at)),
+                     counter=counter)
+
+
+def _can_change(low: Lowering, owners: list[p.Place]) -> list[p.Place]:
+    """The places of `owners` that a body can change: a constant never changes, and no source
+    name reaches a temporary."""
+    return [owner for owner in owners if not isinstance(root := p.root_of(owner), p.Static)
+            and not (isinstance(root, p.Local) and low.placement.is_temporary(root.id))]
 
 
 def _binds(source: s.Items, element: p.Place) -> tuple[ctl.Binds, ...]:
@@ -413,9 +451,9 @@ def _walked_iterator(low: Lowering, stmt: s.Loop, iterable: e.ShirExpr) -> p.Pla
     of the loop statement, which takes the value."""
     if low.answers.ownership.in_place_of(stmt.shir_id):
         return agg.place_of(low, cast(e.LocalRef, iterable))
-    outer, low.iterable = low.iterable, True
+    outer, low.iterator_life = low.iterator_life, "loop"
     try:
         value = low.operand(iterable)
     finally:
-        low.iterable = outer
+        low.iterator_life = outer
     return p.Local(low.temporary(r.Use(value), low.type_of(iterable), stmt.loc))

@@ -385,7 +385,9 @@ writable alternative.
 makes a LENT iterator: its state is a stack slot of the function (an `entry_alloca`, no
 `malloc`), because a lent iterator stays in its function, and its `drop_fn` is
 null. A lent iterator that leaves through a `peek` return or goes to a lent parameter of a
-user function moves its state to the heap (below). A producer over a TEMPORARY (`from([1, 2]).iter()`, `make_map().keys()`) makes an
+user function moves its state to the heap (below). The answer of a call with a `peek` return that
+owns (`rest(peek a).iter()`) is a view of its sources, so its iterator is lent too, and borrows the
+owners of the sources. A producer over a TEMPORARY (`from([1, 2]).iter()`, `make_map().keys()`) makes an
 OWNED iterator: the iterator takes the temporary, and its state holds the cursor and the
 container on the heap. A range and `Iterator.new` are owned too. The `drop_fn` of an owned
 state destroys the container or the value it holds, and then frees the state. A `drop_fn`
@@ -437,6 +439,11 @@ return over it, or of a lent iterator with it as an input (`map`, `chain`, `zip`
 storage of its owner on each round, and a change of the owner that reaches the next round is
 **[CE2412](../error-catalog.md#ce2412)**. The compiler rule is in `ir.md` 7.9.
 
+**A fixed array.** The length of a `T[N]` does not change, but a round reads the elements where they
+are. A write of the whole array (`h.o := [7, 7]` in the body of a walk of `h.o.iter()`), a move and
+a `destroy` of its owner are [CE2412](../error-catalog.md#ce2412), for plain and for owning elements
+(#1710). A write of one element is legal, and a later round reads the new value, as for a `T[]`.
+
 **The walk reads its view one time** (#1689). A `foreach` over `v.iter()`, or over `m.keys()`,
 `m.values()` or `m.entries()`, where `v` or `m` is a view, copies the view (not the elements
 that it views) at the loop entry, and each round reads that copy. So a rebind of the view in
@@ -454,8 +461,42 @@ fn main() i32:
 
 A walk through an adapter (`v.iter().filter(f)`, `v.iter().enumerate()`) has the same rule
 (#1712). The state of a lent iterator holds a copy of the descriptor of a `T[]`, but the address
-of a fixed array `T[N]`, so for that one the loop copies the view first. An iterator that a `let`
-holds reads the view itself: a rebind of `v` before its last read is
+of a fixed array `T[N]`, so for that one the loop copies the view first. A part of an item that
+a pattern binds (`foreach((i, x) in v.iter().enumerate())`) is in the storage of the owner, as
+the item is (#1716, #1718).
+
+An iterator that a `let` holds has the same rule (#1708): it holds its own copy of the view from
+its `let` on, and for a fixed array the block of the `let` keeps the copy. So a rebind of `v`
+is legal while `it` is live, and the iterator walks the first view:
+
+```sushi
+use <collections/iter>
+
+fn main() i32:
+    let i32[] a = from([1, 2, 3])
+    let i32[] v = a[0..]
+    let Iterator@(i32) it = v.iter()
+    foreach(x in it):
+        v := v[1..]
+        println(x)                     # 1 2 3
+    return 0
+```
+
+A `peek` item points into the storage of the owner and not into the view, so it is legal to read
+it after a rebind of the view:
+
+```sushi
+fn main() i32:
+    let i32[] a = from([1, 2, 3])
+    let i32[] v = a[0..]
+    foreach(peek i32 x in v.iter()):
+        v := v[1..]
+        println(x)                     # 1 2 3
+    return 0
+```
+
+An iterator that a call answers from a view at a `peek T[N]` parameter holds the address of the
+view local: there a rebind of the view before the last read of the iterator is
 [CE2412](../error-catalog.md#ce2412).
 
 The loan of the walk is on the owners of the view: a change, a move or a `destroy` of `a` in

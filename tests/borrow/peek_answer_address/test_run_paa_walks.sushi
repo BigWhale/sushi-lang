@@ -1,0 +1,22 @@
+# A walk of a `peek` answer over a fixed array reads the real storage, and a value that is read out
+# of an answer is a copy (#1711).
+# EXPECT_STDOUT_EXACT: "1\n2\n9\n4\n9\n"
+use <collections/iter>
+
+struct G:
+    i32[4] c
+    string s
+
+fn cells(peek G g) peek i32[4]:
+    return g.c
+
+fn main() i32:
+    let G g = G([1, 2, 3, 4], "s")
+    foreach(x in cells(peek g).iter()):
+        if (x == 1):
+            g.c[2] := 9
+        println(x)
+    let i32[4] c = cells(peek g)
+    g.c[2] := 3
+    println(c[2])
+    return 0

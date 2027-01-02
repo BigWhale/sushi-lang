@@ -1,0 +1,167 @@
+"""The plain inline parts that a view holds a copy of. A view local of a struct, an enum or a
+fixed array is a shallow copy of its place, so a later write of a plain part of the place is not
+seen through it. A view that is a descriptor (a slice, a `T[]`, a string) reads the storage of its
+owner. The rules are in docs/design/ir.md 8.6."""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Callable, Iterable, Iterator, Optional
+
+from sushi_lang.semantics.slir import places as p
+from sushi_lang.semantics.slir import rvalues as r
+from sushi_lang.semantics.slir import statements as st
+from sushi_lang.semantics.slir.function import SlirFunction
+from sushi_lang.semantics.slir.ids import LocalId
+from sushi_lang.semantics.typesys import (
+    ArrayType, DynamicArrayType, EnumType, IteratorType, StructType, Type, deref_type)
+
+TypeOf = Callable[[p.Place], Optional[Type]]
+
+
+@dataclass(frozen=True, slots=True)
+class Copies:
+    """The views of one function that hold a copy (`holders`). `read_from` holds the places that
+    each write of a view local, of an address local or of an iterator reads, and None for a value
+    that is no read of a place (an answer of a call)."""
+    holders: frozenset[LocalId]
+    addresses: frozenset[LocalId]
+    read_from: dict[LocalId, tuple[Optional[p.Place], ...]]
+    type_of: TypeOf
+
+    @staticmethod
+    def of(function: SlirFunction, addresses: frozenset[LocalId],
+           owns: Optional[Callable[[p.Place], bool]], type_of: TypeOf) -> Copies:
+        """A view of a plain fixed array is the answer of a `peek` call, and no holder."""
+        views = frozenset(local.id for local in function.locals
+                          if local.view and local.id not in addresses)
+        holders = frozenset(
+            view for view in views
+            if isinstance(_held(type_of(p.Local(view))), (StructType, EnumType, ArrayType))
+            and (owns is None or owns(p.Local(view))))
+        read_from: dict[LocalId, tuple[Optional[p.Place], ...]] = {
+            local: () for local in (*views, *addresses, *(
+                each.id for each in function.locals if isinstance(each.ty, IteratorType)))}
+        for block in function.blocks:
+            for stmt in block.statements:
+                written = (stmt.place if isinstance(stmt, st.Assign)
+                           else stmt.dest if isinstance(stmt, st.Call) else None)
+                if (isinstance(stmt, (st.Assign, st.Call)) and isinstance(written, p.Local)
+                        and written.id in read_from):
+                    read_from[written.id] = (*read_from[written.id], *_sources(stmt))
+        return Copies(holders, addresses, read_from, type_of)
+
+    def read_by(self, view: LocalId, reached: Iterable[p.Place]) -> list[p.Place]:
+        """The places in a holder that `view` reads: itself, and each fixed array in a holder
+        that it points into (a slice) or copies (the walk of an array of a view). `reached` are
+        the places behind its loans: they answer for a value that is no read of a place."""
+        found: list[p.Place] = []
+        seen: set[LocalId] = set()
+        work = [view]
+        while work:
+            local = work.pop()
+            if local in seen:
+                continue
+            seen.add(local)
+            if local in self.holders:
+                found.append(p.Local(local))
+            for source in self.read_from.get(local, ()):
+                root = None if source is None else p.root_of(source)
+                if source is None:
+                    found += [place for place in reached if self._may_point_into(view, place)]
+                elif not isinstance(root, p.Local) or root.id not in self.read_from:
+                    continue
+                elif root.id not in self.holders:
+                    work.append(root.id)
+                elif (isinstance(_held(self.type_of(source)), ArrayType)
+                        and self._is_inline(source, root)):
+                    found.append(source)
+        return list(dict.fromkeys(found))
+
+    def same_type(self, one: p.Place, other: p.Place) -> bool:
+        return _held(self.type_of(one)) == _held(self.type_of(other))
+
+    def _may_point_into(self, view: LocalId, place: p.Place) -> bool:
+        """Whether the value of `view` can hold an address in a fixed array of `place`, a place in
+        a holder. A string holds an address in the heap."""
+        root = p.root_of(place)
+        if not (isinstance(root, p.Local) and root.id in self.holders
+                and self._is_inline(place, root)):
+            return False
+        ty = self.type_of(p.Local(view))
+        arrays = [each for each in _inline_types(self.type_of(place))
+                  if isinstance(each, ArrayType)]
+        if isinstance(ty, DynamicArrayType):
+            return any(each.base_type == ty.base_type for each in arrays)
+        return view in self.addresses or isinstance(ty, IteratorType) and bool(arrays)
+
+    def holds(self, read: p.Place, changed: p.Place,
+              same_storage: Callable[[p.Place, p.Place], bool]) -> bool:
+        """Whether `read`, a place in a holder, is a copy that a write of `changed` makes old."""
+        root = p.root_of(read)
+        return any(self._is_inline(changed, whole)
+                   and same_storage(p.rebased(read, root, whole), changed)
+                   for whole in self._copied_from(root, changed, same_storage))
+
+    def _copied_from(self, holder: p.Place, changed: p.Place,
+                     same_storage: Callable[[p.Place, p.Place], bool]) -> Iterator[p.Place]:
+        """Each place around `changed` that the value of `holder` can be a copy of: the places
+        that it was read from, or, when one of them is not known, each place with a type that the
+        value holds inline."""
+        assert isinstance(holder, p.Local)
+        sources = self.read_from[holder.id]
+        bases = p.with_bases(changed)[1:]
+        if sources and all(place is not None and self._is_an_owner(p.root_of(place)) for place in sources):
+            yield from (base for base in bases if any(
+                place is not None and len(p.with_bases(base)) == len(p.with_bases(place))
+                and same_storage(base, place) for place in sources))
+            return
+        held = list(_inline_types(self.type_of(holder)))
+        for base in bases:
+            ty = _held(self.type_of(base))
+            if ty in held or ty is None and not isinstance(base, p.Downcast):
+                yield base
+
+    def _is_an_owner(self, root: p.Place) -> bool:
+        return not isinstance(root, p.Local) or root.id not in self.read_from
+
+    def _is_inline(self, place: p.Place, whole: p.Place) -> bool:
+        """Whether `place` is in the storage of `whole` itself, and behind no descriptor."""
+        steps = p.with_bases(place)[:-len(p.with_bases(whole))]
+        return all(
+            isinstance(_held(self.type_of(step.base)), (ArrayType, type(None)))
+            if isinstance(step, p.Index)
+            else isinstance(step, (p.Field, p.Downcast)) and not isinstance(step, p.Capture)
+            for step in steps)
+
+
+def _sources(stmt: st.Assign | st.Call) -> tuple[Optional[p.Place], ...]:
+    """The places that the value of `stmt` reads. A lent iterator reads each of its parts."""
+    value = stmt.rvalue if isinstance(stmt, st.Assign) else None
+    if isinstance(value, (r.Ref, r.Slice)):
+        return (value.place,)
+    operands = ((value.operand,) if isinstance(value, r.Use)
+                else value.parts if isinstance(value, r.Aggregate)
+                and isinstance(value.kind, r.AggIterator) else ())
+    return tuple(each.place for each in operands
+                 if isinstance(each, (p.Copy, p.Move))) or (None,)
+
+
+def _held(ty: Optional[Type]) -> Optional[Type]:
+    return None if ty is None else deref_type(ty)
+
+
+def _inline_types(ty: Optional[Type]) -> Iterator[Type]:
+    """The struct, enum and fixed array types that a value of `ty` holds inline, with `ty`."""
+    held = _held(ty)
+    parts: Iterable[Optional[Type]] = ()
+    if isinstance(held, StructType):
+        parts = [part for _, part in held.fields]
+    elif isinstance(held, EnumType):
+        parts = [part for variant in held.variants for part in variant.associated_types]
+    elif isinstance(held, ArrayType):
+        parts = (held.base_type,)
+    else:
+        return
+    yield held
+    for part in parts:
+        yield from _inline_types(part)

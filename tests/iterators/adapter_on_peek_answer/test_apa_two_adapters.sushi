@@ -1,0 +1,13 @@
+# A chain of two adapters on the iterator of the answer of a `peek` return.
+# EXPECT_STDOUT_EXACT: "0 20\n1 40\n70\n"
+# EXPECT_NO_LEAKS: true
+
+fn rest(peek i32[] r) peek i32[]:
+    return r[1..]
+
+fn main() i32:
+    let i32[] a = from([10, 20, 30, 40])
+    foreach(x in rest(peek a).iter().filter(nom |i32 n| n != 30).enumerate()):
+        println("{x.0} {x.1}")
+    println(rest(peek a).iter().skip(1).fold(nom 0, nom |i32 s, i32 n| s + n))
+    return 0

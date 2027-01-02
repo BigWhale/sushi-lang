@@ -1,0 +1,15 @@
+# The items are `string`s that the argument keeps: the walk reads them where they are.
+# EXPECT_STDOUT_EXACT: "bob\ncid\n0 bob\n1 cid\nann\n"
+# EXPECT_NO_LEAKS: true
+
+fn rest(peek string[] r) peek string[]:
+    return r[1..]
+
+fn main() i32:
+    let string[] a = from(["ann".concat(""), "bob".concat(""), "cid".concat("")])
+    foreach(x in rest(peek a).iter().filter(nom |string n| n.len() > 0)):
+        println(x)
+    foreach(x in rest(peek a).iter().enumerate()):
+        println("{x.0} {x.1}")
+    println(a[0])
+    return 0

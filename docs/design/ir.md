@@ -2760,6 +2760,16 @@ by a `Copy` of a place, by the aggregate of the `Ok` or the `Err` of a `peek T |
 call whose answer is a view. A `peek` return of a plain type gives an ordinary `_0`: the
 answer is a plain copy.
 
+**A local by address.** The answer of a `peek T[N]` function is the address of the array
+(#1711). The LLVM function answers a pointer, and its last parameter is a slot of the caller: an
+array in the frame of the function is copied there, and the answer is the address of the slot.
+`_0` of such a function, and the view local that holds the answer for a view of it, have the
+type `T[N]` and the mark `by address` (`SlirLocal.by_address`): a read of the local reads the
+storage of the source. Any other read of the answer copies it. A `Result` holds its payload
+inline, so the answer of a `peek T[N] | E` stays a copy. The payload of an `Own` in a place is
+held in the same way. The row `answers_from_the_frame` of `borrow` says which `return` gives an
+array in the frame.
+
 **An address local.** A reference binding points INTO a place: `let poke T x = <place>`,
 `let peek T x = <place>`, a `peek` or `poke` binder of a pattern, and `Own(poke x)`. Its
 local is an ADDRESS local. Its one write on each path is `Ref(place, mode)` (8.7), before
@@ -3370,12 +3380,17 @@ The place of a `Drop` is a local, or an element of an owning type (8.4). The pla
 a question about a region, and a lent iterator freezes the owners of its place until its
 last use (`iteration.md`, ruling 10). The pass that knows what a view reads writes it down
 (the `Loan` rows of `OwnershipResults`, 7.9), as it writes `Copy` / `Move`, and the lowering
-writes the rows into the `BeginBorrow`. `view` is a view local, an address local (8.2) or a
+writes the rows into the `BeginBorrow`. A row also names the view local that a walk started
+from, and the walk reads a copy of it (`iteration.md`, #1708, #1716). So the region of a `let`
+that holds a lent iterator, and of a part of a walked item, names that local only when the value
+holds its address. `view` is a view local, an address local (8.2) or a
 local that holds a lent iterator. No statement ends a region: the region is open while a
 later read of `view` can come. A `spine` region (printed `peek spine`) reads the length of
 its loans only: the length local of a direct walk. A change of a part under its loans, which
 moves no storage, does not reach it, and neither does a built-in that writes its receiver in
-place (#956).
+place (#956). The length of a fixed array is a constant, so the walk of one has its `spine` region
+on the counter: a write of the whole array, a move and a drop of its owner reach it, and a write
+of one element does not (#1710). A constant and a temporary have no such region.
 
 **The loans.** A loan is a FIELD PLACE: the owner, and each step of the loan row that names
 a field of a struct or a slot of an enum variant (`lower_views.loan_places`). A step that
@@ -3419,7 +3434,13 @@ line 3 of the borrow rule:
   `(poke w, v, 1) | (v, poke w, 2)` a write through `w` reaches no loan of `v`. One overlap rule
   (`places.overlaps`, with each index read as any slot, because two indexes can name one
   slot) compares the places, so a change of a sibling field reaches no view (ruling R5). A
-  write of a plain part under a loan frees and moves nothing, so the view stays. A
+  write of a plain part under a loan frees and moves nothing, so a view that is a descriptor
+  stays, and it reads the new value. A view local of a struct, an enum or a fixed array that owns is
+  a shallow copy of its place, so a write of a plain part that is inline in that place reaches it
+  (#1714). `copies.py` says which views hold such a copy, and which views read one (a slice
+  of an inline array of the view, a walk of it). It reads the place that the view was written
+  from; for the answer of a call, which names no place, it takes each part of the loan with a type
+  that the view holds inline. A
   statement that writes the whole view, and a write through the address local of the region
   itself, are no change of that view. A view has ONE fault, at the first change that reaches it
   in the order of the blocks: a later change of the same view gives no second fault, but a move

@@ -1,0 +1,14 @@
+# A true consume of the answer of a `peek` return is refused: the argument keeps the value.
+# EXPECT_ERROR_CODES_EXACT: CE2411
+# EXPECT_STDERR_CONTAINS: ":13:21: error [CE2411]"
+
+fn rest(peek i32[] r) peek i32[]:
+    return r[1..]
+
+fn eat(nom i32[] xs) i32:
+    return xs.len() as i32
+
+fn main() i32:
+    let i32[] a = from([1, 2, 3])
+    println(eat(nom rest(peek a)))
+    return 0

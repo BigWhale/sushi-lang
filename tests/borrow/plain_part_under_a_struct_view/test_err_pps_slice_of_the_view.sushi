@@ -1,0 +1,55 @@
+# A slice of an inline array of a view reads the copy in the view (#1714), so a write of an
+# element of the array of the place is an error, and so is one under a walk of that array,
+# also through an adapter, a `let` of its iterator and the answer of a `peek` call.
+# EXPECT_ERROR_CODES_EXACT: CE2412, CE2412, CE2412, CE2412, CE2412
+# EXPECT_STDERR_CONTAINS: "test_err_pps_slice_of_the_view.sushi:32:5: error [CE2412]"
+# EXPECT_STDERR_CONTAINS: "test_err_pps_slice_of_the_view.sushi:37:9: error [CE2412]"
+# EXPECT_STDERR_CONTAINS: "test_err_pps_slice_of_the_view.sushi:42:9: error [CE2412]"
+# EXPECT_STDERR_CONTAINS: "test_err_pps_slice_of_the_view.sushi:47:5: error [CE2412]"
+# EXPECT_STDERR_CONTAINS: "test_err_pps_slice_of_the_view.sushi:53:5: error [CE2412]"
+use <collections/iter>
+
+struct Inner:
+    i32[4] o
+    i32 n
+    i32[] d
+    string name
+
+struct Outer:
+    Inner inner
+    i32 other
+
+fn make() Outer:
+    return Outer(Inner([1, 2, 3, 4], 5, from([1, 2]), "h{1}"), 6)
+
+fn head(peek Inner i) peek i32[]:
+    return i.o[0..2]
+
+fn main() i32:
+    let Outer a = make()
+    let Inner v = a.inner
+    let i32[] s = v.o[0..]
+    a.inner.o[2] := 99
+    println(s[2])
+    let Outer b = make()
+    let Inner w = b.inner
+    foreach(x in w.o.iter()):
+        b.inner.o[3] := 99
+        println(x)
+    let Outer c = make()
+    let Inner y = c.inner
+    foreach(x in y.o.iter().filter(nom |i32 i| i > 0)):
+        c.inner.o[3] := 99
+        println(x)
+    let Outer d = make()
+    let Inner z = d.inner
+    let Iterator@(i32) it = z.o.iter()
+    d.inner.o[3] := 99
+    foreach(x in it):
+        println(x)
+    let Outer e = make()
+    let Inner q = e.inner
+    let i32[] h = head(peek q)
+    e.inner.o[0] := 99
+    println(h[0])
+    return 0

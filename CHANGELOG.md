@@ -155,6 +155,36 @@ All notable changes to Sushi Lang will be documented in this file.
 
 ### Fixed
 
+- **An adapter on the iterator of the answer of a `peek` return compiles (#1715).** With
+  `fn rest(peek i32[] r) peek i32[]`, the walk `rest(peek a).iter().filter(f)` was CE2411. The
+  iterator reads the array of `a` where it is, as `v.iter()` does after a `let` of the answer, so
+  a `let` can hold it and a `nom Iterator@(T)` parameter can take it. A change of `a` while the
+  iterator lives is CE2412.
+- **CE2412 for a take of a field points at the field, and its help says "move" (#1700).** With
+  `let x = r.a[0]`, `eat(nom r.b)` ends `x`, because the take spends the whole `r`. The error
+  was at the whole call, and the help said "assign".
+- **A `peek` or `poke` binder of `r.a.get(0)` borrows `r.a`, and not the whole `r` (#1700).** A
+  write of `r.b` in the arm was CE2412. It is legal, as with a bare binder.
+- **A write of a plain part under a view of a struct is CE2412 (#1714).** `let Inner v = a.inner`
+  holds its own copy of the plain inline parts of `a.inner`, so `a.inner.n := 99` and
+  `a.inner.cells[1] := 98` compiled and `v` showed the old values. The write is refused while `v` is
+  read later, and so is a write of the whole inline array. The same is true for the item of a
+  `foreach`, a binder of a `match`, the answer of a `peek` call and a slice of an inline array of
+  such a view. A write after the last read of the view stays legal, and so does a write of a plain
+  element under a slice or a dynamic array, which reads the new value.
+- **A write of the whole fixed array in the body of its `foreach` is CE2412 (#1710).** With
+  `i32[4] o`, `h.o := [7, 7, 7, 7]` in the body of `foreach(x in h.o.iter())` compiled, and the later
+  rounds read the new array. With `string` elements the write compiled when it came after the last
+  read of the item. A write of one element stays legal, and a later round reads it.
+- **A write of a whole inline array under a view that a `peek` call answers is CE2412 (#1713).**
+  With `fn cut(peek G g) peek i32[]` that answers `g.o[1..3]` of an `i32[4]` field, the write
+  `g.o := [11, 12, 13, 14]` compiled while the view was read later. A write of one plain
+  element stays legal, and the view reads the new value.
+- **A view of the answer of a `peek T[N]` function reads the real array (#1711).** With
+  `fn cells(peek G g) peek i32[4]`, the slice `cells(peek g)[1..]` and a `peek self` method on
+  `cells(peek g)` read a copy, so a later `g.c[1] := 99` did not show through the view. The
+  answer is now the address of the array, as the direct form `g.c[1..]` is. A slice out of an
+  `Own` (`o.get().cells[1..3]`) reads the payload in the same way.
 - **A `peek` return over a fixed array points at the array of the caller when a bound or a later
   argument is a call (#1690).** With `fn w(peek G g) peek string[]`, `return g.words[one(0)..3]`
   of a `string[4]` field answered a view of a copy in the stack frame of the function, which is
@@ -173,6 +203,12 @@ All notable changes to Sushi Lang will be documented in this file.
   the array of the loop entry to its end, as `foreach(x in v.iter())` does. A slice
   that a rebind takes from such a view (`s := v[1..]`) reads the view itself: a rebind of `v`
   before a later read of `s` compiled and gave the items of the new array, and it is CE2412 now.
+- **A rebind of a walked view is legal in three more forms.** With `let i32[] v = a[0..]`, each of
+  these was CE2412 for a `v := v[1..]` in the body of the loop, and the loop walks the first view
+  to its end now: an iterator in a `let` (`let Iterator@(i32) it = v.iter()`, then
+  `foreach(x in it)`, #1708), `.enumerate()` over elements that own (#1716), and a pattern that
+  binds a part that owns (`foreach((n, s) in v.iter())`, #1718). A change of the owner `a` stays
+  CE2412.
 - **A long chain of `trim()`, `tleft()` or `tright()` calls builds fast at `O2` and `O3` (#1559).**
   The build time grew much faster than the length of the chain: 80 `tleft()` calls took about 12
   seconds, and they take less than one second now.

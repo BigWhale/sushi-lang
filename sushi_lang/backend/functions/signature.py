@@ -21,19 +21,27 @@ from sushi_lang.backend.types.arrays.runs import moves_by_address
 @dataclass(frozen=True)
 class CallSignature:
     """The LLVM type of a function, which parameter crosses by address, and whether the
-    answer goes into the slot that the caller gives as the last parameter."""
+    answer goes into the slot that the caller gives as the last parameter. With `gives_address`
+    the function answers the address of the value (`borrowed_return.answers_address`), and the
+    slot is for an answer with no place of its own."""
     function_type: ir.FunctionType
     by_address: tuple[bool, ...]
     answer_by_address: bool
     answer: ir.Type
+    gives_address: bool = False
 
 
-def call_signature(answer: ir.Type, params: Sequence[ir.Type]) -> CallSignature:
+def call_signature(answer: ir.Type, params: Sequence[ir.Type],
+                   gives_address: bool = False) -> CallSignature:
     """The signature of a function that answers `answer` and takes `params`. Each type is
     the LLVM type of the convention: a `peek` or a `poke` parameter is already a pointer."""
     by_address = tuple(moves_by_address(param) for param in params)
     ll_params = [param.as_pointer() if moved else param
                  for param, moved in zip(params, by_address, strict=True)]
+    if gives_address:
+        slot = answer.as_pointer()
+        return CallSignature(ir.FunctionType(slot, ll_params + [slot]), by_address, False,
+                             answer, True)
     if moves_by_address(answer):
         return CallSignature(ir.FunctionType(ir.VoidType(), ll_params + [answer.as_pointer()]),
                              by_address, True, answer)

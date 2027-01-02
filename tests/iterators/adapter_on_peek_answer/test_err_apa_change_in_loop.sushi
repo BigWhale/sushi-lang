@@ -1,0 +1,13 @@
+# The iterator lends the argument of the `peek` return, so a change of it in the loop is refused.
+# EXPECT_ERROR_CODES_EXACT: CE2412
+# EXPECT_STDERR_CONTAINS: ":12:9: error [CE2412]"
+
+fn rest(peek i32[] r) peek i32[]:
+    return r[1..]
+
+fn main() i32:
+    let i32[] a = from([1, 2, 3])
+    foreach(x in rest(peek a).iter().filter(nom |i32 n| n > 0)):
+        println(x)
+        a.push(4)
+    return 0

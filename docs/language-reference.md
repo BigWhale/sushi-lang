@@ -1441,7 +1441,8 @@ the iterator's element does not match is **[CE2034](error-catalog.md#ce2034)**.
 **The loop reads the walked view one time.** When `v` is a view (`let i32[] v = a[0..]`),
 `foreach(x in v.iter())` keeps the view that `v` has at the loop entry. A rebind of `v` in the
 body (`v := v[1..]`) does not change what the loop walks. The same is true for `.keys()`,
-`.values()` and `.entries()` of a view of a map. A change of the owner `a` in the body is
+`.values()` and `.entries()` of a view of a map, and for an iterator in a `let`
+(`let Iterator@(i32) it = v.iter()`), which keeps the view that `v` has at the `let`. A change of the owner `a` in the body is
 **[CE2412](error-catalog.md#ce2412)**.
 
 **`_` discards the item.** A loop that only repeats its body writes `_` as the binder, as

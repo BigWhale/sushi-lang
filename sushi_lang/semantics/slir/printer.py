@@ -239,7 +239,7 @@ PRINTERS: dict[type, Render] = {
     r.AggClosure: lambda _kind: "closure",
     r.AggIterator: lambda kind: f"iterator {_iterator_source(kind.source)}, heap: {str(kind.heap).lower()}",
     # rvalues (ir.md 8.7)
-    r.Use: lambda n: show(n.operand),
+    r.Use: lambda n: f"{show(n.operand)}{' into the spare' if n.copied else ''}",
     r.Binary: lambda n: f"{_user(n.user)}{show(n.left)} {n.op} {show(n.right)}{_changes(n.vars_changed)}",
     r.Unary: lambda n: f"{_user(n.user)}{n.op} {show(n.operand)}",
     r.Cast: lambda n: f"{show(n.operand)} as {_type(n.target)}",
@@ -278,7 +278,8 @@ PRINTERS: dict[type, Render] = {
 
 
 def _local_line(local: SlirLocal) -> str:
-    text = f"    let {_local(local.id)}: {_type(local.ty)}{' view' if local.view else ''}"
+    text = f"    let {_local(local.id)}: {_type(local.ty)}{' view' if local.view else ''}"\
+           f"{' by address' if local.by_address else ''}"
     if local.name is None:
         return text
     return f"{text}{' ' * max(NAME_COLUMN - len(text), 2)}// {local.name}"

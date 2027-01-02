@@ -1,0 +1,41 @@
+# A destructure binder of an owning part of a walked item is a view of the storage of the
+# owner: it is read after a rebind of the walked view (#1718).
+# EXPECT_STDOUT_EXACT: "1 a1\n2 a2\n3 a3\na1 b1\na2 b2\na1 b1 1\na2 b2 2\nk1 v1\n"
+# EXPECT_NO_LEAKS: true
+# EXPECT_NO_OVERREAD: true
+use <collections/hashmap>
+
+struct S:
+    HashMap@((string, string), i32) a
+    HashMap@((string, string), i32) b
+
+fn nth(peek S s, i32 n) peek HashMap@((string, string), i32):
+    if (n == 0):
+        return s.a
+    return s.b
+
+fn main() i32:
+    let (i32, string)[] a = from([(1, "a{1}"), (2, "a{2}"), (3, "a{3}")])
+    let (i32, string)[] v = a[0..]
+    foreach((n, s) in v.iter()):
+        v := v[1..]
+        println("{n} {s}")
+    let (string, string)[] b = from([("a{1}", "b{1}"), ("a{2}", "b{2}")])
+    let (string, string)[] w = b[0..]
+    foreach((x, y) in w.iter()):
+        w := w[1..]
+        println("{x} {y}")
+    let ((string, string), i32)[] c = from([(("a{1}", "b{1}"), 1), (("a{2}", "b{2}"), 2)])
+    let ((string, string), i32)[] u = c[0..]
+    foreach(((x, y), n) in u.iter()):
+        u := u[1..]
+        println("{x} {y} {n}")
+    let HashMap@((string, string), i32) p = HashMap.new()
+    p.insert(("k{1}", "v{1}"), 1)
+    let HashMap@((string, string), i32) q = HashMap.new()
+    let S s = S(p, q)
+    let HashMap@((string, string), i32) m = nth(peek s, 0)
+    foreach((k, t) in m.keys()):
+        m := nth(peek s, 1)
+        println("{k} {t}")
+    return 0

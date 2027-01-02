@@ -53,9 +53,9 @@ def take_value(low: Lowering, node: e.Take) -> Value:
 
 def take_field(low: Lowering, place: e.ShirExpr) -> p.Move:
     """The field take of `place`, one step off a local: the `Move` of the field, which spends
-    the whole local. The `Drop` of each other owning field of the local waits in `takes`
-    for the statement that consumes the `Move` (`Lowering.write`), so an exit before it
-    drops the local whole."""
+    the whole local. Each other owning field of the local waits in `takes` with the span
+    of the take, and drops at the statement that consumes the `Move` (`Lowering.write`), so
+    an exit before it drops the local whole."""
     if not (isinstance(place, e.Field) and isinstance(place.base, e.LocalRef)):
         er.raise_internal_error("CE0000", span=place.loc,
                                 detail="a field take of no field of a local reached SLIR")
@@ -66,8 +66,8 @@ def take_field(low: Lowering, place: e.ShirExpr) -> p.Move:
         er.raise_internal_error("CE0000", span=place.loc,
                                 detail="a field take of no struct field reached SLIR")
     taken = p.Field(root, index)
-    low.takes[taken] = tuple(p.Field(root, other) for other, (_name, ty)
-                             in enumerate(receiver.fields) if other != index and low.owns(ty))
+    low.takes[taken] = {p.Field(root, other): place.loc for other, (_name, ty)
+                        in enumerate(receiver.fields) if other != index and low.owns(ty)}
     return p.Move(taken, place.loc, low.at_statement)
 
 

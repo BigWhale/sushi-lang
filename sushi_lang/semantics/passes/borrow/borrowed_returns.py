@@ -18,11 +18,12 @@ from sushi_lang.semantics.shir import exprs as e
 from sushi_lang.semantics.shir.body import Instance, ShirBody
 from sushi_lang.semantics.shir.ownership_check import views_a_taken_iterator
 from sushi_lang.semantics.type_predicates import is_instance_of
-from sushi_lang.semantics.typesys import IteratorType, Type, deref_type
+from sushi_lang.semantics.typesys import ArrayType, IteratorType, Type, deref_type
 
 from . import arms
 from .callees import builtin_of
 from .diagnostics import read_spelled, spelled
+from .frame_storage import frame_answer
 from .iterator_calls import holds_an_iterator, is_lent_iterator_param
 from .iterators import is_lent_name, lend_to_the_caller
 from .loans import (
@@ -244,6 +245,8 @@ def check_borrowed_return(checker: 'BorrowChecker', value: e.ShirExpr) -> None:
         lend_to_the_caller(checker, value)
         consume_named(checker, value, Provenance.OWNED, value.loc)
         return
+    if isinstance(checker.types.resolve_named(deref_type(read_type(checker, value))), ArrayType):
+        checker.table().record_frame_answer(value.shir_id, frame_answer(checker, value))
     # The view goes to the caller as it is: nothing here frees it, and nothing moves.
     lend_to_the_caller(checker, value)
     decide(checker, value, Provenance.FRESH, source_class(checker, value))

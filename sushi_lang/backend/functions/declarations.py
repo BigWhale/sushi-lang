@@ -4,7 +4,7 @@ from typing import TYPE_CHECKING
 
 from llvmlite import ir
 from sushi_lang.semantics.unit_symbols import emitted_symbol
-from sushi_lang.backend.generics.result_builder import declared_return_ll
+from sushi_lang.backend.generics.result_builder import declared_return_ll, declares_address
 from sushi_lang.backend.functions.signature import call_signature
 
 if TYPE_CHECKING:
@@ -37,7 +37,8 @@ class FunctionDeclarations:
             return existing
 
         ll_param_tys = [self.codegen.types.ll_type(ty) for _, ty in fn.params]
-        fnty = call_signature(declared_return_ll(self.codegen, fn), ll_param_tys).function_type
+        fnty = call_signature(declared_return_ll(self.codegen, fn), ll_param_tys,
+                              declares_address(self.codegen, fn)).function_type
         llvm_fn = ir.Function(self.codegen.module, fnty, name=fn.symbol)
         for i, (pname, _) in enumerate(fn.params):
             llvm_fn.args[i].name = pname
@@ -94,7 +95,8 @@ class FunctionDeclarations:
             param_names.append(name)
 
         func_type = call_signature(declared_return_ll(self.codegen, ext),
-                                   param_types).function_type
+                                   param_types,
+                                   declares_address(self.codegen, ext)).function_type
         llvm_fn = ir.Function(self.codegen.module, func_type, name=ext.symbol)
 
         for i, name in enumerate(param_names):

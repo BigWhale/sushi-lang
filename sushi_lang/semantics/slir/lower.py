@@ -50,16 +50,18 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
 from functools import partial
-from typing import TYPE_CHECKING, Callable, Iterator, Optional, Sequence, TypeAlias
+from typing import TYPE_CHECKING, Callable, Iterator, Literal, Optional, Sequence, TypeAlias
 
 from sushi_lang.internals import errors as er
 from sushi_lang.internals.report import Reporter, Span
+from sushi_lang.semantics.borrowed_return import answers_address
 from sushi_lang.semantics.drop_set import drop_type_names
 from sushi_lang.semantics.generics.extension_targets import called_as, copy_name
 from sushi_lang.semantics.ownership import Ownership
 from sushi_lang.semantics.param_modes import Convention
 from sushi_lang.semantics.places import NAMED_PLACES, Step, walk_place
 from sushi_lang.semantics.generics.iterators import answers_an_iterator, holds_an_iterator
+from sushi_lang.semantics.generics.list import TypeTables
 from sushi_lang.semantics.overflow_mode import OverflowMode
 from sushi_lang.semantics.shir import dispatch
 from sushi_lang.semantics.shir import exprs as e
@@ -92,7 +94,7 @@ from sushi_lang.semantics.slir import places as p
 from sushi_lang.semantics.slir import rvalues as r
 from sushi_lang.semantics.slir import statements as st
 from sushi_lang.semantics.slir import terminators as tm
-from sushi_lang.semantics.slir.drops import DropPlacement, FlowState
+from sushi_lang.semantics.slir.drops import DropPlacement, FlowState, with_origin
 from sushi_lang.semantics.unit_reuse import object_label
 from sushi_lang.semantics.slir.function import (
     STAGE, SlirBlock, SlirFunction, SlirLocal, SlirProgram, Walk,
@@ -202,7 +204,8 @@ class SlirStage:
             moves = check_moves(each, destroys, runs_a_drop(each, drops))
             faults = by_source_name(each, check_views(
                 each, var_changes=_var_rows(each, self.var_changes),
-                owns=_owns_place(each, drops)))
+                owns=_owns_place(each, drops),
+                type_of=partial(type_of_place, each, tables=TypeTables.of(tables))))
             moves, reads = one_error_per_move(moves, [
                 (root.id, fault.change.span,
                  fault.loan_span if of_a_walk(each, fault) else None)
@@ -350,7 +353,8 @@ def lower_function(decl: object, answers: BodyTables, *, decls: DeclNames, name:
         lowering = Lowering(answers, decls, drops, shir_locals, learned, label, tables,
                             unit=unit if home is None else home, overflow=overflow)
         lowering.new_local(ret, None, None, view=(borrows and lowering.owns(ret)
-                                                  and not answers_an_iterator(ret)))
+                                                  and not answers_an_iterator(ret)),
+                           by_address=answers_address(borrows, ret))
         params = lowering.parameters()
         lowering.lower_block(ret)
         return lowering, params
@@ -387,14 +391,15 @@ class Lowering:
     # The view local that lowering rebinds now: the storage that its new value reads lives in
     # the block of the local.
     rebound: Optional[LocalId] = None
-    # Whether lowering is in the iterable of a `foreach` that walks an iterator value.
-    iterable: bool = False
+    # How long the lent iterator that lowering makes now lives: the iterable of a `foreach`, or
+    # the value of a `let`. None for an iterator that ends in its own expression.
+    iterator_life: Optional[Literal["loop", "block"]] = None
     # The nodes whose temporary a view can hold an address of (`lower_calls.viewed_answer`).
     viewed: set[ShirId] = field(default_factory=set)
     found_flags: set[ShirLocalId] = field(default_factory=set)
     found_unknown: set[tuple[ShirId, ShirLocalId]] = field(default_factory=set)
     found_loans: set[BackEdgeLoan] = field(default_factory=set)
-    takes: dict[p.Place, tuple[p.Field, ...]] = field(default_factory=dict)
+    takes: dict[p.Place, dict[p.Field, Span]] = field(default_factory=dict)
     calls: dict[ShirId, bool] = field(default_factory=dict)
     walk_owners: dict[LocalId, p.Place] = field(default_factory=dict)
     walks: list[Walk] = field(default_factory=list)
@@ -421,10 +426,10 @@ class Lowering:
     # -- locals --------------------------------------------------------------------------
 
     def new_local(self, ty: Type, name: Optional[str], loc: Optional[Span],
-                  view: bool = False) -> LocalId:
+                  view: bool = False, by_address: bool = False) -> LocalId:
         """The next SLIR local (L4): ids in the order that lowering makes the locals."""
         ident = LocalId(len(self.locals))
-        self.locals.append(SlirLocal(ident, ty, name, loc, view))
+        self.locals.append(SlirLocal(ident, ty, name, loc, view, by_address))
         return ident
 
     def owns(self, ty: Type) -> bool:
@@ -605,11 +610,11 @@ class Lowering:
         elif self.answers.ownership.ownership_of(stmt.value.shir_id) is Ownership.REJECT:
             views.rebind_view(self, stmt, target)
         elif stmt.is_init:
-            value = self.value(stmt.value)
+            value, owners = iterators.let_value(self, stmt.value, target.local)
             ident = self.declare_binder(target.local, stmt.loc)
             self.emit([st.StorageLive(ident, stmt.loc)])
             self.write(p.Local(ident), value, stmt.loc)
-            self.emit(views.lent_region(self, target.local, ident, stmt.loc))
+            self.emit(self.placement.begin_region(ident, owners, stmt.loc))
             self.declared = ident
         else:
             rebinds.rebind(self, stmt, target)
@@ -626,6 +631,8 @@ class Lowering:
     def ret(self, stmt: s.Return) -> None:
         if stmt.shir_id == self.expression_return:
             closures.expression_return(self, stmt)
+        elif self.locals[RETURN_SLOT.index].by_address:
+            self.finish(views.answer_in_place(self, stmt.value), stmt.loc)
         else:
             self.finish(self.value(stmt.value), stmt.loc)
 
@@ -650,10 +657,14 @@ class Lowering:
                                         detail="a view into an owning place reached SLIR")
             value = value.value
         moves = moves_of(value)
-        left = dict.fromkeys(part for moved in moves for part in self.takes.pop(moved, ()))
-        for part in left:
+        left: dict[p.Field, Span] = {}
+        for moved in moves:
+            for part, taken_at in self.takes.pop(moved, {}).items():
+                left.setdefault(part, taken_at)
+        for part, taken_at in left.items():
             if part not in moves:
-                self.emit(self.placement.drop_part(part, span))
+                self.emit(with_origin(self.placement.drop_part(part, taken_at),
+                                      st.ChangeOrigin.MOVE))
         origin = self.store_origin
         if isinstance(value, CallValue):
             if any(convention is Convention.INOUT for _, convention in value.args):
@@ -673,7 +684,8 @@ class Lowering:
         local, in a region over its owners; the region of the view of a call that changes a
         source starts after the call."""
         view = isinstance(value, ViewValue)
-        ident = self.new_local(ty, None, None, view)
+        ident = self.new_local(ty, None, None, view,
+                               isinstance(value, ViewValue) and value.by_address)
         owning = self.owns(ty) and not view
         if held:
             self.placement.declare(ident, owning, beside)

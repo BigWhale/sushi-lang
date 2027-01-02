@@ -7,7 +7,7 @@ from dataclasses import dataclass, field, replace
 from typing import Callable, Iterable, Iterator, Mapping, Optional, TypeAlias
 
 from sushi_lang.internals.report import Span
-from sushi_lang.semantics.borrowed_return import points_into, viewed_item
+from sushi_lang.semantics.borrowed_return import answered_item, points_into
 from sushi_lang.semantics.method_effects import gives_an_address
 from sushi_lang.semantics.shir.callee import BuiltinMethod
 from sushi_lang.semantics.slir import places as p
@@ -15,7 +15,7 @@ from sushi_lang.semantics.slir import rvalues as r
 from sushi_lang.semantics.slir import statements as st
 from sushi_lang.semantics.slir import terminators as tm
 from sushi_lang.semantics.slir.borrowck.touches import address_defs, makes_an_address
-from sushi_lang.semantics.slir.function import SlirFunction
+from sushi_lang.semantics.slir.function import SlirFunction, held_by_address
 from sushi_lang.semantics.slir.ids import BlockId, LocalId
 from sushi_lang.semantics.slir.liveness import uses, written_through_address
 from sushi_lang.semantics.slir.place_types import is_inline, type_of_place
@@ -207,11 +207,20 @@ def _to(facts: _Facts, state: _State, place: p.Place, span: Span) -> _Held:
     if not isinstance(root, p.Local):
         return _NONE
     if root.id not in facts.addresses and is_inline(facts.function, place):
-        return frozenset({Address(root.id, span)})
+        behind = _of_root(state, place) if held_by_address(facts.function, root) else _NONE
+        return frozenset({Address(root.id, span)}) | behind
     return _of_root(state, place)
 
 
-def _of_a_copy(_facts: _Facts, state: _State, node: r.Use, _: object) -> _Held:
+def _of_a_copy(facts: _Facts, state: _State, node: r.Use, stmt: st.Assign) -> _Held:
+    """A local by address gets the address of the place. It has storage of its own for an answer
+    that ends with the local of `place`, so that local gives what it holds, and no address of
+    itself."""
+    if (held_by_address(facts.function, stmt.place) and not node.copied
+            and isinstance(node.operand, p.Copy)):
+        if held_by_address(facts.function, p.root_of(node.operand.place)):
+            return _of_root(state, node.operand.place)
+        return _to(facts, state, node.operand.place, stmt.span)
     return _of_parts(state, (node.operand,))
 
 
@@ -237,7 +246,8 @@ def _of_a_ref(facts: _Facts, state: _State, node: r.Ref, stmt: st.Assign) -> _He
 def _of_an_answer(facts: _Facts, state: _State, _: object, call: st.Call) -> _Held:
     """The answer of a `peek` return: what each argument that it borrows gives. An argument by
     address gives its place too, when it holds a fixed array that the answer can point into."""
-    item = viewed_item(type_of_place(facts.function, call.dest))
+    item = answered_item(type_of_place(facts.function, call.dest),
+                         held_by_address(facts.function, call.dest))
     if item is None:
         return _NONE
     root = p.root_of(call.dest)

@@ -1,0 +1,24 @@
+# The array is in a plain struct field. A write of the array and a write of the struct that holds it
+# each replace the storage of the view (#1713).
+# EXPECT_ERROR_CODES_EXACT: CE2412, CE2412
+# EXPECT_STDERR_CONTAINS: test_err_pwa_nested_field.sushi:19:5: error [CE2412]
+# EXPECT_STDERR_CONTAINS: test_err_pwa_nested_field.sushi:22:5: error [CE2412]
+struct Inner:
+    i32[4] o
+
+struct G:
+    Inner i
+    string s
+
+fn cut(peek G g) peek i32[]:
+    return g.i.o[1..3]
+
+fn main() i32:
+    let G g = G(Inner([1, 2, 3, 4]), "s")
+    let i32[] v = cut(peek g)
+    g.i.o := [11, 12, 13, 14]
+    println(v[0])
+    let i32[] w = cut(peek g)
+    g.i := Inner([1, 2, 3, 4])
+    println(w[0])
+    return 0

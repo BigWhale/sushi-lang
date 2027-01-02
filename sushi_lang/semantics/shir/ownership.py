@@ -70,6 +70,7 @@ class OwnershipResults(SideTable):
     _in_place_walks: dict[ShirId, bool] = row_table()
     _item_views_iterator: dict[ShirId, bool] = row_table()
     _taken_owners: dict[ShirId, tuple[Owner, ...]] = row_table()
+    _frame_answers: dict[ShirId, bool] = row_table()
     _extra_owners: dict[LocalId, tuple[Owner, ...]] = row_table()
     _loans: dict[LocalId, tuple[Loan, ...]] = row_table()
     _var_changes: dict[ShirId, tuple[VarRow, ...]] = row_table()
@@ -99,6 +100,11 @@ class OwnershipResults(SideTable):
     def item_views_iterator(self, call: ShirId) -> Optional[bool]:
         """Whether the item of the `it.next()` call `call` views the iterator, or None."""
         return self._item_views_iterator.get(call)
+
+    def answers_from_the_frame(self, value: ShirId) -> bool:
+        """Whether the array that a `return` of a `peek T[N]` function gives can be in the stack
+        frame of the function, which ends before the caller reads it."""
+        return self._frame_answers.get(value, False)
 
     def taken_owners_of(self, call: ShirId) -> Optional[tuple[Owner, ...]]:
         """The owners of the iterators that `call` takes and whose items its answer can view,
@@ -145,6 +151,10 @@ class OwnershipResults(SideTable):
 
     def record_taken_owners(self, call: ShirId, owners: tuple[Owner, ...]) -> None:
         write_once(self._taken_owners, call, owners, "borrow", "owners of the taken iterators")
+
+    def record_frame_answer(self, value: ShirId, in_frame: bool) -> None:
+        """Each walk of one `return` (a loop) can find the frame on another path."""
+        self._frame_answers[value] = in_frame or self.answers_from_the_frame(value)
 
     def record_loans(self, view: LocalId, loans: tuple[Loan, ...],
                      extra_owners: tuple[Owner, ...] = ()) -> None:

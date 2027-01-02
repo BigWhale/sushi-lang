@@ -1,7 +1,7 @@
 unit test_slir_peek_answer_slice_rebind_loop
 
 fn row(_1: Grid @in_guaranteed) -> i32[4] {
-    let _0: i32[4]
+    let _0: i32[4] by address
 
   bb0:
     _0 = copy (_1.0)
@@ -18,7 +18,7 @@ fn main() -> i32 {
     let _6: i64
     let _7: i32
     let _8: bool
-    let _9: i32[4] view
+    let _9: i32[4] view by address
     let _10: i64
     let _11: u64
     let _12: bool
@@ -28,7 +28,7 @@ fn main() -> i32 {
     let _16: u64
     let _17: bool
     let _18: bool
-    let _19: i32[4] view
+    let _19: i32[4] view by address
     let _20: i32[] view
     let _21: i64
     let _22: bool

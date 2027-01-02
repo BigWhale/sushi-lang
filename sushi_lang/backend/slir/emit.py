@@ -24,6 +24,7 @@ from sushi_lang.backend.functions.signature import CallSignature, call_signature
 from sushi_lang.backend.runtime.closures import emit_indirect_call_into
 from sushi_lang.backend.runtime.iterators import emit_next
 from sushi_lang.backend.slir.externs import emit_extern
+from sushi_lang.backend.slir.held import hold, spare_of
 from sushi_lang.backend.slir.intrinsics import INTRINSICS
 from sushi_lang.backend.slir.methods import emit_method
 from sushi_lang.backend.slir.state import FunctionState
@@ -41,7 +42,8 @@ from sushi_lang.semantics.slir import rvalues as r
 from sushi_lang.semantics.slir import statements as st
 from sushi_lang.semantics.slir import terminators as tm
 from sushi_lang.semantics.slir.function import (
-    SlirBlock, SlirFunction, SlirLocal, address_locals)
+    SlirBlock, SlirFunction, SlirLocal, address_locals, held_by_address)
+from sushi_lang.semantics.slir.ids import LocalId
 from sushi_lang.semantics.slir.lower import RETURN_SLOT
 from sushi_lang.semantics.typesys import BuiltinType, FunctionType, IteratorType, deref_type
 
@@ -99,7 +101,8 @@ def _open(state: FunctionState) -> None:
     signature = call_signature(_ll(state, function.locals[0]), [
         _ll(state, function.locals[local.index]).as_pointer() if convention.by_address
         else _ll(state, function.locals[local.index])
-        for local, convention in function.params])
+        for local, convention in function.params],
+        function.locals[0].by_address)
     declared = llvm_fn.function_type
     if declared != signature.function_type:
         state.fault(f"the declaration {declared} does not agree with the SLIR header "
@@ -107,13 +110,15 @@ def _open(state: FunctionState) -> None:
                     f"{signature.function_type.return_type})")
     if signature.answer_by_address:
         state.answer = llvm_fn.args[-1]
+    if signature.gives_address:
+        state.spares[RETURN_SLOT] = llvm_fn.args[-1]
     params = {local: (index, convention)
               for index, (local, convention) in enumerate(function.params)}
     addresses = address_locals(function)
     for local in function.locals:
         ll = _ll(state, local)
         param = params.get(local.id)
-        if local.id in addresses:
+        if local.id in addresses or local.by_address:
             state.addresses[local.id] = entry_alloca(state.builder, ll.as_pointer(),
                                                      _name(local))
             continue
@@ -156,6 +161,9 @@ def _statement(state: FunctionState, statement: st.SlirStatement) -> None:
     slot for the whole function. A borrow region is a fact for the verifier alone."""
     if isinstance(statement, st.Assign) and isinstance(statement.rvalue, r.Ref):
         _write_address(state, statement.place, statement.rvalue)
+    elif (isinstance(statement, st.Assign) and isinstance(statement.rvalue, r.Use)
+          and held_by_address(state.function, statement.place)):
+        hold(state, _whole(state, statement.place), statement.rvalue)
     elif isinstance(statement, st.Assign):
         assign(state, statement.place, statement.rvalue)
     elif isinstance(statement, st.Call):
@@ -206,15 +214,31 @@ def _direct(state: FunctionState, statement: st.Call) -> None:
         state.fault(f"the module declares no function '{direct.symbol}'")
     signature = _signature(state, statement)
     args = _arguments(state, statement, signature)
-    dest = place_address(state, statement.dest)
-    if signature.answer_by_address:
+    held = held_by_address(state.function, statement.dest)
+    dest = None if held else place_address(state, statement.dest)
+    spare = None
+    if signature.gives_address:
+        spare = (spare_of(state, _whole(state, statement.dest)) if held
+                 else entry_alloca(state.builder, signature.answer, "answer"))
+        args.append(spare)
+    elif signature.answer_by_address:
         args.append(dest)
     if [arg.type for arg in args] != [param.type for param in llvm_fn.args]:
         state.fault(f"the call of '{direct.symbol}' does not agree with its "
                     f"declaration {llvm_fn.function_type}")
     value = state.call(llvm_fn, args)
-    if not signature.answer_by_address:
+    if held:
+        state.builder.store(value, state.addresses[_whole(state, statement.dest)])
+    elif signature.gives_address:
+        emit_aggregate_copy(state.codegen, dest, value, signature.answer)
+    elif not signature.answer_by_address:
         state.builder.store(value, dest)
+
+
+def _whole(state: FunctionState, place: p.Place) -> LocalId:
+    if not isinstance(place, p.Local):
+        state.fault(f"{place} is no local")
+    return place.id
 
 
 def _builtin(state: FunctionState, statement: st.Call) -> None:
@@ -271,7 +295,8 @@ def _signature(state: FunctionState, statement: st.Call) -> CallSignature:
         ll = state.codegen.types.ll_type(type_of_operand(state, operand))
         params.append(ll.as_pointer() if convention.by_address else ll)
     return call_signature(state.codegen.types.ll_type(type_of_place(state, statement.dest)),
-                          params)
+                          params, isinstance(statement.callee, st.Direct)
+                          and statement.callee.answers_address)
 
 
 def _arguments(state: FunctionState, statement: st.Call,
@@ -317,6 +342,9 @@ def _return(state: FunctionState) -> None:
     """`ret` of the value in `_0`. An answer that moves by address is copied from `_0` into
     the slot of the caller, and the function answers `void`."""
     builder = state.builder
+    if RETURN_SLOT in state.spares:
+        builder.ret(state.storage_of(RETURN_SLOT))
+        return
     if state.answer is None:
         builder.ret(builder.load(state.storage_of(RETURN_SLOT)))
         return

@@ -4,7 +4,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
-from .axes import STORAGES, STRAIGHT, TABLE, VIEW_CHANGES, WALKS, WRITTEN_VALUE
+from .axes import STORAGES, STRAIGHT, TABLE, WALKS, WRITTEN_VALUE
 from .cells import Cell, must_be_legal, must_be_refused, shows_the_write
 
 PASS = "pass"
@@ -208,10 +208,6 @@ KNOWN_CELLS: tuple[Known, ...] = (
     Known(1693, INTERNAL, "CE0158, 'a peek return'", {
         "storage": _INLINE, "producer": ("place",), "element": ("struct",),
         "change": ("rebind_view",)}),
-    # The same, in a program that has the error of #1715 too.
-    Known(1693, INTERNAL, "CE0158, CE2411, 'a peek return'", {
-        "storage": ("fixed", *_INLINE), "producer": _ANSWERS, "binding": ("walked_place",),
-        "iterator": ("enumerate",), "element": ("struct",)}),
     # The same, beside the correct refusal of a change in the call that reads the view.
     Known(1693, INTERNAL, "CE0158, CE2407, 'a peek return'", {
         "storage": ("fixed", *_INLINE), "producer": _ANSWERS, "binding": ("argument",),
@@ -221,67 +217,13 @@ KNOWN_CELLS: tuple[Known, ...] = (
         "storage": ("fixed", *_INLINE), "producer": _ANSWERS, "binding": ("argument",),
         "element": ("struct",), "change": ("move",), "position": ("before",)}),
 
-    # A rebind of the view local that an iterator in a `let` walks is refused.
-    Known(1708, FALSE_REFUSAL, "CE2412", {
-        "binding": ("iterator_let",), "change": VIEW_CHANGES, "position": _ROUNDS}),
-
-    # A walk of an inline fixed array has no loan, so a write of the whole array is accepted. An
-    # item that owns has a loan, so there the fault is in the next round only.
-    Known(1710, UNSOUND, OTHER_OUTPUT, {
-        "storage": ("fixed", *_INLINE), "producer": ("place",), "binding": ("walked_place",),
-        "iterator": ("iter",), "element": ("i32",), "change": ("rebind_owner",), "position": _ROUNDS}),
-    Known(1710, UNSOUND, OTHER_OUTPUT, {
-        "storage": ("fixed", *_INLINE), "producer": ("place",), "binding": ("walked_place",),
-        "iterator": ("iter",), "element": ("string", "struct"), "change": ("rebind_owner",), "position": ("loop",)}),
-    # The walk of an answer out of an `Own` has no loan also. It reads a copy.
-    Known(1710, MISSED_REFUSAL, NO_ERROR, {
-        "storage": ("own_inline",), "producer": _ANSWERS, "binding": ("walked_place",),
-        "element": ("i32",), "change": ("rebind_owner",), "position": _ROUNDS}),
-
-    # A view of the answer of a `peek` call over a plain fixed array reads a copy, and does not
-    # show a later write of an element. A slice out of an `Own` of such an array is the same form:
-    # `get` is the call.
+    # An adapter on the iterator of a plain fixed array that a `peek` call answers walks a copy of
+    # the array: the iterator owns it.
     Known(1711, UNSOUND, OTHER_OUTPUT, {
-        "storage": _INLINE, "producer": _ANSWERS, "binding": _LATER_READ, "element": ("i32",),
-        "change": ("write",), "position": _ROUNDS}),
-    Known(1711, UNSOUND, OTHER_OUTPUT, {
-        "storage": ("own_inline",), "producer": ("slice", "slice_called_bound"),
-        "binding": ("let", "rebind", "walked_view", "iterator_let"), "element": ("i32",), "change": ("write",), "position": _ROUNDS}),
-
-    # The loan of the answer of a `peek` call is on the whole owner, and a write of a whole inline
-    # array is accepted as the write of a plain part of it.
-    Known(1713, UNSOUND, OTHER_OUTPUT, {
-        "storage": ("inline_field",), "producer": ("peek_return_of_slice",),
-        "binding": _LATER_READ, "element": ("i32",), "change": ("rebind_owner",), "position": _ROUNDS}),
-    Known(1713, MISSED_REFUSAL, NO_ERROR, {
-        "storage": ("inline_field",), "producer": _ANSWERS, "binding": _LATER_READ,
-        "element": ("i32",), "change": ("rebind_owner",), "position": _ROUNDS}),
-
-    # A `let` of a struct place copies its plain inline parts.
-    Known(1714, UNSOUND, OTHER_OUTPUT, {
-        "storage": ("inline_field",), "binding": ("view_field",), "element": ("i32",),
-        "change": ("write",), "position": _ROUNDS}),
-    Known(1714, MISSED_REFUSAL, NO_ERROR, {
-        "storage": ("inline_field",), "binding": ("view_field",), "element": ("i32",),
-        "change": ("rebind_owner",), "position": _ROUNDS}),
-
-    # An adapter on the iterator of the answer of a `peek` call is refused. An answer that is a
-    # plain fixed array is a copy, and is not refused.
-    Known(1715, FALSE_REFUSAL, "CE2411", {
-        "producer": ("peek_return_of_slice", "slice_of_peek_return"),
-        "binding": ("walked_place",), "iterator": ("filter", "enumerate")}),
-    Known(1715, FALSE_REFUSAL, "CE2411", {
-        "storage": tuple(name for name in STORAGES if name not in _INLINE),
-        "producer": ("peek_return",), "binding": ("walked_place",),
-        "iterator": ("filter", "enumerate")}),
-    Known(1715, FALSE_REFUSAL, "CE2411", {
         "storage": _INLINE, "producer": ("peek_return",), "binding": ("walked_place",),
-        "iterator": ("filter", "enumerate"), "element": ("string", "struct")}),
+        "iterator": ("filter", "enumerate"), "element": ("i32",), "change": ("write",),
+        "position": ("before", "loop")}),
 
-    # A rebind of a view that `enumerate` walks is refused when the elements own.
-    Known(1716, FALSE_REFUSAL, "CE2412", {
-        "binding": ("walked_view",), "iterator": ("enumerate",), "element": ("string", "struct"),
-        "change": VIEW_CHANGES, "position": ("before", "arm")}),
 )
 
 

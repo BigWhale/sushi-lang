@@ -1,0 +1,21 @@
+# A walk of a fixed array in an `Own` has a loan on the `Own`, and so has a walk of the
+# answer of a `peek` call that reads one (#1710).
+# EXPECT_ERROR_CODES_EXACT: CE2412, CE2412
+# EXPECT_STDERR_CONTAINS: "test_err_wfa_own.sushi:16:9: error [CE2412]"
+# EXPECT_STDERR_CONTAINS: "test_err_wfa_own.sushi:20:9: error [CE2412]"
+struct Holder:
+    Own@(i32[4]) o
+
+fn pick(peek Holder h) peek i32[4]:
+    return h.o.get()
+
+fn main() i32:
+    let Holder h = Holder(Own.alloc([1, 2, 3, 4]))
+    foreach(x in h.o.get().iter()):
+        println(x)
+        h.o := Own.alloc([7, 7, 7, 7])
+    let Holder k = Holder(Own.alloc([1, 2, 3, 4]))
+    foreach(x in pick(peek k).iter()):
+        println(x)
+        k.o := Own.alloc([7, 7, 7, 7])
+    return 0

@@ -19,7 +19,7 @@ from typing import TYPE_CHECKING, Literal, Optional, Sequence, TypeAlias, cast
 from sushi_lang.internals import errors as er
 from sushi_lang.internals.report import Span
 from sushi_lang.semantics.borrowed_return import (
-    RECEIVER_POSITION, call_sources, points_into, viewed_item)
+    RECEIVER_POSITION, answered_item, call_sources, points_into)
 from sushi_lang.semantics.method_effects import (
     OWN_FAMILY, address_row, answers_view, receiver_convention)
 from sushi_lang.semantics.ownership import Ownership
@@ -122,17 +122,6 @@ def changes_a_source(written: object) -> bool:
     answer."""
     return isinstance(written, CallValue) and any(
         convention is Convention.INOUT for _, convention in written.args)
-
-
-def lent_region(low: Lowering, local: ShirLocalId, ident: LocalId,
-                span: Span) -> list[st.SlirStatement]:
-    """The region of a `let` that holds a lent iterator, over the owners of its loan rows,
-    from the write of the value on: the call that answers it may change an owner (a `poke
-    self` method). It owns its value, so it is no view local. Any other `let` of a new value
-    has no region."""
-    if low.answers.ownership.loans_of_view(local) is None:
-        return []
-    return low.placement.begin_region(ident, loan_places(low, local, span), span)
 
 
 def views_local(low: Lowering, value: e.ShirExpr, local: ShirLocalId) -> bool:
@@ -248,27 +237,37 @@ def bind_view(low: Lowering, local: ShirLocalId, value: r.Rvalue, span: Span,
     place = value.operand.place
     walked = _address_owner(low, place)
     owners = (list(walked) if walked else owners_of(low, place)
-              if _is_view_local(low, place) else [place])
+              if is_view_local(low, place) else [place])
     return [st.StorageLive(ident, span), *low.placement.begin_region(ident, owners, span),
             st.Assign(p.Local(ident), value, span)]
 
 
-def _is_view_local(low: Lowering, place: p.Place) -> bool:
+def is_view_local(low: Lowering, place: p.Place) -> bool:
     root = p.root_of(place)
     return isinstance(root, p.Local) and low.locals[root.id.index].view
+
+
+def _is_walked_item(low: Lowering, place: p.Place) -> bool:
+    """Whether `place` is in the hidden view local that a `foreach` with a pattern binds."""
+    root = p.root_of(place)
+    return (isinstance(root, p.Local) and root.id in low.shir_of
+            and low.locals[root.id.index].view and low.locals[root.id.index].name is None)
 
 
 def bind_part_view(low: Lowering, local: ShirLocalId, read: p.Copy,
                    roots: tuple[p.Place, ...], span: Span) -> None:
     """A binder of an owning part of a borrowed value (ir.md 8.9): a view local of the
     block, written with the `Copy` of its part place, in a region over the owners of its
-    loan rows, or over the `roots` that the value reads when no local owns the value."""
+    loan rows, or over the `roots` that the value reads when no local owns the value. The
+    item of a walk is a view local with no source name: its loan rows name the view that the
+    loop walks, but the item is in the storage of the owners of its own region (`owners_of`)."""
     loans = low.answers.ownership.loans_of_view(local)
     if loans is None:
         er.raise_internal_error("CE0000", span=span,
                                 detail="a view binder of a destructure with no loan row "
                                        "reached SLIR")
-    owners = loan_places(low, local, span) if loans else list(roots)
+    owners = (list(roots) if not loans else owners_of(low, read.place)
+              if _is_walked_item(low, read.place) else loan_places(low, local, span))
     ident, _ = low.bind(local, span, view=True)
     low.placement.declare(ident, False)
     low.emit([st.StorageLive(ident, span)])
@@ -404,7 +403,9 @@ def reference_place(low: Lowering, expr: e.ShirExpr, *, new_value: bool = False)
     one, the pointee of an `Own` (`o.get()`, `Deref(Field(place, 0))`), the slot of a map
     (`m.get_or_insert(k, v)`, the `Deref` of the address that the call answers), or a part of
     a constant, read in its home (`Lowering.constant_place`, ir.md 8.9). With `new_value`,
-    any other root goes into a temporary of the statement: the container of a direct walk."""
+    any other root goes into a temporary of the statement: the container of a direct walk. The
+    answer of a call with a `peek` return is a view of its sources there, also when it owns
+    nothing (`lower_calls.viewed_answer`)."""
     walked = walk_place(expr, Step.MEMBER | Step.INDEX | Step.CALL,
                         crosses_call=lambda call: _is_place_step(low, call))
     root = walked.node
@@ -415,9 +416,13 @@ def reference_place(low: Lowering, expr: e.ShirExpr, *, new_value: bool = False)
         place = low.constant_place(root, held=True)
     elif new_value and isinstance(root, ShirNode):
         held = cast(e.ShirExpr, root)
-        place = p.Local(low.temporary(low.value(held), low.type_of(held), held.loc))
+        place = p.Local(low.temporary(
+            calls.viewed_answer(low, held), low.type_of(held), held.loc))
     elif isinstance(root, e.Try):
         place = _payload_place(low, root)
+    elif isinstance(root, e.Call) and low.typeck.sources_of(root.shir_id) is not None:
+        answer = p.Local(low.temporary(low.value(root), low.type_of(root), root.loc))
+        place = kept_for_a_view(low, answer, root.loc)
     else:
         er.raise_internal_error("CE0000", span=expr.loc,
                                 detail="a reference into no place reached SLIR")
@@ -478,14 +483,16 @@ def address_local(low: Lowering, answer: Type, method: BuiltinMethod,
     low.emit([st.StorageLive(local, span)])
     low.write(p.Local(local), CallValue(
         st.Builtin(row, ()), ((p.Copy(owner), receiver_convention(row)), *args)), span)
-    low.walk_owners[local] = next(iter(_address_owner(low, owner)), p.root_of(owner))
+    low.walk_owners[local] = next(
+        iter(_address_owner(low, owner)), p.root_of(owner, keep_fields=True))
     return local
 
 
 def kept_for_a_view(low: Lowering, place: p.Place, span: Span) -> p.Place:
-    """The place that a view holds an address of: `place`, or its copy in a hidden view local of
-    the block when `place` is inline in a temporary of the statement, because the view can live
-    after the statement. For a rebind, the block is the one of the view (`Lowering.rebound`)."""
+    """The place that a view holds an address of: `place`, or a hidden view local of the block
+    when `place` is inline in a temporary of the statement, because the view can live after the
+    statement. The hidden local has the address of `place` when the temporary has one
+    (`SlirLocal.by_address`), else a copy. For a rebind, the block is the one of the view (`Lowering.rebound`)."""
     if not ends_with_the_statement(low, place):
         return place
     root = cast(p.Local, p.root_of(place))
@@ -493,8 +500,45 @@ def kept_for_a_view(low: Lowering, place: p.Place, span: Span) -> p.Place:
     ty = type_of_place(low, place)
     if ty is None or low.owns(held.ty) and not held.view:
         return place
-    copy = ViewValue(r.Use(p.Copy(place)), tuple(owners_of(low, place)))
+    copy = ViewValue(r.Use(p.Copy(place)), tuple(owners_of(low, place)), held.by_address)
     return p.Local(low.temporary(copy, ty, span, held=True, beside=low.rebound))
+
+
+def payload_in_place(low: Lowering, call: e.Call) -> Optional[ViewValue]:
+    """`o.get()` of an `Own` in a local or a `var`: a view of the payload where it is. None for
+    any other call."""
+    resolved = low.typeck.callee_of(call.shir_id)
+    if (resolved is None or not isinstance(resolved.callee, Builtin)
+            or resolved.callee.method.family != OWN_FAMILY or not _is_place_step(low, call)):
+        return None
+    root = walk_place(call, Step.MEMBER | Step.INDEX | Step.CALL,
+                      crosses_call=lambda each: _is_place_step(low, each)).node
+    if not isinstance(root, (e.LocalRef, e.StorageRef)):
+        return None
+    receiver = reference_place(low, resolved.callee.recv)
+    return ViewValue(r.Use(p.Copy(_place_of_call(low, call, receiver))),
+                     tuple(owners_of(low, receiver)), by_address=True)
+
+
+def answer_in_place(low: Lowering, expr: e.ShirExpr) -> Value:
+    """The value of a `return` of a `peek T[N]` function: the address of its place. An array in
+    the frame (a row of `borrow`, or a temporary that holds its bytes) is copied into the storage
+    that the caller gives."""
+    in_frame = low.answers.ownership.answers_from_the_frame(expr.shir_id)
+    root = walk_place(expr, Step.MEMBER | Step.INDEX).node
+    if isinstance(root, ShirNode):
+        low.viewed.add(root.shir_id)
+    lowered = low.new_value(expr)
+    value = lowered.value if isinstance(lowered, ViewValue) else lowered
+    if isinstance(value, r.Use) and isinstance(value.operand, p.Copy):
+        place = value.operand.place
+        return r.Use(p.Copy(place), in_frame or (
+            ends_with_the_statement(low, place)
+            and not low.locals[cast(p.Local, p.root_of(place)).id.index].by_address))
+    if (isinstance(value, CallValue) and isinstance(value.callee, st.Direct)
+            and value.callee.answers_address and not in_frame):
+        return value
+    return r.Use(p.Copy(p.Local(low.temporary(lowered, low.type_of(expr), expr.loc))), True)
 
 
 def ends_with_the_statement(low: Lowering, place: p.Place) -> bool:
@@ -529,7 +573,7 @@ def view_of_answer(low: Lowering, call: e.Call, value: CallValue, sources: tuple
     """The answer of a call of a function with a `peek` return (ir.md 8.9). The call takes the
     iterator at a `nom Iterator@(T)` parameter, and the answer can be an item of it, which is
     in the storage of the owners of the iterator (the row of `borrow`)."""
-    item = viewed_item(low.type_of(call))
+    item = answered_item(low.type_of(call), True)
     taken = low.typeck.lent_positions_of(call.shir_id)
     view = view_of_sources(low, value, tuple(at for at in sources if at not in taken), method,
                            item)

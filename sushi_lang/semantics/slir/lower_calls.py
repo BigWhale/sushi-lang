@@ -19,7 +19,7 @@ from typing import TYPE_CHECKING, Optional
 
 from sushi_lang.internals import errors as er
 from sushi_lang.internals.report import Span
-from sushi_lang.semantics.borrowed_return import points_into, viewed_item
+from sushi_lang.semantics.borrowed_return import answered_item, answers_address, points_into
 from sushi_lang.semantics.generics.name_mangling import method_symbol
 from sushi_lang.semantics.generics.extension_targets import template_method_name
 from sushi_lang.semantics.generics.perk_copies import template_base
@@ -87,6 +87,9 @@ def call(low: Lowering, node: e.Call) -> Value:
                                     detail="an Iterator.new with no next() reached SLIR")
         return iters.new_value(low, node, next_row, callee(low, node, next_row))
     target = callee(low, node, resolved)
+    if isinstance(target, st.Direct) and answers_address(
+            low.typeck.sources_of(node.shir_id) is not None, low.type_of(node)):
+        target = replace(target, answers_address=True)
     args = receiver(low, resolved.callee, node) + arguments(low, node, resolved)
     value = CallValue(target, _kept_sources(low, node, resolved.callee, args),
                       views.var_change_places(
@@ -119,16 +122,29 @@ def viewed_answer(low: Lowering, node: e.ShirExpr) -> Value:
     """The value of `node`, which a view can hold an address of: the root of a slice, or the
     receiver of a call with a `peek` return. The answer of a call with a `peek` return is a view
     of its sources there, and the answer of a get-out a view of its receiver, also when its type
-    owns nothing. Any other read of a plain answer is a copy."""
+    owns nothing. Any other read of a plain answer is a copy. The payload of an `Own` in a place
+    and the answer of a `peek T[N]` return are read where they are (`ViewValue.by_address`)."""
+    if isinstance(node, e.Call):
+        payload = views.payload_in_place(low, node)
+        if payload is not None:
+            return payload
     value = low.value(node)
+    if isinstance(value, ViewValue):
+        return replace(value, by_address=_is_an_address(value.value))
     if not isinstance(node, e.Call) or not isinstance(value, CallValue):
         return value
     sources = low.typeck.sources_of(node.shir_id)
     if sources is not None:
-        return _view_of_its_sources(low, node, value, sources)
+        return replace(_view_of_its_sources(low, node, value, sources),
+                       by_address=_is_an_address(value))
     if _views_its_receiver(low.typeck.callee_of(node.shir_id)):
         return views.view_of(low, value, value.args[0][0])
     return value
+
+
+def _is_an_address(value: object) -> bool:
+    return (isinstance(value, CallValue) and isinstance(value.callee, st.Direct)
+            and value.callee.answers_address)
 
 
 def _views_its_receiver(resolved: Optional[ResolvedCall]) -> bool:
@@ -145,7 +161,7 @@ def _kept_sources(low: Lowering, node: e.Call, callee: Callee,
     at the place in the source of the receiver or the argument."""
     if low.typeck.sources_of(node.shir_id) is None:
         return args
-    item = viewed_item(low.type_of(node))
+    item = answered_item(low.type_of(node), True)
     received = [callee.recv.loc] if isinstance(callee, (Method, Builtin)) else []
     # A variadic tail with no argument has no place of its own.
     spans = [*received, *(arg.value.loc for arg in node.args), node.loc]

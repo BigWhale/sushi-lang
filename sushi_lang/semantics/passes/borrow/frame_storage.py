@@ -8,7 +8,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Iterable, Optional, cast
 
 from sushi_lang.semantics.borrowed_return import (
-    RECEIVER_POSITION, call_sources, points_into, viewed_item)
+    RECEIVER_POSITION, answered_item, call_sources, points_into, viewed_item)
 from sushi_lang.semantics.method_effects import can_answer_the_payload
 from sushi_lang.semantics.places import Step, is_place_call, slot_receiver, walk_place
 from sushi_lang.semantics.shir import exprs as e
@@ -98,11 +98,21 @@ def frame_view(checker: 'BorrowChecker', value: e.ShirExpr, *,
     return _first(frame_view(checker, source) for source in inputs)
 
 
+def frame_answer(checker: 'BorrowChecker', value: e.ShirExpr) -> bool:
+    """Is the `T[N]` that a `return` gives in the frame? The answer of a `peek T[N]` call is the
+    address of an array of its sources, so it is in the frame where a source is."""
+    root = cast(e.ShirExpr, walk_place(_unmarked(value), Step.MEMBER | Step.INDEX).node)
+    if (isinstance(root, e.Call) and checker.answers().sources_of(root.shir_id) is not None
+            and isinstance(_type_of(checker, root), ArrayType)):
+        return _view_of_a_borrowed_call(checker, root) is not None
+    return frame_place(checker, value, by_reference=True) is not None
+
+
 def _view_of_a_borrowed_call(checker: 'BorrowChecker', call: e.Call) -> Optional[Owner]:
     """The storage of the frame that the answer of a call with a `peek` return can view: what
     a source views, or a source that goes by address, when it holds an inline array that the
     answer can point into."""
-    item = _item_of(checker, _type_of(checker, call))
+    item = answered_item(_type_of(checker, call), True, checker.types.resolve_named)
     found = []
     for position, source in call_sources(checker.answers(), call):
         held = _type_of(checker, source)

@@ -241,6 +241,12 @@ def _reads_a_copied_item(cell: Cell) -> bool:
             and (ELEMENTS[cell.element].plain or cell.iterator == "keys"))
 
 
+def _writes_a_copied_part(cell: Cell) -> bool:
+    """The write changes an element that is inline in the struct that the view copied: the view
+    does not see it, so it is refused for a plain element too."""
+    return cell.binding == "view_field" and cell.storage == "inline_field"
+
+
 def must_be_legal(cell: Cell) -> bool:
     """Is a borrow error on this cell a false refusal?"""
     if cell.binding == "peek_item" and cell.position == "exit" and cell.storage in _BY_POKE \
@@ -254,7 +260,8 @@ def must_be_legal(cell: Cell) -> bool:
     if cell.change == "write":
         # A map has no plain write: `insert` can move the entries.
         direct = cell.storage not in (*_BY_POKE, "map")
-        return plain and direct and cell.binding != "argument"
+        return (plain and direct and cell.binding != "argument"
+                and not _writes_a_copied_part(cell))
     return False
 
 
@@ -272,7 +279,8 @@ def must_be_refused(cell: Cell) -> bool:
         # A direct walk reads the length of its container only. The item of the round is dead at
         # the write, and the next round reads the new element.
         next_round = cell.binding == "walked_place" and cell.position == "loop"
-        return not ELEMENTS[cell.element].plain and not next_round
+        owns = not ELEMENTS[cell.element].plain
+        return (owns or _writes_a_copied_part(cell)) and not next_round
     return True
 
 
