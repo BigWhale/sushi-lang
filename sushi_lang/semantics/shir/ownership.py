@@ -53,10 +53,10 @@ class Loan:
 @dataclass(frozen=True, slots=True)
 class VarRow:
     """One change of a unit `var` by the bodies that a node runs: the symbol of the global,
-    the fields from it out (`Place.fields` of the borrow pass), and whether the change can
-    free or move the storage there."""
+    the steps from it out (`VarChange.steps`), and whether the change can free or move the
+    storage there."""
     symbol: str
-    fields: tuple[str, ...]
+    steps: tuple[str, ...]
     frees: bool
 
 

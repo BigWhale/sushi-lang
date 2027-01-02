@@ -23,6 +23,7 @@ from sushi_lang.semantics.borrowed_return import (
 from sushi_lang.semantics.method_effects import (
     OWN_FAMILY, address_row, answers_view, receiver_convention)
 from sushi_lang.semantics.ownership import Ownership
+from sushi_lang.semantics.passes.borrow.state import ANY_SLOT
 from sushi_lang.semantics.places import Step, Walked, is_place_call, walk_place
 from sushi_lang.semantics.shir import dispatch
 from sushi_lang.semantics.shir import exprs as e
@@ -44,7 +45,7 @@ from sushi_lang.semantics.slir.place_types import is_inline, type_of_place
 from sushi_lang.semantics.slir.function import STAGE
 from sushi_lang.semantics.slir.lower_values import CallValue, Value, ViewValue
 from sushi_lang.semantics.typesys import (
-    ArrayType, EnumType, PointerType, ReferenceType, StructType, Type)
+    ArrayType, DynamicArrayType, EnumType, PointerType, ReferenceType, StructType, Type)
 
 if TYPE_CHECKING:
     from sushi_lang.semantics.slir.lower import Lowering
@@ -358,27 +359,32 @@ def var_change_places(low: Lowering, rows: Sequence[VarRow],
                       span: Span) -> tuple[tuple[p.Place, bool], ...]:
     """The place of each `var` changes row (`OwnershipResults.var_changes_of`), with whether
     the change frees there. A `var` that the body does not name has no view here: no row."""
-    return tuple(dict.fromkeys((_loan_place(low, row.symbol, row.fields, span), row.frees)
+    return tuple(dict.fromkeys((_loan_place(low, row.symbol, row.steps, span, elements=True), row.frees)
                                for row in rows if low.typeck.global_type(row.symbol) is not None))
 
 
 def _loan_place(low: Lowering, owner: ShirLocalId | str, steps: tuple[str, ...],
-                span: Span) -> p.Place:
+                span: Span, *, elements: bool = False) -> p.Place:
     place = _owner(low, owner, span)
     ty: Optional[Type] = (place.ty if isinstance(place, p.Global)
                           else low.locals[place.id.index].ty if isinstance(place, p.Local)
                           else low.typeck.local_type(owner) if isinstance(owner, ShirLocalId)
                           else None)
-    return place_of_steps(place, ty, steps)
+    return place_of_steps(place, ty, steps, elements=elements)
 
 
-def place_of_steps(place: p.Place, ty: Optional[Type], steps: tuple[str, ...]) -> p.Place:
+def place_of_steps(place: p.Place, ty: Optional[Type], steps: tuple[str, ...], *,
+                   elements: bool = False) -> p.Place:
     """The part of `place`, of type `ty`, that the steps of a loan or a `var` row name (the
     fields of the borrow pass). A step that names no field of a struct, no slot of an enum
-    variant and no key of a map ends the place."""
+    variant and no key of a map ends the place. With `elements`, the step of an element of an
+    array is any slot of it, and does not end the place."""
     for step in steps:
         if step == "[key]":
             return p.Index(place, p.KEY_SLOT)
+        if elements and step == ANY_SLOT and isinstance(ty, (ArrayType, DynamicArrayType)):
+            place, ty = p.Index(place, p.ANY_SLOT), ty.base_type
+            continue
         if ty is None or isinstance(ty, (ReferenceType, PointerType)):
             break
         if isinstance(ty, StructType):

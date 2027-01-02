@@ -1,0 +1,119 @@
+# A call whose body writes a plain part of a unit `var` is legal where the write itself is (#1725):
+# after the last read of the view, on another `var`, beside the part that the view reads, on one
+# element of a walked array, behind a descriptor, under a copy, and in a walk of a plain iterator.
+# EXPECT_STDOUT_EXACT: "5\n42\n42 1\n1\n7\n1\n7\n3 1\n9 9\n8\n9\n4 5\n6\n6\n2\n1\n0\n2\n"
+struct Sub:
+    i32 n
+    i32[2] c
+    string name
+
+struct V:
+    Sub inner
+    i32 other
+
+struct Row:
+    i32 n
+    string name
+
+struct Point:
+    i32 x
+
+struct Countdown:
+    i32 left
+
+extend Countdown next(poke self) Maybe@(i32):
+    if (self.left == 0):
+        return Maybe.None
+    self.left := self.left - 1
+    return Maybe.Some(self.left)
+
+var Countdown clock = Countdown(2)
+var V g = V(Sub(5, [1, 2], "h"), 1)
+var i32[2] cells = [1, 2]
+var i32[2] others = [1, 2]
+var i32[] numbers = from([])
+var Row[] rows = from([])
+var i32 count = 4
+var Point point = Point(6)
+
+fn bump() ~:
+    g.inner.n := 42
+
+fn write_the_other() ~:
+    g.other := 3
+
+fn write_an_element() ~:
+    cells[1] := 7
+
+fn write_the_others() ~:
+    others := [3, 3]
+
+fn fill_the_cells() ~:
+    cells.fill(9)
+
+fn write_a_number() ~:
+    numbers[0] := 8
+
+fn write_a_row() ~:
+    rows[0].n := 9
+
+fn raise() i32:
+    count := count + 1
+    return count
+
+fn move_the_point() ~:
+    point.x := 7
+
+fn walk_a_copy() ~:
+    foreach(x in clock):
+        println(x)
+
+fn pair(i32 a, i32 b) ~:
+    println("{a} {b}")
+
+fn main() i32:
+    let Sub v = g.inner
+    println(v.n)
+    bump()
+    println(g.inner.n)
+    let Sub w = g.inner
+    write_the_other()
+    write_the_others()
+    println("{w.n} {w.c[0]}")
+    foreach(x in cells.iter()):
+        write_an_element()
+        write_the_others()
+        println(x)
+    foreach(x in cells.iter()):
+        println(x)
+        if (x == 7):
+            reset_the_cells()
+            break
+    println("{others[0]} {cells[0]}")
+    let i32[] part = cells[0..]
+    fill_the_cells()
+    println("{part[0]} {part[1]}")
+    numbers.push(1)
+    let i32[] tail = numbers[0..]
+    write_a_number()
+    println(tail[0])
+    rows.push(Row(1, "r"))
+    let Row[] some = rows[0..]
+    write_a_row()
+    println(some[0].n)
+    pair(count, raise())
+    let Point copy = point
+    move_the_point()
+    println(copy.x)
+    point := Point(6)
+    let string name = g.inner.name
+    bump()
+    println(copy.x)
+    println(name.len() + 1)
+    let peek i32 left = clock.left
+    walk_a_copy()
+    println(left)
+    return 0
+
+fn reset_the_cells() ~:
+    cells := [1, 2]

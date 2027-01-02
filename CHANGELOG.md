@@ -165,6 +165,17 @@ All notable changes to Sushi Lang will be documented in this file.
   was at the whole call, and the help said "assign".
 - **A `peek` or `poke` binder of `r.a.get(0)` borrows `r.a`, and not the whole `r` (#1700).** A
   write of `r.b` in the arm was CE2412. It is legal, as with a bare binder.
+- **A call that writes a plain part of a unit `var` is CE2412 where the write itself is (#1725).**
+  With `let Sub v = g.inner`, a call of a function whose body does `g.inner.n := 42` compiled, and
+  `v.n` showed the old value. A call that does `cells := [7, 7]` in the body of
+  `foreach(x in cells.iter())` compiled, and the later rounds read the new array. Each is refused at
+  the call now, also through more calls, a method, a function value or a `Drop` body. So is such a
+  call under a `let peek` of the `var`. A call that writes one element in a walk, or a part that the
+  view does not read, stays legal. So does a call after a plain read in one statement
+  (`"{count} {raise()}"`, `count + raise()`): the read is a complete copy.
+- **A plain hole before a call that replaces the whole `var` is legal (#1725).** `"{g.n} {renew()}"`,
+  where `renew` does `g := G(2, "b")`, was CE2412, and `g.n + renew()` was legal. A `poke` of the
+  `var` in a later hole stays CE2412.
 - **A write of a plain part under a view of a struct is CE2412 (#1714).** `let Inner v = a.inner`
   holds its own copy of the plain inline parts of `a.inner`, so `a.inner.n := 99` and
   `a.inner.cells[1] := 98` compiled and `v` showed the old values. The write is refused while `v` is

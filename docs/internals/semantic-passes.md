@@ -1149,7 +1149,8 @@ The rule and the answer for each kind of callee are in
   (`ast_walk.children`) enters each node. The table `READERS` has a row for each node that
   adds something, and `PASSED_THROUGH` names the others (gate:
   `tests/unit/test_var_change_walk_is_total.py`). A body gives its own changes
-  (`VarChange`: the symbol, the place, and whether the storage can move) and its call
+  (`VarChange`: the symbol, the steps to the part, and whether the storage can move; a part
+  that owns nothing has each step, also an element, and moves no storage) and its call
   targets (`FunctionCall`, `MethodCall`, `ValueCall`). A type makes the set SMALLER, so the
   walk answers a type only when the source states it (`type_of`): a declared type of a
   parameter, a `let`, a field, a constant or a return. A number, a binder, a bare lambda
@@ -1161,8 +1162,8 @@ The rule and the answer for each kind of callee are in
 - **The fixed point** (`VarChangeSummary.settle`). Each change goes back along the calls. The
   bodies are the WRITTEN declarations, templates included, so a copy that is cut after this
   pass has the answer of its template. A template does not name its type arguments, so the
-  caller adds the `Drop` bodies of the types that it hands over. A program with no `var` that
-  owns walks no body.
+  caller adds the `Drop` bodies of the types that it hands over. A program with no `var`
+  walks no body.
 - **The reader** (`passes/borrow/var_calls.py`). It names the bodies that a call, an operator,
   an interpolation, a conversion, a walk and a drop run, from the answers of `typecheck`. It
   writes the changes of each node as its `var` rows (`OwnershipResults.var_changes_of`); the
@@ -1230,7 +1231,7 @@ diagnostic to show.
   stops with an internal error when it did not compare one of them (`UnitReuse.settle`). To add
   a summary, add its name to the list and compare it where it is complete.
   - `var_changes`: the digest of what the borrow pass of the unit read of the `var`s that a call
-    can change (`VarChangeSummary`). It is empty for a unit that names no `var` that owns. This
+    can change (`VarChangeSummary`). It is empty for a unit that names no `var`. This
     summary is complete before the per-unit loop, so `decide` compares it, and a unit with
     another digest runs its body passes in the loop.
   - `destroys`: the part of the unit in the destroy summary (`DestroySummary`): what its

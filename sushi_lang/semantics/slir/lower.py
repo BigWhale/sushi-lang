@@ -284,7 +284,7 @@ def _var_rows(function: SlirFunction, summary: Optional[VarChangeSummary]) -> Va
         changes = summary.of(summary.drops_of(deref_type(ty)))
         return tuple(dict.fromkeys(
             (views.place_of_steps(homes[change.symbol], homes[change.symbol].ty,
-                                  change.place.fields), change.moves_storage)
+                                  change.steps, elements=True), change.moves_storage)
             for change in changes if change.symbol in homes))
     return rows
 

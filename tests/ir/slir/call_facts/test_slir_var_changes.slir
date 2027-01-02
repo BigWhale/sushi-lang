@@ -20,7 +20,7 @@ fn rename() -> ~ {
     Drop((@test_slir_var_changes$guide.0))
     (@test_slir_var_changes$guide.0) = const "Marvin"
     StorageLive(_1)
-    _1 = call @turn()
+    _1 = call @turn() changes [((@test_slir_var_changes$guide.1)[const "[]"])]
     StorageDead(_1)
     _0 = const ~
     return
@@ -38,7 +38,7 @@ fn main() -> i32 {
 
   bb0:
     StorageLive(_1)
-    _1 = call @rename() changes [frees (@test_slir_var_changes$guide.0)]
+    _1 = call @rename() changes [frees (@test_slir_var_changes$guide.0), ((@test_slir_var_changes$guide.1)[const "[]"])]
     StorageDead(_1)
     StorageLive(_2)
     _2 = Key(const 42_i32)
