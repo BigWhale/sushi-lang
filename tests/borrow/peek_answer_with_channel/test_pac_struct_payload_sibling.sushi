@@ -1,0 +1,36 @@
+# The payload of the answer is a struct, and the view reads a field of it. A write of a sibling
+# field, or of a different array with the same type, stays legal.
+# EXPECT_STDOUT_EXACT: "2\n1 2 3 4 4 4\n"
+use <collections/iter>
+
+struct In:
+    i32[4] c
+    i32 n
+
+struct G:
+    In i
+    i32[4] other
+    string s
+
+error Bad:
+    Nope
+
+fn part(peek G g) peek In | Bad:
+    return Result.Ok(g.i)
+
+fn run() ~ | Bad:
+    let G g = G(In([1, 2, 3, 4], 5), [5, 6, 7, 8], "s{1}")
+    let i32[] v = part(peek g)??.c[1..]
+    g.i.n := 9
+    g.other[1] := 9
+    println(v[0])
+    foreach(x in part(peek g)??.c.iter()):
+        g.i.n := x
+        g.other[0] := x
+        print("{x} ")
+    println("{g.i.n} {g.other[0]}")
+    return Result.Ok(~)
+
+fn main() i32:
+    run().expect("run")
+    return 0

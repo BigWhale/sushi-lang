@@ -3445,8 +3445,9 @@ line 3 of the borrow rule:
   inline array of the view, a walk of it, a reference to a part of it, the answer of a method that
   takes it by address). A view with a name reads its whole place; a temporary reads the parts that
   the function reads in it. The module follows each view to the place that it was written
-  from; for the answer of a call, which names no place, it takes each part of the loan with a type
-  that the view holds inline. A
+  from. The answer of a call names no place, so there it compares types: a part of the loan stands
+  for the answer, or for the payload of a `Result` (`ok_payload`), when it has that type, and a
+  part of a type that the read value holds inline is a copy too. A
   statement that writes the whole view, and a write through the address local of the region
   itself, are no change of that view. A view has ONE fault, at the first change that reaches it
   in the order of the blocks: a later change of the same view gives no second fault, but a move
