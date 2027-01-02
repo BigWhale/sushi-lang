@@ -762,7 +762,9 @@ fn main() i32:
 
    A borrowed struct holds its own copy of the plain parts of the owner, so a write of a plain
    field, or of an element of a fixed array in the struct, is [`CE2412`](error-catalog.md#ce2412)
-   too while the binding is still read:
+   too while the binding is still read. The struct that a `peek` function answers is such a copy
+   also with no name: a write of the cells of `g` while a slice `inner(peek g).cells[1..]` is still
+   read is the same error:
 
 ```sushi
 struct Inner:

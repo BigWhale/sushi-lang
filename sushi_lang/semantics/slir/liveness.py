@@ -22,11 +22,21 @@ Node: TypeAlias = st.SlirStatement | tm.SlirTerminator
 def uses(node: Node) -> Iterator[LocalId]:
     """The locals that `node` reads as a value: each operand, the base of a place that it
     writes or drops in part, the operand of a switch and the arguments of a trap."""
-    for part in row_of(USES, node, "uses")(node):
+    for place in _places(row_of(USES, node, "uses")(node)):
+        yield from p.locals_read(place)
+
+
+def places_read(node: Node) -> Iterator[p.Place]:
+    """The places behind `uses`."""
+    return _places(row_of(USES, node, "uses")(node))
+
+
+def _places(parts: Iterable[p.Operand | p.Place]) -> Iterator[p.Place]:
+    for part in parts:
         place = part.place if isinstance(part, (p.Copy, p.Move)) else part
         if isinstance(place, (p.Local, p.Global, p.Static, p.Field, p.Index, p.Downcast,
                               p.Deref)):
-            yield from p.locals_read(place)
+            yield place
 
 
 Reads: TypeAlias = Callable[[Node], Iterable[LocalId]]

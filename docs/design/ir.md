@@ -3435,10 +3435,14 @@ line 3 of the borrow rule:
   (`places.overlaps`, with each index read as any slot, because two indexes can name one
   slot) compares the places, so a change of a sibling field reaches no view (ruling R5). A
   write of a plain part under a loan frees and moves nothing, so a view that is a descriptor
-  stays, and it reads the new value. A view local of a struct, an enum or a fixed array that owns is
-  a shallow copy of its place, so a write of a plain part that is inline in that place reaches it
-  (#1714). `copies.py` says which views hold such a copy, and which views read one (a slice
-  of an inline array of the view, a walk of it). It reads the place that the view was written
+  stays, and it reads the new value. A view local of a struct, an enum or a fixed array is a
+  shallow copy of its place, so a write of a plain part that is inline in that place reaches it
+  (#1714). This is true for a temporary too, also of a plain struct: the struct that a `peek` call
+  answers in `inner(peek g).c[1..]` (#1722). A local by address (`SlirLocal.by_address`) is no
+  copy. `copies.py` says which views hold such a copy, and which views read one (a slice of an
+  inline array of the view, a walk of it, a reference to a part of it, the answer of a method that
+  takes it by address). A view with a name reads its whole place; a temporary reads the parts that
+  the function reads in it. The module follows each view to the place that it was written
   from; for the answer of a call, which names no place, it takes each part of the loan with a type
   that the view holds inline. A
   statement that writes the whole view, and a write through the address local of the region
