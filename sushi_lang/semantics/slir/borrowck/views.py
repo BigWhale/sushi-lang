@@ -128,7 +128,7 @@ class _ViewCheck:
                             address_locals),
             bound=_bound(function, bindings, begins, every_address, var_changes),
             readers=_Readers.in_function(begins, every_address),
-            copies=Copies.of(function, address_locals, type_of))
+            copies=Copies.of(function, address_locals, owns, type_of))
 
     def run(self) -> None:
         at_top = _worlds_at_top(self.function, self.defs)
@@ -196,9 +196,12 @@ class _ViewCheck:
         """The changes of `at` that `view` meets. A change through the view itself is a use of
         it, and so is a change through a refused second reference. While the callee reads the
         view, or a part of it changes through the view, only a change that frees or moves
-        storage counts."""
-        every = (at.changes if view in self.address_locals
-                 or view == getattr(at.node, "view", None) else [*at.changes, *at.taken])
+        storage counts. A change of a `var` by the body of a called function is none for a view
+        that is a complete copy (`Copies.complete`); a `poke` in the statement itself is one."""
+        changes = at.changes if view not in self.copies.complete else list(touches(
+            at.node, addresses=at.path.addresses, var_changes=lambda _: ()))
+        every = (changes if view in self.address_locals
+                 or view == getattr(at.node, "view", None) else [*changes, *at.taken])
         mine = _without(every, [
             place for other in sorted(self.reported - {view})
             for place in _own_writes(at.written, other) or ()])

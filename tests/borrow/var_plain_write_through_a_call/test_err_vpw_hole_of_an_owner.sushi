@@ -1,0 +1,26 @@
+# A hole of a plain value is a complete copy (#1725), but a `poke` of the same `var` in a later hole
+# stays an error, and so does a later call that replaces a part that owns, which a hole reads where
+# it is.
+# EXPECT_ERROR_CODES_EXACT: CE2412, CE2412
+# EXPECT_STDERR_CONTAINS: "test_err_vpw_hole_of_an_owner.sushi:24:23: error [CE2412]: cannot mutate 'count' while '{count}' borrows from it"
+# EXPECT_STDERR_CONTAINS: "test_err_vpw_hole_of_an_owner.sushi:25:26: error [CE2412]: cannot mutate 'row' while '{row.name}' borrows from it"
+struct Row:
+    i32 n
+    string name
+
+var i32 count = 1
+var Row row = Row(1, "r")
+
+fn bump(poke i32 n) i32:
+    n := n + 1
+    return n
+
+fn replace() i32:
+    row := Row(2, "s")
+    return 1
+
+fn main() i32:
+    println("{row.n} {replace()}")
+    println("{count} {bump(poke count)}")
+    println("{row.name} {replace()}")
+    return 0

@@ -170,9 +170,12 @@ All notable changes to Sushi Lang will be documented in this file.
   `v.n` showed the old value. A call that does `cells := [7, 7]` in the body of
   `foreach(x in cells.iter())` compiled, and the later rounds read the new array. Each is refused at
   the call now, also through more calls, a method, a function value or a `Drop` body. So is such a
-  call under a `let peek` of the `var`, and in a later hole of an interpolation that read it
-  (`"{count} {raise()}"`). A call that writes one element in a walk, or a part that the view does not
-  read, stays legal.
+  call under a `let peek` of the `var`. A call that writes one element in a walk, or a part that the
+  view does not read, stays legal. So does a call after a plain read in one statement
+  (`"{count} {raise()}"`, `count + raise()`): the read is a complete copy.
+- **A plain hole before a call that replaces the whole `var` is legal (#1725).** `"{g.n} {renew()}"`,
+  where `renew` does `g := G(2, "b")`, was CE2412, and `g.n + renew()` was legal. A `poke` of the
+  `var` in a later hole stays CE2412.
 - **A write of a plain part under a view of a struct is CE2412 (#1714).** `let Inner v = a.inner`
   holds its own copy of the plain inline parts of `a.inner`, so `a.inner.n := 99` and
   `a.inner.cells[1] := 98` compiled and `v` showed the old values. The write is refused while `v` is

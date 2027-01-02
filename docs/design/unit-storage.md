@@ -149,7 +149,11 @@ itself, in the rules of the check of a view ([ir.md](ir.md), 8.6):
 - an argument or a receiver that borrows the `var` (`show(G)`, `write(poke G)`, `G.shown()`),
   or that is a view of it (`let string w = bump(v)`), is CE2412 at the call. The escape is
   `.clone()`. An argument that moves into the call, and a plain value that is copied, is
-  independent of the `var`.
+  independent of the `var`;
+- a read of a plain value in the same statement is a complete copy before a later call, so the
+  call makes nothing old: `"{count} {bump()}"`, `f(count, bump())` and `count + bump()` are legal,
+  and each one reads the old `count`. A `poke` of the `var` that the statement itself writes
+  (`"{count} {add(poke count)}"`) is CE2412.
 
 **The set is never too small.** When the compiler does not know the target, each target that
 is possible counts:
