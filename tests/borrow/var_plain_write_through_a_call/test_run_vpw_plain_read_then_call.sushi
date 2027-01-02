@@ -1,0 +1,69 @@
+# A read of a plain value is a complete copy before a later call of the statement, so a called
+# function that writes the `var` by its name does not make the value old (#1725): in an
+# interpolation, in an argument, before an operator, in a tuple and as the receiver of a method.
+# The plain value is a number, a struct, a fixed array or a part of one of them.
+# EXPECT_STDOUT_EXACT: "1 2\n2 3\n3 4\n9\n65\n6 7 7 8\n1 5\n[1, 2] 5\nPair(a: 3, b: 4) 5\n3 6\n[5, 6] 6\n5 30\ntrue\n8 9\n"
+struct Pair:
+    i32 a
+    i32 b
+
+struct Box:
+    Pair pair
+    i32[2] cells
+    string name
+
+var i32 count = 1
+var i32[2] cells = [1, 2]
+var Pair pair = Pair(3, 4)
+var Box box = Box(Pair(3, 4), [5, 6], "b")
+
+fn act() i32:
+    count := count + 1
+    return count
+
+fn act_through_a_call() i32:
+    return act()
+
+fn reset() i32:
+    cells := [7, 8]
+    return 5
+
+fn replace_the_pair() i32:
+    pair := Pair(8, 9)
+    return 5
+
+fn write_the_parts() i32:
+    box.pair.a := 30
+    box.cells := [30, 30]
+    return 6
+
+fn replace_the_box() i32:
+    box := Box(Pair(1, 1), [1, 1], "c")
+    return 30
+
+fn show(i32 a, i32 b) ~:
+    println("{a} {b}")
+
+fn main() i32:
+    println("{count} {act()}")
+    show(count, act())
+    println("{count} {act_through_a_call()}")
+    println(count + act())
+    println(count + 10 * act())
+    println("{count} {act()} {count} {act()}")
+
+    println("{cells[0]} {reset()}")
+    cells := [1, 2]
+    println("{cells} {reset()}")
+    println("{pair} {replace_the_pair()}")
+    println("{box.pair.a} {write_the_parts()}")
+    box := Box(Pair(3, 4), [5, 6], "b")
+    println("{box.cells} {write_the_parts()}")
+    box := Box(Pair(3, 4), [5, 6], "b")
+    println("{box.cells[0]} {replace_the_box()}")
+
+    cells := [5, 6]
+    println(cells.contains(reset()))
+    let (i32, i32) both = (count, act())
+    println("{both.0} {both.1}")
+    return 0

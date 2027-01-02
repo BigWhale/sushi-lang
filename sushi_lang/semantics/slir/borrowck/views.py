@@ -60,7 +60,7 @@ def check_views(function: SlirFunction, *, var_changes: VarChanges,
     type of a place; with none, `type_of_place` of the function."""
     defs = address_defs(function)
     every_address = places_of(defs.values())
-    aliases = _changed_while_taken(function, every_address, var_changes)
+    aliases = _changed_while_taken(function, every_address, var_changes, owns)
     begins: dict[_At, st.BeginBorrow] = {
         (block.id.index, at): stmt for block in function.blocks
         for at, stmt in enumerate(block.statements) if isinstance(stmt, st.BeginBorrow)}
@@ -128,7 +128,7 @@ class _ViewCheck:
                             address_locals),
             bound=_bound(function, bindings, begins, every_address, var_changes),
             readers=_Readers.in_function(begins, every_address),
-            copies=Copies.of(function, address_locals, type_of))
+            copies=Copies.of(function, address_locals, owns, type_of))
 
     def run(self) -> None:
         at_top = _worlds_at_top(self.function, self.defs)
@@ -196,9 +196,12 @@ class _ViewCheck:
         """The changes of `at` that `view` meets. A change through the view itself is a use of
         it, and so is a change through a refused second reference. While the callee reads the
         view, or a part of it changes through the view, only a change that frees or moves
-        storage counts."""
-        every = (at.changes if view in self.address_locals
-                 or view == getattr(at.node, "view", None) else [*at.changes, *at.taken])
+        storage counts. A change of a `var` by the body of a called function is none for a view
+        that is a complete copy (`Copies.complete`); a `poke` in the statement itself is one."""
+        changes = at.changes if view not in self.copies.complete else list(touches(
+            at.node, addresses=at.path.addresses, var_changes=lambda _: ()))
+        every = (changes if view in self.address_locals
+                 or view == getattr(at.node, "view", None) else [*changes, *at.taken])
         mine = _without(every, [
             place for other in sorted(self.reported - {view})
             for place in _own_writes(at.written, other) or ()])
@@ -243,11 +246,15 @@ class _ViewCheck:
         """The changes of `found` that can reach a `spine` region: a change that frees or moves,
         and a write of a whole place by the statement itself. An address in a part of a local names
         its place with no steps (`through`), so the place of a whole write has the type of what
-        the statement writes."""
+        the statement writes. A callee that changes a plain part of a `var` writes the whole of
+        that part (`passes/var_changes.py`)."""
         written = st.written_place(at.node) if isinstance(at.node, (st.Assign, st.Call)) else None
         whole = [] if written is None else [
             place for place in (written, *through(written, at.path.addresses))
             if self.copies.same_type(place, written)]
+        if not isinstance(at.node, tm.SlirTerminator):
+            whole += [place for place, _ in self.var_changes(at.node)
+                      if _is_plain(place, self.owns)]
         return [change for change in found
                 if change.frees or change.is_move or change.place in whole]
 
@@ -256,6 +263,11 @@ class _ViewCheck:
         not see the write. `reached` are the places behind its loans."""
         return any(self.copies.holds(read, change.place, same_storage)
                    for read in self.copies.read_by(view, reached))
+
+
+def _is_plain(place: p.Place, owns: Optional[Callable[[p.Place], bool]]) -> bool:
+    """Whether the value of `place` owns no storage. With no `owns`, each place owns."""
+    return owns is not None and not owns(place)
 
 
 def _freed_or_moved(changes: list[Touch]) -> list[Touch]:
@@ -467,10 +479,11 @@ def forward(function: SlirFunction, entry: _Fact, step: Callable[[SlirBlock, _Fa
 
 
 def _changed_while_taken(function: SlirFunction, addresses: dict[LocalId, tuple[p.Place, ...]],
-                         var_changes: VarChanges) -> list[Fault]:
+                         var_changes: VarChanges,
+                         owns: Optional[Callable[[p.Place], bool]]) -> list[Fault]:
     """A call that takes a `var` by address, or an owning `var` where it is, while its body
-    changes the `var` by its name. One fault for each call, with no view: the argument is the
-    view."""
+    changes a part of the `var` that owns storage by its name. One fault for each call, with no
+    view: the argument is the view."""
     found: list[Fault] = []
     for block in function.blocks:
         for stmt in block.statements:
@@ -483,7 +496,8 @@ def _changed_while_taken(function: SlirFunction, addresses: dict[LocalId, tuple[
                       if isinstance(operand, p.Copy) and convention is Convention.GUARANTEED
                       and isinstance(p.root_of(operand.place), p.Global)]
             hit = next(((changed, frees) for changed, frees in var_changes(stmt)
-                        if any(same_storage(changed, place) for place in taken)
+                        if not _is_plain(changed, owns)
+                        and any(same_storage(changed, place) for place in taken)
                         or frees and any(same_storage(changed, place) for place in shared)),
                        None)
             if hit is not None:

@@ -3,8 +3,8 @@
 # EXPECT_DUMP_SLIR: test_slir_var_changes.slir
 #
 # A call names each `var` whose storage its callee changes, also through a second call: a
-# rebind of a `string` frees it. `reverse` keeps the storage, so the call names no change of
-# `guide.pages`. A user operator whose `eq` changes a `var` names it too.
+# rebind of a `string` frees it. `reverse` keeps the storage, so the call names a change of the
+# elements of `guide.pages` that frees nothing. A user operator whose `eq` changes a `var` names it too.
 
 struct Guide:
     string author

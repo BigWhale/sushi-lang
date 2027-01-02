@@ -3444,7 +3444,10 @@ line 3 of the borrow rule:
   reads a copy (#1721). `copies.py` says which views hold such a copy, and which views read one (a slice of an
   inline array of the view, a walk of it, a reference to a part of it, the answer of a method that
   takes it by address). A view with a name reads its whole place; a temporary reads the parts that
-  the function reads in it. The module follows each view to the place that it was written
+  the function reads in it. A temporary of a plain value with no reference in it is a complete copy
+  (`Copies.complete`): a `var` change by the body of a called function is no change of it (#1725),
+  and a change that the statement itself makes (a `poke`, a move) is one. The module follows each
+  view to the place that it was written
   from. The answer of a call names no place, so there it compares types: a part of the loan stands
   for the answer, or for the payload of a `Result` (`ok_payload`), when it has that type, and a
   part of a type that the read value holds inline is a copy too. A

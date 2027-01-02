@@ -119,15 +119,28 @@ fn main() i32:
 
 No function owns a `var`, so a callee may rebind a `var` that its caller reads. For a plain
 value the caller then reads another value. For a view of a type that owns, the caller would
-read freed memory. So the compiler computes, for each function, the set of the `var`s that a
+read freed memory, and a view that is a shallow copy of a struct would read an old value. So the compiler computes, for each function, the set of the `var`s that a
 call of it can change.
 
-**What is in the set.** Each write that can free or move storage of a `var` whose type owns:
-a rebind, a write of a field or of an element, a method that changes its receiver, a `poke`
-of it (an argument, a `let poke`, a binder, a `foreach` item). A write of a part that owns
-nothing (`config.count := 3`) frees nothing and is not in the set, so a view of
-`config.name` stays legal. The set keeps the field place, so a write of a sibling field is
-no change of the view. The sets of the called bodies are in the set too, to a fixed point.
+**What is in the set.** Each write of a `var`: a rebind, a write of a field or of an element,
+a method that changes its receiver, a `poke` of it (an argument, a `let poke`, a binder, a
+`foreach` item). Each row says whether the write can free or move storage. The set keeps the
+field place, so a write of a sibling field is no change of the view: after
+`config.count := 3`, a view of `config.name` stays legal. The sets of the called bodies are in
+the set too, to a fixed point.
+
+**A write of a part that owns nothing (#1725).** Such a write frees nothing, and its row keeps
+each step of its place, an element included. The call is then the same change as the write
+itself, in the rules of the check of a view ([ir.md](ir.md), 8.6):
+
+- a view of the struct that holds the part is a shallow copy, so the call is CE2412 when the
+  view is read later;
+- a write of a whole fixed array (`cells := [7, 7]`) is CE2412 in a walk or under a slice of
+  the array, and a write of one element (`cells[1] := 7`) is legal there;
+- a built-in method that writes a fixed array in place (`cells.fill(7)`) is a write of its
+  elements;
+- an argument that goes by address stays legal when the body changes only a plain part of the
+  `var` by its name: nothing that the callee reads is freed.
 
 **What a call does.** The change occurs DURING the call, after the call read its arguments:
 
@@ -136,7 +149,11 @@ no change of the view. The sets of the called bodies are in the set too, to a fi
 - an argument or a receiver that borrows the `var` (`show(G)`, `write(poke G)`, `G.shown()`),
   or that is a view of it (`let string w = bump(v)`), is CE2412 at the call. The escape is
   `.clone()`. An argument that moves into the call, and a plain value that is copied, is
-  independent of the `var`.
+  independent of the `var`;
+- a read of a plain value in the same statement is a complete copy before a later call, so the
+  call makes nothing old: `"{count} {bump()}"`, `f(count, bump())` and `count + bump()` are legal,
+  and each one reads the old `count`. A `poke` of the `var` that the statement itself writes
+  (`"{count} {add(poke count)}"`) is CE2412.
 
 **The set is never too small.** When the compiler does not know the target, each target that
 is possible counts:

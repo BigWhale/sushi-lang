@@ -15,8 +15,9 @@ from sushi_lang.semantics.slir import statements as st
 from sushi_lang.semantics.slir.function import SlirFunction
 from sushi_lang.semantics.slir.ids import LocalId
 from sushi_lang.semantics.slir.liveness import places_read
+from sushi_lang.semantics.type_walk import walk_named_types
 from sushi_lang.semantics.typesys import (
-    ArrayType, EnumType, IteratorType, StructType, Type, deref_type)
+    ArrayType, EnumType, IteratorType, ReferenceType, StructType, Type, deref_type)
 
 TypeOf = Callable[[p.Place], Optional[Type]]
 
@@ -28,8 +29,12 @@ class Copies:
     temporary is a view of what the function reads in it. `read_from` holds the places that
     each write of a view local, of an address local or of an iterator reads, and None for a value
     that is no read of a place (an answer of a call). An answer can also point into each argument
-    that the call takes by address."""
+    that the call takes by address. `complete` holds the temporaries that are a complete copy: a
+    value that owns nothing and holds no reference. The read of the place was over when the
+    temporary was written, so a function that writes the place by its name later does not make
+    the value old (#1725)."""
     holders: frozenset[LocalId]
+    complete: frozenset[LocalId]
     addresses: frozenset[LocalId]
     read_from: dict[LocalId, tuple[Optional[p.Place], ...]]
     type_of: TypeOf
@@ -38,13 +43,19 @@ class Copies:
 
     @staticmethod
     def of(function: SlirFunction, addresses: frozenset[LocalId],
-           type_of: TypeOf) -> Copies:
+           owns: Optional[Callable[[p.Place], bool]], type_of: TypeOf) -> Copies:
         by_address = frozenset(local.id for local in function.locals if local.by_address)
         views = frozenset(local.id for local in function.locals
                           if local.view and local.id not in addresses)
         holders = frozenset(
             view for view in views - by_address
             if isinstance(_held(type_of(p.Local(view))), (StructType, EnumType, ArrayType)))
+        complete = frozenset(
+            view for view in views - by_address
+            if function.locals[view.index].name is None
+            and owns is not None and not owns(p.Local(view))
+            and not any(isinstance(held, ReferenceType) for held in walk_named_types(
+                type_of(p.Local(view)), inline_only=True)))
         read_from: dict[LocalId, tuple[Optional[p.Place], ...]] = {
             local: () for local in (*views, *addresses, *(
                 each.id for each in function.locals if isinstance(each.ty, IteratorType)))}
@@ -62,7 +73,7 @@ class Copies:
                 if (isinstance(stmt, (st.Assign, st.Call)) and isinstance(written, p.Local)
                         and written.id in read_from):
                     read_from[written.id] = (*read_from[written.id], *_sources(stmt))
-        return Copies(holders, addresses, read_from, type_of, by_address, parts)
+        return Copies(holders, complete, addresses, read_from, type_of, by_address, parts)
 
     def read_by(self, view: LocalId, reached: Iterable[p.Place]) -> list[p.Place]:
         """The places in a holder that `view` reads: itself, and each place in a holder that it
