@@ -170,6 +170,9 @@ All notable changes to Sushi Lang will be documented in this file.
   `let it = cells(peek g).iter()` walked a copy, so a later `g.c[3] := 99` did not show. The
   iterator borrows `g` now: a write of the whole array while the iterator lives is CE2412, and a
   `return` of the iterator from a function with an owned return is CE2411.
+- **A reference that reads through a view of `r.a` borrows `r.a`, and not the whole `r` (#1720).**
+  With `let string[] q = r.a[0..]`, a write of `r.b` was CE2412 while a `peek` binder of `q.get(0)`,
+  a `let peek string x = q[0]` or a `peek` item of a walk of `q` was live.
 - **CE2412 for a take of a field points at the field, and its help says "move" (#1700).** With
   `let x = r.a[0]`, `eat(nom r.b)` ends `x`, because the take spends the whole `r`. The error
   was at the whole call, and the help said "assign".

@@ -1,0 +1,21 @@
+# A `poke` binder through a `let poke` of `r.a` borrows `r.a`, and not the whole `r` (#1720).
+# EXPECT_STDOUT_EXACT: "zed new\nzed new\n"
+# EXPECT_NO_LEAKS: true
+struct R:
+    string[] a
+    string[] b
+
+fn fresh(string s) string[]:
+    return from([s.concat("")])
+
+fn main() i32:
+    let R r = R(fresh("ann"), fresh("cid"))
+    let poke string[] w = r.a
+    match w.get(0):
+        Maybe.Some(poke x) ->
+            r.b := fresh("new")
+            x := "zed".concat("")
+            println("{x} {r.b[0]}")
+        Maybe.None -> ~
+    println("{r.a[0]} {r.b[0]}")
+    return 0

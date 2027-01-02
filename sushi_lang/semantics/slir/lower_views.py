@@ -329,29 +329,27 @@ def _address_owner(low: Lowering, place: p.Place) -> tuple[p.Place, ...]:
 def _reference_owners(low: Lowering, local: ShirLocalId, roots: tuple[p.Place, ...],
                       span: Span, *, rows: bool = True) -> list[p.Place]:
     """The places that the region of a reference is over: its place (`roots`, with the
-    container of a slot that a call answers the address of), its
-    extra owners (the owners of a `let`-borrow root), and its loans
-    (`loan_places`). Each path of an arm with alternatives has its own root and the same
-    extra owners; the loan rows of a binder are the same on each path, so a binder (`rows`
-    False) takes its root only."""
-    return list(dict.fromkeys((*roots, *(_owner(low, owner, span)
-                                         for owner in low.answers.ownership.extra_owners_of(
-                                             local)),
-                               *(loan_places(low, local, span)
-                                 if rows else ()))))
+    container of a slot that a call answers the address of), and its loans (`loan_places`).
+    Each path of an arm with alternatives has its own root and the same extra owners (the
+    owners of a `let`-borrow root); the loan rows of a binder are the same on each path, so a
+    binder (`rows` False) takes its root, and only the loans of its extra owners."""
+    extra = None if rows else low.answers.ownership.extra_owners_of(local)
+    return list(dict.fromkeys((*roots, *loan_places(low, local, span, extra))))
 
 
-def loan_places(low: Lowering, local: ShirLocalId, span: Span) -> list[p.Place]:
-    """The SLIR place of each loan of the view `local` (`OwnershipResults.loans_of_view`):
-    the owner, with each step of the loan that names a field of a struct or a slot of an
-    enum variant, and a key of a map (`KEY_SLOT`). A step that names no such part (an
+def loan_places(low: Lowering, local: ShirLocalId, span: Span,
+                owners: Optional[tuple[ShirLocalId | str, ...]] = None) -> list[p.Place]:
+    """The SLIR place of each loan of the view `local` (`OwnershipResults.loans_of_view`), or
+    with `owners` of each loan of one of them: the owner, with each step of the loan that names
+    a field of a struct or a slot of an enum variant, and a key of a map (`KEY_SLOT`). A step that names no such part (an
     element, a slot of a container) ends the place: the place is then all of its part. A view
     with no loan row has no place. A loan of a temporary has no place."""
     loans = low.answers.ownership.loans_of_view(local)
     if loans is None:
         return []
     return list(dict.fromkeys(_loan_place(low, loan.owner, loan.steps, span)
-                              for loan in loans if isinstance(loan.owner, (ShirLocalId, str))))
+                              for loan in loans if isinstance(loan.owner, (ShirLocalId, str))
+                              and (owners is None or loan.owner in owners)))
 
 
 def var_change_places(low: Lowering, rows: Sequence[VarRow],

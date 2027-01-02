@@ -1,0 +1,40 @@
+# A write of the field that the reference reads through the view stays CE2412 (#1720).
+# EXPECT_ERROR_CODES_EXACT: CE2412, CE2412, CE2412, CE2412
+# EXPECT_STDERR_CONTAINS: ":20:13: error [CE2412]"
+# EXPECT_STDERR_CONTAINS: ":26:5: error [CE2412]"
+# EXPECT_STDERR_CONTAINS: ":31:9: error [CE2412]"
+# EXPECT_STDERR_CONTAINS: ":37:13: error [CE2412]"
+# EXPECT_STDERR_CONTAINS: "'x' borrows from 'r' here"
+struct R:
+    string[] a
+    string[] b
+
+fn fresh(string s) string[]:
+    return from([s.concat("")])
+
+fn main() i32:
+    let R r = R(fresh("ann"), fresh("cid"))
+    let string[] q = r.a[0..]
+    match q.get(0):
+        Maybe.Some(peek x) ->
+            r.a := fresh("new")
+            println(x)
+        Maybe.None -> ~
+    let R s = R(fresh("ann"), fresh("cid"))
+    let string[] p = s.a[0..]
+    let peek string y = p[0]
+    s.a := fresh("new")
+    println(y)
+    let R t = R(fresh("ann"), fresh("cid"))
+    let string[] o = t.a[0..]
+    foreach(peek x in o.iter()):
+        t.a := fresh("new")
+        println(x)
+    let R u = R(fresh("ann"), fresh("cid"))
+    let poke string[] w = u.a
+    match w.get(0):
+        Maybe.Some(poke x) ->
+            u.a := fresh("new")
+            println(x)
+        Maybe.None -> ~
+    return 0

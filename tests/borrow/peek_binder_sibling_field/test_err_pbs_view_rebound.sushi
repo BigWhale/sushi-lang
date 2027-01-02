@@ -1,0 +1,31 @@
+# The view that the binder reads through goes to the sibling field before the next round, so the
+# write of that field in the arm is refused (#1720).
+# EXPECT_ERROR_CODES_EXACT: CE2412, CE2412
+# EXPECT_STDERR_CONTAINS: ":19:17: error [CE2412]"
+# EXPECT_STDERR_CONTAINS: ":28:13: error [CE2412]"
+struct R:
+    string[] a
+    string[] b
+
+fn fresh(string s) string[]:
+    return from([s.concat("")])
+
+fn main() i32:
+    let R r = R(fresh("ann"), fresh("cid"))
+    let string[] q = r.a[0..]
+    foreach(_ in 0..2):
+        match q.get(0):
+            Maybe.Some(peek x) ->
+                r.b := fresh("new")
+                println(x)
+            Maybe.None -> ~
+        q := r.b[0..]
+    let R s = R(fresh("ann"), fresh("cid"))
+    let string[] p = s.a[0..]
+    p := s.b[0..]
+    match p.get(0):
+        Maybe.Some(peek x) ->
+            s.b := fresh("new")
+            println(x)
+        Maybe.None -> ~
+    return 0
