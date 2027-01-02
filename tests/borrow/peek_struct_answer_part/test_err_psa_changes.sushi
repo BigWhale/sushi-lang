@@ -1,0 +1,50 @@
+# Each way to write the part is a write of it (#1722): a `poke` argument, a write of the whole part,
+# and a write in an earlier round of a loop.
+# EXPECT_ERROR_CODES_EXACT: CE2412, CE2412, CE2412
+# EXPECT_STDERR_CONTAINS: "test_err_psa_changes.sushi:37:5: error [CE2412]"
+# EXPECT_STDERR_CONTAINS: "test_err_psa_changes.sushi:41:5: error [CE2412]"
+# EXPECT_STDERR_CONTAINS: "test_err_psa_changes.sushi:48:9: error [CE2412]"
+struct In:
+    i32[4] c
+    i32 n
+
+struct Mid:
+    In i
+    i32 m
+
+struct G:
+    In i
+    Mid mid
+    i32[4] other
+    string s
+
+struct Out:
+    G g
+    i32 k
+
+fn inner(peek G g) peek In:
+    return g.i
+
+fn make() G:
+    return G(In([1, 2, 3, 4], 5), Mid(In([1, 2, 3, 4], 5), 6), [5, 6, 7, 8], "s{1}")
+
+fn bump(poke G g) ~:
+    g.i.c[1] := 8
+
+fn main() i32:
+    let G a = make()
+    let i32[] v = inner(peek a).c[1..]
+    bump(poke a)
+    println(v[0])
+    let G b = make()
+    let i32[] w = inner(peek b).c[1..]
+    b.i.c := [7, 7, 7, 7]
+    println(w[0])
+    let G c = make()
+    let i32[] x = inner(peek c).c[1..]
+    let i32 k = 0
+    while (k < 2):
+        println(x[0])
+        c.i.c[1] := 8
+        k := k + 1
+    return 0

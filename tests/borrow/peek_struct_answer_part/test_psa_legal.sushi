@@ -1,0 +1,58 @@
+# A write of a plain part of the source is legal after the last read of a view of a part of the
+# `peek` struct answer, beside the part that the view reads, and with a `let` that owns its copy of
+# a plain struct (#1722).
+# EXPECT_STDOUT_EXACT: "2\n7\n3\n1 7 30 4 4 4\n1\n7 6\n"
+struct In:
+    i32[4] c
+    i32 n
+
+struct Mid:
+    In i
+    i32 m
+
+struct G:
+    In i
+    Mid mid
+    i32[4] other
+    string s
+
+struct Out:
+    G g
+    i32 k
+
+fn inner(peek G g) peek In:
+    return g.i
+
+extend i32[4] tail(peek self, i32 k) peek i32[]:
+    return self[k..]
+
+fn make() G:
+    return G(In([1, 2, 3, 4], 5), Mid(In([1, 2, 3, 4], 5), 6), [5, 6, 7, 8], "s{1}")
+
+fn main() i32:
+    let G g = make()
+    let i32[] w = inner(peek g).c[1..]
+    println(w[0])
+    g.i.c[1] := 8
+    let i32[] u = g.i.c[1..]
+    g.i.c[1] := 7
+    println(u[0])
+    let i32[] t = inner(peek g).c.tail(2)
+    g.i.n := 9
+    g.other[1] := 9
+    g.mid.m := 9
+    println(t[0])
+    g.i.c[2] := 30
+    foreach(x in inner(peek g).c.iter()):
+        g.i.n := x
+        g.other[0] := x
+        print("{x} ")
+    println("{g.i.n} {g.other[0]}")
+    foreach(x in inner(peek g).c.iter()):
+        g.i.c[3] := 40
+        println(x)
+        break
+    let In v = inner(peek g)
+    g.i.c[1] := 6
+    println("{v.c[1]} {g.i.c[1]}")
+    return 0
