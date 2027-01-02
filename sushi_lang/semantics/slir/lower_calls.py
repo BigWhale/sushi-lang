@@ -123,11 +123,14 @@ def viewed_answer(low: Lowering, node: e.ShirExpr) -> Value:
     receiver of a call with a `peek` return. The answer of a call with a `peek` return is a view
     of its sources there, and the answer of a get-out a view of its receiver, also when its type
     owns nothing. Any other read of a plain answer is a copy. The payload of an `Own` in a place
-    and the answer of a `peek T[N]` return are read where they are (`ViewValue.by_address`)."""
+    and the answer of a `peek T[N]` return are read where they are (`ViewValue.by_address`). The
+    payload of a `??` is in the `Result` of the call, so the `Result` is the view there."""
     if isinstance(node, e.Call):
         payload = views.payload_in_place(low, node)
         if payload is not None:
             return payload
+    if isinstance(node, e.Try):
+        low.viewed.add(node.inner.shir_id)
     value = low.value(node)
     if isinstance(value, ViewValue):
         return replace(value, by_address=_is_an_address(value.value))

@@ -433,7 +433,7 @@ a drop flag (`DropPlacement.join`). A `Loan` (`owner`,
 `steps`, `exact`) is one place that a view reads. The extra owners of a reference are the
 owners that are not the owner of its place (the owners of a `let`-borrow root). SLIR lowering
 opens the region of a view over the places of its loans, and the region of a reference over
-the root of its place and its extra owners. No row says where a view ends: the check of a
+the root of its place and the places of the loans of its extra owners. No row says where a view ends: the check of a
 view on SLIR reads the liveness of the view local (docs/design/ir.md 8.6).
 
 ### LiftResults

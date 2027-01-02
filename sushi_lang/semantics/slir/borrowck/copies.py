@@ -7,7 +7,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Callable, Iterable, Iterator, Optional
 
-from sushi_lang.semantics.borrowed_return import answered_item, points_into, viewed_item
+from sushi_lang.semantics.borrowed_return import (
+    answered_item, ok_payload, points_into, viewed_item)
 from sushi_lang.semantics.slir import places as p
 from sushi_lang.semantics.slir import rvalues as r
 from sushi_lang.semantics.slir import statements as st
@@ -117,39 +118,59 @@ class Copies:
     def holds(self, read: p.Place, changed: p.Place,
               same_storage: Callable[[p.Place, p.Place], bool]) -> bool:
         """Whether `read`, a place in a holder, is a copy that a write of `changed` makes old."""
-        root = p.root_of(read)
-        return any(self._is_inline(changed, whole)
-                   and same_storage(p.rebased(read, root, whole), changed)
-                   for whole in self._copied_from(root, changed, same_storage))
+        return any(self._is_inline(changed, whole) and same_storage(part, changed)
+                   for whole, part in self._copied_from(
+                       p.root_of(read), read, changed, same_storage))
 
-    def _copied_from(self, holder: p.Place, changed: p.Place,
+    def _copied_from(self, copy: p.Place, read: p.Place, changed: p.Place,
                      same_storage: Callable[[p.Place, p.Place], bool],
-                     walked: frozenset[p.Place] = frozenset()) -> Iterator[p.Place]:
-        """Each place that the value of `holder` can be a copy of: the places that it was read
-        from, through each view on the way (`walked`), or, when one of them is not known, each
-        place around `changed` with a type that the value holds inline."""
+                     walked: frozenset[p.Place] = frozenset()
+                     ) -> Iterator[tuple[p.Place, p.Place]]:
+        """Each place around `changed` that the value of `copy` can be a copy of, with the place
+        in it that `read`, a part of `copy`, is a copy of. They follow from the places that the
+        holder of `copy` was read from, through each view on the way (`walked`), or, when one of
+        them is not known, from the types."""
+        holder = p.root_of(copy)
         assert isinstance(holder, p.Local)
         sources = self.read_from[holder.id]
-        bases = p.with_bases(changed)[1:]
         walked |= {holder}
         known = [place for place in sources
                  if place is not None and p.root_of(place) not in walked]
-        if sources and len(known) == len(sources):
-            for place in known:
-                root = p.root_of(place)
-                if self._is_an_owner(root):
-                    yield from (base for base in bases
-                                if len(p.with_bases(base)) == len(p.with_bases(place))
-                                and same_storage(base, place))
-                else:
-                    yield from (p.rebased(place, root, whole) for whole in
-                                self._copied_from(root, changed, same_storage, walked))
+        if not sources or len(known) != len(sources):
+            yield from self._copied_by_type(holder, copy, read, changed)
             return
-        held = list(_inline_types(self.type_of(holder)))
-        for base in bases:
+        for place in known:
+            if self._is_an_owner(p.root_of(place)):
+                yield from ((p.rebased(copy, holder, base), p.rebased(read, holder, base))
+                            for base in p.with_bases(changed)[1:]
+                            if len(p.with_bases(base)) == len(p.with_bases(place))
+                            and same_storage(base, place))
+            else:
+                yield from self._copied_from(
+                    p.rebased(copy, holder, place), p.rebased(read, holder, place),
+                    changed, same_storage, walked)
+
+    def _copied_by_type(self, holder: p.Place, copy: p.Place, read: p.Place,
+                        changed: p.Place) -> Iterator[tuple[p.Place, p.Place]]:
+        """`_copied_from` for a holder with a source that is not known. What an answer views is
+        the holder itself or its payload (`ok_payload`), and a place around `changed` stands for
+        the one that has its type, or for a part that it holds inline."""
+        whole = self.type_of(holder)
+        viewed = (_held(whole), _held(ok_payload(_held(whole))))
+        answers = [(step, _held(self.type_of(step))) for step in p.with_bases(read)
+                   if self._is_inline(step, holder)
+                   and _held(self.type_of(step)) in viewed]
+        held = list(_inline_types(self.type_of(read))) if (
+            read in (step for step, _ in answers)) else []
+        for base in p.with_bases(changed)[1:]:
             ty = _held(self.type_of(base))
             if ty in held or ty is None and not isinstance(base, p.Downcast):
-                yield base
+                yield base, base
+                continue
+            for step, step_type in answers:
+                if ty is not None and step_type == ty:
+                    yield (p.rebased(copy, step, base) if p.within(step, copy) else base,
+                           p.rebased(read, step, base))
 
     def _is_an_owner(self, root: p.Place) -> bool:
         return not isinstance(root, p.Local) or root.id not in self.read_from

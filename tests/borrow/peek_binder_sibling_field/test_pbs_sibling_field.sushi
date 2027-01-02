@@ -1,0 +1,27 @@
+# A reference that reads through a view of `r.a` borrows `r.a`, and not the whole `r`: a write of the
+# sibling field `r.b` is legal while a `match` binder, a `let` or a walk item is live (#1720).
+# EXPECT_STDOUT_EXACT: "ann\nann\nann\nnew\n"
+# EXPECT_NO_LEAKS: true
+struct R:
+    string[] a
+    string[] b
+
+fn fresh(string s) string[]:
+    return from([s.concat("")])
+
+fn main() i32:
+    let R r = R(fresh("ann"), fresh("cid"))
+    let string[] q = r.a[0..]
+    match q.get(0):
+        Maybe.Some(peek x) ->
+            r.b := fresh("new")
+            println(x)
+        Maybe.None -> ~
+    let peek string y = q[0]
+    r.b := fresh("new")
+    println(y)
+    foreach(peek x in q.iter()):
+        r.b := fresh("new")
+        println(x)
+    println(r.b[0])
+    return 0

@@ -129,12 +129,15 @@ def _lent_container(low: Lowering, producer: Builtin, span: Span) -> p.Place:
     """The place that a lent iterator walks. In the iterable of a `foreach` and in the value of
     a `let`, a fixed array in a view local is a copy of the view, as the container of a direct
     walk is: the iterator holds the address of a fixed array, so a rebind of the view must not
-    reach it. The copy lives as long as the iterator (`iterator_life`). The state of any other
-    container is its own copy of the view."""
+    reach it. The copy lives as long as the iterator (`iterator_life`). A view local with no
+    name has no rebind, so the iterator walks what that local holds: the answer of a call with a
+    `peek` return is read where it is. The state of any other container is its own copy of the
+    view."""
     place = views.reference_place(low, producer.recv)
     root = p.root_of(place)
     if (low.iterator_life is not None and isinstance(root, p.Local)
-            and low.locals[root.id.index].view and not low.placement.is_temporary(root.id) and is_inline(low, place)
+            and low.locals[root.id.index].view and low.locals[root.id.index].name is not None
+            and is_inline(low, place)
             and isinstance(type_of_place(low, place), ArrayType)):
         return p.Local(_copy_of_a_view(low, producer, place, span,
                                        held=low.iterator_life == "block"))

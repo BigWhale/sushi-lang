@@ -1,0 +1,31 @@
+# The source of the answer is a temporary of the statement: an adapter walks it where it is, as the
+# walk with no adapter does (#1719).
+# EXPECT_STDOUT_EXACT: "bob\n0 bob\n1 cid\ncid\ncid\nbob\ncid\ncid\n2\n"
+# EXPECT_NO_LEAKS: true
+
+use <collections/iter>
+
+fn mk() string[]:
+    return from(["ann".concat(""), "bob".concat(""), "cid".concat("")])
+
+fn bare(string[] r) peek string[]:
+    return r[1..]
+
+fn walk(nom Iterator@(peek string) it) ~:
+    foreach(x in it):
+        println(x)
+    return ~
+
+fn main() i32:
+    foreach(x in bare(mk()).iter().filter(nom |string s| s.starts_with("b"))):
+        println(x)
+    foreach(x in bare(mk()).iter().enumerate()):
+        println("{x.0} {x.1}")
+    foreach(x in bare(mk()).iter().skip(1)):
+        println(x)
+    foreach(x in bare(mk()).iter().filter(nom |string s| s.len() > 0).skip(1)):
+        println(x)
+    walk(nom bare(mk()).iter())
+    walk(nom bare(mk()).iter().skip(1))
+    println(bare(mk()).iter().clone_each().collect().len())
+    return 0

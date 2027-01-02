@@ -1,0 +1,43 @@
+# An iterator of the unwrapped answer walks the copy that the block keeps, in a `foreach`, through an
+# adapter and in a `let` (#1721).
+# EXPECT_STDOUT_EXACT: "1\n2\n3\n4\n3\n4\n0 1\n1 2\n2 3\n3 4\n77\n1\n2\n3\n4\n3\n4\n"
+# EXPECT_NO_LEAKS: true
+use <collections/iter>
+
+struct In:
+    i32[4] c
+
+struct G:
+    In i
+    string s
+
+error Bad:
+    Nope
+
+fn chan(peek G g) peek i32[4] | Bad:
+    return Result.Ok(g.i.c)
+
+fn scribble(i32 n) i32:
+    let i32[32] a = [n; 32]
+    return a[7]
+
+fn run() ~ | Bad:
+    let G g = G(In([1, 2, 3, 4]), "s".concat("t"))
+    foreach(x in chan(peek g)??.iter()):
+        println(x)
+    foreach(x in chan(peek g)??.iter().filter(nom |i32 n| n > 2)):
+        println(x)
+    foreach(x in chan(peek g)??.iter().enumerate()):
+        println("{x.0} {x.1}")
+    let Iterator@(i32) it = chan(peek g)??.iter()
+    let Iterator@(i32) jt = chan(peek g)??.iter().skip(2)
+    println(scribble(77))
+    foreach(x in it):
+        println(x)
+    foreach(x in jt):
+        println(x)
+    return Result.Ok(~)
+
+fn main() i32:
+    run().expect("run")
+    return 0

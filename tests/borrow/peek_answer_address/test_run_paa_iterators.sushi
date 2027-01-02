@@ -1,0 +1,47 @@
+# An iterator of a `peek` answer over a fixed array walks the real storage, in an adapter and in a
+# `let`, also over more than 64 bytes and over a `var` (#1711).
+# EXPECT_STDOUT_EXACT: "3\n99\n0 1\n1 2\n2 3\n3 77\n1\n2\n3\n55\n3\n44\n0\n9\n3\n33\n"
+# EXPECT_NO_LEAKS: true
+use <collections/iter>
+
+struct G:
+    i32[4] c
+    i64[20] big
+    string s
+
+var G held = G([1, 2, 3, 4], [0; 20], "h")
+
+fn cells(peek G g) peek i32[4]:
+    return g.c
+
+fn large(peek G g) peek i64[20]:
+    return g.big
+
+fn walk(nom Iterator@(i32) it) ~:
+    foreach(x in it):
+        println(x)
+    return ~
+
+fn main() i32:
+    let G g = G([1, 2, 3, 4], [0; 20], "s".concat("t"))
+    foreach(x in cells(peek g).iter().filter(nom |i32 n| n > 2)):
+        g.c[3] := 99
+        println(x)
+    foreach(x in cells(peek g).iter().enumerate()):
+        g.c[3] := 77
+        println("{x.0} {x.1}")
+    let Iterator@(i32) it = cells(peek g).iter()
+    g.c[3] := 55
+    foreach(x in it):
+        println(x)
+    let Iterator@(i32) jt = cells(peek g).iter().skip(2)
+    g.c[3] := 44
+    walk(nom jt)
+    let Iterator@(i64) kt = large(peek g).iter().skip(18)
+    g.big[19] := 9
+    foreach(x in kt):
+        println(x)
+    foreach(x in cells(peek held).iter().skip(2)):
+        held.c[3] := 33
+        println(x)
+    return 0

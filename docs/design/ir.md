@@ -2766,9 +2766,10 @@ array in the frame of the function is copied there, and the answer is the addres
 `_0` of such a function, and the view local that holds the answer for a view of it, have the
 type `T[N]` and the mark `by address` (`SlirLocal.by_address`): a read of the local reads the
 storage of the source. Any other read of the answer copies it. A `Result` holds its payload
-inline, so the answer of a `peek T[N] | E` stays a copy. The payload of an `Own` in a place is
-held in the same way. The row `answers_from_the_frame` of `borrow` says which `return` gives an
-array in the frame.
+inline, so the answer of a `peek T[N] | E` stays a copy: a view of the payload reads a hidden local
+of the block, and a write of the source under that view is CE2412 (8.6, #1721). The payload of an
+`Own` in a place is held in the same way. The row `answers_from_the_frame` of `borrow` says which
+`return` gives an array in the frame.
 
 **An address local.** A reference binding points INTO a place: `let poke T x = <place>`,
 `let peek T x = <place>`, a `peek` or `poke` binder of a pattern, and `Own(poke x)`. Its
@@ -3439,14 +3440,17 @@ line 3 of the borrow rule:
   shallow copy of its place, so a write of a plain part that is inline in that place reaches it
   (#1714). This is true for a temporary too, also of a plain struct: the struct that a `peek` call
   answers in `inner(peek g).c[1..]` (#1722). A local by address (`SlirLocal.by_address`) is no
-  copy. `copies.py` says which views hold such a copy, and which views read one (a slice of an
+  copy. The `Result` of a `peek T[N] | E` call holds the array inline, so a view of its payload
+  reads a copy (#1721). `copies.py` says which views hold such a copy, and which views read one (a slice of an
   inline array of the view, a walk of it, a reference to a part of it, the answer of a method that
   takes it by address). A view with a name reads its whole place; a temporary reads the parts that
   the function reads in it. A temporary of a plain value with no reference in it is a complete copy
   (`Copies.complete`): a `var` change by the body of a called function is no change of it (#1725),
-  and a change that the statement itself makes (a `poke`, a move) is one. The module follows each view to the place that it was written
-  from; for the answer of a call, which names no place, it takes each part of the loan with a type
-  that the view holds inline. A
+  and a change that the statement itself makes (a `poke`, a move) is one. The module follows each
+  view to the place that it was written
+  from. The answer of a call names no place, so there it compares types: a part of the loan stands
+  for the answer, or for the payload of a `Result` (`ok_payload`), when it has that type, and a
+  part of a type that the read value holds inline is a copy too. A
   statement that writes the whole view, and a write through the address local of the region
   itself, are no change of that view. A view has ONE fault, at the first change that reaches it
   in the order of the blocks: a later change of the same view gives no second fault, but a move

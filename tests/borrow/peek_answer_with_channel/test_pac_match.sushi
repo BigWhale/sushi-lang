@@ -1,0 +1,34 @@
+# A `match` on the answer in place of `??`: the plain payload is a value of the binder, so a later
+# write of the source does not change it. The error goes to its arm (#1721).
+# EXPECT_STDOUT_EXACT: "2\n9\nnope\n"
+# EXPECT_NO_LEAKS: true
+struct G:
+    i32[4] c
+    string s
+
+error Bad:
+    Nope
+
+fn chan(peek G g, bool fails) peek i32[4] | Bad:
+    if (fails):
+        return Result.Err(Bad.Nope)
+    return Result.Ok(g.c)
+
+fn show(peek G g, bool fails) ~ | Bad:
+    let i32[] v = chan(peek g, fails)??[1..]
+    println(v[0])
+    return Result.Ok(~)
+
+fn main() i32:
+    let G g = G([1, 2, 3, 4], "s".concat("t"))
+    match chan(peek g, false):
+        Result.Ok(c) ->
+            let i32[] v = c[1..]
+            g.c[1] := 9
+            println(v[0])
+        Result.Err(_) -> println("nope")
+    show(peek g, false).expect("show")
+    match show(peek g, true):
+        Result.Ok(_) -> println("ok")
+        Result.Err(_) -> println("nope")
+    return 0

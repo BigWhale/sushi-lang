@@ -1,0 +1,46 @@
+# The view reads a copy of the answer, because the `Result` holds the array inline. So a write of an
+# element of the source is refused while the view is read later, and shows no old value (#1721).
+# EXPECT_ERROR_CODES_EXACT: CE2412, CE2412, CE2412, CE2412, CE2412
+# EXPECT_STDERR_CONTAINS: ":27:5: error [CE2412]"
+# EXPECT_STDERR_CONTAINS: ":30:5: error [CE2412]"
+# EXPECT_STDERR_CONTAINS: ":33:9: error [CE2412]"
+# EXPECT_STDERR_CONTAINS: ":36:9: error [CE2412]"
+# EXPECT_STDERR_CONTAINS: ":39:5: error [CE2412]"
+use <collections/iter>
+
+struct In:
+    i32[4] c
+
+struct G:
+    In i
+    string s
+
+error Bad:
+    Nope
+
+fn chan(peek G g) peek i32[4] | Bad:
+    return Result.Ok(g.i.c)
+
+fn run() ~ | Bad:
+    let G g = G(In([1, 2, 3, 4]), "s")
+    let i32[] v = chan(peek g)??[1..]
+    g.i.c[1] := 9
+    println(v[0])
+    let i32[] w = chan(peek g)??[1..]
+    g.i.c := [5, 6, 7, 8]
+    println(w[0])
+    foreach(x in chan(peek g)??.iter()):
+        g.i.c[3] := 9
+        println(x)
+    foreach(x in chan(peek g)??.iter().filter(nom |i32 n| n > 0)):
+        g.i.c[3] := 9
+        println(x)
+    let Iterator@(i32) it = chan(peek g)??.iter()
+    g.i.c[3] := 9
+    foreach(x in it):
+        println(x)
+    return Result.Ok(~)
+
+fn main() i32:
+    run().expect("run")
+    return 0

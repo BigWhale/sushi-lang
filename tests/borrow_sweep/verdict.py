@@ -217,13 +217,6 @@ KNOWN_CELLS: tuple[Known, ...] = (
         "storage": ("fixed", *_INLINE), "producer": _ANSWERS, "binding": ("argument",),
         "element": ("struct",), "change": ("move",), "position": ("before",)}),
 
-    # An adapter on the iterator of a plain fixed array that a `peek` call answers walks a copy of
-    # the array: the iterator owns it.
-    Known(1711, UNSOUND, OTHER_OUTPUT, {
-        "storage": _INLINE, "producer": ("peek_return",), "binding": ("walked_place",),
-        "iterator": ("filter", "enumerate"), "element": ("i32",), "change": ("write",),
-        "position": ("before", "loop")}),
-
 )
 
 

@@ -330,29 +330,27 @@ def _address_owner(low: Lowering, place: p.Place) -> tuple[p.Place, ...]:
 def _reference_owners(low: Lowering, local: ShirLocalId, roots: tuple[p.Place, ...],
                       span: Span, *, rows: bool = True) -> list[p.Place]:
     """The places that the region of a reference is over: its place (`roots`, with the
-    container of a slot that a call answers the address of), its
-    extra owners (the owners of a `let`-borrow root), and its loans
-    (`loan_places`). Each path of an arm with alternatives has its own root and the same
-    extra owners; the loan rows of a binder are the same on each path, so a binder (`rows`
-    False) takes its root only."""
-    return list(dict.fromkeys((*roots, *(_owner(low, owner, span)
-                                         for owner in low.answers.ownership.extra_owners_of(
-                                             local)),
-                               *(loan_places(low, local, span)
-                                 if rows else ()))))
+    container of a slot that a call answers the address of), and its loans (`loan_places`).
+    Each path of an arm with alternatives has its own root and the same extra owners (the
+    owners of a `let`-borrow root); the loan rows of a binder are the same on each path, so a
+    binder (`rows` False) takes its root, and only the loans of its extra owners."""
+    extra = None if rows else low.answers.ownership.extra_owners_of(local)
+    return list(dict.fromkeys((*roots, *loan_places(low, local, span, extra))))
 
 
-def loan_places(low: Lowering, local: ShirLocalId, span: Span) -> list[p.Place]:
-    """The SLIR place of each loan of the view `local` (`OwnershipResults.loans_of_view`):
-    the owner, with each step of the loan that names a field of a struct or a slot of an
-    enum variant, and a key of a map (`KEY_SLOT`). A step that names no such part (an
+def loan_places(low: Lowering, local: ShirLocalId, span: Span,
+                owners: Optional[tuple[ShirLocalId | str, ...]] = None) -> list[p.Place]:
+    """The SLIR place of each loan of the view `local` (`OwnershipResults.loans_of_view`), or
+    with `owners` of each loan of one of them: the owner, with each step of the loan that names
+    a field of a struct or a slot of an enum variant, and a key of a map (`KEY_SLOT`). A step that names no such part (an
     element, a slot of a container) ends the place: the place is then all of its part. A view
     with no loan row has no place. A loan of a temporary has no place."""
     loans = low.answers.ownership.loans_of_view(local)
     if loans is None:
         return []
     return list(dict.fromkeys(_loan_place(low, loan.owner, loan.steps, span)
-                              for loan in loans if isinstance(loan.owner, (ShirLocalId, str))))
+                              for loan in loans if isinstance(loan.owner, (ShirLocalId, str))
+                              and (owners is None or loan.owner in owners)))
 
 
 def var_change_places(low: Lowering, rows: Sequence[VarRow],
@@ -425,9 +423,10 @@ def reference_place(low: Lowering, expr: e.ShirExpr, *, new_value: bool = False)
         place = p.Local(low.temporary(
             calls.viewed_answer(low, held), low.type_of(held), held.loc))
     elif isinstance(root, e.Try):
-        place = _payload_place(low, root)
+        place = kept_for_a_view(low, _payload_place(low, root), root.loc)
     elif isinstance(root, e.Call) and low.typeck.sources_of(root.shir_id) is not None:
-        answer = p.Local(low.temporary(low.value(root), low.type_of(root), root.loc))
+        answer = p.Local(low.temporary(calls.viewed_answer(low, root), low.type_of(root),
+                                       root.loc))
         place = kept_for_a_view(low, answer, root.loc)
     else:
         er.raise_internal_error("CE0000", span=expr.loc,
@@ -443,7 +442,7 @@ def reference_place(low: Lowering, expr: e.ShirExpr, *, new_value: bool = False)
 def _payload_place(low: Lowering, node: e.Try) -> p.Place:
     """The place of the payload of a `??` that reads a borrowed wrapper through (#1655): the
     payload is a view of the wrapper where it is."""
-    lowered = low.value(node)
+    lowered = calls.viewed_answer(low, node)
     if (not isinstance(lowered, ViewValue) or not isinstance(lowered.value, r.Use)
             or not isinstance(lowered.value.operand, p.Copy)):
         er.raise_internal_error("CE0000", span=node.loc,
@@ -657,7 +656,7 @@ def taken_wrapper(low: Lowering, inner: e.ShirExpr) -> tuple[p.Place, Held]:
     if (low.answers.ownership.ownership_of(inner.shir_id) is Ownership.REJECT
             and isinstance(inner, (e.LocalRef, e.Field, e.Index))):
         return agg.place_of(low, inner), "place"
-    lowered = low.value(inner)
+    lowered = low.new_value(inner)
     if (isinstance(lowered, ViewValue) and isinstance(lowered.value, r.Use)
             and isinstance(lowered.value.operand, p.Copy)):
         return lowered.value.operand.place, "place"
